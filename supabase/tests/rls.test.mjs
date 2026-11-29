@@ -470,6 +470,12 @@ ok(r8.lvl === 1 && r8.c === 'SNET' && r8.a === '2027-03-01' && r8.ty === 'SF', '
 await fails(U.foreman, `select set_project_calendar('p1','{"work":[1,2,3,4,5]}')`, [], 'calendar needs pl_edit');
 await as(U.pm, () => q(`select set_project_calendar('p1','{"work":[1,2,3,4,5,6],"th":true}')`));
 ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6, 'members read the project calendar');
+{ // rows that existed before 007 get their defect id from the backfill (the trigger must not keep the null)
+  const any1 = (await one(U.admin, `select id from inspection_items limit 1`)).id;
+  await as(null, () => db.exec(`alter table inspection_items disable trigger user; update inspection_items set defect_id = null where id = '${any1}'; alter table inspection_items enable trigger user;`));
+  await as(null, () => db.exec(`update public.inspection_items set defect_id = id where defect_id is null;`));
+  ok((await one(U.admin, `select defect_id from inspection_items where id = $1`, [any1])).defect_id === any1, 'backfill gives old rows a defect id');
+}
 { // weekly answers: hold point on a summary task holds its sub-tasks; actual dates recorded
   const sm = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position, hold_channel_id) values ('p1','งานหลักชั้น 3',0,0,1000,$1) returning id`, [sec])).id;
   const ch = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position) values ('p1','ผูกเหล็กชั้น 3',3,1,1010) returning id`)).id;

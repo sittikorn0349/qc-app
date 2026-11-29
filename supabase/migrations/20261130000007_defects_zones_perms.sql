@@ -73,7 +73,8 @@ begin
       end if;
     end if;
   else
-    new.defect_id := old.defect_id;  new.round := old.round;      -- server-owned
+    -- server-owned; rows from before 007 get their id on first touch (the backfill below relies on this)
+    new.defect_id := coalesce(old.defect_id, new.defect_id, new.id);  new.round := coalesce(old.round, new.round, 1);
     new.carried_from := old.carried_from;
     if pg_trigger_depth() < 2 then new.carried_to := old.carried_to; end if;
   end if;
