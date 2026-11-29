@@ -124,19 +124,21 @@ ok((await one(U.headman, `select report_fixed('a', array['p1/i1/after/h1.jpg'], 
 ok((await item('a')).status === 'fixed', 'status fixed (not closed)');
 ok((await one(U.headman, `select report_fixed('a') r`)).r === 'already_fixed', 'reporting twice is harmless (offline retry)');
 
-console.log('\n[recheck by any project member]');
+console.log('\n[recheck: needs the permission (007)]');
 await fails(U.ceo, `select recheck_item('a','ok')`, [], 'CEO (not a member) cannot recheck');
 await fails(U.outsider, `select recheck_item('a','ok')`, [], 'outsider cannot recheck');
-await fails(U.viewer, `select recheck_item('b','ok')`, [], 'items that passed first time need no recheck');
-ok((await one(U.viewer, `select recheck_item('a','bad','ยังไม่ได้ระยะ', array['p1/i1/after/v1.jpg']) r`)).r === 'ok', 'viewer rechecks: fail');
+await fails(U.pm, `select recheck_item('b','ok')`, [], 'items that passed first time need no recheck');
+await fails(U.viewer, `select recheck_item('a','bad')`, [], 'viewer has no recheck permission');
+ok((await one(U.pm, `select recheck_item('a','bad','ยังไม่ได้ระยะ', array['p1/i1/after/v1.jpg']) r`)).r === 'ok', 'PM rechecks: fail');
 let a = await item('a');
-ok(a.status === 'rejected' && a.rres === 'bad' && a.rnote === 'ยังไม่ได้ระยะ' && a.rchk_by === U.viewer && a.after.length === 2, 'rejected, legacy rres=bad, who/photos recorded');
+ok(a.status === 'rejected' && a.rres === 'bad' && a.rnote === 'ยังไม่ได้ระยะ' && a.rchk_by === U.pm && a.after.length === 2, 'rejected, legacy rres=bad, who/photos recorded');
 const seenBeforeFix = a.rchk_at;   // someone looked at the rejected item, then went offline
 await as(U.headman, () => q(`select report_fixed('a', array['p1/i1/after/h2.jpg'])`));
 ok((await item('a')).rchk_at.getTime() === seenBeforeFix.getTime(), 'report_fixed does not count as a recheck');
-ok((await one(U.headman, `select recheck_item('a','ok','', '{}', $1) r`, [seenBeforeFix])).r === 'ok', 'headman may recheck (as chosen), using view from before the fix');
+await fails(U.headman, `select recheck_item('a','ok','', '{}', $1)`, [seenBeforeFix], 'the person who fixed it cannot close it');
+ok((await one(U.foreman2, `select recheck_item('a','ok','', '{}', $1) r`, [seenBeforeFix])).r === 'ok', 'another inspector rechecks, using the view from before the fix');
 a = await item('a');
-ok(a.status === 'approved' && a.rres === 'ok' && a.rchk_by === U.headman, 'approved by headman, recorded as headman');
+ok(a.status === 'approved' && a.rres === 'ok' && a.rchk_by === U.foreman2, 'approved, recorded as that inspector');
 
 console.log('\n[offline conflict: two rechecks of the same item]');
 const seen = (await item('c')).rchk_at;  // null: never rechecked
@@ -192,7 +194,7 @@ await fails(U.outsider, `insert into storage.objects(bucket_id, name) values ('i
 ok((await rows(U.viewer, `select name from storage.objects`)).length === 0, 'unreferenced photos are private to uploader');
 await as(U.foreman2, () => q(`update inspection_items set before = array[$1] where id='a'`, [fPath]));
 await as(U.headman, () => q(`update inspection_items set after = array[$1] where id='a' returning id`, [hPath])); // ignored: headman not owner
-ok((await rows(U.headman, `select recheck_item('c','bad','', array[$1]::text[], (select rchk_at from inspection_items where id='c')) r`, [hPath]))[0].r === 'ok', 'headman attaches own photo through recheck');
+ok((await rows(U.pm, `select recheck_item('c','bad','', array[$1]::text[], (select rchk_at from inspection_items where id='c')) r`, [hPath]))[0].r === 'ok', 'a photo attached through a recheck (007: rechecks need the permission, so PM here)');
 const seenBy = async (u) => (await rows(u, `select name from storage.objects order by name`)).map(r => r.name);
 ok((await seenBy(U.viewer)).join() === [fPath, hPath].sort().join(), 'member sees photos referenced by project items (not the unused one)');
 ok((await seenBy(U.foreman2)).length === 3, 'uploader always sees own photos');
@@ -229,7 +231,7 @@ await as(U.pm, () => q(`select recheck_item('n1.a','bad','ยังไม่ไ�
 N = (await notes()).slice(before);
 ok(N.length === 3 && N[2].user_id === U.headman && N[2].kind === 'rejected' && /ยังไม่ได้/.test(N[2].body), 'failed recheck notifies the assignee');
 await as(U.headman, () => q(`select report_fixed('n1.a', '{}', '')`));
-await as(U.headman, () => q(`select recheck_item('n1.a','ok','', '{}', (select rchk_at from inspection_items where id='n1.a'))`));
+await fails(U.headman, `select recheck_item('n1.a','ok','', '{}', (select rchk_at from inspection_items where id='n1.a'))`, [], 'the fixer cannot close it (007)');
 N = (await notes()).slice(before);
 ok(!N.slice(3).some(n => n.user_id === U.headman && n.kind === 'approved'), 'no message about your own recheck');
 await as(U.foreman, () => q(`update inspection_items set assignee_id=$1 where id='n1.a'`, [U.foreman]));
@@ -402,5 +404,63 @@ ok((await rows(U.headman, `select id from share_links where doc_id='i1'`)).lengt
 ok((await rows(U.foreman, `insert into storage.objects(bucket_id, name) values ('shares',$1) returning id`, [`${U.foreman}/i1.pdf`])).length === 1, 'PDF goes to own folder in shares');
 await fails(U.foreman, `insert into storage.objects(bucket_id, name) values ('shares',$1)`, [`${U.pm}/x.pdf`], 'not into someone else\'s folder');
 
+console.log('\n[007 defects carried across reports, zones by id, permissions]');
+await as(U.foreman, async () => {
+  await q(`insert into inspections(id, project_id, docno) values ('r1','p1','QC-R1')`);
+  await q(`insert into inspection_items(id, inspection_id, ord, loc, chk, res) values ('r1.a','r1',0,'ชั้น 2 · เสา C-3','ระยะหุ้ม','fix'),('r1.b','r1',1,'ชั้น 1','รอยร้าว','bad')`);
+});
+const z2 = (await one(U.pm, `select id from channels where project_id='p1' and name='ชั้น 2'`)).id;
+let ra = await item('r1.a');
+ok(ra.defect_id === 'r1.a' && ra.round === 1, 'a new item is its own defect, round 1');
+ok(ra.zone_id === z2, 'zone filled from the location text');
+const z1 = (await rows(U.pm, `select id from channels where project_id='p1' and name='ชั้น 1'`))[0];
+ok((await item('r1.b')).zone_id === (z1 ? z1.id : null), 'exact zone name matches too');
+await as(U.pm, () => q(`update channels set name='ชั้น 2 (ใหม่)' where id=$1`, [z2]));
+await as(U.foreman, () => q(`update inspection_items set note='เพิ่ม' where id='r1.a'`));
+ok((await item('r1.a')).zone_id === z2, 'renaming the zone keeps its items (zone kept when the text names no zone)');
+await as(U.pm, () => q(`update channels set name='ชั้น 2' where id=$1`, [z2]));
+const late9 = (await one(U.pm, `insert into channels(project_id, name, category, kind) values ('p1','ชั้น 9','โซนงาน','zone') returning id`)).id;
+await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, ord, loc, res) values ('r1.c','r1',2,'ชั้น 9 · ผนัง','fix')`));
+ok((await item('r1.c')).zone_id === late9, 'a zone added later is found by new items');
+
+await fails(U.headman, `select assign_item('r1.a',$1)`, [U.headman], 'headman cannot assign');
+ok((await one(U.pm, `select assign_item('r1.a',$1,'2026-12-05') r`, [U.headman])).r === 'ok', 'PM assigns an item in the foreman report (ins_assign)');
+ra = await item('r1.a');
+ok(ra.status === 'assigned' && ra.assignee_id === U.headman, 'assigned through the RPC');
+ok((await rows(U.foreman, `select id from item_events where item_id='r1.a' and kind='assign'`)).length === 1, 'assignment logged once');
+
+await as(U.foreman, async () => {
+  await q(`insert into inspections(id, project_id, docno) values ('r2','p1','QC-R2')`);
+  await q(`insert into inspection_items(id, inspection_id, ord, loc, chk, res, carried_from) values ('r2.a','r2',0,'ชั้น 2 · เสา C-3','ระยะหุ้ม','fix','r1.a')`);
+});
+const r2a = await item('r2.a'); ra = await item('r1.a');
+ok(r2a.defect_id === 'r1.a' && r2a.round === 2, 'follow-up item continues the same defect, round 2');
+ok(r2a.assignee_id === U.headman && String(r2a.due_date) !== 'null', 'assignee and due date carry over');
+ok(ra.status === 'carried' && ra.carried_to === 'r2.a', 'the earlier item is carried, not open');
+ok((await rows(U.headman, `select item_id from my_tasks()`)).every(r => r.item_id !== 'r1.a'), 'a carried item drops out of my tasks');
+await as(U.foreman, () => q(`update inspection_items set rres='ok' where id='r1.a'`));
+ok((await item('r1.a')).status === 'carried', 'editing the old report cannot reopen or close a carried item');
+await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, res, carried_from) values ('r2.x','r2','fix','r1.a')`));
+ok((await item('r2.x')).carried_from === null && (await item('r2.x')).defect_id === 'r2.x' && (await item('r1.a')).carried_to === 'r2.a', 'carrying twice makes a plain new item (the sync never fails); the first carry stands');
+ok((await one(U.pm, `select recheck_item('r1.a','ok') r`)).r === 'carried', 'recheck on the old item says where it went');
+await fails(U.foreman, `update inspection_items set status='carried' where id='r1.b'`, [], 'status carried only through a follow-up');
+
+await fails(U.viewer, `insert into inspections(id, project_id) values ('rv','p1')`, [], 'creating reports needs ins_create');
+await as(U.admin, () => q(`select set_member_roles('p1',$1,array['sub'])`, [U.headman]));
+await as(U.admin, () => q(`update roles set perms=array['ins_view','ch_post'] where id='sub'`));
+await fails(U.headman, `select report_fixed('r2.a')`, [], 'a role without ins_fix cannot report fixed');
+await as(U.admin, () => q(`update roles set perms=array['ins_view','ins_fix','ch_post'] where id='sub'`));
+ok((await one(U.headman, `select report_fixed('r2.a') r`)).r === 'ok', 'with ins_fix it can');
+ok((await one(U.admin, `select bool_and('ins_fix' = any(perms)) b from roles where id in ('qc','foreman')`)).b === true, 'inspector and foreman roles may report fixes');
+await fails(U.headman, `select recheck_item('r2.a','ok','','{}',null)`, [], 'the fixer cannot close it');
+ok((await one(U.foreman, `select recheck_item('r2.a','ok','','{}',null) r`)).r === 'ok', 'the report owner (who found it) closes it');
+ok((await item('r2.a')).status === 'approved', 'defect closed in round 2');
+await as(U.foreman, async () => {
+  await q(`insert into inspection_items(id, inspection_id, ord, loc, res, assignee_id) values ('r2.s','r2',5,'ชั้น 1','fix',$1)`, [U.foreman]);
+  await q(`update inspection_items set rres='ok', rnote='ปิดเอง' where id='r2.s'`);
+});
+const rs = await item('r2.s');
+ok(rs.status === 'assigned' && rs.rres === '', 'owner who is also the assignee: own close is kept out, the sync does not fail');
+ok((await rows(U.pm, `select note from item_events where item_id='r2.s' and kind='recheck_conflict'`)).length === 1, 'and the refused close is in the history');
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -17,6 +17,7 @@ const FAKE = `
   function today(){return new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})}
   function status(it,keepFixed){
     if(it.res!=='fix'&&it.res!=='bad')return null;
+    if(it.status==='carried')return 'carried';
     if(keepFixed&&it.status==='fixed')return 'fixed';
     return it.rres==='ok'?'approved':it.rres==='bad'?'rejected':it.assignee_id?'assigned':'open';
   }
@@ -40,11 +41,20 @@ const FAKE = `
     insertHeader:function(row){log('insertHeader');if(row.owner_id!==ME)return Promise.reject(new Error('rls'));var r=c(row);r.rev=0;r.updated_at=now();S.insp[r.id]=r;return Promise.resolve(null)},
     updateHeader:function(id,p){log('updateHeader');var h=S.insp[id];if(!h||h.owner_id!==ME)return Promise.resolve([]);Object.assign(h,c(p));h.rev++;h.updated_at=now();return Promise.resolve([{id:id}])},
     deleteHeader:function(id){var h=S.insp[id];if(h&&h.owner_id===ME){delete S.insp[id];Object.keys(S.items).forEach(function(k){if(S.items[k].inspection_id===id)delete S.items[k]})}return Promise.resolve(null)},
-    insertItems:function(rows){log('insertItems');rows.forEach(function(r){var h=S.insp[r.inspection_id];if(!h||h.owner_id!==ME)throw new Error('rls');var it=c(r);it.project_id=h.project_id;it.rchk_at=(it.rres==='ok'||it.rres==='bad')?now():null;it.status=status(it);S.items[it.id]=it});return Promise.resolve(null)},
+    insertItems:function(rows){log('insertItems');rows.forEach(function(r){var h=S.insp[r.inspection_id];if(!h||h.owner_id!==ME)throw new Error('rls');var it=c(r);it.project_id=h.project_id;it.rchk_at=(it.rres==='ok'||it.rres==='bad')?now():null;it.status=status(it);
+      /* 007: carry the same defect into the follow-up */
+      it.defect_id=it.defect_id||it.id;it.round=1;var src=it.carried_from&&S.items[it.carried_from];
+      if(src&&src.status!=='carried'&&src.status!=='approved'){it.defect_id=src.defect_id||src.id;it.round=(src.round||1)+1;src.status='carried';src.carried_to=it.id}else it.carried_from=null;
+      S.items[it.id]=it});return Promise.resolve(null)},
+    assignItem:function(id,user,due){log('assignItem');var it=S.items[id];if(!it)return Promise.resolve('gone');if(S.noAssign)return Promise.reject(new Error('no permission to assign'));
+      it.assignee_id=user;it.due_date=due||null;it.status=status(it);return Promise.resolve('ok')},
     updateItem:function(id,p){log('updateItem:'+Object.keys(p).join('+'));var it=S.items[id];if(!it||S.insp[it.inspection_id].owner_id!==ME)return Promise.resolve([]);
+      if(it.status==='carried'){['rres','rnote','rdate','assignee_id','due_date'].forEach(function(k){delete p[k]})}
       var before=it.rres;Object.assign(it,c(p));if('rres' in p&&p.rres!==before&&(p.rres==='ok'||p.rres==='bad'))it.rchk_at=now();it.status=status(it,!('rres' in p));return Promise.resolve([{id:id}])},
     deleteItems:function(ids){ids.forEach(function(id){delete S.items[id]});return Promise.resolve(null)},
     recheck:function(id,res,note,after,seen){log('recheck');var it=S.items[id];if(!it)return Promise.resolve('gone');
+      if(it.status==='carried')return Promise.resolve('carried');
+      if(it.assignee_id===ME)return Promise.reject(Object.assign(new Error('the person who fixed an item cannot close it'),{code:'P0001'}));
       if((it.rchk_at||null)!==(seen||null)){S.events.push({kind:'recheck_conflict',item:id,res:res,note:note});return Promise.resolve('conflict')}
       it.rres=res;it.rnote=note||'';it.rdate=today();it.after=it.after.concat(after||[]);it.rchk_at=now();it.status=status(it);S.events.push({kind:'recheck',item:id,res:res});return Promise.resolve('ok')},
     reportFixed:function(id,after,note){log('reportFixed');var it=S.items[id];if(!it)return Promise.resolve('gone');
@@ -82,7 +92,7 @@ const FAKE = `
     ws:sessionStorage.getItem('fk-no006')==='1'?undefined:(function(){
       function W(){S.w=S.w||{chs:{},msgs:[],roles:null,reads:{},plan:{},bl:[],cm:{},audit:[],code:'SCC-4K7',joined:true,co:{name:'บริษัท ทดสอบ',plan:'team',standards:['รายการประกอบแบบของโครงการ','มยผ.','วสท.']},my:{p1:['qc']},access:{}};
         if(!S.w.roles)S.w.roles=[{id:'owner',name:'เจ้าของ',color:'#B42318',position:100,base:'pm',perms:['*'],builtin:true},{id:'pm',name:'ผู้จัดการโครงการ',color:'#4A2F86',position:80,base:'pm',perms:['*'],builtin:true},
-          {id:'qc',name:'QC',color:'#1F5FA8',position:60,base:'foreman',perms:['ins_view','ins_create','ins_recheck','ins_assign','ch_post','req_answer','pl_progress'],builtin:true},
+          {id:'qc',name:'QC',color:'#1F5FA8',position:60,base:'foreman',perms:['ins_view','ins_create','ins_recheck','ins_assign','ins_fix','ch_post','req_answer','req_create','pl_progress'],builtin:true},
           {id:'headman',name:'หัวหน้าช่าง',color:'#B26B00',position:40,base:'headman',perms:['ins_view','ins_fix','ch_post','req_create','pl_progress'],builtin:true},{id:'everyone',name:'ทุกคน',color:'#5B6B7F',position:0,base:'viewer',perms:['ins_view'],builtin:true}];
         return S.w}
       function perms(p){var w=W(),ids=w.my[p]||[],o=[];ids.forEach(function(id){var r=w.roles.filter(function(x){return x.id===id})[0];if(r)o=o.concat(r.perms)});return o}

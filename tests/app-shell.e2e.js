@@ -161,6 +161,19 @@ const ONLINE = MODE !== 'offline';
   }
   ok(await S(() => getComputedStyle(document.querySelector('.qa-aside')).backgroundColor === 'rgb(27, 34, 44)'), 'desktop uses the dark design palette');
 
+  if (MODE === 'offline') {
+    console.log('\n[renaming a zone keeps its reports and items]');
+    await hash('#/cs/' + decodeURIComponent(ch2.replace('#/c/', '')));
+    await page.fill('#qa-main input[aria-label="ชื่อชั้นหรือโซน"]', 'ชั้น 2A');
+    await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(900);
+    const ch2a = await chHref('ชั้น 2A');
+    ok(!!ch2a && !(await S(() => [...document.querySelectorAll('.qa-ch')].some(a => /^#ชั้น 2(?!A)/.test(a.textContent.trim())))), 'zone renamed in the list');
+    await hash(ch2a);
+    ok((await mainText()).includes('SH-1'), 'the report stays in the renamed zone');
+    ok(await until(() => [...document.querySelectorAll('.qa-aside .qa-post')].some(b => /เสา C-3/.test(b.textContent))), 'its open item stays in the zone panel');
+    ok(!(await S(() => [...document.querySelectorAll('.qa-ch')].some(a => /ไม่ระบุโซน/.test(a.textContent)))), 'nothing falls into "ไม่ระบุโซน"');
+  }
+
   console.log('\n[phone layout]');
   await page.setViewportSize({ width: 390, height: 844 }); await hash('#/');
   ok(await S(() => getComputedStyle(document.querySelector('.qa-nav')).display !== 'none'), 'bottom nav on phone');
