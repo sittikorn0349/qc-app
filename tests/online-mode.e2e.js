@@ -33,7 +33,7 @@ const FAKE = `
   window.__qcOnlineApi={
     session:function(){return Promise.resolve({user:{id:ME,email:'foreman@example.com',user_metadata:{full_name:'Foreman Test'}}})},
     signIn:function(){return Promise.resolve()},signOut:function(){return Promise.resolve()},
-    myProjects:function(){return Promise.resolve([{id:'p1',name:'Tower A',site:'Bangna',categories:[],role:'foreman',zones:S.zones||[]}])},
+    myProjects:function(){return Promise.resolve([{id:'p1',name:'Tower A',site:'Bangna',categories:[],role:'foreman',zones:S.zones||[]}].concat((S.newProjects||[]).filter(function(p){return (S.members||{})[p.id]})))},
     myProfile:function(){return Promise.resolve({org_role:'staff'})},
     inspections:function(f){log('inspections');return Promise.resolve(Object.values(S.insp).filter(function(h){
       return (!f.id||h.id===f.id)&&(!f.project||h.project_id===f.project)&&(!f.owner||h.owner_id===f.owner)&&(!f.notOwner||h.owner_id!==f.notOwner)}).map(c))},
@@ -69,8 +69,8 @@ const FAKE = `
     remove:function(path){delete S.blobs[path];return Promise.resolve(null)},
     profiles:function(ids){return Promise.resolve(ids.map(function(id){return {id:id,display_name:id===OTHER?'PM สมชาย':id===HM?'เฮดแมน สมศักดิ์':'Foreman Test',email:''}}))},
     profileByEmail:function(){return Promise.resolve(null)},members:function(){return Promise.resolve([{user_id:ME,role:'foreman'},{user_id:OTHER,role:'pm'},{user_id:HM,role:'headman'}])},
-    addMember:function(){return Promise.resolve(null)},removeMember:function(){return Promise.resolve(null)},
-    createProject:function(){return Promise.reject(new Error('no'))},
+    addMember:function(p,u,role){S.members=S.members||{};S.members[p]=role;return Promise.resolve(null)},removeMember:function(){return Promise.resolve(null)},
+    createProject:function(name,site){S.newProjects=S.newProjects||[];var p={id:'pn'+S.newProjects.length,name:name,site:site||'',categories:[],role:'pm',zones:[]};S.newProjects.push(p);return Promise.resolve({id:p.id})},
     /* 005: form documents / templates / zones; sessionStorage fk-no005=1 simulates a server without the migration */
     formDocs:function(p){if(sessionStorage.getItem('fk-no005')==='1')return Promise.reject({code:'PGRST205',message:"Could not find the table 'public.form_docs' in the schema cache"});log('formDocs');return Promise.resolve(Object.values(S.fdocs||{}).filter(function(r){return r.project_id===p}).map(c))},
     putFormDoc:function(r){if(sessionStorage.getItem('fk-no005')==='1')return Promise.reject({code:'PGRST205',message:'form_docs'});log('putFormDoc');S.fdocs=S.fdocs||{};var ex=S.fdocs[r.id];if(ex&&ex.owner_id!==ME)return Promise.resolve([]);var x=c(r);x.owner_id=ME;S.fdocs[r.id]=x;return Promise.resolve([{id:r.id}])},

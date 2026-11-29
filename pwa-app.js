@@ -313,6 +313,11 @@
     setTimeout(function(){name.focus()},0);return f;
   }
   /* channel names are the project's zones: keep the location picker of the form in step */
+  /* the report form picks locations from 'qc-zones:<project>': keep it in step with the zone channels
+     (online, zones live as channels; the form used to show none — found in the live test) */
+  function zonesToForm(){var p=M.projects.filter(function(x){return x.id===M.project})[0];if(!p)return;
+    var z=M.channels.filter(function(c){return c.kind==='zone'}).map(function(c){return c.name});if(!z.length)return;
+    var cur=lsJ('qc-zones:'+p.name,[]);z.forEach(function(n){if(cur.indexOf(n)<0)cur.push(n)});lsSJ('qc-zones:'+p.name,cur)}
   function syncZones(add){
     var p=M.projects.filter(function(x){return x.id===M.project})[0];if(!p)return;
     var z=M.channels.filter(function(c){return c.kind==='zone'}).map(function(c){return c.name});if(add&&z.indexOf(add)<0)z.push(add);
@@ -534,7 +539,7 @@
       feed.querySelectorAll('.qa-x').forEach(function(n){n.remove()});
       var all=entries.concat((msgs||[]).map(function(m){return {t:m.created_at,m:m}})).sort(function(a,b){return String(a.t).localeCompare(String(b.t))});
       var lastDay='';
-      if(!all.length)feed.appendChild(el('p',{class:'qa-empty qa-x'},c.kind==='announce'?'ยังไม่มีประกาศ':'ยังไม่มีรายงานในโซนนี้ · กด “สร้างรายงาน” เพื่อเริ่มตรวจ หรือพิมพ์คุยกับทีมด้านล่าง'));
+      if(!all.length)feed.appendChild(el('p',{class:'qa-empty qa-x'},c.kind==='announce'?'ยังไม่มีประกาศ':'ยังไม่มีรายงานในโซนนี้ · กด “+ รายงาน” เพื่อเริ่มตรวจ หรือพิมพ์คุยกับทีมด้านล่าง'));
       all.forEach(function(e){var day=fmtDay(e.t);if(day!==lastDay){feed.appendChild(el('div',{class:'qa-day qa-x'},day));lastDay=day}
         var n=e.d?repCard(e.d,chId):msgView(e.m);n.classList.add('qa-x');feed.appendChild(n)});
       if(!drawn){sc.scrollTop=sc.scrollHeight;drawn=true}
@@ -583,7 +588,7 @@
     var empty=el('p',{class:'qa-empty',hidden:true},'ไม่มีรายการที่ตรงกัน');list.appendChild(empty);
     function filt(){var v=si.value.trim().toLowerCase();sticky.zq=si.value;sticky.zfCh=chId;var k=0;cards.forEach(function(c_){var on=!v||c_.t.indexOf(v)>=0;c_.n.hidden=!on;if(on)k++});empty.hidden=k>0}
     si.addEventListener('input',filt);filt();
-    if(!shown.length){empty.hidden=false;empty.textContent=its.length?'ไม่มีรายการในกลุ่มนี้':'ยังไม่มีจุดตรวจในโซนนี้ · กด “สร้างรายงาน” เพื่อเริ่มตรวจ'}
+    if(!shown.length){empty.hidden=false;empty.textContent=its.length?'ไม่มีรายการในกลุ่มนี้':'ยังไม่มีจุดตรวจในโซนนี้ · กด “+ รายงาน” เพื่อเริ่มตรวจ'}
     var sel=list.querySelector('.qa-post.sel');if(sel)setTimeout(function(){sel.scrollIntoView({block:'nearest'})},0);
     if(!c.virtual&&W.replies)W.replies(chId).then(function(n){REP[chId]=n||{};list.querySelectorAll('.qa-post').forEach(function(p_){var k=p_.getAttribute('data-sid'),r=(n||{})[k]||0;var e=p_.querySelector('.rp');if(e)e.lastChild.textContent=String(r);var sy=p_.querySelector('.sy');if(sy)sy.hidden=!(n||{})['~'+k]})}).catch(function(){});
   }
@@ -1650,7 +1655,7 @@
   }
   function reloadChannels(soft){
     if(legacyMode()){M.legacy=true;M.channels=legacyChannels();render(soft);return Promise.resolve()}
-    return Promise.resolve(M.project?W.channels(M.project):[]).then(function(cs){M.channels=(cs||[]).slice().sort(function(a,b){return (a.kind==='announce'?-1:0)-(b.kind==='announce'?-1:0)||(a.position||0)-(b.position||0)});render(soft)}).catch(function(){});
+    return Promise.resolve(M.project?W.channels(M.project):[]).then(function(cs){M.channels=(cs||[]).slice().sort(function(a,b){return (a.kind==='announce'?-1:0)-(b.kind==='announce'?-1:0)||(a.position||0)-(b.position||0)});if(ONLINE)zonesToForm();render(soft)}).catch(function(){});
   }
   function reloadAll(){
     return Promise.all([

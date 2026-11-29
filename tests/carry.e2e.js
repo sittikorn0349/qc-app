@@ -94,6 +94,11 @@ const OFFLINE = process.argv[3] === 'offline';
     ok(await until(() => /มอบหมายงานไม่สำเร็จ: ยศของคุณไม่มีสิทธิ์มอบหมายงาน/.test(document.body.textContent)), 'server refusal shown in plain Thai');
   }
 
+  if (!OFFLINE) {
+    console.log('\n[a project made in the new screens is visible to the person who made it]');
+    const np = await S(() => window.__qcWS.createProject('โครงการใหม่ทดสอบ', '').then(r => ({ id: r.id, listed: window.__qcWS.projects().some(p => p.id === r.id) })));
+    ok(np.listed, 'creator is the PM and the project is listed');
+  }
   ok(!errs.length, 'no console errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   console.log(`\n${pass} passed, ${fail} failed`);
   await browser.close();
