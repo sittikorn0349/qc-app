@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="th"><head><meta charset="utf-8">
+<meta name="qc-ver" content="qc-v26"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1044,6 +1045,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     return flush().then(function(){return lastErr?false:drain()});
   }
   document.addEventListener('visibilitychange',function(){if(document.hidden)flush()});
+  window.__qcFlush=function(){try{flush()}catch(e){}};
 
   /* ---------- asset housekeeping ---------- */
   function queueDel(id){if(id)pendDel[id]=1}
@@ -3369,5 +3371,20 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
 <link rel="stylesheet" href="./pwa-app.css">
 <script src="./pwa-plan.js"></script>
 <script src="./pwa-app.js"></script>
-<script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})})</script>
+<script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){
+  var had=!!navigator.serviceWorker.controller,shown=false;
+  navigator.serviceWorker.register('./sw.js').then(function(reg){
+    /* look for a new version when the app comes back to the front */
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)reg.update().catch(function(){})});
+  }).catch(function(){});
+  /* a new version took over: this page still runs the old files. Reload when the app is in the background,
+     or now if the person taps the note — never in the middle of typing */
+  navigator.serviceWorker.addEventListener('controllerchange',function(){
+    if(!had||shown){had=true;return}shown=true;
+    var go=function(){try{if(window.__qcFlush)window.__qcFlush()}catch(e){}setTimeout(function(){location.reload()},300)};
+    var b=document.createElement('button');b.type='button';b.className='qc-update';b.textContent='มีแอปรุ่นใหม่ · แตะเพื่อโหลดใหม่';b.addEventListener('click',go);document.body.appendChild(b);
+    document.addEventListener('visibilitychange',function(){if(document.hidden)go()});
+  });
+})</script>
+<style>.qc-update{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:9999;min-height:44px;padding:0 18px;border:0;border-radius:22px;background:#0B1F3A;color:#fff;font:inherit;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.3)}</style>
 </body></html>

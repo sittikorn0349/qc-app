@@ -332,3 +332,4 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 .qp-sb::after{right:0;border-left:6px solid transparent}
 .qp-sb i{height:6px;bottom:auto;background:#5B8FD0}
 @media (max-width:760px){body:not(.qc-home-on) .wrap{padding-bottom:84px}}
+.qc-errnote{position:fixed;left:50%;transform:translateX(-50%);bottom:max(90px,calc(env(safe-area-inset-bottom) + 80px));z-index:9998;max-width:min(92vw,520px);padding:10px 14px;border-radius:10px;background:#7A1F1A;color:#fff;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.3)}

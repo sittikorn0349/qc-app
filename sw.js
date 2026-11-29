@@ -1,6 +1,8 @@
-var V='qc-v25',FONTS='qc-fonts-v1';
+var V='qc-v26',FONTS='qc-fonts-v1';
 var SHELL=['./','./index.html','./manifest.webmanifest','./pwa-util.js','./pwa-shell.js','./pwa-shell-online.js','./libs/supabase.min.js','./pwa-extras.js','./pwa-send.js','./pwa-home.js','./pwa-forms.js','./pwa-plan.js','./pwa-app.js','./pwa-app.css','./share-test.html','./libs/jspdf.umd.min.js','./libs/html2canvas.min.js','./libs/pdfjs/pdf.min.js','./libs/pdfjs/pdf.worker.min.js','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
-self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(SHELL)}).then(function(){return self.skipWaiting()}))});
+/* one version = one coherent set of files: fetched past the browser's HTTP cache, so a new version never
+   picks up an old copy of some file (mixed versions were a source of odd behaviour after updates) */
+self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(SHELL.map(function(u){return new Request(u,{cache:'reload'})}))}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!==V&&k!==FONTS}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}))});
 function idb(){return new Promise(function(res,rej){var r=indexedDB.open('qc-offline',1);
   r.onupgradeneeded=function(){var d=r.result;if(!d.objectStoreNames.contains('docs'))d.createObjectStore('docs',{keyPath:'path'});if(!d.objectStoreNames.contains('blobs'))d.createObjectStore('blobs')};
@@ -14,13 +16,12 @@ self.addEventListener('fetch',function(e){
     return;
   }
   if(u.origin===location.origin){
-    var stat=/\/(libs|icons)\//.test(u.pathname);
-    e.respondWith(caches.match(req,{ignoreSearch:true}).then(function(hit){
-      var net=fetch(req).then(function(r){if(r&&r.ok){var c=r.clone();caches.open(V).then(function(ca){ca.put(req,c)})}return r});
-      if(hit&&stat){net.catch(function(){});return hit}
-      if(!hit)return net.catch(function(){return req.mode==='navigate'?caches.match('./index.html'):Response.error()});
-      /* app files: take the fresh copy when online (so updates show at once); fall back to the cached one when offline or slow (3 s) */
-      return Promise.race([net.catch(function(){return hit}),new Promise(function(r){setTimeout(function(){r(hit)},3000)})]);
+    e.respondWith(caches.open(V).then(function(c){return c.match(req,{ignoreSearch:true})}).then(function(hit){
+      var net=hit?null:fetch(req).then(function(r){if(r&&r.ok&&r.type==='basic'){var c=r.clone();caches.open(V).then(function(ca){ca.put(req,c)})}return r});
+      /* app files come from this version's cache, all together; a new version arrives as a new service worker
+         (the page then offers to reload). Files not in the cache come from the network. */
+      if(hit)return hit;
+      return net.catch(function(){return req.mode==='navigate'?caches.match('./index.html'):Response.error()});
     }));
     return;
   }

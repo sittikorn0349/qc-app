@@ -226,6 +226,15 @@ const ONLINE = MODE !== 'offline';
     await hash('#/'); await page.waitForTimeout(400);
     ok(await S(() => location.hash === '#/overview'), 'desktop home opens the project overview');
   }
+  console.log('\n[stability: background refreshes]');
+  await hash('#/plan'); await page.waitForTimeout(2500);
+  const before = await S(() => { window.__mark = document.querySelector('#qa-main').lastElementChild; const g = document.querySelector('.qp'); if (!g) return null; g.scrollLeft = 120; g.scrollTop = 0; return g.scrollLeft; });
+  await page.waitForTimeout(300);
+  await S(() => { window.dispatchEvent(new Event('qc-sync')); window.dispatchEvent(new Event('qc-change')); });
+  await page.waitForTimeout(700);
+  ok(await S(() => !!window.__mark && document.querySelector('#qa-main').lastElementChild === window.__mark), 'a refresh with nothing new does not redraw the page');
+  await S(() => window.__qcApp.render()); await page.waitForTimeout(1200);
+  ok(before == null || await S((b) => Math.abs(document.querySelector('.qp').scrollLeft - b) < 2, before), 'the Gantt stays where it was after a redraw');
   console.log('\n[phone layout]');
   await page.setViewportSize({ width: 390, height: 844 }); await hash('#/');
   ok(await S(() => getComputedStyle(document.querySelector('.qa-nav')).display !== 'none'), 'bottom nav on phone');
