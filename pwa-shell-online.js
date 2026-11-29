@@ -130,6 +130,8 @@
         assign:function(row){return sb.from('plan_commitments').insert(row).then(chk)},
         answer:function(t,w,st,why,pct){return sb.rpc('answer_commitment',{t:t,w:w,st:st,why:why||'',progress:pct==null?null:pct}).then(chk)},
         setProject:function(p,patch){return sb.from('projects').update(patch).eq('id',p).then(chk)},
+        projectCalendar:function(p){return sb.rpc('project_calendar',{p:p}).then(chk)},
+        setProjectCalendar:function(p,c){return sb.rpc('set_project_calendar',{p:p,cal:c}).then(chk)},
         share:function(path,blob,days,row){
           return sb.storage.from('shares').upload(path,blob,{contentType:'application/pdf',upsert:true}).then(chk)
             .then(function(){return sb.storage.from('shares').createSignedUrl(path,Math.max(60,Math.round(days*86400)))}).then(chk)
@@ -1466,6 +1468,7 @@
      messages go through their own outbox (client_id = idempotent resend). ---------- */
   var WS=api.ws||null,wsNo=false;
   function wsKey(k){return 'qc-wsc:'+UID+':'+k}
+  var PLAN008=null;   /* does the server have the 008 plan columns? null = not known yet */
   function cached(k,fn){
     if(!WS||wsNo)return Promise.resolve(JSON.parse(lsGet(wsKey(k))||'null'));
     return fn().then(function(v){try{lsSet(wsKey(k),JSON.stringify(v))}catch(e){}return v},function(e){
@@ -1534,8 +1537,23 @@
     replies:function(ch){return cached('rp:'+ch,function(){return WS.replies(ch)}).then(function(rows){var n={};(rows||[]).forEach(function(r){n[r.item_id]=(n[r.item_id]||0)+1});
       msgQ().forEach(function(m){if(m.item_id&&m.channel_id===ch){n[m.item_id]=(n[m.item_id]||0)+1;n['~'+m.item_id]=1}});return n})},
     itemEvents:function(ids){return cached('ev:'+ids.join(',').slice(0,120),function(){return WS.itemEvents(ids)})},
-    plan:function(p){p=p||CUR;return cached('plan:'+p,function(){return WS.plan(p)})},
-    savePlanTask:function(r){return WS.savePlanTask(Object.assign({project_id:CUR},r))},deletePlanTask:function(id){return WS.deletePlanTask(id)},
+    /* plan rows: new fields go to their own columns (008) or ride inside preds on an older server */
+    plan:function(p){p=p||CUR;return cached('plan:'+p,function(){return WS.plan(p)}).then(function(rows){
+      return (rows||[]).filter(function(r){return String(r.id).indexOf('pcal_')!==0}).map(window.QCPlan?QCPlan.unpack:function(r){return r})})},
+    savePlanTask:function(r){var row=Object.assign({project_id:CUR},r),Q=window.QCPlan;
+      if(!Q)return WS.savePlanTask(row);
+      if(PLAN008===false)return WS.savePlanTask(Q.pack(row));
+      return WS.savePlanTask(row).then(function(x){PLAN008=true;return x},function(e){
+        if(/lvl|cons|astart|afinish|column/i.test((e&&(e.message||e.code))||'')){PLAN008=false;return WS.savePlanTask(Q.pack(row))}throw e})},
+    /* the working calendar (Mon–Sat + Thai holidays by default) */
+    calendar:function(p){p=p||CUR;return cached('cal:'+p,function(){
+      return (WS.projectCalendar?WS.projectCalendar(p):Promise.reject(new Error('no rpc'))).then(function(c){return c||null},function(){return null}).then(function(c){
+        if(c)return c;return WS.plan(p).then(function(rows){var row=(rows||[]).filter(function(r){return r.id==='pcal_'+p})[0],c2=null;
+          (row&&row.preds||[]).forEach(function(e){if(e&&e.$cal)c2=e.$cal});return c2})})})},
+    setCalendar:function(c,p){p=p||CUR;
+      return (WS.setProjectCalendar?WS.setProjectCalendar(p,c):Promise.reject(new Error('function set_project_calendar not found'))).catch(function(e){
+        if(!/set_project_calendar|function|PGRST202/i.test((e&&(e.message||e.code))||''))throw e;
+        return WS.savePlanTask({id:'pcal_'+p,project_id:p,name:'ปฏิทินโครงการ',position:-1,dur:0,preds:[{$cal:c}]})})},deletePlanTask:function(id){return WS.deletePlanTask(id)},
     baselines:function(p){p=p||CUR;return cached('bl:'+p,function(){return WS.baselines(p)})},
     approveBaseline:function(p){return WS.approveBaseline(p||CUR)},
     commitments:function(ids){return cached('cm:'+CUR,function(){return WS.commitments(ids)})},

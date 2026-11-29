@@ -81,7 +81,7 @@ const ONLINE = MODE !== 'offline';
 
   console.log('\n[plan: task, hold point, baseline]');
   await hash('#/plan');
-  const canEdit = await S(() => [...document.querySelectorAll('#qa-main button')].some(b => b.textContent.includes('เพิ่มงาน')));
+  const canEdit = await S(() => !!document.querySelector('#qa-main button[aria-label^="เพิ่มงาน"]'));
   if (!ONLINE) {
     ok(canEdit, 'owner can add plan tasks');
     // make ชั้น 2 a hold point first
@@ -89,14 +89,50 @@ const ONLINE = MODE !== 'offline';
     await page.click('#qa-main [role="radio"]:has-text("H หยุดตรวจ")'); await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(700);
     ok(await S(() => [...document.querySelectorAll('.qa-ch')].some(a => /ชั้น 2/.test(a.textContent) && a.querySelector('.qa-tag.H'))), 'channel shows H tag');
     await hash('#/plan');
-    await page.click('#qa-main button:has-text("เพิ่มงาน")');
+    await page.click('#qa-main button[aria-label^="เพิ่มงาน"]');
     await page.fill('.qa-sheet input[aria-label="ชื่องาน"]', 'เทพื้นชั้น 3');
     await page.selectOption('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"]', { index: 1 });
     await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(700);
     ok((await mainText()).includes('เทพื้นชั้น 3'), 'task in the master plan');
     ok((await mainText()).includes('รอจุดหยุดตรวจ #ชั้น 2'), 'task held by the open hold point');
     await page.click('#qa-main button:has-text("อนุมัติแผนฐาน")'); await page.click('#qa-main button:has-text("อนุมัติแผนฐาน"), #qa-main button:has-text("กดอีกครั้ง")'); await page.waitForTimeout(700);
-    ok(/แผนฐานล่าสุด/.test(await mainText()), 'baseline approved');
+    ok(/เทียบแผนฐาน: ตรงแผน/.test(await mainText()), 'baseline approved');
+    /* MS Project-style scheduling */
+    const addTask = async (name, dur, preds) => {
+      await page.click('#qa-main button[aria-label^="เพิ่มงาน"]');
+      await page.fill('.qa-sheet input[aria-label="ชื่องาน"]', name);
+      await page.fill('.qa-sheet input[aria-label="ระยะเวลา (วันทำงาน)"]', String(dur));
+      if (preds) await page.fill('.qa-sheet input[aria-label="งานก่อนหน้า"]', preds);
+      await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(600);
+    };
+    const row = (name) => S(n => { const r = [...document.querySelectorAll('.qp-body .qp-row')].find(x => x.querySelector('.qp-c-name').textContent.includes(n)); return r && [...r.querySelectorAll('.qp-c')].map(c => c.textContent.trim()); }, name);
+    await page.click('#qa-main button:has-text("ปฏิทิน")');
+    await page.fill('.qa-sheet input[aria-label="วันเริ่มโครงการ"]', '2027-03-01');
+    await page.click('.qa-sheet button:has-text("บันทึกปฏิทิน")'); await page.waitForTimeout(700);
+    await addTask('ตั้งแบบหล่อ', 5);
+    const r1 = await row('ตั้งแบบหล่อ');
+    ok(r1 && r1[0] === '2' && /1 มี.ค. 70/.test(r1[3]) && /5 มี.ค. 70/.test(r1[4]), '5-day task from project start Mon 1 Mar → Fri 5 Mar: ' + (r1 || []).join(' | '));
+    await addTask('ผูกเหล็ก', 3, '2');
+    const r2 = await row('ผูกเหล็ก');
+    ok(r2 && /6 มี.ค. 70/.test(r2[3]) && /9 มี.ค. 70/.test(r2[4]), 'FS successor starts Saturday (Mon–Sat), skips Sunday: ' + (r2 || []).join(' | '));
+    await addTask('ตรวจก่อนเท', 0, '3');
+    const r3 = await row('ตรวจก่อนเท');
+    ok(r3 && /◆/.test(r3[1]) && /9 มี.ค. 70/.test(r3[4]), 'milestone sits on the finish day of its predecessor');
+    ok(await S(() => document.querySelectorAll('.qp-links path').length >= 2), 'link arrows drawn');
+    // indent rows 2–3 under a new summary row
+    await page.click('.qp-body .qp-row:has-text("ตั้งแบบหล่อ")');
+    await page.click('#qa-main button[aria-label^="ย่อหน้า"]'); await page.waitForTimeout(700);
+    const rs = await row('ตั้งแบบหล่อ');
+    ok(rs && rs[0] === '1.1', 'indent makes it a sub-task (outline 1.1): ' + (rs || []).join(' | '));
+    ok(await S(() => !!document.querySelector('.qp-body .qp-row.sum')), 'row above became a summary task');
+    // a holiday moves dates
+    await page.click('#qa-main button:has-text("ปฏิทิน")');
+    await page.fill('.qa-sheet input[aria-label="วันหยุดเพิ่ม"]', '2027-03-03');
+    await page.click('.qa-sheet button:has-text("เพิ่มวันหยุด")');
+    await page.click('.qa-sheet button:has-text("บันทึกปฏิทิน")'); await page.waitForTimeout(700);
+    const r4 = await row('ตั้งแบบหล่อ');
+    ok(r4 && /6 มี.ค. 70/.test(r4[4]), 'project holiday pushes the finish a day: ' + (r4 || []).join(' | '));
+    ok(/ช้ากว่า/.test(await mainText()), 'variance against the baseline shown');
     await hash('#/plan/week'); ok(/การมอบงานและรับปากใช้ได้ในโหมดออนไลน์/.test(await mainText()), 'week view explains online-only commitments');
   } else {
     ok(!canEdit, 'QC role cannot edit the plan (no pl_edit)');

@@ -462,5 +462,24 @@ await as(U.foreman, async () => {
 const rs = await item('r2.s');
 ok(rs.status === 'assigned' && rs.rres === '', 'owner who is also the assignee: own close is kept out, the sync does not fail');
 ok((await rows(U.pm, `select note from item_events where item_id='r2.s' and kind='recheck_conflict'`)).length === 1, 'and the refused close is in the history');
+console.log('\n[008 plan schedule]');
+const t8 = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, cons, astart, preds) values ('p1','งานหลัก',0,0,'{"type":"ASAP"}',null,'[]') returning id`)).id;
+await as(U.pm, () => q(`insert into plan_tasks(project_id, name, dur, lvl, cons, astart, preds) values ('p1','ย่อย',5,1,'{"type":"SNET","date":"2027-03-01"}','2027-03-01','[{"id":"${t8}","type":"SF","lag":-2}]')`));
+const r8 = await one(U.pm, `select lvl, cons->>'type' c, astart::text a, preds->0->>'type' ty from plan_tasks where name='ย่อย'`);
+ok(r8.lvl === 1 && r8.c === 'SNET' && r8.a === '2027-03-01' && r8.ty === 'SF', 'outline level, constraint, actual start and SF link stored');
+await fails(U.foreman, `select set_project_calendar('p1','{"work":[1,2,3,4,5]}')`, [], 'calendar needs pl_edit');
+await as(U.pm, () => q(`select set_project_calendar('p1','{"work":[1,2,3,4,5,6],"th":true}')`));
+ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6, 'members read the project calendar');
+{ // rows packed by a new client before 008 ran are unpacked by the migration's own statements
+  await as(U.pm, () => q(`insert into plan_tasks(id, project_id, name, dur, preds) values ('pk1','p1','แพ็ก',3,'[{"id":"${t8}","type":"FS","lag":0},{"$x":{"lvl":2,"cons":{"type":"MSO","date":"2027-04-01"},"astart":"2027-04-01"}}]')`));
+  await as(U.pm, () => q(`insert into plan_tasks(id, project_id, name, dur, position, preds) values ('pcal_p1','p1','ปฏิทินโครงการ',0,-1,'[{"$cal":{"work":[1,2,3,4,5],"th":false}}]')`));
+  const fs_ = await import('fs');
+  const sql = fs_.readFileSync(process.env.MIG_DIR + '/20261201000008_plan_schedule.sql', 'utf8');
+  const unpack = sql.slice(sql.indexOf('update public.plan_tasks t set'), sql.indexOf('-- editors of the plan'));
+  await as(null, () => db.exec(unpack.replace("where p.calendar is null and", "where (p.calendar is null or true) and")));
+  const pk = await one(U.pm, `select lvl, cons->>'type' c, astart::text a, jsonb_array_length(preds) n from plan_tasks where id='pk1'`);
+  ok(pk.lvl === 2 && pk.c === 'MSO' && pk.a === '2027-04-01' && pk.n === 1, 'packed fields unpacked into columns, link kept');
+  ok((await one(U.pm, `select project_calendar('p1') c`)).c.work.length === 5 && !(await rows(U.pm, `select 1 from plan_tasks where id='pcal_p1'`)).length, 'hidden calendar row moved to the project');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
