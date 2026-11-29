@@ -45,7 +45,7 @@
   function fmtDay(iso){var d=new Date(iso);if(isNaN(d))return '';var t=new Date();var y=new Date(Date.now()-864e5);
     if(d.toDateString()===t.toDateString())return 'วันนี้';if(d.toDateString()===y.toDateString())return 'เมื่อวาน';
     return d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})}
-  function fmtDate(iso){if(!iso)return '';var d=new Date(iso);return isNaN(d)?iso:d.toLocaleDateString('th-TH',{day:'numeric',month:'short'})}
+  function fmtDate(iso){if(!iso)return '';var d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso)?iso+'T00:00:00':iso);return isNaN(d)?iso:d.toLocaleDateString('th-TH',{day:'numeric',month:'short'})}
   function lsJ(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
   function lsSJ(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
   function uid(p){return (p||'')+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
@@ -119,6 +119,7 @@
       approveBaseline:function(){var p=api.project(),a=lsJ(P+'bl:'+p,[]);a.unshift({id:a.length+1,approved_by:'me',approved_at:new Date().toISOString(),snapshot:lsJ(P+'plan:'+p,[])});lsSJ(P+'bl:'+p,a.slice(0,5));return Promise.resolve(a[0].id)},
       commitments:function(){return Promise.resolve([])},assign:function(){return Promise.reject(new Error('การมอบงานในแผนใช้ได้ในโหมดออนไลน์'))},
       answer:function(){return Promise.reject(new Error('ใช้ได้ในโหมดออนไลน์'))},
+      calendar:function(p){return Promise.resolve(lsJ(P+'cal:'+(p||api.project()),null))},setCalendar:function(c){lsSJ(P+'cal:'+api.project(),c);return Promise.resolve()},
       setProject:function(patch){var p=api.project();var o=lsJ(P+'proj:'+p,{});lsSJ(P+'proj:'+p,Object.assign(o,patch));return Promise.resolve()},
       projectSettings:function(){return lsJ(P+'proj:'+api.project(),{})},
       share:function(){return Promise.reject(new Error('ลิงก์ให้คนนอกใช้ได้ในโหมดออนไลน์ · ใช้ “ไฟล์ ZIP” หรือ “บันทึก PDF” แทน'))},
@@ -1142,139 +1143,356 @@
       pad.append(el('div',{class:'qa-sec'},el('span',null,'คนที่มีงานเลยกำหนด')),pc)}
   };
 
-  /* ---------- plan (D-Plan / M40): master, 3-week look-ahead, this week ---------- */
+  /* ---------- plan (docs/PLAN-SCHEDULE.md): table + Gantt like Microsoft Project, on a working-day calendar ---------- */
   function dIso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
   function dAdd(iso,n){var d=new Date(iso+'T00:00:00');d.setDate(d.getDate()+n);return dIso(d)}
   function dDiff(a,b){return Math.round((new Date(a+'T00:00:00')-new Date(b+'T00:00:00'))/864e5)}
   function monday(iso){var d=new Date((iso||today())+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return dIso(d)}
-  /* simple CPM over calendar days: FS/SS/FF with lag; the planned start is a "start no earlier than" */
-  function cpm(ts){
-    var by={},order=[],seen={},onStack={};ts.forEach(function(t){by[t.id]=t});
-    function visit(t){if(seen[t.id])return;if(onStack[t.id])return;onStack[t.id]=1;(t.preds||[]).forEach(function(p){if(by[p.id])visit(by[p.id])});onStack[t.id]=0;seen[t.id]=1;order.push(t)}
-    ts.forEach(visit);
-    var R={};
-    order.forEach(function(t){var es=t.start||today(),d=Math.max(0,+t.dur||0);
-      (t.preds||[]).forEach(function(p){var q=R[p.id];if(!q)return;var lag=+p.lag||0;
-        if(p.type==='SS')es=maxD(es,dAdd(q.es,lag));else if(p.type==='FF')es=maxD(es,dAdd(q.ef,lag-d));else es=maxD(es,dAdd(q.ef,lag))});
-      R[t.id]={es:es,ef:dAdd(es,d),dur:d}});
-    var end=order.reduce(function(m,t){return maxD(m,R[t.id].ef)},today());
-    order.slice().reverse().forEach(function(t){var r=R[t.id],lf=end;
-      ts.forEach(function(s){(s.preds||[]).forEach(function(p){if(p.id!==t.id||!R[s.id]||R[s.id].ls==null)return;var lag=+p.lag||0,q=R[s.id];
-        var v=p.type==='SS'?dAdd(q.ls,-lag+r.dur):p.type==='FF'?dAdd(q.lf,-lag):dAdd(q.ls,-lag);if(v<lf)lf=v})});
-      r.lf=lf;r.ls=dAdd(lf,-r.dur);r.float=dDiff(r.ls,r.es);r.crit=r.float<=0});
-    return {R:R,end:end};
+  var QP=window.QCPlan;
+  /* project calendar settings: {work:[1..6], th:true, off:[{d,n}], on:[dates], start} */
+  function calConf(c){c=c||{};return {work:Array.isArray(c.work)&&c.work.length?c.work:[1,2,3,4,5,6],th:c.th!==false,off:(c.off||[]).filter(function(x){return x&&x.d}),on:(c.on||[]).slice(),start:c.start||''}}
+  function calOf(c){c=calConf(c);var hol=c.th?Object.assign({},QP.TH_HOL):{};c.off.forEach(function(x){hol[x.d]=x.n||'วันหยุดโครงการ'});
+    try{return QP.Calendar({work:c.work,hol:hol,on:c.on})}catch(e){return QP.Calendar({})}}
+  function sortTs(ts){return (ts||[]).filter(function(t){return t&&String(t.id).indexOf('pcal_')!==0}).slice().sort(function(a,b){return (a.position||0)-(b.position||0)})}
+  /* one schedule for a task list (the baseline is scheduled on the same calendar) */
+  function sched(ts,conf){var c=calConf(conf);return QP.schedule(ts,{cal:calOf(c),start:c.start||undefined,status:today()})}
+  /* the plan, its latest baseline and the calendar, scheduled */
+  function planData(){
+    return Promise.all([W.plan(),W.baselines(),W.calendar?W.calendar():Promise.resolve(null)]).then(function(r){
+      var ts=sortTs(r[0]),bases=r[1]||[],base=bases[0]||null,conf=calConf(r[2]),S=sched(ts,conf);
+      var BS=base&&base.snapshot&&base.snapshot.length?sched(sortTs(base.snapshot.map(QP.unpack)),conf):null;
+      return {ts:ts,base:base,conf:conf,S:S,BS:BS};
+    });
   }
+  /* compatibility for the week view and the S-curve: R[id].es/ef/dur/float/crit */
+  function cpm(ts,conf){var S=sched(sortTs(ts),conf);Object.keys(S.R).forEach(function(k){S.R[k].float=S.R[k].tf});return {R:S.R,end:S.finish,S:S}}
   function maxD(a,b){return a>b?a:b}
   function heldBy(t){var c=t.hold_channel_id&&chById(t.hold_channel_id);if(!c)return null;var o=itemsIn(c.id).filter(function(x){return x.st.open});return o.length?{ch:c,n:o.length}:null}
-  function weightOf(t,mode){return mode==='days'?Math.max(1,+t.dur||1):(+t.weight||0)}
-  function plannedPct(ts,R,mode,at){var W_=0,P=0;ts.forEach(function(t){var w=weightOf(t,mode),r=R[t.id];if(!r)return;W_+=w;
-      var f=r.dur?Math.max(0,Math.min(1,dDiff(at,r.es)/r.dur)):(at>=r.es?1:0);P+=w*f});return W_?P/W_*100:0}
-  function actualPct(ts,mode){var W_=0,P=0;ts.forEach(function(t){var w=weightOf(t,mode);W_+=w;P+=w*(+t.pct||0)/100});return W_?P/W_*100:0}
+  function leafTs(ts,S){return ts.filter(function(t){return S.R[t.id]&&!S.R[t.id].sum})}
+  function weightOf(t,mode,S){return mode==='days'?Math.max(1,S&&S.R[t.id]?S.R[t.id].dur:(+t.dur||1)):(+t.weight||0)}
+  function plannedPct(ts,S,mode,at){var W_=0,P=0;leafTs(ts,S).forEach(function(t){var w=weightOf(t,mode,S);W_+=w;P+=w*S.frac(t.id,at)});return W_?P/W_*100:0}
+  function actualPct(ts,S,mode){var W_=0,P=0;leafTs(ts,S).forEach(function(t){var w=weightOf(t,mode,S);W_+=w;P+=w*(+t.pct||0)/100});return W_?P/W_*100:0}
   function planMode(){var p=M.projects.filter(function(x){return x.id===M.project})[0]||{};return lsJ('qa-wt:'+M.project,p.weighting||'boq')}
-  function scurve(ts,R,base,mode){
-    var all=ts.map(function(t){return R[t.id]}).filter(Boolean);if(!all.length)return null;
-    var s=all.reduce(function(m,r){return r.es<m?r.es:m},all[0].es),e=all.reduce(function(m,r){return r.ef>m?r.ef:m},all[0].ef),n=Math.max(1,dDiff(e,s));
-    var BR=null;if(base&&base.snapshot&&base.snapshot.length){BR=cpm(base.snapshot).R}
+  function scurve(D,mode){
+    var ts=D.ts,S=D.S;if(!leafTs(ts,S).length)return null;
+    var s=S.start,e=S.finish;if(D.BS){if(D.BS.start<s)s=D.BS.start;if(D.BS.finish>e)e=D.BS.finish}var n=Math.max(1,dDiff(e,s));
     var Wd=320,Hd=120,pts=[],bpts=[];
-    for(var i=0;i<=20;i++){var at=dAdd(s,Math.round(n*i/20));pts.push([i/20*Wd,Hd-plannedPct(ts,R,mode,at)/100*Hd]);if(BR)bpts.push([i/20*Wd,Hd-plannedPct(base.snapshot,BR,mode,at)/100*Hd])}
-    var tx=Math.max(0,Math.min(1,dDiff(today(),s)/n))*Wd,ty=Hd-actualPct(ts,mode)/100*Hd;
+    for(var i=0;i<=24;i++){var at=dAdd(s,Math.round(n*i/24));pts.push([i/24*Wd,Hd-plannedPct(ts,S,mode,at)/100*Hd]);if(D.BS)bpts.push([i/24*Wd,Hd-plannedPct(sortTs(D.base.snapshot.map(QP.unpack)),D.BS,mode,at)/100*Hd])}
+    var tx=Math.max(0,Math.min(1,dDiff(today(),s)/n))*Wd,ty=Hd-actualPct(ts,S,mode)/100*Hd;
     function path(a){return a.map(function(p,i){return (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ')}
-    var svg='<svg viewBox="-4 -4 '+(Wd+8)+' '+(Hd+8)+'" width="100%" height="140" role="img" aria-label="กราฟความคืบหน้าสะสม: แผน และ ทำได้จริง">'+
-      '<rect x="0" y="0" width="'+Wd+'" height="'+Hd+'" fill="#F6F8FA" stroke="#DDE3EA"/>'+
-      (BR?'<path d="'+path(bpts)+'" fill="none" stroke="#5B6B7F" stroke-width="2" stroke-dasharray="5 4"/>':'')+
-      '<path d="'+path(pts)+'" fill="none" stroke="#2F5D9A" stroke-width="2.5"/>'+
-      '<line x1="'+tx+'" x2="'+tx+'" y1="0" y2="'+Hd+'" stroke="#B26B00" stroke-width="1.5"/>'+
-      '<circle cx="'+tx+'" cy="'+ty+'" r="5" fill="#1E7A46"/></svg>';
-    var w=el('div');w.innerHTML=svg;return w.firstChild;
+    var NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','-4 -4 '+(Wd+8)+' '+(Hd+8));svg.setAttribute('role','img');
+    svg.setAttribute('aria-label','เส้นความคืบหน้า: แผน '+plannedPct(ts,S,mode,today()).toFixed(1)+'% ทำได้ '+actualPct(ts,S,mode).toFixed(1)+'%');svg.style.cssText='width:100%;max-width:520px;height:auto';
+    function add(tag,a){var x=document.createElementNS(NS,tag);Object.keys(a).forEach(function(k){x.setAttribute(k,a[k])});svg.appendChild(x);return x}
+    add('rect',{x:0,y:0,width:Wd,height:Hd,fill:'none',stroke:'currentColor','stroke-opacity':'.15'});
+    if(bpts.length)add('path',{d:path(bpts),fill:'none',stroke:'currentColor','stroke-opacity':'.45','stroke-dasharray':'4 3','stroke-width':'1.5'});
+    add('path',{d:path(pts),fill:'none',stroke:'#2F5D9A','stroke-width':'2'});
+    add('line',{x1:tx,y1:0,x2:tx,y2:Hd,stroke:'#C2372E','stroke-dasharray':'3 3'});
+    add('circle',{cx:tx,cy:ty,r:4,fill:'#E8590C'});
+    return el('div',null,svg,el('div',{style:'font-size:12px;color:var(--qa-mu)'},'เส้นน้ำเงิน = แผน'+(bpts.length?' · เส้นประ = แผนฐาน':'')+' · จุดส้ม = ทำได้จริงวันนี้'));
   }
   function progressCard(pad){
     var box=el('div',{class:'qa-card',style:'padding:12px 14px;display:flex;flex-direction:column;gap:8px'});pad.appendChild(box);
     box.appendChild(el('b',null,'ความคืบหน้าตามแผน'));
-    Promise.all([W.plan(),W.baselines()]).then(function(r){var ts=r[0]||[],base=(r[1]||[])[0];
+    planData().then(function(D){var ts=D.ts;
       if(!ts.length){box.appendChild(el('span',{style:'color:var(--qa-mu)'},'ยังไม่มีแผนงาน · เพิ่มได้ที่ “แผนงาน”'));return}
-      var mode=planMode(),C=cpm(ts),pl=plannedPct(ts,C.R,mode,today()),ac=actualPct(ts,mode),gap=ac-pl;
+      var mode=planMode(),pl=plannedPct(ts,D.S,mode,today()),ac=actualPct(ts,D.S,mode),gap=ac-pl;
       box.append(el('div',{style:'display:flex;gap:16px;flex-wrap:wrap'},el('span',null,'แผน ',el('b',null,pl.toFixed(1)+'%')),el('span',null,'ทำได้ ',el('b',null,ac.toFixed(1)+'%')),
         el('span',{style:'color:'+(gap<-5?'var(--qa-red)':gap<0?'var(--qa-ora)':'var(--qa-grn)')},(gap>=0?'เร็วกว่าแผน ':'ช้ากว่าแผน ')+Math.abs(gap).toFixed(1)+'%')),
-        el('span',{style:'font-size:12px;color:var(--qa-mu)'},'ถ่วงน้ำหนักด้วย'+(mode==='days'?'จำนวนวัน':'มูลค่าตาม BOQ')+(base?' · แผนฐานอนุมัติ '+fmtDate(base.approved_at):' · ยังไม่มีแผนฐาน')));
-      var sv=scurve(ts,C.R,base,mode);if(sv)box.appendChild(sv);
+        el('span',{style:'font-size:13px'},'คาดว่าเสร็จ '+fmtDate(D.S.finish)+(D.BS?' · แผนฐาน '+fmtDate(D.BS.finish)+(D.S.finish>D.BS.finish?' (ช้ากว่า '+(calOf(D.conf).diff(D.BS.finish,D.S.finish))+' วันทำงาน)':''):'')),
+        el('span',{style:'font-size:12px;color:var(--qa-mu)'},'ถ่วงน้ำหนักด้วย'+(mode==='days'?'จำนวนวันทำงาน':'มูลค่าตาม BOQ')+(D.base?' · แผนฐานอนุมัติ '+fmtDate(D.base.approved_at):' · ยังไม่มีแผนฐาน')));
+      var sv=scurve(D,mode);if(sv)box.appendChild(sv);
       box.appendChild(el('a',{href:'#/plan',class:'qa-btn sm'},'เปิดแผนงาน'));
     }).catch(function(){box.appendChild(el('span',{style:'color:var(--qa-mu)'},'โหลดแผนงานไม่สำเร็จ'))});
   }
+
+  /* --- the Gantt view --- */
+  var QP_ZOOM={day:{px:30,label:'วัน'},week:{px:12,label:'สัปดาห์'},month:{px:4,label:'เดือน'}};
+  var TH_MON=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'],TH_DOW=['อา','จ','อ','พ','พฤ','ศ','ส'];
+  function dObj(iso){return new Date(iso+'T00:00:00')}
+  function shortD(iso){if(!iso)return '';var d=dObj(iso);return d.getDate()+' '+TH_MON[d.getMonth()]+' '+String(d.getFullYear()+543).slice(-2)}
+  function qpState(){return lsJ('qa-qp:'+M.project,{zoom:'week',cols:'',fold:{},sel:''})}
+  function qpSave(st){lsSJ('qa-qp:'+M.project,st)}
+  /* descendants of a row (by outline) */
+  function blockOf(ts,i){var lv=+ts[i].lvl||0,j=i+1;while(j<ts.length&&(+ts[j].lvl||0)>lv)j++;return ts.slice(i,j)}
+  /* save the rows whose order or level changed */
+  function saveRows(rows){var p=Promise.resolve();rows.forEach(function(r){p=p.then(function(){return W.savePlanTask(r)})});return p}
+  function rowOf(t){return {id:t.id,name:t.name,wbs:t.wbs||'',start:t.start||null,dur:Math.max(0,Math.round(+t.dur||0)),weight:+t.weight||0,pct:+t.pct||0,preds:(t.preds||[]).filter(function(p){return p&&!p.$x}),
+    channel_id:t.channel_id||null,hold_channel_id:t.hold_channel_id||null,position:t.position||0,lvl:+t.lvl||0,cons:t.cons||null,astart:t.astart||null,afinish:t.afinish||null}}
+  function renumber(ts){return ts.map(function(t,i){var r=rowOf(t);r.position=(i+1)*10;return r})}
+
   VIEWS.plan=function(tab){
     tab=tab||'master';
-    var right=[];
-    mainEl.appendChild(header('แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้',{back:'#/',right:right}));
-    var tl=el('div',{role:'tablist','aria-label':'มุมมองแผน',style:'display:flex;gap:6px;padding:8px 12px;background:var(--qa-card);border-bottom:1px solid var(--qa-bd);overflow-x:auto'});
-    [['master','แผนหลัก'],['3w','3 สัปดาห์'],['week','สัปดาห์นี้']].forEach(function(x){tl.appendChild(el('a',{role:'tab',href:'#/plan/'+x[0],'aria-selected':tab===x[0]?'true':'false',class:'qa-chip'+(tab===x[0]?' on':''),style:tab===x[0]?'background:var(--qa-on-bg);color:var(--qa-on-tx)':''},x[1]))});
+    var st=qpState();
+    mainEl.appendChild(header('แผนงาน','ตาราง + แกนต์ · นับวันทำงาน',{back:'#/'}));
+    var tl=el('div',{role:'tablist','aria-label':'มุมมองแผน',class:'qp-tabs'});
+    [['master','แผนหลัก'],['3w','3 สัปดาห์'],['week','สัปดาห์นี้']].forEach(function(x){tl.appendChild(el('a',{role:'tab',href:'#/plan/'+x[0],'aria-selected':tab===x[0]?'true':'false',class:'qa-chip'+(tab===x[0]?' on':'')},x[1]))});
     mainEl.appendChild(tl);
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    Promise.all([W.plan(),W.baselines()]).then(function(r){
-      var ts=(r[0]||[]).slice().sort(function(a,b){return (a.position||0)-(b.position||0)}),bases=r[1]||[],base=bases[0],C=cpm(ts),mode=planMode();
-      var BR=base&&base.snapshot?cpm(base.snapshot).R:null;
-      if(tab==='week'){planWeek(pad,ts,C);return}
-      /* summary + settings */
-      progressCard(pad);
-      var bar=el('div',{class:'qa-actions'});
-      if(can('pl_edit')){var add=el('button',{type:'button',class:'qa-btn pri'},ic('plus',18),'เพิ่มงาน');add.addEventListener('click',function(){taskSheet(null,ts)});bar.appendChild(add)}
-      var wt=el('select',{'aria-label':'ถ่วงน้ำหนักความคืบหน้า',style:'min-height:44px;border-radius:8px;border:1px solid #C9D2DC;padding:0 8px'},el('option',{value:'boq'},'ถ่วงด้วยมูลค่า BOQ'),el('option',{value:'days'},'ถ่วงด้วยจำนวนวัน'));
-      wt.value=mode;wt.addEventListener('change',function(){lsSJ('qa-wt:'+M.project,wt.value);if(can('pl_edit'))W.setProject({weighting:wt.value}).catch(function(){});render()});bar.appendChild(wt);
-      if(can('pl_baseline')&&ts.length){var ap=el('button',{type:'button',class:'qa-btn'},ic('lock',18),'อนุมัติแผนฐาน');
-        QCU.arm(ap,{armed:'กดอีกครั้ง: ล็อกแผนนี้เป็นเส้นฐาน',timeoutMs:4000,onConfirm:function(){W.approveBaseline().then(function(){flash('อนุมัติแผนฐานแล้ว · ใช้วัดความคืบหน้าและงวดงาน');reloadAll()},function(e){flash(e.message)})}});bar.appendChild(ap)}
-      pad.appendChild(bar);
-      if(base)pad.appendChild(el('p',{style:'margin:0;font-size:12px;color:var(--qa-mu)'},'แผนฐานล่าสุด: อนุมัติโดย '+W.nameOf(base.approved_by)+' · '+fmtDate(base.approved_at)+' · เส้นเทาใต้แถบ = แผนฐาน'));
-      var list=ts;
-      var from=today(),to=dAdd(from,21);
-      if(tab==='3w')list=ts.filter(function(t){var x=C.R[t.id];return x&&x.es<=to&&x.ef>=from&&(+t.pct||0)<100});
-      if(!list.length){pad.appendChild(el('p',{class:'qa-empty'},tab==='3w'?'ไม่มีงานใน 3 สัปดาห์ข้างหน้า':'ยังไม่มีงานในแผน'+(can('pl_edit')?' · กด “เพิ่มงาน”':'')));return}
-      var s0=list.reduce(function(m,t){return C.R[t.id].es<m?C.R[t.id].es:m},C.R[list[0].id].es);if(tab==='3w')s0=from;
-      var e0=tab==='3w'?to:list.reduce(function(m,t){return C.R[t.id].ef>m?C.R[t.id].ef:m},C.R[list[0].id].ef),span=Math.max(1,dDiff(e0,s0));
-      var card=el('div',{class:'qa-card'});pad.appendChild(card);
-      list.forEach(function(t){var x=C.R[t.id],h=heldBy(t),b=BR&&BR[t.id];
-        var g=el('div',{class:'qa-gantt','aria-hidden':'true'});
-        var L=Math.max(0,dDiff(x.es,s0))/span*100,Wd=Math.max(1.5,Math.min(100-L,(x.dur||0.5)/span*100));
-        var bar_=el('span',{class:'b'+(x.crit?' crit':''),style:'left:'+L+'%;width:'+Wd+'%'},el('i',{style:'width:'+(+t.pct||0)+'%'}));g.appendChild(bar_);
-        if(b){var bl=Math.max(0,dDiff(b.es,s0))/span*100;g.appendChild(el('span',{class:'bl',style:'left:'+bl+'%;width:'+Math.max(1,b.dur/span*100)+'%'}))}
-        var late=b&&x.ef>b.ef?dDiff(x.ef,b.ef):0;
-        var rowEl=el('button',{type:'button',class:'qa-row',style:'flex-direction:column;align-items:stretch;gap:4px'},
-          el('div',{style:'display:flex;gap:8px;align-items:baseline'},el('b',{style:'flex:1;min-width:0'},(t.wbs?t.wbs+' ':'')+t.name),el('span',{style:'font-size:13px;color:var(--qa-mu)'},Math.round(+t.pct||0)+'%')),
-          el('span',{style:'font-size:12px;color:var(--qa-mu)'},fmtDate(x.es)+' – '+fmtDate(x.ef)+' · '+x.dur+' วัน'+(x.crit?' · เส้นงานวิกฤต':' · เผื่อ '+x.float+' วัน')+(late?' · ช้ากว่าแผนฐาน '+late+' วัน':'')+(t.assignee?' · '+W.nameOf(t.assignee):'')),g);
-        if(h)rowEl.appendChild(el('span',{class:'qa-pill qa-p-bad'},ic('lock',14),'รอจุดหยุดตรวจ #'+h.ch.name+' ผ่าน ('+h.n+' รายการค้าง)'));
-        rowEl.addEventListener('click',function(){taskSheet(t,ts)});card.appendChild(rowEl)});
-      pad.appendChild(el('p',{style:'font-size:12px;color:var(--qa-mu)'},'แถบส้ม = เส้นงานวิกฤต (เลื่อนแล้วงานทั้งโครงการเลื่อน) · ส่วนเข้ม = ทำได้แล้ว'));
-    }).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},'โหลดแผนไม่สำเร็จ: '+e.message))});
+    if(tab==='week'){var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
+      planData().then(function(D){var C={R:D.S.R};Object.keys(C.R).forEach(function(k){C.R[k].float=C.R[k].tf});planWeek(pad,leafTs(D.ts,D.S),C)}).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},'โหลดแผนไม่สำเร็จ: '+e.message))});return}
+    var wrap=el('div',{class:'qp-wrap'});mainEl.appendChild(wrap);
+    planData().then(function(D){drawPlan(wrap,D,tab,st)}).catch(function(e){wrap.appendChild(el('p',{class:'qa-empty'},'โหลดแผนไม่สำเร็จ: '+e.message))});
   };
-  function taskSheet(t,ts){
-    var edit=can('pl_edit'),prog=can('pl_progress')||edit;
-    sheet(t?t.name:'งานใหม่',function(box,close){
-      var d=t?JSON.parse(JSON.stringify(t)):{name:'',wbs:'',start:today(),dur:5,weight:0,pct:0,preds:[],channel_id:null,hold_channel_id:null};
-      function inp(lbl,k,type,extra){var i=el('input',Object.assign({type:type||'text',value:d[k]==null?'':String(d[k]),'aria-label':lbl,disabled:edit?null:true},extra||{}));i.addEventListener('input',function(){d[k]=type==='number'?+i.value:i.value});return el('label',{class:'qa-field'},el('span',null,lbl),i)}
-      box.append(inp('ชื่องาน','name'),el('div',{style:'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px'},inp('รหัสงาน (WBS)','wbs'),inp('เริ่มไม่ก่อน','start','date')),
-        el('div',{style:'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px'},inp('ระยะเวลา (วัน)','dur','number',{min:'0'}),inp('มูลค่าตาม BOQ (บาท)','weight','number',{min:'0'})));
-      function chSel(lbl,k,filter){var s=el('select',{'aria-label':lbl,disabled:edit?null:true,style:'min-height:48px;border-radius:8px;border:1px solid #C9D2DC;padding:0 8px'},el('option',{value:''},'—'));
-        M.channels.filter(filter).forEach(function(c){s.appendChild(el('option',{value:c.id},'#'+c.name+(c.hold?' ('+c.hold+')':'')))});s.value=d[k]||'';s.addEventListener('change',function(){d[k]=s.value||null});return el('label',{class:'qa-field'},el('span',null,lbl),s)}
-      box.append(chSel('ชั้น / โซน','channel_id',function(c){return c.kind==='zone'}),chSel('ต้องรอจุดหยุดตรวจผ่านก่อน','hold_channel_id',function(c){return c.hold==='H'}));
-      /* predecessors */
-      var pr=el('div',{class:'qa-field'},el('span',null,'งานก่อนหน้า'));var plist=el('div',{style:'display:flex;flex-direction:column;gap:6px'});pr.appendChild(plist);
-      function drawP(){plist.textContent='';(d.preds||[]).forEach(function(p,i){var o=ts.filter(function(x){return x.id===p.id})[0];
-        var rm=el('button',{type:'button',class:'qa-ib','aria-label':'เอางานก่อนหน้าออก',disabled:edit?null:true},ic('x',18));rm.addEventListener('click',function(){d.preds.splice(i,1);drawP()});
-        plist.appendChild(el('div',{style:'display:flex;gap:6px;align-items:center'},el('span',{style:'flex:1'},(o?o.name:'(ลบแล้ว)')+' · '+({FS:'เสร็จแล้วเริ่ม',SS:'เริ่มพร้อมกัน',FF:'เสร็จพร้อมกัน'}[p.type]||p.type)+(+p.lag?' +'+p.lag+' วัน':'')),rm))});
-        if(edit){var s=el('select',{'aria-label':'เพิ่มงานก่อนหน้า',style:'min-height:44px;border-radius:8px;border:1px solid #C9D2DC'},el('option',{value:''},'+ เพิ่มงานก่อนหน้า'));
-          ts.filter(function(x){return !t||x.id!==t.id}).forEach(function(x){s.appendChild(el('option',{value:x.id},x.name))});
-          var ty=el('select',{'aria-label':'ความสัมพันธ์',style:'min-height:44px;border-radius:8px;border:1px solid #C9D2DC'},el('option',{value:'FS'},'เสร็จแล้วเริ่ม'),el('option',{value:'SS'},'เริ่มพร้อมกัน'),el('option',{value:'FF'},'เสร็จพร้อมกัน'));
-          var lag=el('input',{type:'number',value:'0','aria-label':'เผื่อ (วัน)',style:'width:72px;min-height:44px'});
-          s.addEventListener('change',function(){if(!s.value)return;d.preds=d.preds||[];d.preds.push({id:s.value,type:ty.value,lag:+lag.value||0});drawP()});
-          plist.appendChild(el('div',{style:'display:flex;gap:6px;flex-wrap:wrap;align-items:center'},s,ty,el('label',{style:'display:inline-flex;align-items:center;gap:6px;font-size:13px'},'เผื่อ',lag,'วัน')))}}
-      drawP();box.appendChild(pr);
-      if(prog&&t){var pc=el('input',{type:'range',min:'0',max:'100',step:'5',value:String(+d.pct||0),'aria-label':'ความคืบหน้า %'}),pv=el('b',null,(+d.pct||0)+'%');
-        pc.addEventListener('input',function(){d.pct=+pc.value;pv.textContent=pc.value+'%'});box.appendChild(el('label',{class:'qa-field'},el('span',null,'ความคืบหน้า ',pv),pc))}
+  function drawPlan(wrap,D,tab,st){
+    wrap.textContent='';
+    var ts=D.ts,S=D.S,R=S.R,edit=can('pl_edit'),mode=planMode(),cal=S.cal,phone=window.innerWidth<760;
+    var sel=ts.filter(function(t){return t.id===st.sel})[0]?st.sel:'';
+    function redraw(){planData().then(function(D2){drawPlan(wrap,D2,tab,qpState())})}
+    function persist(rows,msg){return saveRows(rows).then(function(){if(msg)flash(msg);redraw()},function(e){flash('บันทึกไม่สำเร็จ: '+e.message);redraw()})}
+    /* toolbar */
+    var bar=el('div',{class:'qp-bar',role:'toolbar','aria-label':'เครื่องมือแผนงาน'});wrap.appendChild(bar);
+    function tb(label,icon,fn,opt){opt=opt||{};var b=el('button',{type:'button',class:'qa-btn sm'+(opt.pri?' pri':''),title:opt.title||label,'aria-label':opt.title||label,disabled:opt.off?true:null},icon?ic(icon,16):null,opt.iconOnly?null:label);b.addEventListener('click',fn);bar.appendChild(b);return b}
+    var i0=ts.findIndex(function(t){return t.id===sel});
+    if(edit){
+      tb('งาน','plus',function(){addTask(false)},{pri:true,title:'เพิ่มงานใต้แถวที่เลือก'});
+      tb('จุดสำคัญ','plus',function(){addTask(true)},{title:'เพิ่มจุดสำคัญ (0 วัน)'});
+      tb('ย่อหน้า','',function(){indent(1)},{off:i0<1,title:'ย่อหน้า: เป็นงานย่อยของงานด้านบน (Alt+Shift+→)'});
+      tb('ถอยออก','',function(){indent(-1)},{off:i0<0||!(+ts[i0].lvl),title:'ถอยออก (Alt+Shift+←)'});
+      tb('ขึ้น','',function(){move(-1)},{off:i0<1,title:'เลื่อนขึ้น'});
+      tb('ลง','',function(){move(1)},{off:i0<0,title:'เลื่อนลง'});
+    }
+    var zs=el('select',{'aria-label':'ซูมแกนต์',class:'qp-sel'});Object.keys(QP_ZOOM).forEach(function(k){zs.appendChild(el('option',{value:k},'มาตราส่วน: '+QP_ZOOM[k].label))});zs.value=st.zoom||'week';
+    zs.addEventListener('change',function(){st.zoom=zs.value;qpSave(st);drawPlan(wrap,D,tab,st)});bar.appendChild(zs);
+    if(!phone){var cs=el('select',{'aria-label':'คอลัมน์',class:'qp-sel'},el('option',{value:'full'},'ตารางเต็ม'),el('option',{value:'short'},'ตารางย่อ'));cs.value=st.cols||'short';
+      cs.addEventListener('change',function(){st.cols=cs.value;qpSave(st);drawPlan(wrap,D,tab,st)});bar.appendChild(cs)}
+    tb('ปฏิทิน','cal',function(){calendarSheet(D,redraw)},{title:'วันทำงาน วันหยุด และวันเริ่มโครงการ'});
+    var wt=el('select',{'aria-label':'ถ่วงน้ำหนักความคืบหน้า',class:'qp-sel'},el('option',{value:'boq'},'ถ่วงด้วย BOQ'),el('option',{value:'days'},'ถ่วงด้วยวันทำงาน'));
+    wt.value=mode;wt.addEventListener('change',function(){lsSJ('qa-wt:'+M.project,wt.value);if(edit)W.setProject({weighting:wt.value}).catch(function(){});redraw()});bar.appendChild(wt);
+    if(can('pl_baseline')&&ts.length){var ap=tb('อนุมัติแผนฐาน','lock',function(){},{});
+      QCU.arm(ap,{armed:'กดอีกครั้ง: ล็อกแผนนี้เป็นแผนฐาน',timeoutMs:4000,onConfirm:function(){W.approveBaseline().then(function(){flash('อนุมัติแผนฐานแล้ว');redraw()},function(e){flash(e.message)})}})}
+    /* summary line */
+    var crit=leafTs(ts,S).filter(function(t){return R[t.id].crit}).length,lateN=leafTs(ts,S).filter(function(t){return R[t.id].late||R[t.id].lateFinish}).length,
+      conf=ts.filter(function(t){return R[t.id]&&R[t.id].conf}).length;
+    var info=el('div',{class:'qp-info'});wrap.appendChild(info);
+    if(ts.length){
+      info.append(el('span',null,'เริ่ม ',el('b',null,shortD(S.start))),el('span',null,'เสร็จ ',el('b',null,shortD(S.finish))),el('span',null,el('b',null,String(S.days)),' วันทำงาน'),
+        el('span',null,'แผน ',el('b',null,plannedPct(ts,S,mode,today()).toFixed(1)+'%'),' · ทำได้ ',el('b',null,actualPct(ts,S,mode).toFixed(1)+'%')));
+      if(D.BS){var fv=cal.iStart(S.finish)-cal.iStart(D.BS.finish);info.appendChild(el('span',{class:fv>0?'bad':''},'เทียบแผนฐาน: '+(fv>0?'ช้ากว่า '+fv+' วัน':fv<0?'เร็วกว่า '+(-fv)+' วัน':'ตรงแผน')))}
+      info.appendChild(el('span',{class:'crit'},'งานวิกฤต '+crit));
+      if(lateN)info.appendChild(el('span',{class:'bad'},'ช้ากว่ากำหนด '+lateN));
+      if(conf)info.appendChild(el('span',{class:'bad'},'วันขัดกับข้อบังคับ '+conf));
+      S.warn.forEach(function(w){info.appendChild(el('span',{class:'bad'},w))});
+      ts.forEach(function(t){var h=heldBy(t);if(h&&(+t.pct||0)<100)info.appendChild(el('span',{class:'bad'},'รอจุดหยุดตรวจ #'+h.ch.name+' ผ่าน: '+t.name))});
+    }
+    if(!ts.length){wrap.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีงานในแผน'+(edit?' · กด “งาน” เพื่อเริ่ม':'')));return}
+    /* visible rows: folding + the 3-week window */
+    var fold=st.fold||{},vis=[],hideLv=null,from=today(),to=dAdd(from,21);
+    ts.forEach(function(t){var lv=+t.lvl||0;if(hideLv!=null&&lv>hideLv)return;hideLv=null;
+      if(tab==='3w'){var x=R[t.id];if(!x||x.ef<from||x.es>to)return;if(!x.sum&&(+t.pct||0)>=100)return}
+      vis.push(t);if(R[t.id]&&R[t.id].sum&&fold[t.id])hideLv=lv});
+    /* time range (calendar days) */
+    var zoom=QP_ZOOM[st.zoom]||QP_ZOOM.week,px=zoom.px;
+    var s0=S.start,e0=S.finish;if(D.BS){if(D.BS.start<s0)s0=D.BS.start;if(D.BS.finish>e0)e0=D.BS.finish}
+    if(today()<s0)s0=today();if(today()>e0)e0=today();
+    if(tab==='3w'){s0=from;e0=to}
+    s0=dAdd(monday(s0),-7);e0=dAdd(e0,st.zoom==='month'?45:14);
+    var nd=dDiff(e0,s0)+1,GW=nd*px;
+    function X(iso){return dDiff(iso,s0)*px}
+    if(!st.cols)st.cols=(wrap.clientWidth||window.innerWidth)<1250?'short':'full';
+    var cols=phone?[['out','#',30],['name','ชื่องาน',150],['dur','วัน',40]]:(st.cols==='short'?[['out','#',44],['name','ชื่องาน',220],['dur','ระยะเวลา',70],['es','เริ่ม',84],['ef','เสร็จ',84]]:
+      [['out','#',48],['name','ชื่องาน',250],['dur','ระยะเวลา',72],['es','เริ่ม',84],['ef','เสร็จ',84],['pred','งานก่อนหน้า',100],['pct','%',46],['tf','เผื่อ',50]]);
+    var LW=cols.reduce(function(m,c){return m+c[2]},0),RH=34;
+    var grid=el('div',{class:'qp',role:'grid','aria-label':'แผนงาน '+vis.length+' แถว','aria-rowcount':String(vis.length+1),tabindex:'0',style:'--qpL:'+LW+'px;--qpW:'+GW+'px;--qpH:'+RH+'px'});wrap.appendChild(grid);
+    /* header */
+    var hd=el('div',{class:'qp-row qp-h',role:'row'}),hl=el('div',{class:'qp-l'});
+    cols.forEach(function(c){hl.appendChild(el('div',{class:'qp-c qp-c-'+c[0],role:'columnheader',style:'width:'+c[2]+'px'},c[1]))});
+    var hr=el('div',{class:'qp-r qp-scale','aria-hidden':'true'}),t1=el('div',{class:'qp-t1'}),t2=el('div',{class:'qp-t2'});hr.append(t1,t2);
+    (function(){var d=dObj(s0),i=0,lastTop='';
+      while(i<nd){var iso=dIso(d),top,bot,span=1;
+        if(st.zoom==='day'){top=TH_MON[d.getMonth()]+' '+(d.getFullYear()+543);bot=String(d.getDate())}
+        else if(st.zoom==='week'){top=TH_MON[d.getMonth()]+' '+(d.getFullYear()+543);span=d.getDay()===1?7:((8-d.getDay())%7||7);bot=d.getDay()===1||i===0?String(d.getDate()):''}
+        else{top=String(d.getFullYear()+543);var dm=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();span=dm-d.getDate()+1;bot=TH_MON[d.getMonth()]}
+        span=Math.min(span,nd-i);
+        if(top!==lastTop){t1.appendChild(el('span',{style:'left:'+(i*px)+'px'},top));lastTop=top}
+        var cell=el('span',{style:'left:'+(i*px)+'px;width:'+(span*px)+'px',class:st.zoom==='day'&&!cal.isWork(iso)?'off':''},st.zoom==='day'?bot+' '+TH_DOW[d.getDay()]:bot);t2.appendChild(cell);
+        d.setDate(d.getDate()+span);i+=span}})();
+    hd.append(hl,hr);grid.appendChild(hd);
+    /* body */
+    var body=el('div',{class:'qp-body',style:'height:'+(vis.length*RH)+'px'});grid.appendChild(body);
+    /* background: non-working days, week lines, today */
+    var bg=el('div',{class:'qp-bg','aria-hidden':'true'});
+    if(st.zoom!=='month'){var d2=dObj(s0);for(var k=0;k<nd;k++){var iso2=dIso(d2);if(!cal.isWork(iso2))bg.appendChild(el('span',{class:'off',style:'left:'+(k*px)+'px;width:'+px+'px',title:cal.holName(iso2)||''}));d2.setDate(d2.getDate()+1)}}
+    bg.appendChild(el('span',{class:'now',style:'left:'+(X(today())+px/2)+'px'}));
+    body.appendChild(bg);
+    var outOf={},byId={};ts.forEach(function(t){byId[t.id]=t;if(R[t.id])outOf[t.id]=R[t.id].out});
+    var rowY={};
+    vis.forEach(function(t,ri){
+      var x=R[t.id];if(!x)return;rowY[t.id]=ri;
+      var row=el('div',{class:'qp-row'+(t.id===sel?' sel':'')+(x.sum?' sum':'')+(x.crit?' crit':''),role:'row','aria-rowindex':String(ri+2),'aria-selected':t.id===sel?'true':'false','data-id':t.id,style:'top:'+(ri*RH)+'px'});
+      var l=el('div',{class:'qp-l'});
+      cols.forEach(function(c){var v='',cl='qp-c qp-c-'+c[0];
+        if(c[0]==='out'){v=x.out;if(x.conf)cl+=' warn'}
+        else if(c[0]==='name'){var nm=el('span',{class:'qp-nm',style:'padding-left:'+(x.lvl*14)+'px'});
+          if(x.sum){var fb=el('button',{type:'button',class:'qp-fold','aria-label':(fold[t.id]?'ขยาย ':'ย่อ ')+t.name,'aria-expanded':fold[t.id]?'false':'true'},fold[t.id]?'▸':'▾');
+            fb.addEventListener('click',function(ev){ev.stopPropagation();fold[t.id]=!fold[t.id];st.fold=fold;qpSave(st);drawPlan(wrap,D,tab,st)});nm.appendChild(fb)}
+          else nm.appendChild(el('span',{class:'qp-fold sp'}));
+          nm.appendChild(el('span',{class:'qp-tx'},(x.ms?'◆ ':'')+(t.wbs?t.wbs+' ':'')+(t.name||'(ไม่มีชื่อ)')));
+          var h=heldBy(t);if(h)nm.appendChild(el('span',{class:'qp-lock',title:'รอจุดหยุดตรวจ #'+h.ch.name+' ผ่าน ('+h.n+' รายการค้าง)'},ic('lock',14)));
+          l.appendChild(el('div',{class:cl,role:'gridcell',style:'width:'+c[2]+'px'},nm));return}
+        else if(c[0]==='dur')v=x.ms?'0 วัน':x.dur+' วัน';
+        else if(c[0]==='es')v=shortD(x.es);else if(c[0]==='ef')v=shortD(x.ef);
+        else if(c[0]==='pred')v=QP.predText(t.preds,function(id){return outOf[id]});
+        else if(c[0]==='pct')v=Math.round(x.sum?x.pct:+t.pct||0)+'%';
+        else if(c[0]==='tf')v=x.sum?'':x.done?'—':(x.tf<0?'<':'')+x.tf;
+        if(c[0]==='tf'&&x.tf<0)cl+=' neg';
+        l.appendChild(el('div',{class:cl,role:'gridcell',style:'width:'+c[2]+'px',title:c[0]==='out'&&x.conf?x.conf:null},v))});
+      var r=el('div',{class:'qp-r'});
+      /* bars */
+      var bx=X(x.es),bw=Math.max(px*0.6,X(x.ef)+px-bx);
+      if(D.BS&&D.BS.R[t.id]){var b=D.BS.R[t.id];r.appendChild(el('span',{class:'qp-bl'+(b.ms?' ms':''),style:'left:'+X(b.es)+'px;width:'+(b.ms?8:Math.max(px*0.6,X(b.ef)+px-X(b.es)))+'px'}))}
+      if(x.ms){r.appendChild(el('span',{class:'qp-ms'+(x.crit?' crit':'')+(x.done?' done':''),style:'left:'+(X(x.ef)+(x.drv==='finish'?px:0)-7)+'px'}));r.appendChild(el('span',{class:'qp-lb',style:'left:'+(X(x.ef)+(x.drv==='finish'?px:0)+10)+'px'},shortD(x.ef)))}
+      else if(x.sum){r.appendChild(el('span',{class:'qp-sb',style:'left:'+bx+'px;width:'+bw+'px'},el('i',{style:'width:'+Math.round(x.pct||0)+'%'})))}
+      else{var pc=Math.max(0,Math.min(100,+t.pct||0));
+        r.appendChild(el('span',{class:'qp-b'+(x.crit?' crit':'')+(x.done?' done':'')+((x.late||x.lateFinish)?' late':''),style:'left:'+bx+'px;width:'+bw+'px',title:t.name+' · '+shortD(x.es)+' – '+shortD(x.ef)+' · '+x.dur+' วันทำงาน'},el('i',{style:'width:'+pc+'%'})));
+        if(st.zoom!=='month'||bw>40)r.appendChild(el('span',{class:'qp-lb',style:'left:'+(bx+bw+6)+'px'},pc?pc+'%':''))}
+      row.append(l,r);body.appendChild(row);
+      row.addEventListener('click',function(){if(phone||st.sel===t.id){taskSheet(t,D,redraw);return}st.sel=t.id;qpSave(st);drawPlan(wrap,D,tab,st)});
+      row.addEventListener('dblclick',function(){taskSheet(t,D,redraw)});
+    });
+    /* dependency arrows (own links; summary links drawn from/to the summary bar) */
+    var NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('class','qp-links');svg.setAttribute('aria-hidden','true');
+    svg.setAttribute('width',GW);svg.setAttribute('height',vis.length*RH);svg.style.left=LW+'px';
+    var defs=document.createElementNS(NS,'defs');defs.innerHTML='<marker id="qpa" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker>';svg.appendChild(defs);
+    function edge(id,end){var x=R[id];if(x.ms){var m=X(x.ef)+(x.drv==='finish'?px:0);return end?m+6:m-6}return end?X(x.ef)+px:X(x.es)}
+    vis.forEach(function(t){(t.preds||[]).forEach(function(p){if(!R[p.id]||rowY[p.id]==null||rowY[t.id]==null)return;
+      var ty=p.type||'FS',fromEnd=ty==='FS'||ty==='FF',toEnd=ty==='FF'||ty==='SF';
+      var x1=edge(p.id,fromEnd),y1=rowY[p.id]*RH+RH/2,x2=edge(t.id,toEnd),y2=rowY[t.id]*RH+RH/2,dn=y2>y1?1:-1,d;
+      var out1=fromEnd?x1+8:x1-8;
+      if(!toEnd&&x2-8>=out1-0.5&&fromEnd)d='M'+x1+' '+y1+'H'+(x2-8>out1?out1:x2-8)+'V'+y2+'H'+x2;
+      else{var xin=toEnd?x2+8:x2-8,ym=y2-dn*RH/2;d='M'+x1+' '+y1+'H'+out1+'V'+ym+'H'+xin+'V'+y2+'H'+x2}
+      var pth=document.createElementNS(NS,'path');pth.setAttribute('d',d);pth.setAttribute('class',R[t.id].crit&&R[p.id].crit?'crit':'');pth.setAttribute('marker-end','url(#qpa)');svg.appendChild(pth)})});
+    body.appendChild(svg);
+    /* legend */
+    wrap.appendChild(el('div',{class:'qp-leg'},el('span',null,el('i',{class:'qp-b'}),'งาน'),el('span',null,el('i',{class:'qp-b crit'}),'งานวิกฤต (เลื่อนแล้วงานทั้งโครงการเลื่อน)'),
+      el('span',null,el('i',{class:'qp-sb'}),'งานหลัก'),el('span',null,el('i',{class:'qp-ms'}),'จุดสำคัญ'),D.BS?el('span',null,el('i',{class:'qp-bl'}),'แผนฐาน'):null,
+      el('span',null,el('i',{class:'qp-now'}),'วันนี้'),el('span',null,'พื้นเทา = วันหยุด'),el('span',null,phone?'แตะแถวเพื่อแก้':'คลิกแถวเพื่อเลือก · ดับเบิลคลิกหรือ Enter เพื่อแก้')));
+    /* scroll today into view once */
+    requestAnimationFrame(function(){if(grid._sx==null){var fx=today()>=S.start&&today()<=S.finish?today():S.start;grid.scrollLeft=Math.max(0,X(fx)-(today()>=S.start&&today()<=S.finish?200:3*px));grid._sx=1}
+      var sr=grid.querySelector('.qp-row.sel');if(sr&&sr.offsetTop>grid.clientHeight-60)grid.scrollTop=sr.offsetTop-grid.clientHeight/2});
+    /* keyboard: ↑↓ select, Enter edit, Alt+Shift+→/← indent, Insert add, Delete remove */
+    grid.addEventListener('keydown',function(ev){var vi=vis.findIndex(function(t){return t.id===sel});
+      if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){if(ev.altKey&&ev.shiftKey&&edit){move(ev.key==='ArrowUp'?-1:1);ev.preventDefault();return}
+        var ni=Math.max(0,Math.min(vis.length-1,vi+(ev.key==='ArrowDown'?1:-1)));if(vi<0)ni=0;st.sel=vis[ni].id;qpSave(st);ev.preventDefault();drawPlan(wrap,D,tab,st);setTimeout(function(){var g=wrap.querySelector('.qp');if(g)g.focus()},0)}
+      else if(ev.key==='Enter'&&vi>=0){taskSheet(vis[vi],D,redraw);ev.preventDefault()}
+      else if(edit&&ev.altKey&&ev.shiftKey&&(ev.key==='ArrowRight'||ev.key==='ArrowLeft')){indent(ev.key==='ArrowRight'?1:-1);ev.preventDefault()}
+      else if(edit&&ev.key==='Insert'){addTask(false);ev.preventDefault()}});
+    function addTask(ms){
+      var at=i0>=0?i0+blockOf(ts,i0).length:ts.length,lv=i0>=0?(+ts[i0].lvl||0):0;
+      if(i0>=0&&R[ts[i0].id]&&R[ts[i0].id].sum&&!fold[ts[i0].id])at=i0+1,lv=(+ts[i0].lvl||0)+1;
+      taskSheet(null,D,redraw,{at:at,lvl:lv,ms:ms});
+    }
+    function indent(dir){if(i0<0)return;var blk=blockOf(ts,i0),lv=+ts[i0].lvl||0;
+      if(dir>0){var prev=ts[i0-1];if(!prev)return;if(lv+1>(+prev.lvl||0)+1){flash('ย่อหน้าได้ทีละ 1 ระดับ');return}}
+      else if(!lv)return;
+      var rows=blk.map(function(t){var r=rowOf(t);r.lvl=Math.max(0,(+t.lvl||0)+dir);return r});
+      /* a task that becomes a summary keeps its links but its own duration no longer counts */
+      persist(rows,dir>0?'ย่อหน้าแล้ว':'ถอยออกแล้ว')}
+    function move(dir){if(i0<0)return;var blk=blockOf(ts,i0),lv=+ts[i0].lvl||0,list=ts.slice();
+      if(dir<0){var j=i0-1;while(j>=0&&(+ts[j].lvl||0)>lv)j--;if(j<0||(+ts[j].lvl||0)<lv)return;
+        list.splice(i0,blk.length);list.splice.apply(list,[j,0].concat(blk))}
+      else{var k=i0+blk.length;if(k>=ts.length||(+ts[k].lvl||0)<lv)return;var nb=blockOf(ts,k);
+        list.splice(i0,blk.length);list.splice.apply(list,[i0+nb.length,0].concat(blk))}
+      persist(renumber(list).filter(function(r,i){return list[i].position!==r.position}),null)}
+  }
+  /* working calendar */
+  function calendarSheet(D,done){
+    var c=calConf(D.conf),edit=can('pl_edit');
+    sheet('ปฏิทินโครงการ',function(box,close){
+      box.appendChild(el('p',{style:'margin:0;font-size:14px;color:var(--qa-mu)'},'แผนนับเฉพาะวันทำงาน งาน 5 วันที่เริ่มวันจันทร์จะเสร็จวันศุกร์ วันหยุดจะถูกข้าม'));
+      var wd=el('div',{class:'qp-days',role:'group','aria-label':'วันทำงาน'});
+      [1,2,3,4,5,6,0].forEach(function(d){var cb=el('input',{type:'checkbox',checked:c.work.indexOf(d)>=0?true:null,disabled:edit?null:true});cb.addEventListener('change',function(){c.work=c.work.filter(function(x){return x!==d});if(cb.checked)c.work.push(d)});
+        wd.appendChild(el('label',null,cb,['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'][d]))});
+      box.appendChild(el('div',{class:'qa-field'},el('span',null,'วันทำงาน'),wd));
+      var th=el('input',{type:'checkbox',checked:c.th?true:null,disabled:edit?null:true});th.addEventListener('change',function(){c.th=th.checked;draw()});
+      box.appendChild(el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},th,'หยุดวันหยุดนักขัตฤกษ์ (ตามประกาศ ปี 2569–2570)'));
+      var stI=el('input',{type:'date',value:c.start||D.S.start,'aria-label':'วันเริ่มโครงการ',disabled:edit?null:true});stI.addEventListener('change',function(){c.start=stI.value});
+      box.appendChild(el('label',{class:'qa-field'},el('span',null,'วันเริ่มโครงการ (งานที่ไม่มีงานก่อนหน้าเริ่มวันนี้)'),stI));
+      var list=el('div',{class:'qp-hols'});box.appendChild(el('div',{class:'qa-field'},el('span',null,'วันหยุดตั้งแต่วันนี้'),list));
+      function draw(){list.textContent='';var cal=calOf(c),fromD=today(),rows=[];
+        if(c.th)Object.keys(QP.TH_HOL).forEach(function(k){if(k>=fromD)rows.push({d:k,n:QP.TH_HOL[k],th:true})});
+        c.off.forEach(function(x){if(x.d>=fromD)rows.push({d:x.d,n:x.n||'วันหยุดโครงการ'})});
+        rows.sort(function(a,b){return a.d<b.d?-1:1});
+        rows.forEach(function(r){var on=c.on.indexOf(r.d)>=0,line=el('div',{class:'qp-hol'+(on?' work':'')},el('span',null,shortD(r.d)+' · '+r.n+(on?' (ทำงาน)':'')));
+          if(edit){var b=el('button',{type:'button',class:'qa-btn sm'},r.th?(on?'หยุด':'ทำงานวันนี้'):'เอาออก');b.addEventListener('click',function(){
+            if(r.th){if(on)c.on=c.on.filter(function(x){return x!==r.d});else c.on.push(r.d)}else c.off=c.off.filter(function(x){return x.d!==r.d});draw()});line.appendChild(b)}
+          list.appendChild(line)});
+        if(!rows.length)list.appendChild(el('span',{style:'color:var(--qa-mu)'},'ไม่มี'))}
+      draw();
+      if(edit){var nd=el('input',{type:'date','aria-label':'วันหยุดเพิ่ม'}),nn=el('input',{type:'text','aria-label':'ชื่อวันหยุด',placeholder:'เช่น หยุดเทคอนกรีตไม่ได้'}),ab=el('button',{type:'button',class:'qa-btn sm'},'เพิ่มวันหยุด');
+        ab.addEventListener('click',function(){if(!nd.value)return;c.off=c.off.filter(function(x){return x.d!==nd.value}).concat([{d:nd.value,n:nn.value.trim()||'วันหยุดโครงการ'}]);c.on=c.on.filter(function(x){return x!==nd.value});nd.value='';nn.value='';draw()});
+        box.appendChild(el('div',{style:'display:flex;gap:6px;flex-wrap:wrap;align-items:center'},nd,nn,ab));
+        var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึกปฏิทิน');
+        sv.addEventListener('click',function(){if(!c.work.length){flash('เลือกวันทำงานอย่างน้อย 1 วัน');return}sv.disabled=true;
+          Promise.resolve(W.setCalendar(c)).then(function(){close();flash('บันทึกปฏิทินแล้ว · วันในแผนคำนวณใหม่');done()},function(e){sv.disabled=false;flash(e.message)})});
+        box.appendChild(sv)}
+    });
+  }
+  /* one task: like the MS Project task information dialog */
+  function taskSheet(t,D,done,o){
+    o=o||{};var ts=D.ts,S=D.S,x=t&&S.R[t.id],edit=can('pl_edit'),prog=can('pl_progress')||edit,sum=!!(x&&x.sum);
+    var outOf={},byOut={};ts.forEach(function(q){if(S.R[q.id]){outOf[q.id]=S.R[q.id].out;byOut[S.R[q.id].out]=q.id}});
+    sheet(t?(x?x.out+' · ':'')+t.name:(o.ms?'จุดสำคัญใหม่':'งานใหม่'),function(box,close){
+      var d=t?JSON.parse(JSON.stringify(rowOf(t))):{name:'',wbs:'',dur:o.ms?0:5,weight:0,pct:0,preds:[],channel_id:null,hold_channel_id:null,lvl:o.lvl||0,cons:null,astart:null,afinish:null};
+      if(t&&!d.cons&&d.start)d.cons={type:'SNET',date:d.start};
+      function fld(lbl,inp,hint){return el('label',{class:'qa-field'},el('span',null,lbl),inp,hint?el('span',{class:'qp-hint'},hint):null)}
+      function txt(k,lbl,type,extra,dis){var i=el('input',Object.assign({type:type||'text',value:d[k]==null?'':String(d[k]),'aria-label':lbl,disabled:dis?true:null},extra||{}));
+        i.addEventListener('input',function(){d[k]=type==='number'?(i.value===''?null:+i.value):i.value});return i}
+      var two=function(a,b){return el('div',{class:'qp-two'},a,b)};
+      box.appendChild(fld('ชื่องาน',txt('name','ชื่องาน','text',{},!edit)));
+      if(x)box.appendChild(el('div',{class:'qp-facts'},el('span',null,'เริ่ม ',el('b',null,shortD(x.es))),el('span',null,'เสร็จ ',el('b',null,shortD(x.ef))),el('span',null,el('b',null,String(x.dur)),' วันทำงาน'),
+        !sum&&!x.done?el('span',{class:x.tf<0?'bad':x.crit?'crit':''},x.crit?'งานวิกฤต':'เผื่อได้ '+x.tf+' วัน'):null,x.conf?el('span',{class:'bad'},x.conf):null,
+        x.slip?el('span',{class:'bad'},'งานที่เหลือทำให้เสร็จช้ากว่าที่วางไว้ '+x.slip+' วัน'):null,
+        (function(){var v=D.BS&&QP.variance(S,D.BS,t.id);return v?el('span',{class:v.finish>0?'bad':''},'แผนฐาน '+shortD(v.bs)+' – '+shortD(v.bf)+(v.finish?' · '+(v.finish>0?'ช้า ':'เร็ว ')+Math.abs(v.finish)+' วัน':'')):null})()));
+      if(sum)box.appendChild(el('p',{class:'qp-hint'},'งานหลัก: วันเริ่ม วันเสร็จ และ % คำนวณจากงานย่อย · งานก่อนหน้าที่ใส่ที่นี่ใช้กับงานย่อยทั้งหมด'));
+      var durI=txt('dur','ระยะเวลา (วันทำงาน)','number',{min:'0',step:'1',inputmode:'numeric'},!edit||sum);
+      var msC=el('input',{type:'checkbox',checked:(+d.dur||0)===0?true:null,disabled:!edit||sum?true:null});msC.addEventListener('change',function(){if(msC.checked){d.dur=0;durI.value='0'}else if(!(+d.dur)){d.dur=1;durI.value='1'}});
+      durI.addEventListener('input',function(){msC.checked=(+durI.value||0)===0});
+      if(!sum)box.appendChild(two(fld('ระยะเวลา (วันทำงาน)',durI),el('label',{class:'qp-check'},msC,'จุดสำคัญ (0 วัน)')));
+      /* constraint */
+      var ct=el('select',{'aria-label':'ข้อบังคับวัน',disabled:edit?null:true});Object.keys(QP.CONS).forEach(function(k){ct.appendChild(el('option',{value:k},QP.CONS[k]))});ct.value=d.cons&&d.cons.type||'ASAP';
+      var cd=el('input',{type:'date','aria-label':'วันที่ของข้อบังคับ',value:d.cons&&d.cons.date||'',disabled:edit?null:true});cd.hidden=ct.value==='ASAP';
+      ct.addEventListener('change',function(){cd.hidden=ct.value==='ASAP';if(!cd.hidden&&!cd.value)cd.value=x?x.es:today()});
+      var cdF=fld('วันที่',cd);cdF.hidden=ct.value==='ASAP';ct.addEventListener('change',function(){cdF.hidden=ct.value==='ASAP'});
+      box.appendChild(two(fld('ข้อบังคับวัน',ct,'ปกติใช้ “เร็วที่สุด” ให้วันตามงานก่อนหน้า'),cdF));
+      /* predecessors, MS Project style text */
+      var pt=el('input',{type:'text','aria-label':'งานก่อนหน้า',value:QP.predText(d.preds,function(id){return outOf[id]}),placeholder:'เช่น 3, 5SS+2, 7FF-1',disabled:edit?null:true,autocomplete:'off'});
+      var pm=el('span',{class:'qp-hint'});
+      function chkP(){var r=QP.parsePreds(pt.value,function(n){return byOut[n]}),me=t&&t.id;
+        var bad=r.bad.slice();r.links=r.links.filter(function(l){if(l.id===me){bad.push(outOf[l.id]+' (ตัวเอง)');return false}return true});
+        pm.textContent=bad.length?'ไม่พบแถว: '+bad.join(', '):r.links.map(function(l){var q=ts.filter(function(z){return z.id===l.id})[0];return outOf[l.id]+' '+(q?q.name:'')+' · '+QP.LINKS[l.type]+(l.lag?' '+(l.lag>0?'+':'')+l.lag+' วัน':'')}).join(' / ')||'ไม่มี';
+        pm.className='qp-hint'+(bad.length?' bad':'');return {links:r.links,bad:bad}}
+      pt.addEventListener('input',chkP);chkP();
+      box.appendChild(fld('งานก่อนหน้า (เลขแถว + ชนิด + วันเผื่อ)',pt,'FS = เสร็จแล้วเริ่ม (ค่าปกติ) · SS = เริ่มพร้อม · FF = เสร็จพร้อม · SF = เริ่มแล้วเสร็จ · +2 = รอ 2 วันทำงาน · -1 = เหลื่อมกัน 1 วัน'));
+      box.appendChild(pm);
+      /* progress and actual dates */
+      if(!sum&&(prog||edit)&&t){
+        var pc=el('input',{type:'number',min:'0',max:'100',step:'5','aria-label':'ความคืบหน้า %',value:String(+d.pct||0),inputmode:'numeric'});
+        var as=el('input',{type:'date','aria-label':'เริ่มจริง',value:d.astart||''}),af=el('input',{type:'date','aria-label':'เสร็จจริง',value:d.afinish||''});
+        pc.addEventListener('input',function(){d.pct=Math.max(0,Math.min(100,+pc.value||0))});as.addEventListener('change',function(){d.astart=as.value||null});af.addEventListener('change',function(){d.afinish=af.value||null;if(af.value){d.pct=100;pc.value='100'}});
+        box.appendChild(el('div',{class:'qp-three'},fld('% เสร็จ',pc),fld('เริ่มจริง',as),fld('เสร็จจริง',af)));
+      }
+      if(!sum)box.appendChild(two(fld('มูลค่าตาม BOQ (บาท)',txt('weight','มูลค่าตาม BOQ','number',{min:'0',inputmode:'decimal'},!edit)),fld('รหัสงานของคุณ (ไม่บังคับ)',txt('wbs','รหัสงาน','text',{},!edit))));
+      function chSel(lbl,k,filter){var s=el('select',{'aria-label':lbl,disabled:edit?null:true},el('option',{value:''},'—'));
+        M.channels.filter(filter).forEach(function(c){s.appendChild(el('option',{value:c.id},'#'+c.name+(c.hold?' ('+c.hold+')':'')))});s.value=d[k]||'';s.addEventListener('change',function(){d[k]=s.value||null});return s}
+      box.appendChild(two(fld('ชั้น / โซน',chSel('ชั้น / โซน','channel_id',function(c){return c.kind==='zone'})),fld('ต้องรอจุดหยุดตรวจผ่านก่อน',chSel('ต้องรอจุดหยุดตรวจผ่านก่อน','hold_channel_id',function(c){return c.kind==='zone'&&c.hold==='H'}))));
       var h=t&&heldBy(t);if(h)box.appendChild(el('div',{class:'qa-note bad'},'ยังเริ่มไม่ได้: จุดหยุดตรวจ #'+h.ch.name+' ยังค้าง '+h.n+' รายการ'));
       var acts=el('div',{class:'qa-actions'});
       if(edit||prog){var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึก');sv.addEventListener('click',function(){
           if(!String(d.name||'').trim()){flash('ใส่ชื่องาน');return}
-          if(h&&(+d.pct||0)>(+t.pct||0)){flash('ยังเริ่มไม่ได้จนกว่าจุดหยุดตรวจ #'+h.ch.name+' จะผ่าน');return}
-          var row={id:d.id,name:d.name.trim(),wbs:d.wbs||'',start:d.start||today(),dur:Math.max(0,+d.dur||0),weight:+d.weight||0,pct:Math.max(0,Math.min(100,+d.pct||0)),preds:d.preds||[],channel_id:d.channel_id||null,hold_channel_id:d.hold_channel_id||null,position:t?t.position:ts.length};
-          if(!row.id)delete row.id;sv.disabled=true;W.savePlanTask(row).then(function(){close();flash('บันทึกแล้ว');reloadAll()},function(e){sv.disabled=false;flash(e.message)})});acts.appendChild(sv)}
-      if(edit&&t){var dl=el('button',{type:'button',class:'qa-btn danger'},'ลบงาน');QCU.arm(dl,{armed:'กดอีกครั้งเพื่อลบงานนี้',onConfirm:function(){W.deletePlanTask(t.id).then(function(){close();reloadAll()},function(e){flash(e.message)})}});acts.appendChild(dl)}
+          var P_=chkP();if(P_.bad.length){flash('แก้งานก่อนหน้าก่อน: '+P_.bad.join(', '));return}
+          if(h&&(+d.pct||0)>(+(t&&t.pct)||0)){flash('ยังเริ่มไม่ได้จนกว่าจุดหยุดตรวจ #'+h.ch.name+' จะผ่าน');return}
+          if(d.astart&&d.afinish&&d.afinish<d.astart){flash('วันเสร็จจริงต้องไม่ก่อนวันเริ่มจริง');return}
+          if((d.astart&&d.astart>today())||(d.afinish&&d.afinish>today())){flash('วันจริงต้องไม่เกินวันนี้');return}
+          var row=rowOf(Object.assign({},t||{},d));
+          if(edit){row.preds=P_.links;row.cons=ct.value==='ASAP'?{type:'ASAP'}:{type:ct.value,date:cd.value||null};if(row.cons.type!=='ASAP'&&!row.cons.date){flash('ใส่วันที่ของข้อบังคับ');return}
+            row.start=row.cons.type==='SNET'||row.cons.type==='MSO'?row.cons.date:null}
+          /* MS Project: % > 0 sets the actual start to the planned start, 100% sets the actual finish */
+          if(x&&!sum){if((+row.pct||0)>0&&!row.astart)row.astart=x.es<=today()?x.es:today();if((+row.pct||0)>=100&&!row.afinish)row.afinish=x.ef<=today()?x.ef:today();if((+row.pct||0)<100)row.afinish=null}
+          var rows=[row];
+          if(!t){var list=ts.slice(),at=o.at==null?list.length:o.at;row.position=0;list.splice(at,0,row);delete row.id;rows=renumber(list);rows[at]=Object.assign(rows[at],{id:undefined});
+            rows=rows.filter(function(r,i){return i===at||list[i].position!==r.position});rows.forEach(function(r){if(r.id===undefined)delete r.id})}
+          sv.disabled=true;saveRows(rows).then(function(){close();flash('บันทึกแล้ว');done()},function(e){sv.disabled=false;flash(e.message)})});acts.appendChild(sv)}
+      if(edit&&t){var blk=blockOf(ts,ts.indexOf(t)),dl=el('button',{type:'button',class:'qa-btn danger'},blk.length>1?'ลบงานนี้และงานย่อย '+(blk.length-1)+' งาน':'ลบงาน');
+        QCU.arm(dl,{armed:'กดอีกครั้งเพื่อลบ',onConfirm:function(){var p=Promise.resolve();blk.forEach(function(b){p=p.then(function(){return W.deletePlanTask(b.id)})});p.then(function(){close();flash('ลบแล้ว');done()},function(e){flash(e.message)})}});acts.appendChild(dl)}
       box.appendChild(acts);
     });
   }
@@ -1318,7 +1536,7 @@
   }
   function planTasksMine(pad){
     if(!ONLINE){pad.appendChild(el('p',{class:'qa-empty'},'งานในแผนที่ถูกมอบให้คุณใช้ได้ในโหมดออนไลน์'));return}
-    Promise.all([W.plan(),null]).then(function(r){var ts=r[0]||[],C=cpm(ts),wk=monday();
+    planData().then(function(D){var ts=D.ts,C={R:D.S.R},wk=monday();
       return W.commitments(ts.map(function(t){return t.id})).then(function(cm){
         var mine=(cm||[]).filter(function(c){return c.user_id===myId()&&c.week===wk});
         mine.forEach(function(c){var t=ts.filter(function(x){return x.id===c.task_id})[0];if(!t)return;
