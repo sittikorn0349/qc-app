@@ -470,6 +470,19 @@ ok(r8.lvl === 1 && r8.c === 'SNET' && r8.a === '2027-03-01' && r8.ty === 'SF', '
 await fails(U.foreman, `select set_project_calendar('p1','{"work":[1,2,3,4,5]}')`, [], 'calendar needs pl_edit');
 await as(U.pm, () => q(`select set_project_calendar('p1','{"work":[1,2,3,4,5,6],"th":true}')`));
 ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6, 'members read the project calendar');
+{ // weekly answers: hold point on a summary task holds its sub-tasks; actual dates recorded
+  const sm = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position, hold_channel_id) values ('p1','งานหลักชั้น 3',0,0,1000,$1) returning id`, [sec])).id;
+  const ch = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position) values ('p1','ผูกเหล็กชั้น 3',3,1,1010) returning id`)).id;
+  await as(U.pm, () => q(`insert into plan_commitments(task_id, week, user_id) values ($1, date_trunc('week', now())::date, $2)`, [ch, U.foreman]));
+  await as(U.foreman, () => q(`insert into inspections(id, project_id, docno, channel_id) values ('ih8','p1','QC-H8',$1)`, [sec]));
+  await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, ord, chk, res) values ('h8','ih8',0,'ระยะหุ้ม','fix')`));
+  ok((await one(U.foreman, `select answer_commitment($1, date_trunc('week', now())::date, 'promised', '', 10) r`, [ch])).r === 'held', 'H on the summary task holds the sub-task');
+  const a1 = await one(U.pm, `select astart, afinish from plan_tasks where id=$1`, [ch]);
+  ok(a1.astart && !a1.afinish, 'progress > 0 records the actual start');
+  await as(U.foreman, () => q(`select answer_commitment($1, date_trunc('week', now())::date, 'done')`, [ch]));
+  const a2 = await one(U.pm, `select pct, afinish from plan_tasks where id=$1`, [ch]);
+  ok(Number(a2.pct) === 100 && a2.afinish, 'done = 100% with the actual finish');
+}
 { // rows packed by a new client before 008 ran are unpacked by the migration's own statements
   await as(U.pm, () => q(`insert into plan_tasks(id, project_id, name, dur, preds) values ('pk1','p1','แพ็ก',3,'[{"id":"${t8}","type":"FS","lag":0},{"$x":{"lvl":2,"cons":{"type":"MSO","date":"2027-04-01"},"astart":"2027-04-01"}}]')`));
   await as(U.pm, () => q(`insert into plan_tasks(id, project_id, name, dur, position, preds) values ('pcal_p1','p1','ปฏิทินโครงการ',0,-1,'[{"$cal":{"work":[1,2,3,4,5],"th":false}}]')`));

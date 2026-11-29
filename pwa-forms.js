@@ -334,7 +334,7 @@
   }
   function fill(d){
     cur=d;var r=ensureRoot(),t=titleOf(d);
-    var pdf=btn('Plot PDF',function(){exportPdf(d)},'primary',{id:'qcf-pdf-btn'});
+    var pdf=btn('พิมพ์ PDF',function(){exportPdf(d)},'primary',{id:'qcf-pdf-btn'});
     var lib=btn('ฉบับอื่น',function(){flush();library()});
     var inner=el('div',{class:'qf-in'},bar(t.name+(t.no?' · '+t.no:''),[lib,pdf]),
       el('h1',{style:'margin:4px 0 0;font-size:1.5rem'},d.form.name));
@@ -342,7 +342,7 @@
       if(d.values[w.id]===undefined)d.values[w.id]=blankValue(w);
       inner.appendChild(renderWidget(w,d.values[w.id]));
     });
-    inner.appendChild(el('div',{class:'card',style:'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end'},btn('Plot PDF',function(){exportPdf(d)},'primary')));
+    inner.appendChild(el('div',{class:'card',style:'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end'},btn('พิมพ์ PDF',function(){exportPdf(d)},'primary')));
     r.appendChild(inner);status('บันทึกในเครื่องนี้อัตโนมัติ');
     var first=r.querySelector('input,textarea,select');if(first&&first.focus)try{first.focus({preventScroll:true})}catch(e){}
   }

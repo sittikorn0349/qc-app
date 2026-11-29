@@ -133,6 +133,14 @@ const ONLINE = MODE !== 'offline';
     const r4 = await row('ตั้งแบบหล่อ');
     ok(r4 && /6 มี.ค. 70/.test(r4[4]), 'project holiday pushes the finish a day: ' + (r4 || []).join(' | '));
     ok(/ช้ากว่า/.test(await mainText()), 'variance against the baseline shown');
+    // a hold point on the summary task holds the task under it
+    await page.dblclick('.qp-body .qp-row.sum'); await page.waitForTimeout(400);
+    const holdOpt = await S(() => [...document.querySelectorAll('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"] option')].map(o => o.value).filter(Boolean)[0]);
+    if (holdOpt) {
+      await page.selectOption('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"]', holdOpt);
+      await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(700);
+      ok(/ตามงานหลัก/.test(await mainText()), 'sub-task held by the summary task\'s hold point');
+    } else ok(false, 'no hold zone to pick');
     await hash('#/plan/week'); ok(/การมอบงานและรับปากใช้ได้ในโหมดออนไลน์/.test(await mainText()), 'week view explains online-only commitments');
   } else {
     ok(!canEdit, 'QC role cannot edit the plan (no pl_edit)');
@@ -208,14 +216,24 @@ const ONLINE = MODE !== 'offline';
     ok((await mainText()).includes('SH-1'), 'the report stays in the renamed zone');
     ok(await until(() => [...document.querySelectorAll('.qa-aside .qa-post')].some(b => /เสา C-3/.test(b.textContent))), 'its open item stays in the zone panel');
     ok(!(await S(() => [...document.querySelectorAll('.qa-ch')].some(a => /ไม่ระบุโซน/.test(a.textContent)))), 'nothing falls into "ไม่ระบุโซน"');
+    await hash(ch2); await page.waitForTimeout(400);
+    ok(await S(() => decodeURIComponent(location.hash).endsWith('ชั้น 2A')), 'a link to the old zone name opens the renamed zone');
+    ok(!(await mainText()).includes('(ยังไม่มีข้อความ)'), 'empty rows are not shown on the report card');
   }
 
+  if (MODE === 'offline') {
+    console.log('\n[review fixes]');
+    await hash('#/'); await page.waitForTimeout(400);
+    ok(await S(() => location.hash === '#/overview'), 'desktop home opens the project overview');
+  }
   console.log('\n[phone layout]');
   await page.setViewportSize({ width: 390, height: 844 }); await hash('#/');
   ok(await S(() => getComputedStyle(document.querySelector('.qa-nav')).display !== 'none'), 'bottom nav on phone');
   ok(await S(() => getComputedStyle(document.querySelector('.qa-side')).display !== 'none'), 'phone home shows the channel list');
   await hash(ch2); ok(await S(() => getComputedStyle(document.querySelector('.qa-side')).display === 'none'), 'phone channel view hides the sidebar');
   const small = await S(() => [...document.querySelectorAll('#qa button, #qa a')].filter(b => b.offsetParent && b.getBoundingClientRect().height > 0 && b.getBoundingClientRect().height < 40 && !b.closest('.qa-tri')).map(b => b.textContent.trim().slice(0, 20)));
+  await hash('#/tasks/none'); await page.waitForTimeout(500);
+  ok(await S(() => { const a = document.querySelector('.qa-chips [aria-selected="true"]'); if (!a) return false; const r = a.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'the chosen task tab is on screen');
   ok(small.length === 0, 'touch targets ≥ 40px on phone' + (small.length ? ' (' + small.slice(0, 5).join(' | ') + ')' : ''));
 
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
