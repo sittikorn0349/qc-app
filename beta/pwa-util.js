@@ -98,7 +98,8 @@
 
   /* dates and ids used by several modules (P2-5: one copy only) */
   function pad2(n){return String(n).padStart(2,'0')}
-  function today(){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}   /* this device's local date, YYYY-MM-DD */
+  /* the date in Thailand (UTC+7), whatever zone the phone's clock is set to, YYYY-MM-DD */
+  function today(){try{return new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})}catch(e){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}}
   function thDate(iso){if(!iso)return '';var p=String(iso).split('-');if(p.length!==3)return iso;return (+p[2])+'/'+(+p[1])+'/'+(+p[0]+543)}
   function randHex(n){return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(n)),function(b){return ('0'+b.toString(16)).slice(-2)}).join('')}
 

@@ -71,6 +71,7 @@ button{font:inherit;cursor:pointer}
 .ro .wrap .card:not(.rb) :is(input,textarea,select,button):not(.act *){pointer-events:none}
 /* online: status, assignment and actions on items */
 .wf{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.carried{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;padding:8px 10px;border-radius:8px;background:#eef4fb;border:1px solid #c9d6e6;font-size:.9rem}.carried .btn{min-height:40px}
 .wf-chip{font-size:.78rem;padding:2px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line)}
 .wf-chip.s-fixed{background:#fef0c7;color:#93370d;border-color:transparent}.wf-chip.s-rejected,.wf-chip.late{background:#fee4e2;color:#b42318;border-color:transparent}
 .wf-chip.s-approved{background:#d1fadf;color:#05603a;border-color:transparent}.wf-chip.s-assigned{background:#d1e9ff;color:#175cd3;border-color:transparent}
@@ -794,7 +795,8 @@ button{font:inherit;cursor:pointer}
   function $(s){return document.querySelector(s)}
   function uid(){return Math.random().toString(36).slice(2,9)}
   function newId(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
-  function today(){var d=new Date(),p=function(n){return String(n).padStart(2,'0')};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
+  /* Thai date whatever the phone's clock zone is set to (finding #16) */
+  function today(){try{return new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})}catch(e){var d=new Date(),p=function(n){return String(n).padStart(2,'0')};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}}
   function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
   function lsSet(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
   function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
@@ -825,7 +827,9 @@ button{font:inherit;cursor:pointer}
     r=r||{};
     return {id:r.id||uid(),loc:r.loc||'',chk:r.chk||'',res:r.res||'',note:r.note||'',cat:r.cat||'',ref:r.ref||'',
       before:normPh(r.before||r.photos),after:normPh(r.after),rres:r.rres||'',rdate:r.rdate||'',rnote:r.rnote||'',
-      asg:r.asg||'',due:r.due||'',st:r.st||'',rat:r.rat||'',pend:r.pend||'',fnote:r.fnote||''};
+      asg:r.asg||'',due:r.due||'',st:r.st||'',rat:r.rat||'',pend:r.pend||'',fnote:r.fnote||'',
+      /* defect identity (007): kept across follow-up reports */
+      did:r.did||'',rnd:+r.rnd||1,cfrom:r.cfrom||'',cto:r.cto||'',zid:r.zid||''};
   }
   function norm(raw,id){
     raw=raw||{};
@@ -889,7 +893,8 @@ button{font:inherit;cursor:pointer}
   }
   var flt='all';
   var FAST=lsGet('qc-fast')==='1',COMPACT=lsGet('qc-compact')==='1';   /* quick entry (7.1) */
-  function isPend(it){return (it.res==='fix'||it.res==='bad')&&it.rres!=='ok'}
+  function isCarried(it){return !!it.cto||it.st==='carried'}   /* continued in a newer report: closed here */
+  function isPend(it){return (it.res==='fix'||it.res==='bad')&&it.rres!=='ok'&&!isCarried(it)}
   function matches(it){
     if(flt==='all')return true;
     if(flt==='pend')return isPend(it);
@@ -952,6 +957,8 @@ button{font:inherit;cursor:pointer}
     function serItem(it){
       var o={id:it.id,loc:(it.loc||'').replace(/ · $/,''),chk:it.chk,res:it.res,note:it.note,cat:it.cat,ref:it.ref,rres:it.rres,rdate:it.rdate,rnote:it.rnote,before:ph(it.before),after:ph(it.after)};
       if(window.__ONLINE){o.asg=it.asg||'';o.due=it.due||'';o.st=it.st||'';o.rat=it.rat||'';o.fnote=it.fnote||''}
+      /* the same defect across follow-up reports (007): kept offline too */
+      if(it.did)o.did=it.did;if(+it.rnd>1)o.rnd=+it.rnd;if(it.cfrom)o.cfrom=it.cfrom;if(it.cto)o.cto=it.cto;if(it.zid)o.zid=it.zid;
       return o;
     }
     var o={
@@ -1814,9 +1821,25 @@ button{font:inherit;cursor:pointer}
     if(typeof it._open==='boolean')return it._open;
     return hasRecheck(it)||it.res==='fix'||it.res==='bad';
   }
+  /* who may record a recheck here (007): not the person who fixed it; on someone else's report, only with the permission */
+  function canRecheck(it){
+    if(!window.__ONLINE||!onl())return true;
+    var me=onl().uid&&onl().uid();if(me&&it.asg===me)return false;
+    if(!viewing)return true;
+    var A=window.__qcApp&&window.__qcApp.model&&window.__qcApp.model(),P=A&&A.perms;
+    return !P||!P.length||P.indexOf('*')>=0||P.indexOf('ins_recheck')>=0;
+  }
+  function carriedNote(it){
+    var box=el('div',{class:'carried'},el('b',null,'ตามต่อในฉบับใหม่'),el('span',null,' · จุดนี้ปิดในฉบับนี้ ติดตามต่อในรายงานรอบถัดไป (รอบ '+((+it.rnd||1)+1)+')'));
+    var to=String(it.cto||''),did=to.slice(0,to.indexOf('.'));
+    if(did&&window.__qcActions)box.appendChild(el('button',{type:'button',class:'btn',onclick:function(){window.__qcActions.openRecord(did)}},'เปิดฉบับใหม่'));
+    return box;
+  }
   function recheck(it,i){
+    if(isCarried(it))return carriedNote(it);
     if(window.__ONLINE&&window.__qcOnline&&viewing)return actPanel(it,i);
     var open=isOpen(it),frag=document.createDocumentFragment(),bits=[];
+    if(!window.__ONLINE&&(+it.rnd||1)>1)frag.appendChild(el('div',{class:'wf'},el('span',{class:'wf-chip'},'รอบที่ '+it.rnd)));
     if(it.after.length)bits.push('รูปหลังแก้ '+it.after.length);
     if(it.rres)bits.push('ตรวจซ้ำ'+(it.rres==='ok'?'ผ่าน':'ยังไม่ผ่าน'));
     else if(window.__ONLINE&&wfState(it)==='fixed')bits.push('แจ้งแก้แล้ว รอตรวจซ้ำ');
@@ -1827,6 +1850,7 @@ button{font:inherit;cursor:pointer}
     p.appendChild(el('div',{class:'re-h'},'ตรวจซ้ำหลังแก้ไข: เพิ่มรูปหลังแก้ ผลตรวจซ้ำ และวันที่'));
     if(window.__ONLINE&&window.__qcOnline&&(it.res==='fix'||it.res==='bad'))p.appendChild(assignRow(it,i));
     p.appendChild(el('div',{class:'f'},el('span',{class:'lbl'},'รูปหลังแก้ไข'),photoStrip(it,'after','หลังแก้ รายการที่ '+(i+1),'+ รูปหลังแก้')));
+    if(!canRecheck(it)){p.appendChild(el('div',{class:'hint'},it.asg&&onl()&&it.asg===onl().uid()?'คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ':'ยศของคุณไม่มีสิทธิ์ตรวจซ้ำ'));frag.appendChild(p);return frag}
     var sg=el('div',{class:'seg',role:'group','aria-label':'ผลตรวจซ้ำรายการที่ '+(i+1)});
     RRES.forEach(function(r){
       var on=it.rres===r[0];
@@ -1859,6 +1883,7 @@ button{font:inherit;cursor:pointer}
     if(it.asg)box.appendChild(el('span',{class:'wf-chip'},'ผู้แก้: '+onl().name(it.asg)));
     if(it.due)box.appendChild(el('span',{class:'wf-chip'+(late?' late':'')},(late?'เลยกำหนด ':'กำหนด ')+fmtDate(it.due)));
     if(it.pend)box.appendChild(el('span',{class:'wf-chip'},'รอส่งขึ้นระบบ'));
+    if((+it.rnd||1)>1)box.appendChild(el('span',{class:'wf-chip'},'รอบที่ '+it.rnd));
     return box;
   }
   function assignRow(it,i){
@@ -1909,8 +1934,8 @@ button{font:inherit;cursor:pointer}
         QCU.ask({title:'ยังไม่มีรูปหลังแก้',text:'ผู้ตรวจจะไม่มีรูปไว้เทียบ ต้องการแจ้งแก้แล้วโดยไม่มีรูปใช่ไหม',ok:'แจ้งโดยไม่มีรูป',cancel:'กลับไปถ่ายรูป'}).then(function(y){if(y)go()});
       });
       p.appendChild(fx);
-      p.appendChild(el('div',{class:'hint'},'หรือบันทึกผลตรวจซ้ำเองด้านล่าง'));
     }
+    if(!canRecheck(it)){p.appendChild(el('div',{class:'hint'},it.asg&&onl()&&it.asg===onl().uid()?'คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ':'ยศของคุณไม่มีสิทธิ์ตรวจซ้ำ'));box.appendChild(p);return box}
     var sg=el('div',{class:'seg',role:'group','aria-label':'ผลตรวจซ้ำรายการที่ '+(i+1)});
     RRES.forEach(function(r){
       var on=it._rr===r[0];
@@ -2611,18 +2636,27 @@ button{font:inherit;cursor:pointer}
       var prev=titleOf(state),work=state.meta.work;
       var s=freshState(carryOf(state));
       s.meta.work=work;s.folder=state.folder||'';if(isSafety(state))s.meta.form='safety';
-      var op=state.plan,np=op?{sheets:op.sheets.slice(),pins:{}}:null;
+      var op=state.plan,np=op?{sheets:op.sheets.slice(),pins:{}}:null,oldId=state.id,newId_=s.id;
+      /* decision A1: the same defect continues in the new report (result, who fixes, due date, round + 1);
+         the earlier item is marked as continued there and stops counting as open */
       s.items=pend.map(function(it){
-        var n=normItem({loc:it.loc,chk:it.chk,note:it.note,cat:it.cat,ref:it.ref});
+        var n=normItem({loc:it.loc,chk:it.chk,note:it.note,cat:it.cat,ref:it.ref,res:it.res,asg:it.asg,due:it.due,
+          did:it.did||(oldId+'.'+it.id),rnd:(+it.rnd||1)+1,cfrom:oldId+'.'+it.id});
+        it.cto=newId_+'.'+n.id;
         n.before=(it.after.length?it.after:it.before).filter(function(p){return p.a}).map(function(p){return {a:p.a}});
         if(np&&op.pins[it.id])np.pins[n.id]=op.pins[it.id].slice();   /* pins follow the open items */
         return n;
       });
       s.plan=np;
       s.remarks='ตรวจรอบใหม่ต่อจากฉบับ: '+prev;
-      state=s;touched=true;flt='all';$('#flt').value='all';
-      renderAll();save();closeList();window.scrollTo({top:0});
-      setStatus('สร้างฉบับใหม่จากรายการค้าง '+pend.length+' รายการ (ใช้รูปล่าสุดเป็นรูปตั้งต้น)');qcAction('followup');return true;
+      /* the earlier report keeps the "continued in" marks: write it first, then open the new one */
+      touched=true;if(mode==='store'){dirty=true}else save();
+      return drain().then(function(ok2){
+        if(ok2===false){pend.forEach(function(it){it.cto=''});setStatus('บันทึกฉบับเดิมไม่สำเร็จ ยังไม่สร้างฉบับใหม่');return false}
+        state=s;touched=true;flt='all';$('#flt').value='all';
+        renderAll();save();closeList();window.scrollTo({top:0});
+        setStatus('สร้างฉบับใหม่: ตามต่อ '+pend.length+' จุดที่ยังค้าง (ผู้แก้และวันครบกำหนดเดิม · รูปล่าสุดเป็นรูปตั้งต้น) · ฉบับเดิมขึ้นว่า “ตามต่อในฉบับใหม่”');qcAction('followup');return true;
+      });
     });
   }
   function deleteRecord(id){
@@ -2985,6 +3019,10 @@ button{font:inherit;cursor:pointer}
   }
   /* ---- plan pages in the report PDF (docs/PLAN-MARKING.md §6) ---- */
   var PDF_PLAN=null;
+  function roundNote(it){
+    if(isCarried(it))return el('div',{class:'pn-plan'},'ตามต่อในฉบับใหม่ (รอบ '+((+it.rnd||1)+1)+')');
+    return (+it.rnd||1)>1?el('div',{class:'pn-plan'},'ตรวจรอบที่ '+it.rnd):null;
+  }
   function planNote(it){
     var P=PDF_PLAN;if(!P)return null;var q=(P.pins[it.id]||[]).filter(function(q){return P.sheets[q.s]})[0];if(!q)return null;
     return el('div',{class:'pn-plan'},'ดูบนแบบ: '+(P.sheets[q.s].name||('แผ่น '+(q.s+1))));
@@ -3028,7 +3066,7 @@ button{font:inherit;cursor:pointer}
   function pendRow(it,no){
     var tr=el('tr');
     tr.appendChild(el('td',{class:'c'},String(no)));
-    tr.appendChild(el('td',null,locText(it),planNote(it)));
+    tr.appendChild(el('td',null,locText(it),roundNote(it),planNote(it)));
     tr.appendChild(chkCell(it));
     tr.appendChild(resCell(it,false));
     tr.appendChild(el('td',null,(it.rres==='bad'?'ตรวจซ้ำยังไม่ผ่าน'+(it.rnote?': '+it.rnote:'')+'\n':'')+it.note));
@@ -3040,7 +3078,7 @@ button{font:inherit;cursor:pointer}
     tr.appendChild(el('td',{class:'c'},fr.cont?'('+fr.no+') ต่อ':String(fr.no)));
     fr.before.forEach(function(p){tdp.appendChild(pimg(p))});
     tr.appendChild(tdp);
-    tr.appendChild(el('td',null,fr.cont?'':locText(it),fr.cont?null:planNote(it)));
+    tr.appendChild(el('td',null,fr.cont?'':locText(it),fr.cont?null:roundNote(it),fr.cont?null:planNote(it)));
     tr.appendChild(fr.cont?el('td'):chkCell(it));
     tr.appendChild(resCell(it,fr.cont));
     tr.appendChild(el('td',null,fr.cont?'':it.note));
