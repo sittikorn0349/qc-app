@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-beta-v18"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="qc-ver" content="qc-beta-v19"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2769,6 +2769,10 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     renderAll();showLegacy();
     if(dirty)flush();
   }
+  function contentKey(d){var m=d.meta||{},o=[];Object.keys(m).sort().forEach(function(k){if(m[k]!==''&&m[k]!=null)o.push(k+'='+m[k])});
+    return JSON.stringify([o,(d.items||[]).map(function(it){return [it.id,it.loc||'',it.chk||'',it.res||'',it.note||'',it.rres||'',it.rnote||'',it.rdate||'',it.asg||'',it.due||'',it.cat||'',it.ref||'',it.cto||'',
+      (it.before||[]).map(function(p){return p&&(p.a||p.id||p)}).join(','),(it.after||[]).map(function(p){return p&&(p.a||p.id||p)}).join(',')]}),d.remarks||'',d.status||'',(d.signs||[]).length])}
+  function sameContent(a,b){try{return contentKey(a)===contentKey(b)}catch(e){return false}}
   function inField(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest('.wrap'))}
   function applyRemote(){
     var r=records.filter(function(x){return x.id===state.id})[0];
@@ -2776,6 +2780,9 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     if((+r.data.rev||0)<=(state.rev||0))return;
     if(dirty||writing||inField()){remoteWaiting=true;return}
     remoteWaiting=false;
+    /* our own save coming back from the server (it does not carry this tab's id): same content = no redraw,
+       no "updated from another device" (found in the live test; redraws while typing felt unstable) */
+    if(sameContent(r.data,state)){state.rev=+r.data.rev||state.rev;return}
     var ui={};state.items.forEach(function(it){ui[it.id]={_open:it._open,_exp:it._exp,_rr:it._rr}});   /* keep what is open on screen */
     state=norm(r.data,state.id);
     state.items.forEach(function(it){var u=ui[it.id];if(u){if(u._open!==undefined)it._open=u._open;if(u._exp!==undefined)it._exp=u._exp;if(u._rr!==undefined)it._rr=u._rr}});

@@ -1313,7 +1313,8 @@
     if(cached){try{var m=JSON.parse(lsGet(meKey(UID))||'null');if(m)ME=Object.assign(ME,m)}catch(e){}}
   }
   /* project zones (005): the PM's list is the project's; cached under the project name used by the location field */
-  function zonesFromProjects(){(PROJECTS||[]).forEach(function(p){if(p&&p.name&&Array.isArray(p.zones)&&p.zones.length)lsSet('qc-zones:'+p.name,JSON.stringify(p.zones))})}
+  /* union with what is there: zone channels (006) also write this list, a project's old zone array must not wipe them */
+  function zonesFromProjects(){(PROJECTS||[]).forEach(function(p){if(p&&p.name&&Array.isArray(p.zones)&&p.zones.length){var cur=[];try{cur=JSON.parse(lsGet('qc-zones:'+p.name)||'[]')}catch(e){}p.zones.forEach(function(z){if(cur.indexOf(z)<0)cur.push(z)});lsSet('qc-zones:'+p.name,JSON.stringify(cur))}})}
   function saveZones(name,list){
     var p=(PROJECTS||[]).filter(function(x){return x.id===CUR})[0];
     if(!p||p.name!==name)return Promise.resolve({local:true});
@@ -1374,7 +1375,10 @@
       try{PROJECTS=JSON.parse(lsGet(PL+':'+UID)||'[]')}catch(e){PROJECTS=[]}
       return Promise.all([openDb().then(function(d){idb=d;return loadAll()})]).then(function(){
         var saved=lsGet(PK),ok=PROJECTS.filter(function(p){return p.id===saved})[0];
-        return ok?saved:choose();
+        if(ok||!saved||!sess||!navigator.onLine)return ok?saved:choose();
+        /* the saved project is not in this device's list yet (just created or just joined): ask the server before
+           showing the picker — the stale list used to hide a new project (found in the live test) */
+        return loadProjects().catch(function(){}).then(function(){return PROJECTS.filter(function(p){return p.id===saved})[0]?saved:choose()});
       }).then(function(id){
         CUR=id;lsSet(PK,id);loadMembers();start();
         /* background refresh of what setup cached */
@@ -1566,7 +1570,8 @@
     subscribe:function(cb){return WS&&!wsNo?WS.subscribe(CUR,cb):function(){}},
     nameOf:nameOf,
     members:function(){return MEMBERS.slice()},
-    createProject:function(name,site){return api.createProject(name,site)},
+    /* the person who creates a project becomes its PM — without this the project was made but nobody could see it */
+    createProject:function(name,site){return api.createProject(name,site).then(function(p){return api.addMember(p.id,UID,'pm').then(function(){return loadProjects().catch(function(){})}).then(function(){return p})})},
     addMember:function(p,u,role){return api.addMember(p,u,role)}
   };
   window.__qcWS=wsApi;
