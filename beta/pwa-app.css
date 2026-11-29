@@ -324,3 +324,12 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 .qp-hol.work span{color:var(--qa-mu);text-decoration:line-through}
 .qp-c input[type="date"]{font:inherit}
 @media (max-width:759px){.qp{font-size:12px}.qp-three{grid-template-columns:1fr 1fr}}
+.qp-legd{padding:6px 12px;font-size:13px;color:var(--qa-mu)}.qp-legd summary{min-height:40px;display:flex;align-items:center;cursor:pointer}
+/* summary bar like MS Project: thin black bar with pointed ends (review #12) */
+.qp-sb{top:11px;height:6px;background:var(--qa-tx);opacity:1;border-radius:0;overflow:visible}
+.qp-sb::before,.qp-sb::after{content:'';position:absolute;top:6px;margin:0;width:0;height:0;border:0;border-top:6px solid var(--qa-tx)}
+.qp-sb::before{left:0;border-right:6px solid transparent}
+.qp-sb::after{right:0;border-left:6px solid transparent}
+.qp-sb i{height:6px;bottom:auto;background:#5B8FD0}
+@media (max-width:760px){body:not(.qc-home-on) .wrap{padding-bottom:84px}}
+.qc-errnote{position:fixed;left:50%;transform:translateX(-50%);bottom:max(90px,calc(env(safe-area-inset-bottom) + 80px));z-index:9998;max-width:min(92vw,520px);padding:10px 14px;border-radius:10px;background:#7A1F1A;color:#fff;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.3)}

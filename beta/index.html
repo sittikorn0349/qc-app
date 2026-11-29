@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="th"><head><meta charset="utf-8">
+<meta name="qc-ver" content="qc-beta-v18"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -239,6 +240,8 @@ button{font:inherit;cursor:pointer}
 .f.note textarea{padding-right:60px}
 .qfast .btn[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 .qc-next{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:40;min-height:52px;padding:0 18px;border-radius:26px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:1rem;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+.meta-sum{display:block;width:100%;min-height:44px;margin:0;padding:8px 10px;border:1px dashed var(--line,#ccd);border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-height:44px;opacity:.92}
 .qc-next b{display:inline-block;min-width:1.6em;margin-left:6px;padding:0 6px;border-radius:99px;background:rgba(255,255,255,.25)}
 .qc-home-on .qc-next{display:none}
 .xpand{display:none;justify-self:start;min-height:40px;padding:0 4px;border:0;background:none;color:var(--accent);font:inherit;font-size:.9rem;cursor:pointer}
@@ -417,9 +420,9 @@ button{font:inherit;cursor:pointer}
       <div class="status" id="status" role="status">กำลังเตรียมแบบฟอร์ม…</div>
     </div>
     <div class="actions">
-      <button class="btn primary js-pdf" type="button">Plot PDF</button>
+      <button class="btn primary js-pdf" type="button">พิมพ์ PDF</button>
       <button class="btn" id="btn-pend" type="button" title="PDF สั้น ๆ เฉพาะรายการที่ต้องแก้ไข สำหรับส่งผู้รับเหมา">สรุปรายการค้างแก้</button>
-      <button class="btn" id="btn-csv" type="button" title="ไฟล์ตารางสำหรับเปิดใน Excel">ส่งออก CSV</button>
+      <button class="btn" id="btn-csv" type="button" title="ไฟล์ตารางสำหรับเปิดใน Excel">ไฟล์ Excel (CSV)</button>
     </div>
   </div>
 
@@ -456,8 +459,9 @@ button{font:inherit;cursor:pointer}
   </section>
 
   <section class="card">
-    <h2>ข้อมูลโครงการ</h2>
-    <div class="meta">
+    <h2 class="meta-h">ข้อมูลโครงการ</h2>
+    <button type="button" class="meta-sum" id="meta-sum" hidden aria-expanded="false" aria-controls="meta-box"></button>
+    <div class="meta" id="meta-box">
       <div><label class="fl" for="m-project">โครงการ</label><input type="text" id="m-project" data-path="meta.project"></div>
       <div><label class="fl" for="m-docno">เลขที่เอกสาร</label><input type="text" id="m-docno" data-path="meta.docno"></div>
       <div><label class="fl" for="m-site">สถานที่ก่อสร้าง</label><input type="text" id="m-site" data-path="meta.site"></div>
@@ -528,7 +532,7 @@ button{font:inherit;cursor:pointer}
         <input type="date" aria-label="วันที่ ผู้รับเหมา" data-path="sign.contractor.date">
       </div>
     </div>
-    <div class="foot"><button class="btn primary js-pdf" type="button">Plot PDF</button></div>
+    <div class="foot"><button class="btn primary js-pdf" type="button">พิมพ์ PDF</button></div>
   </section>
 </div>
 
@@ -1041,6 +1045,7 @@ button{font:inherit;cursor:pointer}
     return flush().then(function(){return lastErr?false:drain()});
   }
   document.addEventListener('visibilitychange',function(){if(document.hidden)flush()});
+  window.__qcFlush=function(){try{flush()}catch(e){}};
 
   /* ---------- asset housekeeping ---------- */
   function queueDel(id){if(id)pendDel[id]=1}
@@ -2538,7 +2543,18 @@ button{font:inherit;cursor:pointer}
       });
     }
   }
-  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();if(viewing)lockForm(true)}
+  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();if(viewing)lockForm(true);metaFold()}
+  /* on a phone the report header folds to one line once project, number and date are filled, so the checklist
+     is on the first screen (review #4); tap the line to edit */
+  var metaOpen={};
+  function metaFold(){
+    var sum=$('#meta-sum'),box=$('#meta-box');if(!sum||!box)return;
+    var m=state.meta||{},filled=!!(m.project&&m.docno&&m.date),small=window.matchMedia&&window.matchMedia('(max-width:760px)').matches;
+    var fold=small&&filled&&!metaOpen[state.id||'']&&!viewing;
+    sum.hidden=!small||!filled;box.hidden=fold;sum.setAttribute('aria-expanded',fold?'false':'true');
+    sum.textContent=(fold?'▸ ':'▾ ')+[m.project,m.docno,m.date?fmtD(m.date):'',m.work].filter(Boolean).join(' · ')+(fold?'  · แตะเพื่อแก้หัวรายงาน':'');
+  }
+  function fmtD(iso){var d=new Date(iso+'T00:00:00');return isNaN(d)?iso:d.getDate()+' '+['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][d.getMonth()]+' '+String(d.getFullYear()+543).slice(-2)}
 
   listBtn.addEventListener('click',function(){if(dlg.hidden)openList();else closeList()});
   $('#q').addEventListener('input',renderList);
@@ -3207,7 +3223,7 @@ button{font:inherit;cursor:pointer}
   function csvCell(v){v=String(v==null?'':v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
   function exportCsv(batch){
     if(pdfBusy)return;
-    pdfBusy=true;pdfButtons(true,'Plot PDF');
+    pdfBusy=true;pdfButtons(true,'พิมพ์ PDF');
     var head=['เลขที่เอกสาร','โครงการ','วันที่ตรวจ','ลำดับ','หมวดงาน','อ้างอิงแบบ','ตำแหน่ง','รายการตรวจ','ผลตรวจ','หมายเหตุ','รูปที่พบ (ใบ)','รูปหลังแก้ (ใบ)','ผลตรวจซ้ำ','วันที่ตรวจซ้ำ','หมายเหตุตรวจซ้ำ'];
     function rowOf(m,it,i){
       return [m.docno,m.project,m.date,i+1,it.cat,it.ref,it.loc,it.chk,RLAB[it.res]||'',it.note,it.before.length,it.after.length,it.rres==='ok'?'ผ่าน':(it.rres==='bad'?'ยังไม่ผ่าน':''),it.rdate,it.rnote];
@@ -3222,7 +3238,7 @@ button{font:inherit;cursor:pointer}
       return dl.save({filename:(batch?'รายการค้างแก้_':'รายการตรวจ_')+base+'.csv',data:new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'})});
     }).then(function(){setStatus('ส่งไฟล์ CSV ให้บันทึกแล้ว')},function(e){
       var c=e&&e.code;setStatus(c==='declined'?'ยกเลิกการบันทึก CSV':'บันทึกไฟล์ CSV ไม่ได้ในมุมมองนี้');
-    }).then(function(){pdfBusy=false;pdfButtons(false,'Plot PDF')});
+    }).then(function(){pdfBusy=false;pdfButtons(false,'พิมพ์ PDF')});
   }
   function exportPdf(kind,batch,sink){   /* sink {ok(blob),fail(e)}: hand the PDF to the caller instead of saving it (share link) */
     if(pdfBusy){if(sink)sink.fail({code:'busy'});return}
@@ -3276,7 +3292,7 @@ button{font:inherit;cursor:pointer}
       else{setStatus('สร้าง PDF ไม่สำเร็จ ลองอีกครั้ง');try{console.error(e)}catch(x){}}
     }).then(function(){
       $('#pdfroot').textContent='';
-      pdfBusy=false;pdfButtons(false,'Plot PDF');
+      pdfBusy=false;pdfButtons(false,'พิมพ์ PDF');
     });
   }
   document.querySelectorAll('.js-pdf').forEach(function(b){b.addEventListener('click',function(){exportPdf('full')})});
@@ -3337,6 +3353,10 @@ button{font:inherit;cursor:pointer}
   });
   $('#qf-fast').addEventListener('click',function(){FAST=!FAST;lsSet('qc-fast',FAST?'1':'0');setQuick();if(FAST)setStatus('กรอกเร็ว: กด “ผ่าน” แล้วจะเลื่อนไปรายการที่ยังไม่ตรวจถัดไปให้')});
   $('#qf-compact').addEventListener('click',function(){COMPACT=!COMPACT;lsSet('qc-compact',COMPACT?'1':'0');setQuick();renderItems()});
+  /* while typing, the floating "next item" button moves to the top, away from the keyboard and the field (review #5) */
+  document.addEventListener('focusin',function(e){if(e.target.matches&&e.target.matches('input:not([type=checkbox]):not([type=radio]),textarea,select'))document.body.classList.add('typing')});
+  document.addEventListener('focusout',function(){setTimeout(function(){var a=document.activeElement;if(!(a&&a.matches&&a.matches('input,textarea,select')))document.body.classList.remove('typing')},50)});
+  $('#meta-sum').addEventListener('click',function(){metaOpen[state.id||'']=!metaOpen[state.id||''];metaFold();if(metaOpen[state.id||''])$('#m-project').focus()});
   $('#qc-next').addEventListener('click',function(){var cur=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.item');var it=cur&&state.items.filter(function(x){return x.id===cur.getAttribute('data-id')})[0];if(!goNext(it||null))goNext(null)});
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#phsheet').hidden)$('#phsheet').hidden=true});
   setQuick();
@@ -3351,5 +3371,20 @@ button{font:inherit;cursor:pointer}
 <link rel="stylesheet" href="./pwa-app.css">
 <script src="./pwa-plan.js"></script>
 <script src="./pwa-app.js"></script>
-<script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})})</script>
+<script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){
+  var had=!!navigator.serviceWorker.controller,shown=false;
+  navigator.serviceWorker.register('./sw.js').then(function(reg){
+    /* look for a new version when the app comes back to the front */
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)reg.update().catch(function(){})});
+  }).catch(function(){});
+  /* a new version took over: this page still runs the old files. Reload when the app is in the background,
+     or now if the person taps the note — never in the middle of typing */
+  navigator.serviceWorker.addEventListener('controllerchange',function(){
+    if(!had||shown){had=true;return}shown=true;
+    var go=function(){try{if(window.__qcFlush)window.__qcFlush()}catch(e){}setTimeout(function(){location.reload()},300)};
+    var b=document.createElement('button');b.type='button';b.className='qc-update';b.textContent='มีแอปรุ่นใหม่ · แตะเพื่อโหลดใหม่';b.addEventListener('click',go);document.body.appendChild(b);
+    document.addEventListener('visibilitychange',function(){if(document.hidden)go()});
+  });
+})</script>
+<style>.qc-update{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:9999;min-height:44px;padding:0 18px;border:0;border-radius:22px;background:#0B1F3A;color:#fff;font:inherit;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.3)}</style>
 </body></html>

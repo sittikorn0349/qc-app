@@ -125,5 +125,17 @@
   };
   QC.confirmSheet=function(message,o){o=o||{};return ask({title:o.title||'ยืนยัน',text:message,ok:o.okLabel,cancel:o.cancelLabel,danger:o.danger})};
 
-  window.QCU={today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  /* errors nobody caught: kept (last 30) so a problem can be reported, and the person is told something went wrong
+     instead of a button that silently does nothing (stability) */
+  var lastNote=0;
+  function logErr(msg,src){
+    try{var a=JSON.parse(localStorage.getItem('qa-errlog')||'[]');a.push({t:new Date().toISOString(),m:String(msg||'').slice(0,300),s:String(src||'').slice(0,200),v:(document.querySelector('meta[name=qc-ver]')||{}).content||''});localStorage.setItem('qa-errlog',JSON.stringify(a.slice(-30)))}catch(e){}
+    if(Date.now()-lastNote<15000||!document.body)return;lastNote=Date.now();
+    try{var n=document.createElement('div');n.setAttribute('role','status');n.className='qc-errnote';n.textContent='มีบางอย่างทำงานไม่สำเร็จ ลองอีกครั้ง · ถ้ายังเป็นอยู่ ส่ง “บันทึกปัญหา” ในหน้า ข้อมูลและสำรอง';
+      document.body.appendChild(n);setTimeout(function(){n.remove()},6000)}catch(e){}
+  }
+  window.addEventListener('error',function(e){if(!e||!e.message||/ResizeObserver|Script error/.test(e.message))return;logErr(e.message,(e.filename||'')+':'+(e.lineno||''))});
+  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;var m=r&&(r.message||r.code)||String(r||'');if(!m||/AbortError|Failed to fetch|NetworkError|Load failed/i.test(m))return;logErr(m,'promise')});
+  function errLog(){try{return JSON.parse(localStorage.getItem('qa-errlog')||'[]')}catch(e){return []}}
+  window.QCU={errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 })();
