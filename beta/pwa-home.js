@@ -180,7 +180,7 @@
     var grid=el('div',{class:'qh-grid',role:'group','aria-label':'เมนูหลัก'},
       tile('new','สร้างรายงาน','เลือกแบบฟอร์ม','plus',{primary:true,run:openPicker}),
       tile('lib','คลังเอกสาร','','folder',{run:openLib}),
-      tile('forms','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง','folder',{run:function(){if(window.__qcForms)window.__qcForms.library()}}),
+      tile('forms','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง','folder',{run:function(){if(!window.__qcForms)return;window.__qcForms.listDocs().then(function(l){openPicker({formsFirst:true,count:l.length})},function(){openPicker({formsFirst:true})})}}),
       tile('send',window.__ONLINE?'ส่งให้คนนอกโครงการ':'ส่งเอกสาร',window.__ONLINE?'ทีมในโครงการเห็นผ่านซิงก์แล้ว':'ไฟล์ ZIP','send',{need:true,run:function(){click('#btn-send')}}),
       tile('follow','ตรวจรอบใหม่','จากรายการค้าง','recheck',{need:true,run:function(){run('followUp')}}),
       tile('dup','ทำสำเนา','เป็นฉบับใหม่','copy',{need:true,run:function(){run('dupRecord')}}),
@@ -275,14 +275,21 @@
   }
 
   /* ---------- "สร้างรายงาน": pick a form ---------- */
-  function openPicker(){
+  /* opts.formsFirst: from the "รายงานแบบอื่น" tile — straight to the ready-made forms (creating is the usual
+     reason on site), with the saved ones one tap away (review 9.2: 2 taps before typing instead of 3) */
+  function openPicker(opts){
+    opts=opts||{};
     var F=window.__qcForms,nodes=[];
     function grp(t){return el('div',{class:'qh-lbl',style:'margin:4px 0 -4px'},t)}
     function original(f){
       return big('plus',f.name,f.sub||'',function(){lsSet(FORM_K,f.id);closeSheet();run('newRecord')});
     }
-    nodes.push(grp('แบบฟอร์มหลัก (ตรวจงานพร้อมตรวจซ้ำ)'));
-    FORMS.forEach(function(f){var b=original(f);b.setAttribute('data-form',f.id);nodes.push(b)});
+    if(F&&opts.formsFirst){
+      var lib=el('button',{type:'button',class:'btn',id:'qh-forms-lib',style:'min-height:48px'},'ดูรายงานแบบอื่นที่ทำไว้'+(opts.count?' ('+opts.count+' ฉบับ)':''));
+      lib.addEventListener('click',function(){closeSheet();F.library()});nodes.push(lib);
+    }
+    if(!opts.formsFirst){nodes.push(grp('แบบฟอร์มหลัก (ตรวจงานพร้อมตรวจซ้ำ)'));
+    FORMS.forEach(function(f){var b=original(f);b.setAttribute('data-form',f.id);nodes.push(b)});}
     if(F){
       nodes.push(grp('แบบฟอร์มสำเร็จรูป'));
       F.builtins.forEach(function(f){var b=big('plus',f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);nodes.push(b)});
@@ -298,7 +305,7 @@
       mk.addEventListener('click',function(){closeSheet();F.builder(null)});
       nodes.push(mk);
     }
-    openSheet('สร้างรายงาน · เลือกแบบฟอร์ม',nodes);
+    openSheet(opts.formsFirst?'รายงานแบบอื่น · เลือกแบบฟอร์ม':'สร้างรายงาน · เลือกแบบฟอร์ม',nodes);
     var first=sheet&&sheet.querySelector('.qh-big');if(first)first.focus();
   }
 

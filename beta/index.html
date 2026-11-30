@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-beta-v20"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="qc-ver" content="qc-beta-v21"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -242,6 +242,16 @@ button{font:inherit;cursor:pointer}
 .qc-next{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:40;min-height:52px;padding:0 18px;border-radius:26px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:1rem;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.28)}
 .meta-sum{display:block;width:100%;min-height:44px;margin:0;padding:8px 10px;border:1px dashed var(--line,#ccd);border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-height:44px;opacity:.92}
+.f-chips{display:flex;flex-wrap:wrap;gap:6px}
+.fchip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:20px;cursor:pointer;font-size:14px;background:var(--bg)}
+.fchip input{width:18px;height:18px;margin:0}
+.fchip.on{background:var(--accent);color:var(--accent-fg);border-color:transparent}
+.f-dates{display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;font-size:14px;max-width:100%}
+.f-dates input{max-width:9.5rem}
+.f-dates label{display:inline-flex;align-items:center;gap:4px}
+.f-dates input{min-height:40px}
+.rec-chips .c-type{font-weight:600}
+.rec-chips .c-late{background:#FDECEA;color:#B3261E}
 .qc-next b{display:inline-block;min-width:1.6em;margin-left:6px;padding:0 6px;border-radius:99px;background:rgba(255,255,255,.25)}
 .qc-home-on .qc-next{display:none}
 .xpand{display:none;justify-self:start;min-height:40px;padding:0 4px;border:0;background:none;color:var(--accent);font:inherit;font-size:.9rem;cursor:pointer}
@@ -274,7 +284,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
 .addphoto:hover,.addphoto:focus-within{border-color:var(--accent);color:var(--accent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .seg{display:grid;gap:4px}
-.seg button{min-height:36px;font-size:.85rem;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px}
+.seg button{min-height:48px;font-size:.95rem;font-weight:500;touch-action:manipulation;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px}
 .seg button.on[data-k="ok"]{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:600}
 .seg button.on[data-k="fix"]{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);font-weight:600}
 .seg button.on[data-k="bad"]{background:var(--bad-bg);border-color:var(--bad);color:var(--bad);font-weight:600}
@@ -393,6 +403,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   .thumb{width:calc(33.333% - 4px)}
   .addphoto{min-width:calc(33.333% - 4px);min-height:72px;flex:1}
   .seg{grid-template-columns:repeat(3,1fr)}
+  .seg button{min-height:52px;font-size:1rem}   /* the most-pressed buttons in the app: big enough for gloves */
   .re-toggle{margin-left:14px;margin-right:14px}
   .re{margin:0 14px 14px;grid-template-columns:1fr}
   .re .seg{grid-template-columns:repeat(2,1fr)}
@@ -551,15 +562,24 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       <nav class="dlg-side" id="foldlist" aria-label="โฟลเดอร์"></nav>
       <div class="dlg-main">
         <div class="notice" id="lib-tip" hidden>
-          <span>เคล็ดลับ: ใช้ช่อง “เฉพาะฉบับที่มีรายการค้าง” ทางขวาเพื่อกรองเฉพาะฉบับที่ยังมีงานต้องแก้ และกด “+ โฟลเดอร์ใหม่” ทางซ้ายเพื่อจัดกลุ่มเอกสารตามโครงการ</span>
+          <span>เคล็ดลับ: กดป้ายกรอง เช่น “มีรายการค้าง” หรือ “เลยกำหนด” เพื่อดูเฉพาะฉบับที่ยังมีงาน · เลือกได้หลายป้ายพร้อมกัน · ค้นหาได้ทั้งปัญหาที่พบและหมายเหตุ</span>
           <span class="rb-actions" style="flex:0 0 auto"><button class="btn sm" id="lib-tip-ok" type="button">เข้าใจแล้ว</button></span>
         </div>
         <div class="dlg-tools">
-          <input type="search" id="q" placeholder="ค้นหาโครงการ / งาน / เลขที่ / ตำแหน่ง" aria-label="ค้นหาฉบับตรวจ (รวมตำแหน่งในรายการ)">
+          <input type="search" id="q" placeholder="ค้นหา เลขที่ / งาน / ตำแหน่ง / ปัญหาที่พบ / หมายเหตุ" aria-label="ค้นหาเอกสาร (รวมรายการตรวจและหมายเหตุ)">
           <button class="btn primary sm" id="dlg-new" type="button">+ ฉบับใหม่</button>
         </div>
         <div class="dlg-opts" id="dlg-opts">
-          <label class="opt-chk"><input type="checkbox" id="f-pend"> เฉพาะฉบับที่มีรายการค้าง</label>
+          <div class="f-chips" role="group" aria-label="กรองตามสถานะ (เลือกได้หลายข้อ)">
+            <label class="fchip"><input type="checkbox" id="f-pend"> มีรายการค้าง</label>
+            <label class="fchip" data-online><input type="checkbox" id="f-fixed"> แจ้งแก้แล้ว รอตรวจซ้ำ</label>
+            <label class="fchip" data-online><input type="checkbox" id="f-mine"> มอบหมายให้ฉัน</label>
+            <label class="fchip"><input type="checkbox" id="f-late"> เลยกำหนด</label>
+            <label class="fchip"><input type="checkbox" id="f-safe"> ความปลอดภัย</label>
+            <label class="fchip" data-desk><input type="checkbox" id="f-sent"> ส่งแล้ว</label>
+            <label class="fchip" data-desk><input type="checkbox" id="f-draft"> ร่าง</label>
+          </div>
+          <span class="f-dates"><label>วันที่ตรวจ <input type="date" id="f-from" aria-label="วันที่ตรวจตั้งแต่"></label><label>– <input type="date" id="f-to" aria-label="วันที่ตรวจถึง"></label></span>
           <select id="sortby" aria-label="เรียงลำดับ">
             <option value="upd">เรียง: แก้ไขล่าสุด</option>
             <option value="date">เรียง: วันที่ตรวจ (ใหม่ → เก่า)</option>
@@ -567,8 +587,8 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
           </select>
           <button class="btn sm" id="sel-mode" type="button" aria-pressed="false">เลือกหลายฉบับ</button>
           <span class="sp"></span>
-          <button class="btn sm" id="exp-pdf" type="button" title="PDF รวมรายการค้างแก้ของฉบับที่แสดงอยู่">PDF รายการค้าง</button>
-          <button class="btn sm" id="exp-csv" type="button" title="CSV รวมรายการค้างแก้ของฉบับที่แสดงอยู่">CSV รายการค้าง</button>
+          <button class="btn sm" id="exp-pdf" type="button" title="PDF รวมรายการค้างแก้ของฉบับที่เลือกไว้ หรือทุกฉบับที่แสดงอยู่">PDF รายการค้าง</button>
+          <button class="btn sm" id="exp-csv" type="button" title="CSV รวมรายการค้างแก้ของฉบับที่เลือกไว้ หรือทุกฉบับที่แสดงอยู่">CSV รายการค้าง</button>
         </div>
         <div class="dlg-scope" id="scope"></div>
         <div class="dlg-msg" id="dlg-msg" role="status"></div>
@@ -2236,7 +2256,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     try{return d.toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return ''}
   }
   /* ---------- document library (modal): folders, search, move ---------- */
-  var folders=[],trashRecs=[],trashFolders=[],purged=false,activeF='none',renamingF=null,addingF=false,onlyPend=false,sortBy='upd',shownRecs=[],expN=0;
+  var folders=[],trashRecs=[],trashFolders=[],purged=false,activeF='none',renamingF=null,addingF=false,onlyPend=false,sortBy='upd',shownRecs=[],expN=0,libF={},formsCache=null;
   function fmap(){var m={};folders.forEach(function(f){m[f.id]=f});return m}
   function recFolder(r,m){var f=(r.id===state.id?state.folder:r.data.folder)||'';return (m||fmap())[f]?f:''}
   function fname(id){var m=fmap();return id&&m[id]?m[id].name:'ไม่ได้จัดโฟลเดอร์'}
@@ -2455,9 +2475,40 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   }
   function updateExp(){
     var a=$('#exp-pdf'),c=$('#exp-csv');if(!a||!c)return;
-    a.disabled=c.disabled=!!pdfBusy||!expN;
+    var picked=selMode&&Object.keys(selIds).length,n=picked?mergedPend().d.items.length:expN;
+    a.textContent='PDF รายการค้าง'+(picked?' (ที่เลือก)':'');c.textContent='CSV รายการค้าง'+(picked?' (ที่เลือก)':'');
+    a.disabled=c.disabled=!!pdfBusy||!n;
   }
   var formsGen=0;
+  function meUid(){try{return window.__qcOnline&&window.__qcOnline.uid?window.__qcOnline.uid():''}catch(e){return ''}}
+  /* one place for the status filters, so the list, the counts and the export agree */
+  function passFlt(d,inf){
+    var its=d.items||[],td=today(),me=meUid();
+    if(libF.pend&&!inf.pend)return false;
+    if(libF.fixed&&!its.some(function(it){return it.st==='fixed'&&isPend(it)}))return false;
+    if(libF.mine&&!(me&&its.some(function(it){return it.asg===me&&isPend(it)})))return false;
+    if(libF.late&&!its.some(function(it){return isPend(it)&&it.due&&it.due<td}))return false;
+    if(libF.safe&&!isSafety(d))return false;
+    if(libF.sent&&!d.sub)return false;
+    if(libF.draft&&d.sub)return false;
+    var dt=(d.meta||{}).date||'';
+    if(libF.from&&(!dt||dt<libF.from))return false;
+    if(libF.to&&(!dt||dt>libF.to))return false;
+    return true;
+  }
+  /* other report forms (pwa-forms.js) live in the same list, with a type label (review 2.1); they have no
+     items, so item filters leave them out; dates use their last edit */
+  function formRows(q){
+    var F=window.__qcForms;if(!F||!formsCache)return [];
+    var itemF=libF.pend||libF.fixed||libF.mine||libF.late||libF.safe||libF.sent||libF.draft;if(itemF)return [];
+    return formsCache.filter(function(d){
+      var t=F.titleOf(d),hay=(t+' '+(d.form&&d.form.name||'')+' '+JSON.stringify(d.values||{})).toLowerCase();
+      if(q&&hay.indexOf(q)<0)return false;
+      var dt=(d.updatedAt||'').slice(0,10);if(libF.from&&dt<libF.from)return false;if(libF.to&&dt>libF.to)return false;
+      return true}).map(function(d){return {t:'form',fd:d,upd:d.updatedAt||'',date:(d.updatedAt||'').slice(0,10),title:F.titleOf(d)}});
+  }
+  function loadFormsCache(){var F=window.__qcForms;if(!F)return;F.listDocs().then(function(fl){var k=JSON.stringify(fl.map(function(d){return d.id+d.updatedAt}));if(k!==formsCache_k){formsCache_k=k;formsCache=fl;renderList()}},function(){})}
+  var formsCache_k='';
   function renderList(){
     if(dlg.hidden)return;
     var act=document.activeElement;
@@ -2466,6 +2517,8 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     if(!trashV&&activeF!=='all'&&activeF!=='none'&&activeF!=='shared'&&!m[activeF])activeF='none';
     var sharedV=activeF==='shared',real=activeF!=='all'&&activeF!=='none'&&!trashV&&!sharedV;
     var q=($('#q').value||'').trim().toLowerCase(),host=$('#reclist'),shown=0;
+    document.querySelectorAll('#dlg-opts [data-online]').forEach(function(n){n.hidden=!window.__ONLINE});
+    document.querySelectorAll('#dlg-opts [data-desk]').forEach(function(n){n.hidden=!!window.__PWA});
     var canSel=!trashV&&!sharedV;if(!canSel&&selMode)setSel(false);$('#sel-mode').hidden=!canSel;
     host.textContent='';
     $('#dlg-new').hidden=trashV||sharedV;$('#dlg-opts').hidden=trashV||sharedV;
@@ -2474,27 +2527,33 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     var list=[];
     records.forEach(function(r){
       var d=r.id===state.id?state:r.data,inf=info(d),fid=recFolder(r,m);
-      var hay=(inf.title+' '+inf.sub+' '+((d.meta||{}).work||'')+' '+(d.items||[]).map(function(it){return it.loc||''}).join(' ')).toLowerCase();   /* locations searchable too (P3-5) */
+      /* search covers what was found, not only where: checklist item, category, drawing, notes (review 7.1) */
+      var hay=(inf.title+' '+inf.sub+' '+((d.meta||{}).work||'')+' '+((d.meta||{}).contractor||'')+' '+(d.items||[]).map(function(it){return [it.loc,it.chk,it.cat,it.ref,it.note,it.rnote].filter(Boolean).join(' ')}).join(' ')+' '+(d.remarks||'')).toLowerCase();
       if(q){if(hay.indexOf(q)<0)return}
       else if(activeF==='none'){if(fid)return}
       else if(real){if(fid!==activeF)return}
-      if(onlyPend&&!inf.pend)return;
-      list.push({r:r,d:d,inf:inf,fid:fid});
+      if(!passFlt(d,inf))return;
+      list.push({r:r,d:d,inf:inf,fid:fid,t:'insp',upd:d.updatedAt||'',date:(d.meta||{}).date||''});
     });
-    if(sortBy==='date')list.sort(function(x,y){var a=(x.d.meta||{}).date||'',b=(y.d.meta||{}).date||'';return a<b?1:a>b?-1:0});
-    else if(sortBy==='docno')list.sort(function(x,y){return String((x.d.meta||{}).docno||'').localeCompare(String((y.d.meta||{}).docno||''),'th',{numeric:true})});
-    shownRecs=list;
-    var pn=0,pd=0;list.forEach(function(x){if(x.inf.pend){pn+=x.inf.pend;pd++}});
+    var inspN=list.length;
+    if(activeF==='all'||activeF==='none'||q)list=list.concat(formRows(q));
+    loadFormsCache();
+    if(sortBy==='date')list.sort(function(x,y){var a=x.date,b=y.date;return a<b?1:a>b?-1:0});
+    else if(sortBy==='docno')list.sort(function(x,y){return String(x.t==='form'?x.title:(x.d.meta||{}).docno||'').localeCompare(String(y.t==='form'?y.title:(y.d.meta||{}).docno||''),'th',{numeric:true})});
+    else list.sort(function(x,y){return x.upd<y.upd?1:x.upd>y.upd?-1:0});
+    shownRecs=list.filter(function(x){return x.t==='insp'});
+    var pn=0,pd=0;shownRecs.forEach(function(x){if(x.inf.pend){pn+=x.inf.pend;pd++}});
     expN=pn;updateExp();
     $('#scope').textContent=(q?'ผลค้นหาจากทุกโฟลเดอร์':(activeF==='all'?'เอกสารทั้งหมด':fname(activeF==='none'?'':activeF)))+' · '+list.length+' ฉบับ'+(pn?' · รอตรวจซ้ำ '+pn+' รายการ ใน '+pd+' ฉบับ':'');
     $('#dlg-new').textContent=real?'+ ฉบับใหม่ในโฟลเดอร์นี้':'+ ฉบับใหม่';
     list.forEach(function(x){
+      if(x.t==='form'){shown++;host.appendChild(formRow(x));return}
       var r=x.r,d=x.d,inf=x.inf,fid=x.fid;
       shown++;
       var cur=r.id===state.id;
-      var chips=el('div',{class:'rec-chips'},el('span',null,inf.n+' รายการ'));
-      if(isSafety(d))chips.appendChild(el('span',{class:'c-safe'},'ความปลอดภัย'));
+      var chips=el('div',{class:'rec-chips'},el('span',{class:'c-type'},isSafety(d)?'ตรวจความปลอดภัย':'ตรวจงาน'),el('span',null,inf.n+' รายการ'));
       if(inf.pend)chips.appendChild(el('span',{class:'c-fix'},'รอตรวจซ้ำ '+inf.pend));
+      var lateN=(d.items||[]).filter(function(it){return isPend(it)&&it.due&&it.due<today()}).length;if(lateN)chips.appendChild(el('span',{class:'c-late'},'เลยกำหนด '+lateN));
       else if(inf.fix)chips.appendChild(el('span',{class:'c-ok'},'ตรวจซ้ำผ่านครบ'));
       if(inf.date)chips.appendChild(el('span',null,'ตรวจ '+fmtDate(inf.date)));
       if(!window.__PWA)chips.appendChild(el('span',d.sub?{class:'c-ok'}:null,d.sub?'ส่งแล้ว':'ร่าง'));
@@ -2524,23 +2583,13 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       host.appendChild(row);
     });
     selCount();
-    if(!shown)host.appendChild(el('div',{class:'empty'},records.length?(q?'ไม่พบฉบับที่ค้นหา':(onlyPend?'ไม่มีฉบับที่มีรายการค้างในมุมมองนี้':'ไม่มีฉบับในโฟลเดอร์นี้')):'ยังไม่มีฉบับที่บันทึก'));
-    /* documents from the form engine (pwa-forms.js) in the same library: shown under all / search / no-folder */
-    if(window.__qcForms&&(activeF==='all'||activeF==='none'||q)&&!onlyPend){
-      var gen=++formsGen;
-      window.__qcForms.listDocs().then(function(fl){
-        if(gen!==formsGen||dlg.hidden)return;
-        var F=window.__qcForms,rows=fl.filter(function(d){return !q||F.titleOf(d).toLowerCase().indexOf(q)>=0});
-        if(!rows.length)return;
-        var emp=host.querySelector('.empty');if(emp&&!shown)emp.remove();
-        host.appendChild(el('div',{class:'fd-h',id:'lib-forms-h',style:'margin:12px 0 4px;font-weight:600'},'รายงานแบบอื่น ('+rows.length+')'));
-        rows.forEach(function(d){
-          var b=el('button',{class:'btn sm',type:'button'},'เปิด');
-          b.addEventListener('click',function(){closeList();F.openDoc(d.id)});
-          var when=(d.updatedAt||'').slice(0,10);
-          host.appendChild(el('div',{class:'rec lib-form','data-fid':d.id},el('span',{class:'rec-t'},F.titleOf(d)),el('div',{class:'rec-chips'},el('span',null,d.form&&d.form.name||'แบบฟอร์ม'),when?el('span',null,'แก้ไข '+when):null),b));
-        });
-      });
+    if(!shown)host.appendChild(el('div',{class:'empty'},records.length?(q?'ไม่พบฉบับที่ค้นหา':(anyFlt()?'ไม่มีฉบับที่ตรงกับตัวกรองที่เลือก':'ไม่มีฉบับในโฟลเดอร์นี้')):'ยังไม่มีฉบับที่บันทึก'));
+    function formRow(x){
+      var F=window.__qcForms,d=x.fd,b=el('button',{class:'rec-open',type:'button','aria-label':'เปิด '+x.title},
+        el('span',{class:'rec-t'},x.title),el('span',{class:'rec-s'},x.upd?'แก้ไขล่าสุด '+fmtShort(x.upd):''),
+        el('div',{class:'rec-chips'},el('span',{class:'c-type'},d.form&&d.form.name||'แบบฟอร์ม')));
+      b.addEventListener('click',function(){if(selMode)return;closeList();F.openDoc(d.id)});
+      return el('div',{class:'rec lib-form m2','data-fid':d.id},el('span',{class:'grip','aria-hidden':'true'},''),b);
     }
   }
   function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();if(viewing)lockForm(true);metaFold()}
@@ -2562,7 +2611,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   var selMode=false,selIds={};
   function setSel(on){selMode=on;selIds={};$('#sel-mode').setAttribute('aria-pressed',on?'true':'false');$('#sel-bar').hidden=!on;if(on){var mv=$('#sel-mv');mv.textContent='';mv.appendChild(el('option',{value:''},'ไม่ได้จัดโฟลเดอร์'));folders.forEach(function(f){mv.appendChild(el('option',{value:f.id},f.name))})}}
   function selList(){return Object.keys(selIds).filter(function(id){return records.some(function(x){return x.id===id})})}
-  function selCount(){if(!selMode)return;var n=selList().length;$('#sel-n').textContent='เลือก '+n+' ฉบับ';$('#sel-move').disabled=$('#sel-del').disabled=!n}
+  function selCount(){updateExp();if(!selMode)return;var n=selList().length;$('#sel-n').textContent='เลือก '+n+' ฉบับ';$('#sel-move').disabled=$('#sel-del').disabled=!n}
   $('#sel-mode').addEventListener('click',function(){setSel(!selMode);renderList()});
   $('#sel-cancel').addEventListener('click',function(){setSel(false);renderList()});
   $('#sel-all').addEventListener('click',function(){(shownRecs||[]).forEach(function(x){selIds[x.r.id]=1});renderList()});
@@ -2572,7 +2621,10 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     ids.reduce(function(p,id){return p.then(function(){return deleteRecord(id)})},Promise.resolve()).then(function(){dmsg('ย้าย '+ids.length+' ฉบับไปถังขยะแล้ว · กู้คืนได้ 30 วัน');setSel(false);renderList()});
   });
   $('#dlg-close').addEventListener('click',closeList);
-  $('#f-pend').addEventListener('change',function(){onlyPend=this.checked;renderList()});
+  /* status filters (several at once = all must hold) and the date range — review of the library, 2.2 / 7.2 / 7.4 */
+  ['pend','fixed','mine','late','safe','sent','draft'].forEach(function(k){var c=$('#f-'+k);if(c)c.addEventListener('change',function(){libF[k]=this.checked;if(k==='pend')onlyPend=this.checked;c.parentNode.classList.toggle('on',this.checked);renderList()})});
+  ['from','to'].forEach(function(k){$('#f-'+k).addEventListener('change',function(){libF[k]=this.value;renderList()})});
+  function anyFlt(){return ['pend','fixed','mine','late','safe','sent','draft'].some(function(k){return libF[k]})||!!libF.from||!!libF.to}
   $('#sortby').addEventListener('change',function(){sortBy=this.value;renderList()});
   function scopeLabel(){
     var q=($('#q').value||'').trim();
@@ -2580,7 +2632,8 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   }
   function uniq(a){var o=[];a.forEach(function(x){x=(x||'').trim();if(x&&o.indexOf(x)<0)o.push(x)});return o}
   function mergedPend(){
-    var docs=shownRecs.filter(function(x){return x.inf.pend}).map(function(x){return x.d}),items=[],label=scopeLabel();
+    var pick=selMode&&Object.keys(selIds).length?shownRecs.filter(function(x){return selIds[x.r.id]}):shownRecs;   /* the ticked documents when some are ticked */
+    var docs=pick.filter(function(x){return x.inf.pend}).map(function(x){return x.d}),items=[],label=selMode&&pick!==shownRecs?'ที่เลือก '+pick.length+' ฉบับ':scopeLabel();
     docs.forEach(function(d){
       var m=d.meta||{},tag='เลขที่ '+(m.docno||'-')+(m.work?' · '+m.work:'');
       d.items.forEach(function(it){if(isPend(it))items.push(Object.assign({},it,{loc:tag+(it.loc?'\n'+it.loc:'')}))});
