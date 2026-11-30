@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-beta-v19"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="qc-ver" content="qc-beta-v20"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -379,7 +379,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
 #lb .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:64px;border:0;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font-size:34px;line-height:1;cursor:pointer}#lb .lb-prev{left:8px}#lb .lb-next{right:8px}#lb .lb-nav:disabled{opacity:.3;cursor:default}
 #lb .lb-count{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;font-size:14px}
 
-@media screen and (max-width:760px){
+@media screen and (max-width:1000px){   /* items as cards up to tablet width: the 7-column table squeezed notes to one letter per line at ~800px (live test) */
   h1{font-size:1.4rem}
   .cols-head{display:none}
   .irow{
