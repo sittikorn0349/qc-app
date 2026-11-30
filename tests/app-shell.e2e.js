@@ -241,6 +241,14 @@ const ONLINE = MODE !== 'offline';
   ok(await S(() => getComputedStyle(document.querySelector('.qa-side')).display !== 'none'), 'phone home shows the channel list');
   await hash(ch2); ok(await S(() => getComputedStyle(document.querySelector('.qa-side')).display === 'none'), 'phone channel view hides the sidebar');
   const small = await S(() => [...document.querySelectorAll('#qa button, #qa a')].filter(b => b.offsetParent && b.getBoundingClientRect().height > 0 && b.getBoundingClientRect().height < 40 && !b.closest('.qa-tri')).map(b => b.textContent.trim().slice(0, 20)));
+  if (MODE === 'offline') {
+    await S(() => { try { const k = Object.keys(localStorage).find(k => k.indexOf('qa-qp:') === 0); if (k) { const v = JSON.parse(localStorage.getItem(k)); v.roGantt = false; localStorage.setItem(k, JSON.stringify(v)); } } catch (e) {} });
+    await hash('#/plan'); await page.waitForTimeout(900);
+    ok(/ความคืบหน้ารวม/.test(await mainText()) && !(await S(() => !!document.querySelector('#qa-main button[aria-label^="เพิ่มงาน"]'))), 'phone: plan opens as a read-only progress summary');
+    await page.click('#qa-main button:has-text("ดูแกนต์")'); await page.waitForTimeout(700);
+    ok(await S(() => !!document.querySelector('.qp') && !document.querySelector('#qa-main button[aria-label^="ย่อหน้า"]')), 'phone: Gantt is view-only');
+    await page.click('#qa-main button:has-text("← สรุป")'); await page.waitForTimeout(400);
+  }
   await hash('#/tasks/none'); await page.waitForTimeout(500);
   ok(await S(() => { const a = document.querySelector('.qa-chips [aria-selected="true"]'); if (!a) return false; const r = a.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'the chosen task tab is on screen');
   ok(small.length === 0, 'touch targets ≥ 40px on phone' + (small.length ? ' (' + small.slice(0, 5).join(' | ') + ')' : ''));

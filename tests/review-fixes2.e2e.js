@@ -15,6 +15,7 @@ const ONLINE = process.argv[3] === 'online';
   let pass = 0, fail = 0;
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
   const S = (f, a) => page.evaluate(f, a);
+  async function until(fn, arg, ms = 6000) { const t = Date.now(); while (Date.now() - t < ms) { if (await page.evaluate(fn, arg)) return true; await page.waitForTimeout(150); } return false; }
   const view = () => S(() => window.__qcHome.view());
   const home = async () => { await S(() => window.__qcHome.go('home')); await page.waitForTimeout(300); };
   await page.goto(BASE + 'index.html' + (ONLINE ? '?mode=online' : ''), { waitUntil: 'networkidle' });
@@ -59,9 +60,9 @@ const ONLINE = process.argv[3] === 'online';
   await S(async () => { const d = await window.__qcForms.newDoc('pour'); window.__qcForms.close(); d.updatedAt = new Date().toISOString(); await window.__qcForms.putDocs([d]); });
   await home();
   await page.click('#qh-t-lib'); await page.waitForTimeout(800);
-  ok(await S(() => !!document.querySelector('#lib-forms-h') && /รายงานแบบอื่น \(\d+\)/.test(document.querySelector('#lib-forms-h').textContent)), 'library shows a "รายงานแบบอื่น" section');
+  ok(await until(() => [...document.querySelectorAll('#reclist .lib-form .c-type')].some(c => /ใบขออนุญาตเทคอนกรีต/.test(c.textContent))), 'other report forms are in the same list, labelled with their type');
   ok(await S(() => [...document.querySelectorAll('#reclist .lib-form')].some(r => r.textContent.includes('ใบขออนุญาตเทคอนกรีต'))), 'the pour permit is listed with the inspections');
-  await page.locator('#reclist .lib-form').first().locator('button').click(); await page.waitForTimeout(600);
+  await page.locator('#reclist .lib-form').first().locator('button.rec-open').click(); await page.waitForTimeout(600);
   ok(await S(() => !!document.querySelector('#qcf-sheet, .qcf-view, #qcf-preview') || document.body.textContent.includes('ใบขออนุญาตเทคอนกรีต')), 'เปิด opens it in the form engine');
   await S(() => window.__qcForms.close && window.__qcForms.close());
 

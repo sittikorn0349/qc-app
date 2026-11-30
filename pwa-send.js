@@ -308,7 +308,10 @@
         var rOut=el('pre',{id:'rc-text',style:'white-space:pre-wrap;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit'});
         var mkR=async function(){var nm=rName.value.trim();if(!nm){rOut.textContent='กรอกชื่อผู้รับก่อน';return null}lsSet(NAME_K,nm);var rc=await receiptOf(an.manifest.code,an.manifest.files.map(function(f){return [f.name,f.sha256]}),nm);rOut.textContent=receiptText(an.manifest.code,rc,nm,todo.length+pl.items.filter(function(x){return x.kind==='same'}).length);return rOut.textContent};
         var rShare=el('button',{class:'btn primary',type:'button',id:'rc-share'},'ส่งใบตอบรับกลับ (LINE / อีเมล)');
-        rShare.addEventListener('click',async function(){var t=await mkR();if(!t)return;if(navigator.share)navigator.share({text:t}).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(t).catch(function(){})});
+        rShare.addEventListener('click',async function(){var t=await mkR();if(!t)return;if(navigator.share){navigator.share({text:t}).catch(function(){});return}
+          /* no share sheet (most desktops): copy, and say so — it used to copy silently */
+          var done=function(ok){msg.textContent=ok?'คัดลอกใบตอบรับแล้ว · วางในแชท LINE หรืออีเมลถึงผู้ส่งได้เลย':'คัดลอกอัตโนมัติไม่ได้ · กดค้างที่ข้อความใบตอบรับด้านบนแล้วเลือกคัดลอก'};
+          if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){done(true)},function(){done(false)});else done(false)});
         rName.addEventListener('input',function(){mkR()});
         body.appendChild(el('div',{style:'margin:10px 0 0'},el('label',{class:'fl',for:'rc-name'},'ส่งใบตอบรับให้ผู้ส่ง (ผู้ส่งกดยืนยันในแอปได้ทันที)'),rName,rOut));
         body.appendChild(el('div',{class:'rb-actions',style:'margin-top:10px'},rShare,el('button',{class:'btn',type:'button',onclick:closeModal},'ปิด')));

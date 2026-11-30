@@ -79,6 +79,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(900);
   ok(/1 ฉบับ/.test(await page.textContent('#qh-t-forms')), 'home tile counts 1 document');
   await page.click('#qh-t-forms'); await page.waitForTimeout(400);
+  ok(await page.isVisible('#qh-sheet [data-form="pour"]') && /1 ฉบับ/.test(await page.textContent('#qh-forms-lib')), 'tile opens the ready-made forms first, saved ones one tap away');
+  await page.click('#qh-forms-lib'); await page.waitForTimeout(400);
   ok((await page.textContent('#qcf')).includes('ใบขออนุญาตเทคอนกรีต'), 'library lists the pour permit');
   await page.click('#qcf .qrow button:has-text("เปิด")'); await page.waitForTimeout(400);
   ok(await page.locator('#qcf .qck').nth(1).locator('input').inputValue() === 'ลูกปูนขาด 3 จุด', 'values survive a reload');
