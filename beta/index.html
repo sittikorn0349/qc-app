@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-beta-v21"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="qc-ver" content="qc-beta-v22"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -2760,6 +2760,17 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     newRecord:function(){if(mode==='local'&&hasContent(state)){newBtn.click();return Promise.resolve(false)}return newRecord().then(function(r){return r===true})},
     dupRecord:function(){return dupRecord().then(function(r){return r===true})},
     followUp:function(){return followUp().then(function(r){return r===true})},
+    /* a record-only form (pwa-forms) hands its failed checks to a new inspection report, where they get
+       assignees, due dates and rechecks (decision B, docs/FEATURE-REVIEW.md) */
+    fromChecks:function(o){o=o||{};return newRecord().then(function(r){if(r!==true)return false;
+      lsSet('qc-form','qc-inspection');state.meta.form='';
+      if(o.project)state.meta.project=o.project;
+      if(!state.meta.project&&window.__qcApp){try{var m_=window.__qcApp.model(),pj_=m_.projects.filter(function(p){return p.id===m_.project})[0];if(pj_)state.meta.project=pj_.name}catch(e){}}
+      if(o.work)state.meta.work=o.work;if(o.site)state.meta.site=o.site;
+      state.items=(o.items||[]).map(function(x){var it=blankItem();it.loc=x.loc||o.loc||'';it.chk=x.chk||'';it.note=x.note||'';it.res='fix';return it});
+      if(!state.items.length)state.items=[blankItem()];
+      state.remarks=o.from?'ตามแก้จาก '+o.from:'';
+      save();renderAll();try{if(window.__qcHome)window.__qcHome.go('form')}catch(e){}setStatus('เริ่มรายงานตรวจงานจาก '+(o.from||'แบบฟอร์ม')+' · '+state.items.length+' ข้อที่ต้องแก้ · มอบหมายผู้แก้และกำหนดเสร็จได้ในแต่ละข้อ');return true})},
     openRecord:function(id){return openRecord(id).then(function(r){return r===true})},
     trashCurrent:function(){return Promise.resolve(mode==='store'?deleteRecord(state.id):clearLocal()).then(function(){return true},function(){return false})},
     openList:function(){if(dlg.hidden)openList()},closeList:closeList,listOpen:function(){return !dlg.hidden},
