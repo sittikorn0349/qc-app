@@ -133,6 +133,26 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   const ow = await S(() => document.getElementById('qcf').scrollWidth <= window.innerWidth + 1);
   ok(ow, 'no horizontal overflow at 390px');
 
+  console.log('\n[record-only forms hand failed checks to an inspection report]');
+  await page.click('#qcf-back').catch(() => {}); await page.waitForTimeout(300);
+  await page.click('#qh-t-new'); await page.click('#qh-sheet [data-form="pour"]'); await page.waitForTimeout(400);
+  const ck2 = page.locator('#qcf .qck');
+  await ck2.nth(0).locator('button:has-text("ไม่พร้อม")').click();
+  await ck2.nth(2).locator('button:has-text("ไม่พร้อม")').click();
+  await ck2.nth(2).locator('input').fill('ไม้แบบรั่ว');
+  const hb = page.locator('#qcf [data-handoff]').first();
+  ok(/ส่ง 2 ข้อที่ไม่พร้อม/.test(await hb.textContent()), 'hand-off button counts the failed checks');
+  const t0 = await ck2.nth(0).locator('.qtx').textContent(), t2 = await ck2.nth(2).locator('.qtx').textContent();
+  await hb.click(); await page.waitForTimeout(1200);
+  ok(!(await page.isVisible('#qcf')) && await S(() => window.__qcHome.view()) === 'form', 'an inspection report opens');
+  const its = await S(() => [...document.querySelectorAll('.item')].map(n => ({ chk: n.querySelector('textarea[aria-label="รายการตรวจ"]').value, fix: n.querySelector('button[data-k="fix"]').getAttribute('aria-pressed') })));
+  ok(its.length === 2 && its[0].chk === t0 && its[1].chk === t2 && its.every(i => i.fix === 'true'), 'it holds the two failed checks marked "ต้องแก้ไข"');
+  ok(await S(() => [...document.querySelectorAll('.item textarea[aria-label="หมายเหตุ"]')].some(t => t.value === 'ไม้แบบรั่ว')), 'notes carried');
+  await S(() => window.__qcHome.go('home')); await page.waitForTimeout(300);
+  await page.click('#qh-t-new'); await page.waitForTimeout(300);
+  ok(/ข้อที่ไม่ผ่านส่งต่อไป/.test(await page.textContent('#qh-sheet')), 'picker says custom forms record only');
+  await page.keyboard.press('Escape');
+
   ok(errs.length === 0, 'no console errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   console.log(`\n${pass} passed, ${fail} failed`);
   await browser.close();

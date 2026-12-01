@@ -292,6 +292,7 @@
     FORMS.forEach(function(f){var b=original(f);b.setAttribute('data-form',f.id);nodes.push(b)});}
     if(F){
       nodes.push(grp('แบบฟอร์มสำเร็จรูป'));
+      nodes.push(el('div',{class:'qh-kv',style:'font-size:13px'},'ใช้บันทึกและพิมพ์ PDF · ข้อที่ไม่ผ่านส่งต่อไป “ตรวจงาน” เพื่อมอบหมายผู้แก้และตรวจซ้ำได้'));
       F.builtins.forEach(function(f){var b=big('plus',f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);nodes.push(b)});
       var cs=F.customs();
       nodes.push(grp('แบบฟอร์มที่สร้างเอง'));

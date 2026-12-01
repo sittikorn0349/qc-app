@@ -269,7 +269,7 @@
         sec.appendChild(title);sec.appendChild(seg(w.options||[],v,function(x){setV(function(V){V[w.id]=x})},w.label));return sec;
       case 'checklist':
         var cnt=el('span',{class:'qhelp',style:'margin-left:8px;font-weight:400'});
-        function upd(){var n=v.filter(function(x){return x.r}).length,b=v.filter(function(x){return x.r===(w.options||[])[1]}).length;cnt.textContent='ตรวจแล้ว '+n+'/'+v.length+(b?' · '+(w.options||[])[1]+' '+b:'')}
+        function upd(){var n=v.filter(function(x){return x.r}).length,b=v.filter(function(x){return x.r===(w.options||[])[1]}).length;cnt.textContent='ตรวจแล้ว '+n+'/'+v.length+(b?' · '+(w.options||[])[1]+' '+b:'');if(typeof hupd==='function')hupd()}
         sec.appendChild(el('h2',null,w.label||'',cnt));
         (w.items||[]).forEach(function(it,i){
           var row=v[i]||(v[i]={r:'',n:''});
@@ -278,6 +278,15 @@
           if(w.note!==false)r.appendChild(inp('text',row.n,function(x){setV(function(){row.n=x})},{'aria-label':'หมายเหตุ '+it,placeholder:'หมายเหตุ'}));
           sec.appendChild(r);
         });
+        /* this form only records; items that failed go on to an inspection report for fixing and rechecking */
+        var bad=(w.options||[])[1],hand=btn('',function(){
+          var items=(w.items||[]).map(function(t,i){var rw=v[i]||{};return rw.r===bad?{chk:t,note:rw.n||''}:null}).filter(Boolean);
+          if(!items.length)return;var A=window.__qcActions;if(!A||!A.fromChecks){status('เปิดรายงานตรวจงานไม่ได้');return}
+          var d=cur,t=titleOf(d),proj=t.project||'';
+          Promise.resolve(flush()).then(function(){close();return A.fromChecks({from:d.form.name+(t.no?' '+t.no:''),project:proj,work:(w.label||'')+' · '+d.form.name,items:items})});
+        },'',{'data-handoff':w.id});if(preview)hand.hidden=true;
+        function hupd(){var n=v.filter(function(x){return x.r===bad}).length;hand.hidden=!n||!bad;hand.textContent='ส่ง '+n+' ข้อที่'+bad+' ไปตามแก้ในรายงานตรวจงาน'}
+        sec.appendChild(hand);
         upd();return sec;
       case 'table':
         sec.appendChild(title);
@@ -518,6 +527,8 @@
     var name=inp('text',f.name,function(x){f.name=x;dirty()},{id:'qb-name'}),sub=inp('text',f.sub,function(x){f.sub=x;dirty()},{id:'qb-sub',placeholder:'เช่น ใช้ตรวจอะไร'});
     var save=btn('บันทึกแบบฟอร์ม',doSave,'primary',{id:'qb-save'}),use=btn('ใช้แบบฟอร์มนี้',function(){doSave().then(function(){newDoc(f.id).then(fill)})},'',{id:'qb-use'});
     var pv=btn('ดูตัวอย่าง',function(){showPreview()},'',{id:'qb-preview'});
+    /* decision B: custom forms record and print; following a defect to its fix happens in the inspection report */
+    var scope=el('div',{class:'qnote',id:'qb-scope',style:'margin:8px 0'},'แบบฟอร์มที่สร้างเองใช้บันทึกและพิมพ์ PDF ไม่มีการมอบหมายผู้แก้หรือตรวจซ้ำ · ถ้าในเช็กลิสต์มีข้อที่ไม่ผ่าน กดส่งข้อนั้นไป “รายงานตรวจงาน” เพื่อตามแก้จนปิดงาน');
     function dirty(){status('ยังไม่บันทึก')}
     function doSave(){
       if(!f.name.trim()){status('ตั้งชื่อแบบฟอร์มก่อน');name.focus();return Promise.reject()}
@@ -592,7 +603,7 @@
     var starts=el('select',{'aria-label':'เริ่มจากแบบฟอร์มที่มี',id:'qb-start'},el('option',{value:''},'เริ่มจากแบบฟอร์มที่มี…'),BUILTINS.concat(CUSTOM).map(function(x){return el('option',{value:x.id},x.name)}));
     starts.onchange=function(){var s=get(starts.value);starts.value='';if(!s)return;f.widgets=f.widgets.concat(clone(s.widgets).map(function(w){w.id=uid('w');return w}));if(f.name==='แบบฟอร์มใหม่')name.value=f.name=s.name+' (ปรับเอง)';draw();dirty()};
     var delF=saved?btn('ลบแบบฟอร์มนี้',function(){if(!delF.classList.contains('armed')){delF.classList.add('armed');delF.textContent='กดอีกครั้งเพื่อลบ';return}del('forms',f.id).then(loadCustom).then(function(){close();status('')})},'',{style:'color:var(--bad)'}):null;
-    r.appendChild(el('div',{class:'qf-in'},bar('ตัวสร้างแบบฟอร์ม',[pv,use,save],'ปิด'),
+    r.appendChild(el('div',{class:'qf-in'},bar('ตัวสร้างแบบฟอร์ม',[pv,use,save],'ปิด'),scope,
       el('section',{class:'card'},el('h2',null,'ชื่อแบบฟอร์ม'),el('div',{class:'qg'},el('div',null,el('label',{class:'fl','for':'qb-name'},'ชื่อ (แสดงในเมนูและหัวเอกสาร PDF)'),name),el('div',null,el('label',{class:'fl','for':'qb-sub'},'คำอธิบายสั้น'),sub))),
       el('section',{class:'card'},el('h2',null,'วิเจ็ตสำเร็จรูป'),el('p',{class:'qhelp',style:'margin:0 0 8px'},'กดเพื่อเพิ่มต่อท้าย แล้วปรับรายละเอียดด้านล่าง · ลำดับในหน้านี้คือลำดับใน PDF'),pal,el('div',{style:'margin-top:10px'},starts)),
       el('h2',{style:'margin:4px 0 -6px'},'ส่วนประกอบของแบบฟอร์ม'),listEl,delF));
