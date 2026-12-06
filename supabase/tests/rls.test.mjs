@@ -507,5 +507,23 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
   ok(pk.lvl === 2 && pk.c === 'MSO' && pk.a === '2027-04-01' && pk.n === 1, 'packed fields unpacked into columns, link kept');
   ok((await one(U.pm, `select project_calendar('p1') c`)).c.work.length === 5 && !(await rows(U.pm, `select 1 from plan_tasks where id='pcal_p1'`)).length, 'hidden calendar row moved to the project');
 }
+{ // 010: content edits after the first send are kept as an audit trail, typing folded into one event
+  await as(U.foreman, () => q(`insert into inspections(id, project_id, docno) values ('ie10','p1','QC-E10')`));
+  await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, chk, res, note) values ('e10','ie10','ระยะหุ้ม 25 มม.','ok','')`));
+  const ev = () => rows(U.pm, `select from_value f, to_value t, note n, actor from item_events where item_id='e10' and kind='edited' order by id`);
+  ok((await ev()).length === 0, 'first send is not an edit');
+  await as(U.foreman, () => q(`update inspection_items set note='ไม้' where id='e10'`));
+  await as(U.foreman, () => q(`update inspection_items set note='ไม้แบบรั่ว' where id='e10'`));
+  let e = await ev();
+  ok(e.length === 1 && e[0].f === '' && e[0].t === 'ไม้แบบรั่ว' && e[0].n === 'note' && e[0].actor === U.foreman, 'typing folds into one event: from first to latest, with who');
+  await as(U.foreman, () => q(`update inspection_items set res='bad', chk='ระยะหุ้ม 20 มม.' where id='e10'`));
+  e = await ev();
+  ok(e.length === 3 && e.some(x => x.n === 'res' && x.f === 'ok' && x.t === 'bad') && e.some(x => x.n === 'chk' && x.t === 'ระยะหุ้ม 20 มม.'), 'result and check text changes recorded');
+  await as(U.foreman, () => q(`update inspection_items set res='ok' where id='e10'`));
+  ok(!(await ev()).some(x => x.n === 'res'), 'changed back: no edit left');
+  await as(U.pm, () => q(`update inspection_items set rres='bad' where id='e10'`)).catch(() => {});
+  ok((await ev()).length === 2, 'recheck fields are not content edits');
+  ok((await rows(U.foreman, `select 1 from item_events where item_id='e10' and kind='edited'`)).length === 2, 'members read the trail');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

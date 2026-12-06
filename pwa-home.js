@@ -420,11 +420,13 @@
   function openSettings(){
     var code=el('input',{type:'text',id:'qs-code',maxlength:'6',value:ls(CODE_K)||'',placeholder:'เช่น A',autocapitalize:'characters'});
     var name=el('input',{type:'text',id:'qs-name',value:ls(NAME_K)||'',placeholder:'เช่น สมชาย ใจดี',autocomplete:'name'});
+    var lic=el('input',{type:'text',id:'qs-lic',value:ls('qc-lic')||'',placeholder:'เช่น ภว.12345'});
+    var lt=el('select',{id:'qs-lt'},el('option',{value:''},'ไม่ระบุ'));['วุฒิวิศวกร','สามัญวิศวกร','ภาคีวิศวกร','ภาคีวิศวกรพิเศษ','วุฒิสถาปนิก','สามัญสถาปนิก','ภาคีสถาปนิก'].forEach(function(t){lt.appendChild(el('option',null,t))});lt.value=ls('qc-lic-type')||'';
     var saved=el('div',{class:'qh-kv',role:'status'});
     var save=el('button',{type:'button',class:'btn primary'},'บันทึกการตั้งค่า');
     save.addEventListener('click',function(){
-      lsSet(CODE_K,code.value.trim().replace(/[^A-Za-z0-9ก-๙]/g,'').slice(0,6));lsSet(NAME_K,name.value.trim());
-      code.value=ls(CODE_K)||'';saved.textContent='บันทึกแล้ว (รหัสนี้จะนำหน้าเลขที่เอกสารของฉบับใหม่)';
+      lsSet(CODE_K,code.value.trim().replace(/[^A-Za-z0-9ก-๙]/g,'').slice(0,6));lsSet(NAME_K,name.value.trim());lsSet('qc-lic',lic.value.trim());lsSet('qc-lic-type',lt.value);
+      code.value=ls(CODE_K)||'';saved.textContent='บันทึกแล้ว (รหัสนำหน้าเลขที่เอกสาร ชื่อและใบอนุญาตจะใส่ในช่องผู้ตรวจของฉบับใหม่ให้เอง)';
     });
     var store=el('div',{class:'qh-kv'},'กำลังตรวจที่เก็บข้อมูล…'),ver=el('div',{class:'qh-kv'},'');
     var persist=el('button',{type:'button',class:'btn',hidden:true},'ขอให้เบราว์เซอร์เก็บข้อมูลถาวร');
@@ -445,7 +447,9 @@
     renderStore();
     openSheet('ตั้งค่า',[
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-code'},'รหัสผู้ตรวจ (นำหน้าเลขที่เอกสาร สูงสุด 6 ตัว)'),code),
-      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-name'},'ชื่อผู้ส่งไฟล์'),name),
+      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-name'},'ชื่อ-สกุล (ผู้ส่งไฟล์และผู้ตรวจในลายเซ็น)'),name),
+      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lt'},'ประเภทใบอนุญาตประกอบวิชาชีพ'),lt),
+      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lic'},'เลขทะเบียนใบอนุญาต'),lic),
       save,saved,store,persist,ver,
       window.__ONLINE?null:toOnlineBtn(),
       (function(){var off=ls('qa-shell')==='off';var b=el('button',{type:'button',class:'btn'},off?'ใช้หน้าตาใหม่ (แยกตามโครงการและชั้น)':'ใช้หน้าแรกแบบเดิม');

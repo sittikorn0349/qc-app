@@ -179,6 +179,7 @@
     var x={v:d.v||2,rx:d.rx||null,plan:planToRow(d.plan)};
     if(d.bin&&d.bin.length)x.bin=binMap(d.bin,idToPath);
     if(d.cf&&Object.keys(d.cf).length)x.cf=d.cf;
+    var ms={};(d.items||[]).forEach(function(it){if(it.ms&&(it.ms.v||it.ms.lo||it.ms.hi))ms[it.id]=it.ms});if(Object.keys(ms).length)x.ms=ms;   /* review 11.2: measurements, no schema change */
     return x;
   }
   function binMap(bin,f){
@@ -215,6 +216,7 @@
         asg:r.assignee_id||'',due:r.due_date||'',st:r.status||'',rat:r.rchk_at||'',fnote:r.fixed_note||'',
         zid:r.zone_id||'',did:r.defect_id||'',rnd:r.round||1,cfrom:r.carried_from||'',cto:r.carried_to||''};
     });
+    if(ex.ms)its.forEach(function(it){if(ex.ms[it.id])it.ms=ex.ms[it.id]});
     return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:h.sign||{},summary:h.summary||'',remarks:h.remarks||'',
       items:its,createdAt:h.created_at||'',updatedAt:h.updated_at||'',rev:0,folder:h.folder_id||'',deletedAt:h.deleted_at||'',
       rx:ex.rx||null,plan:planFromRow(ex.plan),_project:h.project_id,_owner:h.owner_id,

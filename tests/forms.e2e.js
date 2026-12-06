@@ -143,11 +143,24 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   const hb = page.locator('#qcf [data-handoff]').first();
   ok(/ส่ง 2 ข้อที่ไม่พร้อม/.test(await hb.textContent()), 'hand-off button counts the failed checks');
   const t0 = await ck2.nth(0).locator('.qtx').textContent(), t2 = await ck2.nth(2).locator('.qtx').textContent();
+  await hb.click(); await page.waitForTimeout(200);
+  ok(/กดอีกครั้งเพื่อยืนยัน/.test(await hb.textContent()) && await page.isVisible('#qcf'), 'first tap only asks to confirm (form stays open)');
   await hb.click(); await page.waitForTimeout(1200);
   ok(!(await page.isVisible('#qcf')) && await S(() => window.__qcHome.view()) === 'form', 'an inspection report opens');
   const its = await S(() => [...document.querySelectorAll('.item')].map(n => ({ chk: n.querySelector('textarea[aria-label="รายการตรวจ"]').value, fix: n.querySelector('button[data-k="fix"]').getAttribute('aria-pressed') })));
   ok(its.length === 2 && its[0].chk === t0 && its[1].chk === t2 && its.every(i => i.fix === 'true'), 'it holds the two failed checks marked "ต้องแก้ไข"');
   ok(await S(() => [...document.querySelectorAll('.item textarea[aria-label="หมายเหตุ"]')].some(t => t.value === 'ไม้แบบรั่ว')), 'notes carried');
+  /* back to the same form: the two are marked sent; one more failure sends only that one */
+  const pid = await S(() => window.__qcForms.listDocs().then(l => l.filter(d => d.form.id === 'pour').sort((a, b) => a.updatedAt < b.updatedAt ? 1 : -1)[0].id));
+  await S(id => window.__qcForms.openDoc(id), pid); await page.waitForTimeout(500);
+  const hb2 = page.locator('#qcf [data-handoff]').first();
+  ok(/ส่งไปตามแก้แล้วทุกข้อ \(2 ข้อ\)/.test(await hb2.textContent()) && await hb2.isDisabled(), 'nothing new to send: button says so');
+  await page.locator('#qcf .qck').nth(4).locator('button:has-text("ไม่พร้อม")').click();
+  ok(/ส่ง 1 ข้อที่ไม่พร้อมใหม่/.test(await hb2.textContent()), 'a new failure: only that one counts');
+  const t4 = await page.locator('#qcf .qck').nth(4).locator('.qtx').textContent();
+  await hb2.click(); await page.waitForTimeout(150); await hb2.click(); await page.waitForTimeout(1200);
+  const its2 = await S(() => [...document.querySelectorAll('.item textarea[aria-label="รายการตรวจ"]')].map(t => t.value));
+  ok(its2.length === 1 && its2[0] === t4, 'second report holds only the new failure');
   await S(() => window.__qcHome.go('home')); await page.waitForTimeout(300);
   await page.click('#qh-t-new'); await page.waitForTimeout(300);
   ok(/ข้อที่ไม่ผ่านส่งต่อไป/.test(await page.textContent('#qh-sheet')), 'picker says custom forms record only');

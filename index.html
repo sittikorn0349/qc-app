@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-v31"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="qc-ver" content="qc-v32"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -377,6 +377,14 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
 .sheet .signwrap b{color:#0f4c5c}
 .sheet .signt td{width:33.33%;text-align:center;vertical-align:top;padding:8px 6px}
 .sheet .role0{font-weight:700;margin-bottom:4px;color:#0f4c5c}
+.meas{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:14px}
+.meas input{width:76px;min-height:38px;padding:4px 8px}.meas .meas-u{width:58px}
+.meas-l{color:var(--muted,#667085);font-size:13px}
+.meas-vd{font-size:13px;font-weight:600;color:var(--muted,#667085)}.meas-vd.ok{color:var(--ok)}.meas-vd.bad{color:var(--bad)}
+.meas-add{background:none;border:1px dashed var(--line);border-radius:8px;padding:4px 10px;min-height:34px;color:var(--muted,#667085);font:inherit;font-size:13px}
+.item.compact .meas{display:none}
+.sheet .msr{font-size:10px;color:#344054;margin-top:2px}.sheet .msr.bad{color:#b42318}
+.sheet .siglic{font-size:10px;color:#344054}
 .sheet .sigline{height:46px;border-bottom:1px solid #475467;margin:0 16px 6px;font-size:10.5px;color:#475467;display:flex;align-items:flex-end;justify-content:center}
 
 /* Photo viewer */
@@ -535,18 +543,24 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
         <div class="role">ผู้ตรวจ</div>
         <div class="line">ลายมือชื่อ</div>
         <input type="text" aria-label="ชื่อ-สกุล ผู้ตรวจ" placeholder="ชื่อ-สกุล" data-path="sign.inspector.name">
+        <select aria-label="ประเภทใบอนุญาต ผู้ตรวจ" data-path="sign.inspector.lt"><option value="">ประเภทใบอนุญาต (ถ้ามี)</option><option>วุฒิวิศวกร</option><option>สามัญวิศวกร</option><option>ภาคีวิศวกร</option><option>ภาคีวิศวกรพิเศษ</option><option>วุฒิสถาปนิก</option><option>สามัญสถาปนิก</option><option>ภาคีสถาปนิก</option></select>
+        <input type="text" aria-label="เลขทะเบียนใบอนุญาต ผู้ตรวจ" placeholder="เลขทะเบียน กว./กส. (ถ้ามี)" inputmode="text" data-path="sign.inspector.lic">
         <input type="date" aria-label="วันที่ ผู้ตรวจ" data-path="sign.inspector.date">
       </div>
       <div class="box">
         <div class="role">ผู้ควบคุมงาน</div>
         <div class="line">ลายมือชื่อ</div>
         <input type="text" aria-label="ชื่อ-สกุล ผู้ควบคุมงาน" placeholder="ชื่อ-สกุล" data-path="sign.supervisor.name">
+        <select aria-label="ประเภทใบอนุญาต ผู้ควบคุมงาน" data-path="sign.supervisor.lt"><option value="">ประเภทใบอนุญาต (ถ้ามี)</option><option>วุฒิวิศวกร</option><option>สามัญวิศวกร</option><option>ภาคีวิศวกร</option><option>ภาคีวิศวกรพิเศษ</option><option>วุฒิสถาปนิก</option><option>สามัญสถาปนิก</option><option>ภาคีสถาปนิก</option></select>
+        <input type="text" aria-label="เลขทะเบียนใบอนุญาต ผู้ควบคุมงาน" placeholder="เลขทะเบียน กว./กส. (ถ้ามี)" inputmode="text" data-path="sign.supervisor.lic">
         <input type="date" aria-label="วันที่ ผู้ควบคุมงาน" data-path="sign.supervisor.date">
       </div>
       <div class="box">
         <div class="role">ผู้รับเหมา</div>
         <div class="line">ลายมือชื่อ</div>
         <input type="text" aria-label="ชื่อ-สกุล ผู้รับเหมา" placeholder="ชื่อ-สกุล" data-path="sign.contractor.name">
+        <select aria-label="ประเภทใบอนุญาต ผู้รับเหมา" data-path="sign.contractor.lt"><option value="">ประเภทใบอนุญาต (ถ้ามี)</option><option>วุฒิวิศวกร</option><option>สามัญวิศวกร</option><option>ภาคีวิศวกร</option><option>ภาคีวิศวกรพิเศษ</option><option>วุฒิสถาปนิก</option><option>สามัญสถาปนิก</option><option>ภาคีสถาปนิก</option></select>
+        <input type="text" aria-label="เลขทะเบียนใบอนุญาต ผู้รับเหมา" placeholder="เลขทะเบียน กว./กส. (ถ้ามี)" inputmode="text" data-path="sign.contractor.lic">
         <input type="date" aria-label="วันที่ ผู้รับเหมา" data-path="sign.contractor.date">
       </div>
     </div>
@@ -651,16 +665,17 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     if(d.bin&&d.bin.length)insp.bin=d.bin;          /* deleted items/photos travel in the backup (restorable after restore) */
     if(d.cf&&Object.keys(d.cf).length)insp.cf=d.cf;
     var items=(d.items||[]).map(function(it,i){
-      return {id:it.id,inspectionId:id,order:i,loc:it.loc||'',chk:it.chk||'',res:it.res||'',note:it.note||'',cat:it.cat||'',ref:it.ref||'',
+      var r={id:it.id,inspectionId:id,order:i,loc:it.loc||'',chk:it.chk||'',res:it.res||'',note:it.note||'',cat:it.cat||'',ref:it.ref||'',
         rres:it.rres||'',rdate:it.rdate||'',rnote:it.rnote||'',before:(it.before||[]).slice(),after:(it.after||[]).slice(),
         links:it.links||null,updatedAt:upd};
+      if(it.ms)r.ms=it.ms;['did','rnd','cfrom','cto','zid'].forEach(function(k){if(it[k]&&!(k==='rnd'&&+it[k]<2))r[k]=it[k]});return r;
     });
     return {inspection:insp,items:items,project:proj,parties:parties};
   }
   /* rows -> the document the form works with */
   function implode(r,items){
     return {v:2,meta:r.meta||{},sign:r.sign||{},summary:r.summary||'',remarks:r.remarks||'',plan:r.plan||null,
-      items:items.map(function(i){return {id:i.id,loc:i.loc,chk:i.chk,res:i.res,note:i.note,cat:i.cat,ref:i.ref,rres:i.rres,rdate:i.rdate,rnote:i.rnote,before:i.before||[],after:i.after||[]}}),
+      items:items.map(function(i){var o={id:i.id,loc:i.loc,chk:i.chk,res:i.res,note:i.note,cat:i.cat,ref:i.ref,rres:i.rres,rdate:i.rdate,rnote:i.rnote,before:i.before||[],after:i.after||[]};['ms','did','rnd','cfrom','cto','zid'].forEach(function(k){if(i[k])o[k]=i[k]});return o}),
       createdAt:r.createdAt||'',updatedAt:r.updatedAt||'',rev:+r.rev||0,folder:r.folderId||'',deletedAt:r.deletedAt||'',by:r.by||'',
       bin:Array.isArray(r.bin)?r.bin:undefined,cf:r.cf||undefined};
   }
@@ -854,13 +869,19 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   function normPh(a){
     return (Array.isArray(a)?a:[]).filter(function(x){return typeof x==='string'&&x}).map(function(x){return x.indexOf('data:')===0?{d:x}:{a:x}});
   }
+  /* review 11.2: optional measurement per item {v value, u unit, lo/hi spec}; verdict is computed, never stored */
+  function normMs(m){if(!m||typeof m!=='object')return null;var o={v:String(m.v==null?'':m.v),u:String(m.u||''),lo:String(m.lo==null?'':m.lo),hi:String(m.hi==null?'':m.hi)};return (o.v||o.lo||o.hi||o.u)?o:null}
+  function num(x){x=String(x==null?'':x).replace(/,/g,'').trim();return x===''||isNaN(+x)?null:+x}
+  function msVerdict(m){if(!m)return '';var v=num(m.v),lo=num(m.lo),hi=num(m.hi);if(v==null||(lo==null&&hi==null))return '';return ((lo==null||v>=lo)&&(hi==null||v<=hi))?'ok':'bad'}
+  function msText(m){if(!m||!m.v)return '';var lo=m.lo,hi=m.hi,u=m.u?' '+m.u:'';
+    return 'วัดได้ '+m.v+u+((lo||hi)?' (เกณฑ์ '+(lo&&hi?lo+'–'+hi:(lo?'≥ '+lo:'≤ '+hi))+u+')':'')}
   function normItem(r){
     r=r||{};
     return {id:r.id||uid(),loc:r.loc||'',chk:r.chk||'',res:r.res||'',note:r.note||'',cat:r.cat||'',ref:r.ref||'',
       before:normPh(r.before||r.photos),after:normPh(r.after),rres:r.rres||'',rdate:r.rdate||'',rnote:r.rnote||'',
       asg:r.asg||'',due:r.due||'',st:r.st||'',rat:r.rat||'',pend:r.pend||'',fnote:r.fnote||'',
       /* defect identity (007): kept across follow-up reports */
-      did:r.did||'',rnd:+r.rnd||1,cfrom:r.cfrom||'',cto:r.cto||'',zid:r.zid||''};
+      did:r.did||'',rnd:+r.rnd||1,cfrom:r.cfrom||'',cto:r.cto||'',zid:r.zid||'',ms:normMs(r.ms)};
   }
   function norm(raw,id){
     raw=raw||{};
@@ -900,7 +921,8 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   function carryOf(s){
     var m=s.meta||{},g=s.sign||{};
     return {meta:{project:m.project||'',site:m.site||'',inspector:m.inspector||'',contractor:m.contractor||''},
-      sign:{inspector:{name:(g.inspector||{}).name||''},supervisor:{name:(g.supervisor||{}).name||''},contractor:{name:(g.contractor||{}).name||''}}};
+      sign:{inspector:who(g.inspector),supervisor:who(g.supervisor),contractor:who(g.contractor)}};
+    function who(x){x=x||{};return {name:x.name||'',lic:x.lic||'',lt:x.lt||''}}
   }
   function nextDocno(){
     for(var i=0;i<records.length;i++){
@@ -948,7 +970,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   var mode='boot';                 /* boot | store | local · store = records kept in the document store (IndexedDB, or the online shell); local = single-draft fallback in localStorage. Not related to the online/cloud sync of beta. */
   var DB=null,UID=null,ASSETS=null,col=null;
   var records=[];                  /* [{id,data}] newest first, from the live listener */
-  var state=freshState();
+  var state=freshState();try{fillMe(state)}catch(e){}
   var touched=false,booted=false,dirty=false,writing=null,lastErr=null,retried=false,saveTimer,loadTimer;
   var suffix='',noWrite=false;                   /* appended to the status line, e.g. the "photos not stored" warning */
   var PH={};                       /* asset id -> data URL (cache for PDF and rotate) */
@@ -989,7 +1011,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       var o={id:it.id,loc:(it.loc||'').replace(/ · $/,''),chk:it.chk,res:it.res,note:it.note,cat:it.cat,ref:it.ref,rres:it.rres,rdate:it.rdate,rnote:it.rnote,before:ph(it.before),after:ph(it.after)};
       if(window.__ONLINE){o.asg=it.asg||'';o.due=it.due||'';o.st=it.st||'';o.rat=it.rat||'';o.fnote=it.fnote||''}
       /* the same defect across follow-up reports (007): kept offline too */
-      if(it.did)o.did=it.did;if(+it.rnd>1)o.rnd=+it.rnd;if(it.cfrom)o.cfrom=it.cfrom;if(it.cto)o.cto=it.cto;if(it.zid)o.zid=it.zid;
+      if(it.ms&&normMs(it.ms))o.ms=normMs(it.ms);if(it.did)o.did=it.did;if(+it.rnd>1)o.rnd=+it.rnd;if(it.cfrom)o.cfrom=it.cfrom;if(it.cto)o.cto=it.cto;if(it.zid)o.zid=it.zid;
       return o;
     }
     var o={
@@ -1985,6 +2007,20 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     box.appendChild(p);
     return box;
   }
+  /* review 11.2: measured value + spec → result set for you (you can still change it) */
+  function measBox(it,i){
+    var box=el('div',{class:'meas'});
+    if(!it.ms&&!it._ms){box.appendChild(el('button',{type:'button',class:'meas-add','aria-label':'เพิ่มค่าที่วัด รายการที่ '+(i+1),onclick:function(){it._ms=true;var n=refreshRow(it);var f=n&&n.querySelector('.meas input');if(f)f.focus()}},'+ ค่าที่วัด'));return box}
+    var m=it.ms||{v:'',u:'',lo:'',hi:''},vd=el('span',{class:'meas-vd',role:'status'});
+    function f(k,lab,ph,w){var x=el('input',{type:'text',inputmode:k==='u'?'text':'decimal','aria-label':lab+' รายการที่ '+(i+1),placeholder:ph,class:'meas-'+k,style:w?'width:'+w:null});x.value=m[k]||'';
+      x.addEventListener('input',function(){m[k]=x.value;it.ms=normMs(m);var v=msVerdict(it.ms);
+        if(v&&it.res!==v){it.res=v;var a=x.closest('.item');if(a)a.dataset.res=v;a&&a.querySelectorAll('.irow .seg button').forEach(function(b){var on=b.dataset.k===v;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')});updateCounts()}
+        show();save()});return x}
+    function show(){var v=msVerdict(it.ms);vd.className='meas-vd '+(v||'');vd.textContent=v==='ok'?'อยู่ในเกณฑ์':(v==='bad'?'นอกเกณฑ์':'ใส่ค่าที่วัดและเกณฑ์')}
+    box.append(el('span',{class:'meas-l'},'ค่าที่วัด'),f('v','ค่าที่วัดได้','เช่น 32'),f('u','หน่วย','มม.'),
+      el('span',{class:'meas-l'},'เกณฑ์'),f('lo','เกณฑ์ต่ำสุด','ต่ำสุด'),el('span',null,'–'),f('hi','เกณฑ์สูงสุด','สูงสุด'),vd);
+    show();return box;
+  }
   function row(it,i){
     var art=el('article',{class:'item','data-id':it.id});
     art.dataset.res=(it.rres==='ok'&&(it.res==='fix'||it.res==='bad'))?'ok':it.res;
@@ -2027,6 +2063,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     main.appendChild(el('div',{class:'f res'},el('span',{class:'lbl'},'ผลตรวจ'),seg));
     main.appendChild(textField('หมายเหตุ','note','note',it,'สิ่งที่พบ และข้อแก้ไข'));
     main.appendChild(del);
+    (function(){var cc=main.querySelector('.chkcell');if(cc)cc.appendChild(measBox(it,i))})();
     /* compact rows: number + check + result; tap to show photos, location, note */
     var sumTxt=[it.loc,(it.before.length?it.before.length+' รูป':''),it.note?'มีหมายเหตุ':''].filter(Boolean).join(' · ');
     var chkc=main.querySelector('.chkcell');if(chkc)chkc.appendChild(el('div',{class:'csum'},sumTxt||'ยังไม่มีตำแหน่ง / รูป'));
@@ -2189,7 +2226,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     'งานสุขาภิบาล':['ชนิดและขนาดท่อ/ข้อต่อตรงตามแบบ','ความลาดเอียงท่อน้ำทิ้งตามกำหนด','การเชื่อมต่อท่อไม่รั่วซึม','ทดสอบแรงดันท่อน้ำดี','ทดสอบการไหล/อุดตันของท่อน้ำทิ้ง','ตำแหน่งและระดับสุขภัณฑ์ ตะแกรงระบายน้ำถูกต้อง'],
     'งานสถาปัตย์ / อื่นๆ':['ขนาดและตำแหน่งตรงตามแบบสถาปัตย์','ระดับพื้นและความลาดเอียงถูกต้อง','วัสดุและสีตรงตามที่กำหนด','ประตู-หน้าต่างใช้งานได้ ปิดสนิท','ผิวงานและรอยต่อเรียบร้อย','ความสะอาดและการป้องกันความเสียหาย']
   };
-  function isBlankItem(it){return !(it.loc||it.chk||it.note||it.res||it.ref||it.cat||it.before.length||it.after.length||it.rres||it.rdate||it.rnote)}
+  function isBlankItem(it){return !((it.ms&&it.ms.v)||it.loc||it.chk||it.note||it.res||it.ref||it.cat||it.before.length||it.after.length||it.rres||it.rdate||it.rnote)}
   function appendItems(arr,msg){
     if(!arr.length)return;
     if(state.items.every(isBlankItem))state.items=[];
@@ -2679,11 +2716,16 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       setStatus('เปิดฉบับ “'+titleOf(state)+'” แล้ว');qcAction('open');return true;
     });
   }
+  /* review 11.1: the inspector box takes name + licence from the settings (only where empty) */
+  function fillMe(st){var g=st.sign&&st.sign.inspector;if(!g)return;
+    var nm=(lsGet('qc-sender-name')||'').trim(),lic=(lsGet('qc-lic')||'').trim(),lt=(lsGet('qc-lic-type')||'').trim();
+    if(!g.name&&nm)g.name=nm;if(!g.lic&&lic){g.lic=lic;if(!g.lt)g.lt=lt}else if(!g.lt&&lt&&g.lic===lic)g.lt=lt}
   function newRecord(){
     return drain().then(function(ok){
       if(ok===false){setStatus('บันทึกฉบับที่เปิดอยู่ไม่สำเร็จ ยังไม่เริ่มฉบับใหม่');return false}
       var base=hasContent(state)?state:((records[0]&&records[0].data)||state);
       state=freshState(carryOf(base));touched=false;dirty=false;
+      fillMe(state);
       if(lsGet('qc-form')==='safety'){state.meta.form='safety';state.meta.work='ตรวจความปลอดภัยประจำวัน';state.items=safetyItems()}
       if(mode==='local')lsDel(KEY);
       renderAll();closeList();window.scrollTo({top:0});
@@ -2749,13 +2791,13 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
         if(rec){records=records.filter(function(x){return x.id!==id});rec.data.deletedAt=t;trashRecs.unshift(rec)}
       });
     }).then(function(){
-      if(isCur){var base=state;state=freshState(carryOf(base));touched=false;dirty=false;renderAll()}
+      if(isCur){var base=state;state=freshState(carryOf(base));fillMe(state);touched=false;dirty=false;renderAll()}
       else{renderBar();renderList()}
       setStatus('ย้ายไปถังขยะแล้ว กู้คืนได้ภายใน 30 วันที่ คลังเอกสาร > ถังขยะ');qcAction('trash',{current:!!isCur});
     }).catch(function(){setStatus('ย้ายไปถังขยะไม่สำเร็จ ลองอีกครั้ง')});
   }
   function clearLocal(){
-    state=freshState(carryOf(state));touched=false;lsDel(KEY);
+    state=freshState(carryOf(state));fillMe(state);touched=false;lsDel(KEY);
     renderAll();setStatus('ล้างแบบฟอร์มแล้ว');
   }
   armBtn(newBtn,'ฉบับเดิมในเครื่องนี้จะถูกแทนที่ กดอีกครั้ง',newRecord,function(){return mode==='local'&&hasContent(state)});
@@ -2841,8 +2883,9 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     if(dirty)flush();
   }
   function contentKey(d){var m=d.meta||{},o=[];Object.keys(m).sort().forEach(function(k){if(m[k]!==''&&m[k]!=null)o.push(k+'='+m[k])});
-    return JSON.stringify([o,(d.items||[]).map(function(it){return [it.id,it.loc||'',it.chk||'',it.res||'',it.note||'',it.rres||'',it.rnote||'',it.rdate||'',it.asg||'',it.due||'',it.cat||'',it.ref||'',it.cto||'',
-      (it.before||[]).map(function(p){return p&&(p.a||p.id||p)}).join(','),(it.after||[]).map(function(p){return p&&(p.a||p.id||p)}).join(',')]}),d.remarks||'',d.status||'',(d.signs||[]).length])}
+    return JSON.stringify([o,(d.items||[]).map(function(it){return [it.id,it.loc||'',it.chk||'',it.res||'',it.note||'',it.rres||'',it.rnote||'',it.rdate||'',it.asg||'',it.due||'',it.cat||'',it.ref||'',it.cto||'',JSON.stringify(normMs(it.ms)),
+      (it.before||[]).map(function(p){return p&&(p.a||p.id||p)}).join(','),(it.after||[]).map(function(p){return p&&(p.a||p.id||p)}).join(',')]}),d.remarks||'',d.summary||'',d.status||'',signKey(d.sign)])}
+  function signKey(g){g=g||{};return ['inspector','supervisor','contractor'].map(function(k){var x=g[k]||{};return [x.name||'',x.date||'',x.lic||'',x.lt||'',(x.img||'').length].join('|')}).join('#')}
   function sameContent(a,b){try{return contentKey(a)===contentKey(b)}catch(e){return false}}
   function inField(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest('.wrap'))}
   function applyRemote(){
@@ -3104,6 +3147,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       td.appendChild(d);
     }
     td.appendChild(document.createTextNode(it.chk||''));
+    var mt=msText(it.ms);if(mt){var mv=msVerdict(it.ms);td.appendChild(el('div',{class:'msr '+(mv||'')},mt+(mv==='ok'?' · อยู่ในเกณฑ์':(mv==='bad'?' · นอกเกณฑ์':''))))}
     return td;
   }
   function resCell(it,cont){
@@ -3198,6 +3242,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
         el('div',{class:'role0'},r[0]),
         el('div',{class:'sigline'},d.img?el('img',{src:d.img,alt:'ลายมือชื่อ '+r[0]}):'ลายมือชื่อ'),
         el('div',null,'('+(d.name||'..............................')+')'),
+        d.lic||d.lt?el('div',{class:'siglic'},(d.lt||'ใบอนุญาต')+(d.lic?' เลขทะเบียน '+d.lic:'')):null,
         el('div',null,'วันที่ '+(fmtDate(d.date)||'....../....../......'))));
     });
     t.appendChild(el('tbody',null,tr));box.appendChild(t);
