@@ -659,7 +659,7 @@
     }
     var near=true;sc.addEventListener('scroll',function(){near=sc.scrollHeight-sc.scrollTop-sc.clientHeight<80});
     draw([]);
-    function load(){if(c.virtual)return;W.messages({channel:chId}).then(function(ms){if(route.name==='c'&&route.args[0]===chId&&feed.isConnected)draw(ms)}).catch(function(){})}
+    function load(){if(c.virtual)return;W.messages({channel:chId}).then(function(ms){if(route.name==='c'&&route.args[0]===chId&&feed.isConnected){var k=feedKey(ms);if(k!==load.k){load.k=k;draw(ms)}}}).catch(function(){})}
     load();liveFeed=load;
     if(c.legacy)mainEl.appendChild(el('div',{class:'qa-note info',style:'margin:8px'},'ยังพิมพ์คุยในโครงการนี้ไม่ได้ (ผู้ดูแลระบบยังไม่เปิดระบบแชท)'));
     if(canPost(c))mainEl.appendChild(composer({channel:chId,label:'ข้อความถึง #'+c.name,placeholder:'ข้อความถึง #'+c.name+'…',note:ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
@@ -813,7 +813,8 @@
     drawHist([],[]);
     var ev=[],ms=[];
     function loadT(){Promise.all([ONLINE?W.itemEvents([sidOf(d.id,it.id)]).catch(function(){return []}):Promise.resolve([]),W.messages({item:sidOf(d.id,it.id)}).catch(function(){return []})]).then(function(r){
-      if(route.name!=='t'||route.args[1]!==itemId||!hist.isConnected)return;ev=r[0]||[];ms=r[1]||[];drawHist(ev,ms);sc.scrollTop=sc.scrollHeight})}
+      if(route.name!=='t'||route.args[1]!==itemId||!hist.isConnected)return;var k=feedKey(r[0])+feedKey(r[1]);if(k===loadT.k)return;loadT.k=k;
+      var nb=!loadT.done||sc.scrollHeight-sc.scrollTop-sc.clientHeight<80;ev=r[0]||[];ms=r[1]||[];drawHist(ev,ms);if(nb)sc.scrollTop=sc.scrollHeight;loadT.done=true})}
     loadT();liveFeed=loadT;
     if(ch&&!ch.virtual&&!ch.legacy&&(can('ch_post')||it.asg===me||own))mainEl.appendChild(composer({channel:ch.id,item:sidOf(d.id,it.id),doc:d.id,label:'ข้อความในจุดตรวจนี้',placeholder:'คุยเรื่องจุดนี้…',note:ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
   };
@@ -1347,21 +1348,36 @@
   var PLAN_ALL=[];
   function ancestorsOf(t){var ts=PLAN_ALL,i=ts.findIndex(function(x){return x.id===t.id}),lv=+t.lvl||0,out=[];
     for(var j=i-1;j>=0&&lv>0;j--){var l=+ts[j].lvl||0;if(l<lv){out.push(ts[j]);lv=l}}return out}
-  function heldBy(t){var list=[t].concat(ancestorsOf(t));
-    for(var k=0;k<list.length;k++){var c=list[k].hold_channel_id&&chById(list[k].hold_channel_id);if(!c)continue;
-      var o=itemsIn(c.id).filter(function(x){return x.st.open});if(o.length)return {ch:c,n:o.length,via:k?list[k]:null}}
+  /* a task waits for (1) a hold zone that still has open items, or (2) a hold-point inspection request linked to it
+     that has not passed yet. Both clear by themselves: close the items / pass the request → the task can start. */
+  function reqHolds(){var O=window.__qcOnline;if(!O||!O.requests)return [];var last={};   /* the latest request per task decides (a re-request after a fail replaces it) */
+    (O.requests()||[]).forEach(function(r){if(!r.hold||!r.task_id||r.status==='cancelled')return;var c=last[r.task_id];if(!c||String(r.created_at||'9')>String(c.created_at||''))last[r.task_id]=r});
+    return Object.keys(last).map(function(k){return last[k]}).filter(function(r){return r.status!=='passed'})}
+  function heldBy(t){var list=[t].concat(ancestorsOf(t)),rq=reqHolds();
+    for(var k=0;k<list.length;k++){
+      var r=rq.filter(function(q){return q.task_id===list[k].id})[0];
+      if(r)return {req:r,ch:{name:r.title},n:1,via:k?list[k]:null,label:'ใบขอตรวจ “'+r.title+'”',why:r.status==='failed'?'ตรวจไม่ผ่าน ต้องแก้แล้วขอตรวจใหม่':'รอผลตรวจ'+(r.scheduled_at?' นัด '+fmtDate(r.scheduled_at):'')};
+      var c=list[k].hold_channel_id&&chById(list[k].hold_channel_id);if(!c)continue;
+      var o=itemsIn(c.id).filter(function(x){return x.st.open});if(o.length)return {ch:c,n:o.length,via:k?list[k]:null,label:'#'+c.name,why:'ค้าง '+o.length+' รายการ'}}
     return null}
   function leafTs(ts,S){return ts.filter(function(t){return S.R[t.id]&&!S.R[t.id].sum})}
   function weightOf(t,mode,S){return mode==='days'?Math.max(1,S&&S.R[t.id]?S.R[t.id].dur:(+t.dur||1)):(+t.weight||0)}
   function plannedPct(ts,S,mode,at){var W_=0,P=0;leafTs(ts,S).forEach(function(t){var w=weightOf(t,mode,S);W_+=w;P+=w*S.frac(t.id,at)});return W_?P/W_*100:0}
   function actualPct(ts,S,mode){var W_=0,P=0;leafTs(ts,S).forEach(function(t){var w=weightOf(t,mode,S);W_+=w;P+=w*(+t.pct||0)/100});return W_?P/W_*100:0}
+  /* actual progress on a past date, from the actual start/finish and today's % (the app keeps no daily snapshots):
+     a task counts 0 before its actual start, its % from its actual finish (or today), straight line in between */
+  function actualPctAt(ts,S,mode,at){var W_=0,P=0,td=today();leafTs(ts,S).forEach(function(t){var w=weightOf(t,mode,S);W_+=w;var pc=(+t.pct||0)/100;if(!pc)return;
+      var st=t.astart||(S.R[t.id]&&S.R[t.id].es)||td,fi=(pc>=1&&t.afinish)?t.afinish:td;if(fi<st)fi=st;
+      if(at<st)return;if(at>=fi){P+=w*pc;return}var a=dDiff(at,st),b=Math.max(1,dDiff(fi,st));P+=w*pc*a/b});return W_?P/W_*100:0}
   function planMode(){var p=M.projects.filter(function(x){return x.id===M.project})[0]||{};return lsJ('qa-wt:'+M.project,p.weighting||'boq')}
   function scurve(D,mode){
     var ts=D.ts,S=D.S;if(!leafTs(ts,S).length)return null;
     var s=S.start,e=S.finish;if(D.BS){if(D.BS.start<s)s=D.BS.start;if(D.BS.finish>e)e=D.BS.finish}var n=Math.max(1,dDiff(e,s));
     var Wd=320,Hd=120,pts=[],bpts=[];
     for(var i=0;i<=24;i++){var at=dAdd(s,Math.round(n*i/24));pts.push([i/24*Wd,Hd-plannedPct(ts,S,mode,at)/100*Hd]);if(D.BS)bpts.push([i/24*Wd,Hd-plannedPct(sortTs(D.base.snapshot.map(QP.unpack)),D.BS,mode,at)/100*Hd])}
-    var tx=Math.max(0,Math.min(1,dDiff(today(),s)/n))*Wd,ty=Hd-actualPct(ts,S,mode)/100*Hd;
+    var tx=Math.max(0,Math.min(1,dDiff(today(),s)/n))*Wd,ty=Hd-actualPct(ts,S,mode)/100*Hd,apts=[];
+    for(var j=0;j<=24;j++){var aj=dAdd(s,Math.round(n*j/24));if(aj>today())break;apts.push([j/24*Wd,Hd-actualPctAt(ts,S,mode,aj)/100*Hd])}
+    if(apts.length&&tx>apts[apts.length-1][0])apts.push([tx,ty]);
     function path(a){return a.map(function(p,i){return (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ')}
     var NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','-4 -4 '+(Wd+8)+' '+(Hd+8));svg.setAttribute('role','img');
     svg.setAttribute('aria-label','เส้นความคืบหน้า: แผน '+plannedPct(ts,S,mode,today()).toFixed(1)+'% ทำได้ '+actualPct(ts,S,mode).toFixed(1)+'%');svg.style.cssText='width:100%;max-width:520px;height:auto';
@@ -1370,8 +1386,11 @@
     if(bpts.length)add('path',{d:path(bpts),fill:'none',stroke:'currentColor','stroke-opacity':'.45','stroke-dasharray':'4 3','stroke-width':'1.5'});
     add('path',{d:path(pts),fill:'none',stroke:'#2F5D9A','stroke-width':'2'});
     add('line',{x1:tx,y1:0,x2:tx,y2:Hd,stroke:'#C2372E','stroke-dasharray':'3 3'});
+    if(apts.length>1)add('path',{d:path(apts),fill:'none',stroke:'#E8590C','stroke-width':'2'});
     add('circle',{cx:tx,cy:ty,r:4,fill:'#E8590C'});
-    return el('div',null,svg,el('div',{style:'font-size:12px;color:var(--qa-mu)'},'เส้นน้ำเงิน = แผน'+(bpts.length?' · เส้นประ = แผนฐาน':'')+' · จุดส้ม = ทำได้จริงวันนี้'));
+    [[0,'100%'],[Hd/2,'50%'],[Hd,'0%']].forEach(function(g){add('line',{x1:0,y1:g[0],x2:Wd,y2:g[0],stroke:'currentColor','stroke-opacity':'.08'});var tt=add('text',{x:2,y:g[0]?g[0]-2:9,'font-size':'8',fill:'currentColor','fill-opacity':'.55'});tt.textContent=g[1]});
+    var cap=el('div',{style:'display:flex;justify-content:space-between;font-size:11px;color:var(--qa-mu);max-width:520px'},el('span',null,fmtDate(s)),el('span',null,'เส้นแดง = วันนี้'),el('span',null,fmtDate(e)));
+    return el('div',null,el('b',{style:'font-size:14px'},'S-curve: แผน เทียบ ทำได้จริง'),svg,cap,el('div',{style:'font-size:12px;color:var(--qa-mu)'},'เส้นน้ำเงิน = แผน'+(bpts.length?' · เส้นประ = แผนฐาน':'')+' · เส้นส้ม = ทำได้จริง (คิดจากวันเริ่ม/เสร็จจริงและ % ล่าสุด)'));
   }
   function progressCard(pad){
     var box=el('div',{class:'qa-card',style:'padding:12px 14px;display:flex;flex-direction:column;gap:8px'});pad.appendChild(box);
@@ -1436,7 +1455,7 @@
     function list(title,rows,why){if(!rows.length)return;
       var c=el('div',{class:'qa-card'});rows.slice(0,12).forEach(function(t){var x=R[t.id],h=heldBy(t);
         var b=el('button',{type:'button',class:'qa-row',style:'width:100%;text-align:left;background:none;border:0;color:inherit'},el('span',{style:'flex:1;min-width:0'},el('b',null,x.out+' '+t.name),
-          el('span',{style:'display:block;font-size:13px;color:var(--qa-mu)'},shortD(x.es)+' – '+shortD(x.ef)+' · '+Math.round(+t.pct||0)+'%'+(h?' · รอจุดหยุดตรวจ #'+h.ch.name:''))),el('span',{class:'qa-pill qa-p-bad'},why(t,x)));
+          el('span',{style:'display:block;font-size:13px;color:var(--qa-mu)'},shortD(x.es)+' – '+shortD(x.ef)+' · '+Math.round(+t.pct||0)+'%'+(h?' · รอจุดหยุดตรวจ '+h.label:''))),el('span',{class:'qa-pill qa-p-bad'},why(t,x)));
         b.addEventListener('click',function(){taskSheet(t,D,function(){planData().then(function(D2){planSummary(wrap,D2,tab,qpState())})},{ro:true})});c.appendChild(b)});
       pad.append(el('div',{class:'qa-sec'},el('span',null,title+' ('+rows.length+')')),c)}
     list('งานวิกฤตที่ช้ากว่าแผน',lv.filter(function(t){var x=R[t.id];return x.crit&&!x.done&&(x.late||x.lateFinish||x.slip>0||x.tf<0)}),function(t,x){return x.slip?'ช้า '+x.slip+' วัน':x.lateFinish?'เลยกำหนดเสร็จ':'ยังไม่เริ่ม'});
@@ -1457,7 +1476,7 @@
     function persist(rows,msg){return saveRows(rows).then(function(){if(msg)flash(msg);redraw()},function(e){flash('บันทึกไม่สำเร็จ: '+e.message);redraw()})}
     /* toolbar */
     var bar=el('div',{class:'qp-bar',role:'toolbar','aria-label':'เครื่องมือแผนงาน'});wrap.appendChild(bar);
-    if(o.ro){var sb=el('button',{type:'button',class:'qa-btn sm'},'← สรุป');sb.addEventListener('click',function(){var q=qpState();q.roGantt=false;qpSave(q);planSummary(wrap,D,tab,q)});bar.appendChild(sb);wrap.appendChild(el('div',{class:'qa-note qp-ronote'},'ดูอย่างเดียวบนจอนี้ · แก้แผน (เพิ่มงาน เลื่อนวัน งานก่อนหน้า) ทำบนคอมพิวเตอร์หรือแท็บเล็ตแนวนอน'+(can('pl_progress')||can('pl_edit')?' · แตะงานเพื่ออัปเดต % เสร็จและวันจริงได้':'')))}
+    if(o.ro){var sb=el('button',{type:'button',class:'qa-btn sm'},'← สรุป');sb.addEventListener('click',function(){var q=qpState();q.roGantt=false;qpSave(q);planSummary(wrap,D,tab,q)});bar.appendChild(sb);wrap.appendChild(el('div',{class:'qa-note qp-ronote'},(can('pl_progress')||can('pl_edit')?'อัปเดตความคืบหน้าได้ทุกจอ: แตะงานเพื่อใส่ % เสร็จและวันจริง · ':'ดูอย่างเดียวบนจอนี้ · ')+'แก้โครงสร้างแผน (เพิ่ม/ลบงาน งานก่อนหน้า ย่อหน้า) ทำบนจอกว้าง'))}
     function tb(label,icon,fn,opt){opt=opt||{};var b=el('button',{type:'button',class:'qa-btn sm'+(opt.pri?' pri':''),title:opt.title||label,'aria-label':opt.title||label,disabled:opt.off?true:null},icon?ic(icon,16):null,opt.iconOnly?null:label);b.addEventListener('click',fn);bar.appendChild(b);return b}
     var i0=ts.findIndex(function(t){return t.id===sel});
     if(edit){
@@ -1489,7 +1508,7 @@
       if(lateN)info.appendChild(el('span',{class:'bad'},'ช้ากว่ากำหนด '+lateN));
       if(conf)info.appendChild(el('span',{class:'bad'},'วันขัดกับข้อบังคับ '+conf));
       S.warn.forEach(function(w){info.appendChild(el('span',{class:'bad'},w))});
-      ts.forEach(function(t){if(R[t.id]&&R[t.id].sum)return;var h=heldBy(t);if(h&&(+t.pct||0)<100)info.appendChild(el('span',{class:'bad'},'รอจุดหยุดตรวจ #'+h.ch.name+' ผ่าน: '+t.name+(h.via?' (ตามงานหลัก '+h.via.name+')':'')))});
+      ts.forEach(function(t){if(R[t.id]&&R[t.id].sum)return;var h=heldBy(t);if(h&&(+t.pct||0)<100)info.appendChild(el('span',{class:'bad'},'รอจุดหยุดตรวจ '+h.label+' ผ่าน: '+t.name+(h.via?' (ตามงานหลัก '+h.via.name+')':'')))});
     }
     /* phone: one summary line; the rest on demand, so the Gantt gets the screen (review #9) */
     if(phone&&info.children.length>3){var more=[].slice.call(info.children,3);more.forEach(function(n){n.hidden=true});
@@ -1548,7 +1567,7 @@
             fb.addEventListener('click',function(ev){ev.stopPropagation();fold[t.id]=!fold[t.id];st.fold=fold;qpSave(st);drawPlan(wrap,D,tab,st,o)});nm.appendChild(fb)}
           else nm.appendChild(el('span',{class:'qp-fold sp'}));
           nm.appendChild(el('span',{class:'qp-tx'},(x.ms?'◆ ':'')+(t.wbs?t.wbs+' ':'')+(t.name||'(ไม่มีชื่อ)')));
-          var h=heldBy(t);if(h)nm.appendChild(el('span',{class:'qp-lock',title:'รอจุดหยุดตรวจ #'+h.ch.name+' ผ่าน ('+h.n+' รายการค้าง)'},ic('lock',14)));
+          var h=heldBy(t);if(h)nm.appendChild(el('span',{class:'qp-lock',title:'รอจุดหยุดตรวจ '+h.label+' ผ่าน ('+h.why+')'},ic('lock',14)));
           l.appendChild(el('div',{class:cl,role:'gridcell',style:'width:'+c[2]+'px'},nm));return}
         else if(c[0]==='dur')v=x.ms?'0 วัน':x.dur+' วัน';
         else if(c[0]==='es')v=shortD(x.es);else if(c[0]==='ef')v=shortD(x.ef);
@@ -1699,12 +1718,19 @@
       function chSel(lbl,k,filter){var s=el('select',{'aria-label':lbl,disabled:edit?null:true},el('option',{value:''},'—'));
         M.channels.filter(filter).forEach(function(c){s.appendChild(el('option',{value:c.id},'#'+c.name+(c.hold?' ('+c.hold+')':'')))});s.value=d[k]||'';s.addEventListener('change',function(){d[k]=s.value||null});return s}
       box.appendChild(two(fld('ชั้น / โซน',chSel('ชั้น / โซน','channel_id',function(c){return c.kind==='zone'})),fld('ต้องรอจุดหยุดตรวจผ่านก่อน',chSel('ต้องรอจุดหยุดตรวจผ่านก่อน','hold_channel_id',function(c){return c.kind==='zone'&&c.hold==='H'}))));
-      var h=t&&heldBy(t);if(h)box.appendChild(el('div',{class:'qa-note bad'},'ยังเริ่มไม่ได้: จุดหยุดตรวจ #'+h.ch.name+' ยังค้าง '+h.n+' รายการ'));
+      var h=t&&heldBy(t);if(h)box.appendChild(el('div',{class:'qa-note bad'},'ยังเริ่มไม่ได้: จุดหยุดตรวจ '+h.label+' · '+h.why));
+      /* plan → request: ask for the hold-point inspection this task waits for; passing it unlocks the task by itself */
+      (function(){var O=window.__qcOnline;if(!t||sum||!O||!O.reqTask||!O.reqTask())return;
+        var mine=(O.requests()||[]).filter(function(r){return r.task_id===t.id&&r.status!=='cancelled'});
+        mine.slice(-2).forEach(function(r){box.appendChild(el('div',{class:'qa-note '+(r.status==='passed'?'ok':'')},'ใบขอตรวจ “'+r.title+'”: '+({requested:'รอผู้ตรวจรับนัด',accepted:'รับนัดแล้ว',passed:'ตรวจผ่าน · งานนี้เริ่มได้',failed:'ตรวจไม่ผ่าน'}[r.status]||r.status)))});
+        if(O.canCreate&&O.canCreate()&&!mine.some(function(r){return r.status==='requested'||r.status==='accepted'})){
+          var rb=el('button',{type:'button',class:'qa-btn'},ic('lock',16),'ขอตรวจจุดหยุดตรวจก่อนเริ่มงานนี้');
+          rb.addEventListener('click',function(){close();O.requestForm({hold:true,task:t.id,next:t.name})});box.appendChild(rb)}})();
       var acts=el('div',{class:'qa-actions'});
       if(edit||prog){var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึก');sv.addEventListener('click',function(){
           if(!String(d.name||'').trim()){flash('ใส่ชื่องาน');return}
           var P_=chkP();if(P_.bad.length){flash('แก้งานก่อนหน้าก่อน: '+P_.bad.join(', '));return}
-          if(h&&(+d.pct||0)>(+(t&&t.pct)||0)){flash('ยังเริ่มไม่ได้จนกว่าจุดหยุดตรวจ #'+h.ch.name+' จะผ่าน');return}
+          if(h&&(+d.pct||0)>(+(t&&t.pct)||0)){flash('ยังเริ่มไม่ได้จนกว่าจุดหยุดตรวจ '+h.label+' จะผ่าน');return}
           if(d.astart&&d.afinish&&d.afinish<d.astart){flash('วันเสร็จจริงต้องไม่ก่อนวันเริ่มจริง');return}
           if((d.astart&&d.astart>today())||(d.afinish&&d.afinish>today())){flash('วันจริงต้องไม่เกินวันนี้');return}
           var row=rowOf(Object.assign({},t||{},d));
@@ -1722,7 +1748,7 @@
         box.querySelectorAll('input:disabled,select:disabled').forEach(function(i){
           if(i.type==='checkbox'){var lb=i.closest('label');if(lb&&!i.checked)lb.remove();else i.remove();return}
           var v=i.tagName==='SELECT'?((i.options[i.selectedIndex]||{}).text||''):i.value;i.replaceWith(el('span',{class:'qp-rov'},v&&v!=='—'?v:'—'))});
-        box.insertBefore(el('div',{class:'qa-note'},o.ro?'ดูอย่างเดียวบนจอนี้ · แก้แผนทำบนคอมพิวเตอร์'+(prog&&!sum&&t?' · อัปเดต % เสร็จและวันจริงด้านล่างได้':''):'คุณดูแผนได้ · แก้แผนได้เฉพาะผู้มีสิทธิ์แก้แผนงาน'+(prog&&!sum&&t?' · อัปเดต % เสร็จและวันจริงได้':'')),box.firstChild);
+        box.insertBefore(el('div',{class:'qa-note'},o.ro?(prog&&!sum&&t?'อัปเดต % เสร็จและวันจริงด้านล่างได้ · ':'ดูอย่างเดียวบนจอนี้ · ')+'แก้โครงสร้างแผนทำบนจอกว้าง':'คุณดูแผนได้ · แก้แผนได้เฉพาะผู้มีสิทธิ์แก้แผนงาน'+(prog&&!sum&&t?' · อัปเดต % เสร็จและวันจริงได้':'')),box.firstChild);
       }
       box.appendChild(acts);
     });
@@ -1741,7 +1767,7 @@
         var card=el('div',{class:'qa-card',style:'padding:10px 12px;display:flex;flex-direction:column;gap:6px'},el('b',null,t.name),
           el('span',{style:'font-size:13px;color:var(--qa-mu)'},fmtDate(C.R[t.id].es)+' – '+fmtDate(C.R[t.id].ef)+' · '+Math.round(+t.pct||0)+'%'+(c?' · '+W.nameOf(c.user_id)+': '+(CM_TH[c.state]||c.state):' · ยังไม่มอบ')));
         if(c&&c.blocker)card.appendChild(el('span',{class:'qa-pill qa-p-bad'},'อุปสรรค: '+c.blocker));
-        if(h)card.appendChild(el('span',{class:'qa-pill qa-p-bad'},'รอจุดหยุดตรวจ #'+h.ch.name));
+        if(h)card.appendChild(el('span',{class:'qa-pill qa-p-bad'},'รอจุดหยุดตรวจ '+h.label));
         if(ONLINE&&!c&&can('pl_assign')){var a=el('button',{type:'button',class:'qa-btn sm'},'มอบงานสัปดาห์นี้');a.addEventListener('click',function(){assignSheet(t,wk)});card.appendChild(a)}
         if(ONLINE&&c&&c.user_id===myId())card.appendChild(answerRow(t,c));
         pad.appendChild(card)});
@@ -1849,6 +1875,7 @@
   /* the open message feed can update on its own while the composer has focus (review 2.2: a full redraw is held back
      while typing, so new and just-sent messages stayed on “รอส่ง” until reload) */
   var liveFeed=null;
+  function feedKey(a){return (a||[]).map(function(m){return (m.id||m.client_id||'')+':'+(m.pending?'p':'')+(m.failed?'f':'')+(m.to_value||'')}).join('|')}
   function refresh(e){var soft=!!(e&&e.type);if(rT&&!soft)refresh.hard=true;clearTimeout(rT);rT=setTimeout(function(){rT=null;var sf=soft&&!refresh.hard;refresh.hard=false;if(!root||root.hidden)return;var a=document.activeElement;if(a&&root.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){if(liveFeed)try{liveFeed()}catch(x){}return};if(!ONLINE)reloadChannels(sf);else render(sf)},120)}
 
   /* ---------- boot ---------- */
@@ -1888,6 +1915,8 @@
     window.addEventListener('hashchange',function(){if(!root.hidden)render();else if(location.hash&&location.hash!=='#'){window.__qcHome.go('home')}});
     window.addEventListener('qc-change',refresh);window.addEventListener('qc-sync',refresh);
     if(W.onMessages)W.onMessages(refresh);
+    /* backup for networks that block the live connection (websocket): the open chat/thread re-reads every 15 s while the page is visible */
+    if(ONLINE)setInterval(function(){if(liveFeed&&!document.hidden&&navigator.onLine&&root&&!root.hidden)try{liveFeed()}catch(e){}},15000);
     if(W.subscribe)try{W.subscribe(function(){M.unread=M.unread||{};Promise.resolve(W.unread(M.project)).then(function(u){M.unread={};(u||[]).forEach(function(x){M.unread[x.channel_id]=+x.n||0});refresh()}).catch(refresh)})}catch(e){}
     document.addEventListener('keydown',function(e){if(root.hidden)return;if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();palette()}});
     window.addEventListener('resize',function(){var w=window.innerWidth>=900;if(w!==refresh.w){refresh.w=w;refresh()}});refresh.w=window.innerWidth>=900;

@@ -73,6 +73,7 @@
       setZones:function(p,z){return sb.rpc('set_project_zones',{p:p,z:z}).then(chk)},
       requests:function(p){return sb.from('inspection_requests').select('*').eq('project_id',p).order('scheduled_at',{ascending:true}).then(chk)},
       insertRequest:function(row){return sb.from('inspection_requests').insert(row).then(chk)},
+      reqTaskOk:function(){return sb.from('inspection_requests').select('task_id').limit(1).then(function(r){return !r.error},function(){return null})},
       answerRequest:function(id,action,note,photos,at){return sb.rpc('answer_inspection_request',{p_id:id,p_action:action,p_note:note||'',p_photos:photos||[],p_scheduled:at||null}).then(chk)},
       lineStatus:function(){return sb.rpc('line_status').then(chk)},
       lineLinkStart:function(){return sb.rpc('line_link_start').then(chk)},
@@ -842,10 +843,14 @@
       actMsg((ob.type==='rq'?'ส่งใบขอตรวจ':'บันทึกผลใบขอตรวจ')+'ไม่สำเร็จ: '+(/inspector must be/.test(m)?'ผู้ตรวจไม่ได้อยู่ในโครงการแล้ว':/only the/.test(m)?'คุณไม่มีสิทธิ์ทำขั้นนี้':m));
     }).then(function(){return done(key,v,[])});
   }
+  /* 011: a hold-point request can name the plan task it unlocks. Older servers: the column is not there, the form hides the choice */
+  var REQTASK=null;
+  function reqTask(){if(REQTASK!==null||!api.reqTaskOk)return Promise.resolve(REQTASK);return api.reqTaskOk().then(function(v){if(v!==null)REQTASK=v;return REQTASK},function(){return REQTASK})}
   function requestCreate(o){
     var id='req_'+hex(16);
     var row={id:id,project_id:CUR,title:o.title,loc:o.loc||'',cat:o.cat||'',hold:!!o.hold,next_step:o.next||'',note:o.note||'',
       inspection_id:o.doc||null,requested_by:UID,inspector_id:o.inspector,scheduled_at:o.at};
+    if(o.task&&REQTASK)row.task_id=o.task;
     return queue('rq:'+id,{type:'rq',row:row}).then(function(){return id});
   }
   function requestAnswer(id,action,note,at){
@@ -866,7 +871,7 @@
         el('span',{class:'qo-tt'},r.title+(r.loc?' · '+r.loc:'')),
         el('span',{class:'qo-sm'},(meIns?'คุณเป็นผู้ตรวจ':'ผู้ตรวจ '+nameOf(r.inspector_id))+' · '+(meReq?'คุณขอตรวจ':'ขอโดย '+nameOf(r.requested_by))),chips);
       if(r.next_step)box.appendChild(el('span',{class:'qo-next '+(r.status==='passed'?'ok':r.hold?'lock':'')},
-        r.status==='passed'?'เริ่มงานถัดไปได้: '+r.next_step:(r.hold?'รอผลก่อนเริ่ม: ':'งานถัดไป: ')+r.next_step));
+        r.status==='passed'?'เริ่มงานถัดไปได้: '+r.next_step+(r.task_id?' · ปลดล็อกในแผนงานแล้ว':''):(r.hold?'รอผลก่อนเริ่ม: ':'งานถัดไป: ')+r.next_step+(r.hold&&r.task_id?' · ล็อกในแผนงานไว้':'')));
       if(r.note)box.appendChild(el('span',{class:'qo-sm'},'หมายเหตุ: '+r.note));
       if(r.result_note)box.appendChild(el('span',{class:'qo-sm'},'ผลตรวจ: '+r.result_note));
       var acts=el('span',{class:'qo-acts'});
@@ -889,7 +894,7 @@
         }},'เลื่อนนัด')));
       }
       if(open&&(meReq||ROLE==='pm'))acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){QCU.ask({title:'ยกเลิกใบขอตรวจ',text:'“'+r.title+'” จะถูกยกเลิก และแจ้งผู้เกี่ยวข้อง',ok:'ยกเลิกใบขอตรวจ',cancel:'ไม่ยกเลิก'}).then(function(y){if(y)requestAnswer(r.id,'cancel')})}},'ยกเลิก'));
-      if(!open&&r.status==='failed'&&meReq)acts.appendChild(el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm({title:r.title,loc:r.loc,cat:r.cat,hold:r.hold,next:r.next_step,inspector:r.inspector_id,doc:r.inspection_id,note:'แก้แล้ว ขอตรวจใหม่'})}},'ขอตรวจใหม่'));
+      if(!open&&r.status==='failed'&&meReq)acts.appendChild(el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm({title:r.title,loc:r.loc,cat:r.cat,hold:r.hold,task:r.task_id||null,next:r.next_step,inspector:r.inspector_id,doc:r.inspection_id,note:'แก้แล้ว ขอตรวจใหม่'})}},'ขอตรวจใหม่'));
       if(acts.childNodes.length)box.appendChild(acts);
       return box;
     }
@@ -914,6 +919,12 @@
     ins.value=pre.inspector||'';
     var hold=el('input',{type:'checkbox'});hold.checked=pre.hold!==false;
     var next=el('input',{placeholder:'เช่น เทคอนกรีตพื้นชั้น 3'});next.value=pre.next||'';
+    var tsel=el('select',{'aria-label':'งานในแผนที่รอผลนี้'},el('option',{value:''},'— ไม่ผูกกับแผนงาน —')),tf=el('label',{class:'qo-f',hidden:true},el('span',null,'งานในแผนที่รอผลนี้ (ล็อกไว้จนตรวจผ่าน แล้วปลดให้เอง)'),tsel);
+    reqTask().then(function(ok){if(!ok||!window.__qcWS||!window.__qcWS.plan)return;window.__qcWS.plan().then(function(rows){
+      (rows||[]).filter(function(r){return r.id&&r.id.indexOf('pcal_')!==0}).forEach(function(r){tsel.appendChild(el('option',{value:r.id,'data-n':r.name},(r.wbs?r.wbs+' ':'')+r.name))});
+      if(pre.task)tsel.value=pre.task;tf.hidden=!hold.checked||tsel.options.length<2}).catch(function(){})});
+    tsel.addEventListener('change',function(){var o=tsel.options[tsel.selectedIndex];if(tsel.value&&o&&!next.value.trim())next.value=o.getAttribute('data-n')||''});
+    hold.addEventListener('change',function(){tf.hidden=!hold.checked||tsel.options.length<2});
     var note=el('textarea',{rows:2,placeholder:'เช่น เตรียมบันไดและไฟส่องสว่างไว้แล้ว'});note.value=pre.note||'';
     var link=el('input',{type:'checkbox'});link.checked=!!(pre.doc||canLink);
     var send=el('button',{class:'btn primary qo-gbtn',type:'button'},'ส่งใบขอตรวจ');
@@ -924,7 +935,7 @@
       var d=new Date(at.value);if(isNaN(d)){at.focus();err.textContent='ระบุวันเวลานัด';return}
       send.disabled=true;
       requestCreate({title:title.value.trim(),loc:loc.value.trim(),cat:cat.value,hold:hold.checked,next:next.value.trim(),note:note.value.trim(),
-        inspector:ins.value,at:d.toISOString(),doc:link.checked?(pre.doc||(canLink?curId:null)):null}).then(function(){
+        inspector:ins.value,at:d.toISOString(),task:hold.checked&&tsel.value||null,doc:link.checked?(pre.doc||(canLink?curId:null)):null}).then(function(){
         v.close();toast(navigator.onLine?'ส่งใบขอตรวจแล้ว · ผู้ตรวจจะได้รับแจ้งทาง LINE':'บันทึกใบขอตรวจแล้ว · จะส่งเมื่อมีสัญญาณ');tasksPanel('req');
       },function(e){send.disabled=false;err.textContent=e.message||String(e)});
     });
@@ -932,7 +943,7 @@
       el('p',null,'ผู้ตรวจได้รับแจ้งทาง LINE ทันที ผลตรวจจะบอกว่างานถัดไปเริ่มได้หรือยัง'),
       field('งานที่ขอตรวจ',title),field('ตำแหน่ง',loc),field('หมวดงาน',cat),field('วันเวลานัด',at),field('ผู้ตรวจ',ins),
       el('label',{class:'qo-chk'},hold,el('span',null,'เป็นจุดหยุดตรวจ (H): งานถัดไปต้องรอผลตรวจผ่าน')),
-      field('งานถัดไปที่รอผลนี้',next),field('หมายเหตุถึงผู้ตรวจ',note),
+      tf,field('งานถัดไปที่รอผลนี้',next),field('หมายเหตุถึงผู้ตรวจ',note),
       (pre.doc||canLink)?el('label',{class:'qo-chk'},link,el('span',null,'แนบเอกสาร “'+((cm.docno||cm.work||'ที่เปิดอยู่'))+'”')):null,
       err,send,el('button',{class:'btn',type:'button',onclick:v.close},'ยกเลิก'));
     if(!MEMBERS.length)err.textContent='ยังโหลดรายชื่อสมาชิกไม่ได้ ต่ออินเทอร์เน็ตแล้วลองใหม่';
@@ -1355,6 +1366,7 @@
     setInterval(function(){if(!document.hidden)schedule(0)},60000);
     document.addEventListener('visibilitychange',function(){if(!document.hidden){schedule(0);setTimeout(dueCheck,3000)}});
     setTimeout(dueCheck,4000);
+    setTimeout(function(){if(authErr||!navigator.onLine)return;reqTask().then(function(v){if(v)notify()}).catch(function(){})},1500);   /* does the server link requests to plan tasks (011)? */
     try{stopRealtime=api.subscribe(CUR,function(){schedule(1500)})}catch(e){}
     schedule(0);
   }
@@ -1592,7 +1604,7 @@
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
   window.__qc={importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
   window.__qcOnline={sync:function(){runSync()},state:syncState,project:function(){return CUR},role:function(){return ROLE},
-    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,
+    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
     assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},
