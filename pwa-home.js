@@ -110,16 +110,20 @@
   }
   function goForm(){
     if(view==='form')return;
+    if(popWait){afterPop=function(){try{history.pushState({qc:'form'},'')}catch(e){}};applyForm();return}   /* a closed sheet is still stepping back */
     try{history.pushState({qc:'form'},'')}catch(e){}
     applyForm();
   }
   function goHome(){
     if(view==='home')return;
+    if(popWait){afterPop=goHome;return}
     var st=null;try{st=history.state}catch(e){}
     if(st&&st.qc==='form'){try{history.back();return}catch(e){}}
     applyHome();
   }
   window.addEventListener('popstate',function(e){
+    if(popWait){popWait=false;var f=afterPop;afterPop=null;if(f)f();return}      /* our own step back after closing a sheet */
+    if(sheet){dropSheet();sheetPushed=false;return}                               /* phone back button closes the open sheet, nothing else */
     var s=e.state;if(s&&s.qc==='form')applyForm();else applyHome();
   });
 
@@ -311,8 +315,12 @@
   }
 
   /* ---------- sheets ---------- */
+  /* review (PLAN-MODAL-BACK): an open sheet has its own history step, so the phone's back button closes it */
+  var sheetPushed=false,popWait=false,afterPop=null;
+  function dropSheet(){if(sheet){sheet.remove();sheet=null}}
   function openSheet(title,nodes){
-    closeSheet();
+    dropSheet();
+    if(!sheetPushed&&!popWait){try{history.pushState(Object.assign({},history.state||{},{qcSheet:1}),'');sheetPushed=true}catch(e){}}
     var card=el('div',{class:'qh-card',role:'dialog','aria-modal':'true','aria-label':title},el('h2',null,title));
     nodes.forEach(function(n){if(n)card.appendChild(n)});
     var close=el('button',{type:'button',class:'btn'},'ปิด');close.addEventListener('click',closeSheet);card.appendChild(close);
@@ -320,7 +328,7 @@
     sheet.addEventListener('mousedown',function(e){if(e.target===sheet)closeSheet()});
     document.body.appendChild(sheet);close.focus();
   }
-  function closeSheet(){if(sheet){sheet.remove();sheet=null}}
+  function closeSheet(){dropSheet();if(sheetPushed){sheetPushed=false;popWait=true;try{history.back()}catch(e){popWait=false}}}
   function big(ic,t,sub,fn){
     var b=el('button',{type:'button',class:'qh-big'},icon(ic),el('span',null,t,el('small',null,sub||'')));
     b.addEventListener('click',fn);return b;
@@ -443,7 +451,10 @@
       }catch(e){store.textContent='ตรวจที่เก็บข้อมูลไม่ได้'}
     }
     persist.addEventListener('click',function(){try{navigator.storage.persist().then(renderStore,renderStore)}catch(e){}});
-    try{caches.keys().then(function(k){var v=k.filter(function(x){return /^qc-v/.test(x)});ver.textContent='เวอร์ชันแอป: '+(v.join(', ')||'-')+(navigator.onLine?'':' · ออฟไลน์')})}catch(e){}
+    (function(){   /* review 2.3: the page's own version (beta caches are named qc-beta-v…, so the old cache filter showed “-”) */
+      var mv=document.querySelector('meta[name="qc-ver"]'),pg=mv?mv.content:'';
+      function put(c){ver.textContent='เวอร์ชันแอป: '+(pg||c||'-')+(c&&pg&&c!==pg?' (ในเครื่อง '+c+' · ปิดแล้วเปิดใหม่เพื่ออัปเดต)':'')+(navigator.onLine?'':' · ออฟไลน์')}
+      put('');try{caches.keys().then(function(k){put(k.filter(function(x){return /^qc-(beta-)?v\d/.test(x)}).sort().pop()||'')}).catch(function(){})}catch(e){}})();
     renderStore();
     openSheet('ตั้งค่า',[
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-code'},'รหัสผู้ตรวจ (นำหน้าเลขที่เอกสาร สูงสุด 6 ตัว)'),code),

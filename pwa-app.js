@@ -397,7 +397,7 @@
     renderRail();renderSide();renderNav();
     var v=VIEWS[route.name]||VIEWS.home;
     var keep=mainEl.scrollTop;
-    mainEl.textContent='';asideEl.textContent='';asideEl.hidden=true;
+    mainEl.textContent='';asideEl.textContent='';asideEl.hidden=true;liveFeed=null;
     if(M.preview){var pb=el('div',{class:'qa-note warn',style:'margin:8px;display:flex;gap:8px;align-items:center'},el('span',{style:'flex:1'},'กำลังดูแอปในฐานะยศ “'+M.preview.name+'”'+(ONLINE?'':' · โหมดออฟไลน์: ทุกรายงานเป็นของคุณ ปุ่มของเจ้าของรายงานจึงยังเห็น')));
       var px=el('button',{type:'button',class:'qa-btn sm'},'กลับเป็นตัวเอง');px.addEventListener('click',function(){M.preview=null;render()});pb.appendChild(px);mainEl.appendChild(pb)}
     try{v.apply(null,route.args)}catch(e){mainEl.appendChild(el('p',{class:'qa-empty'},'แสดงหน้านี้ไม่สำเร็จ: '+(e&&e.message)));try{console.error(e)}catch(x){}}
@@ -558,7 +558,7 @@
     send.addEventListener('click',function(){
       var body=ta.value.trim();if(!body&&!files.length)return;
       try{W.post({channel_id:opts.channel,item_id:opts.item||null,inspection_id:opts.doc||null,body:body,files:files.slice()})}catch(e){flash(e.message);return}
-      ta.value='';files=[];tray.textContent='';tray.hidden=true;upd();refresh();
+      ta.value='';files=[];tray.textContent='';tray.hidden=true;upd();if(liveFeed)liveFeed();refresh();
     });
     var row=el('div',{class:'qa-comp'},cam,ta,send);
     wrap.append(tray,row);
@@ -655,10 +655,12 @@
       feed.textContent='';var lastDay='';
       if(!(msgs||[]).length)feed.appendChild(el('div',{class:'zb-empty'},el('b',null,c.kind==='announce'?'ยังไม่มีประกาศ':'ยังไม่มีข้อความ'),el('span',null,c.kind==='announce'?'ประกาศของโครงการจะขึ้นที่นี่':'เริ่มคุยกับทีมได้เลย · เรื่องของจุดตรวจแต่ละจุด คุยในหน้าจุดนั้นจะตามได้ง่ายกว่า')));
       (msgs||[]).slice().sort(function(a,b){return String(a.created_at).localeCompare(String(b.created_at))}).forEach(function(m){var day=fmtDay(m.created_at);if(day!==lastDay){feed.appendChild(el('div',{class:'qa-day'},day));lastDay=day}feed.appendChild(msgView(m))});
-      if(!drawn){sc.scrollTop=sc.scrollHeight;drawn=true}
+      if(!drawn||near){sc.scrollTop=sc.scrollHeight;drawn=true}
     }
+    var near=true;sc.addEventListener('scroll',function(){near=sc.scrollHeight-sc.scrollTop-sc.clientHeight<80});
     draw([]);
-    if(!c.virtual)W.messages({channel:chId}).then(function(ms){if(route.name==='c'&&route.args[0]===chId)draw(ms)}).catch(function(){});
+    function load(){if(c.virtual)return;W.messages({channel:chId}).then(function(ms){if(route.name==='c'&&route.args[0]===chId&&feed.isConnected)draw(ms)}).catch(function(){})}
+    load();liveFeed=load;
     if(c.legacy)mainEl.appendChild(el('div',{class:'qa-note info',style:'margin:8px'},'ยังพิมพ์คุยในโครงการนี้ไม่ได้ (ผู้ดูแลระบบยังไม่เปิดระบบแชท)'));
     if(canPost(c))mainEl.appendChild(composer({channel:chId,label:'ข้อความถึง #'+c.name,placeholder:'ข้อความถึง #'+c.name+'…',note:ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
     else if(!c.virtual)mainEl.appendChild(el('div',{class:'qa-comp-note'},c.kind==='announce'?'เฉพาะ PM หรือผู้ดูแลที่ประกาศได้':'คุณดูได้ แต่ส่งข้อความในห้องนี้ไม่ได้'));
@@ -810,8 +812,9 @@
     }
     drawHist([],[]);
     var ev=[],ms=[];
-    Promise.all([ONLINE?W.itemEvents([sidOf(d.id,it.id)]).catch(function(){return []}):Promise.resolve([]),W.messages({item:sidOf(d.id,it.id)}).catch(function(){return []})]).then(function(r){
-      if(route.name!=='t'||route.args[1]!==itemId)return;ev=r[0]||[];ms=r[1]||[];drawHist(ev,ms);sc.scrollTop=sc.scrollHeight});
+    function loadT(){Promise.all([ONLINE?W.itemEvents([sidOf(d.id,it.id)]).catch(function(){return []}):Promise.resolve([]),W.messages({item:sidOf(d.id,it.id)}).catch(function(){return []})]).then(function(r){
+      if(route.name!=='t'||route.args[1]!==itemId||!hist.isConnected)return;ev=r[0]||[];ms=r[1]||[];drawHist(ev,ms);sc.scrollTop=sc.scrollHeight})}
+    loadT();liveFeed=loadT;
     if(ch&&!ch.virtual&&!ch.legacy&&(can('ch_post')||it.asg===me||own))mainEl.appendChild(composer({channel:ch.id,item:sidOf(d.id,it.id),doc:d.id,label:'ข้อความในจุดตรวจนี้',placeholder:'คุยเรื่องจุดนี้…',note:ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
   };
   function sidOf(docId,itemId){return docId+'.'+itemId}
@@ -1443,7 +1446,7 @@
         el('span',{style:'flex:1;min-width:0'},el('b',null,x.out+' '+t.name),el('span',{style:'display:block;font-size:13px;color:var(--qa-mu)'},'ถึง '+shortD(x.ef))),el('span',{class:'qa-pill qa-p-mu'},Math.round(+t.pct||0)+'%'));
       b.addEventListener('click',function(){taskSheet(t,D,function(){planData().then(function(D2){planSummary(wrap,D2,tab,qpState())})},{ro:true})});c2.appendChild(b)});
       pad.append(el('div',{class:'qa-sec'},el('span',null,'งานที่ควรทำอยู่ตอนนี้ ('+now.length+')')),c2)}
-    var g=el('button',{type:'button',class:'qa-btn big',style:'margin-top:8px'},'ดูแกนต์ (ดูอย่างเดียว)');
+    var g=el('button',{type:'button',class:'qa-btn big',style:'margin-top:8px'},'ดูแกนต์');
     g.addEventListener('click',function(){var q=qpState();q.roGantt=true;qpSave(q);drawPlan(wrap,D,tab,q,{ro:true})});pad.appendChild(g);
   }
   function drawPlan(wrap,D,tab,st,o){
@@ -1454,7 +1457,7 @@
     function persist(rows,msg){return saveRows(rows).then(function(){if(msg)flash(msg);redraw()},function(e){flash('บันทึกไม่สำเร็จ: '+e.message);redraw()})}
     /* toolbar */
     var bar=el('div',{class:'qp-bar',role:'toolbar','aria-label':'เครื่องมือแผนงาน'});wrap.appendChild(bar);
-    if(o.ro){var sb=el('button',{type:'button',class:'qa-btn sm'},'← สรุป');sb.addEventListener('click',function(){var q=qpState();q.roGantt=false;qpSave(q);planSummary(wrap,D,tab,q)});bar.appendChild(sb)}
+    if(o.ro){var sb=el('button',{type:'button',class:'qa-btn sm'},'← สรุป');sb.addEventListener('click',function(){var q=qpState();q.roGantt=false;qpSave(q);planSummary(wrap,D,tab,q)});bar.appendChild(sb);wrap.appendChild(el('div',{class:'qa-note qp-ronote'},'ดูอย่างเดียวบนจอนี้ · แก้แผน (เพิ่มงาน เลื่อนวัน งานก่อนหน้า) ทำบนคอมพิวเตอร์หรือแท็บเล็ตแนวนอน'+(can('pl_progress')||can('pl_edit')?' · แตะงานเพื่ออัปเดต % เสร็จและวันจริงได้':'')))}
     function tb(label,icon,fn,opt){opt=opt||{};var b=el('button',{type:'button',class:'qa-btn sm'+(opt.pri?' pri':''),title:opt.title||label,'aria-label':opt.title||label,disabled:opt.off?true:null},icon?ic(icon,16):null,opt.iconOnly?null:label);b.addEventListener('click',fn);bar.appendChild(b);return b}
     var i0=ts.findIndex(function(t){return t.id===sel});
     if(edit){
@@ -1715,6 +1718,12 @@
           sv.disabled=true;saveRows(rows).then(function(){close();flash('บันทึกแล้ว');done()},function(e){sv.disabled=false;flash(e.message)})});acts.appendChild(sv)}
       if(edit&&t){var blk=blockOf(ts,ts.indexOf(t)),dl=el('button',{type:'button',class:'qa-btn danger'},blk.length>1?'ลบงานนี้และงานย่อย '+(blk.length-1)+' งาน':'ลบงาน');
         QCU.arm(dl,{armed:'กดอีกครั้งเพื่อลบ',onConfirm:function(){var p=Promise.resolve();blk.forEach(function(b){p=p.then(function(){return W.deletePlanTask(b.id)})});p.then(function(){close();flash('ลบแล้ว');done()},function(e){flash(e.message)})}});acts.appendChild(dl)}
+      if(o.ro||!edit){   /* review 2.1: what cannot be changed here is shown as text, not as greyed-out boxes that look editable */
+        box.querySelectorAll('input:disabled,select:disabled').forEach(function(i){
+          if(i.type==='checkbox'){var lb=i.closest('label');if(lb&&!i.checked)lb.remove();else i.remove();return}
+          var v=i.tagName==='SELECT'?((i.options[i.selectedIndex]||{}).text||''):i.value;i.replaceWith(el('span',{class:'qp-rov'},v&&v!=='—'?v:'—'))});
+        box.insertBefore(el('div',{class:'qa-note'},o.ro?'ดูอย่างเดียวบนจอนี้ · แก้แผนทำบนคอมพิวเตอร์'+(prog&&!sum&&t?' · อัปเดต % เสร็จและวันจริงด้านล่างได้':''):'คุณดูแผนได้ · แก้แผนได้เฉพาะผู้มีสิทธิ์แก้แผนงาน'+(prog&&!sum&&t?' · อัปเดต % เสร็จและวันจริงได้':'')),box.firstChild);
+      }
       box.appendChild(acts);
     });
   }
@@ -1837,7 +1846,10 @@
   var rT=null;
   /* events (qc-change, qc-sync: saves and background syncs) redraw only when the data on screen differ;
      a direct refresh() (a message sent, realtime news) always redraws */
-  function refresh(e){var soft=!!(e&&e.type);if(rT&&!soft)refresh.hard=true;clearTimeout(rT);rT=setTimeout(function(){rT=null;var sf=soft&&!refresh.hard;refresh.hard=false;if(!root||root.hidden)return;var a=document.activeElement;if(a&&root.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;if(!ONLINE)reloadChannels(sf);else render(sf)},120)}
+  /* the open message feed can update on its own while the composer has focus (review 2.2: a full redraw is held back
+     while typing, so new and just-sent messages stayed on “รอส่ง” until reload) */
+  var liveFeed=null;
+  function refresh(e){var soft=!!(e&&e.type);if(rT&&!soft)refresh.hard=true;clearTimeout(rT);rT=setTimeout(function(){rT=null;var sf=soft&&!refresh.hard;refresh.hard=false;if(!root||root.hidden)return;var a=document.activeElement;if(a&&root.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){if(liveFeed)try{liveFeed()}catch(x){}return};if(!ONLINE)reloadChannels(sf);else render(sf)},120)}
 
   /* ---------- boot ---------- */
   function show(on){

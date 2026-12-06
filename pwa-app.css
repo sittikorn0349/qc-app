@@ -433,3 +433,7 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 .zb-old summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--qa-mu);font-size:14px}
 .zb-old .qa-msg{margin:6px 0}
 @media (max-width:899px){.qa-mainnew{display:none!important}.zb-bar{flex-direction:column;align-items:stretch}.zb-seg{display:flex}.zb-seg button{flex:1;justify-content:center}.zb{padding:12px}}
+
+/* plan: read-only values */
+.qp-rov{display:block;padding:8px 0;font-weight:600;color:var(--qa-tx);min-height:20px}
+.qp-ronote{margin:6px 0 8px}

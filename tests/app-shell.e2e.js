@@ -173,6 +173,12 @@ const ONLINE = MODE !== 'offline';
     ok(await S(() => decodeURIComponent(location.hash) === '#/c/ch_room'), 'chat tab opens the project room');
     await page.fill('#qa-main textarea', 'นัดเทพื้นชั้น 2 พรุ่งนี้ 8 โมง'); await page.click('#qa-main .qa-send'); await page.waitForTimeout(600);
     ok(await until(() => window.__fake.S.w.msgs.some(m => m.channel_id === 'ch_room' && /นัดเทพื้น/.test(m.body)), null, 8000), 'room message reached the server');
+    /* review 2.2: the composer keeps focus; the feed still updates (sent mark, others' messages) */
+    await page.focus('#qa-main textarea'); await page.keyboard.type('กำลังพิมพ์');
+    ok(await until(() => [...document.querySelectorAll('#qa-main .qa-msg.me')].some(m => /นัดเทพื้น/.test(m.textContent) && /ถึงระบบ/.test(m.textContent)), null, 6000), 'own message shows “ถึงระบบ” without reload, while typing');
+    await S(() => { const w = window.__fake.S.w; w.msgs.push({ id: 98, client_id: 'x0', project_id: 'p1', channel_id: 'ch_room', author: window.__fake.OTHER, body: 'รับทราบครับ', created_at: new Date(Date.now() + 3000).toISOString() }); window.__fake.fire && window.__fake.fire(); });
+    ok(await until(() => /รับทราบครับ/.test(document.querySelector('#qa-main').textContent), null, 8000) && await S(() => document.activeElement && document.activeElement.value === 'กำลังพิมพ์'), 'a teammate’s message appears while typing, text kept');
+    await page.fill('#qa-main textarea', '');
     const ann = await chHref('ประกาศ'); await hash(ann);
     ok(!(await S(() => !!document.querySelector('#qa-main .qa-send'))), 'announcements: no composer without ch_manage');
     await S(() => { const w = window.__fake.S.w; w.msgs.push({ id: 99, client_id: 'x1', channel_id: 'ch_ชั้น 1', author: window.__fake.OTHER, body: 'พรุ่งนี้เทพื้น', created_at: new Date(Date.now() + 5000).toISOString() }); window.__fake.fire(); });
@@ -253,7 +259,28 @@ const ONLINE = MODE !== 'offline';
     ok(/ความคืบหน้ารวม/.test(await mainText()) && !(await S(() => !!document.querySelector('#qa-main button[aria-label^="เพิ่มงาน"]'))), 'phone: plan opens as a read-only progress summary');
     await page.click('#qa-main button:has-text("ดูแกนต์")'); await page.waitForTimeout(700);
     ok(await S(() => !!document.querySelector('.qp') && !document.querySelector('#qa-main button[aria-label^="ย่อหน้า"]')), 'phone: Gantt is view-only');
+    const row1 = page.locator('.qp .qp-row:not(.qp-h)').first();
+    if (await row1.count()) {
+      await row1.click(); await page.waitForTimeout(500);
+      ok(await S(() => { const sh = document.querySelector('.qa-sheet'); return !!sh && /ดูอย่างเดียวบนจอนี้/.test(sh.textContent) && !sh.querySelector('input:disabled,select:disabled') && !!sh.querySelector('.qp-rov'); }), 'phone: task opens read-only as text (no greyed boxes), says where to edit');
+      await page.keyboard.press('Escape'); await S(() => { const sh = document.querySelector('.qa-sheet'); if (sh) sh.remove(); });
+    }
+    ok(/ดูอย่างเดียวบนจอนี้/.test(await mainText()), 'phone Gantt says it is view-only');
     await page.click('#qa-main button:has-text("← สรุป")'); await page.waitForTimeout(400);
+    /* review 2.3: library from “ฉัน” opens on top of the app */
+    await hash('#/me'); await page.click('button.qa-row:has-text("คลังเอกสาร")'); await page.waitForTimeout(400);
+    ok(await S(() => { const d = document.querySelector('#docdlg'); const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return !d.hidden && d.contains(e); }), 'library from ฉัน is on top');
+    await S(() => window.__qcActions.closeList());
+    /* back button closes the form picker, stays on the page */
+    const h0 = await S(() => location.hash);
+    await S(() => window.__qcHome.picker()); await page.waitForTimeout(300);
+    ok(await S(() => !!document.querySelector('#qh-sheet')), 'picker open');
+    await page.goBack(); await page.waitForTimeout(400);
+    ok(await S(() => !document.querySelector('#qh-sheet')) && await S(() => location.hash) === h0, 'phone back closes the picker only');
+    await S(() => window.__qcHome.settings()); await page.waitForTimeout(300);
+    ok(/เวอร์ชันแอป: qc-/.test(await S(() => document.querySelector('#qh-sheet').textContent)), 'settings show the app version');
+    await page.click('#qh-sheet button:has-text("ปิด")'); await page.waitForTimeout(400);
+    ok(await S(() => !document.querySelector('#qh-sheet')) && await S(() => location.hash) === h0, 'closing with the button keeps the page');
   }
   await hash('#/tasks/none'); await page.waitForTimeout(500);
   ok(await S(() => { const a = document.querySelector('.qa-chips [aria-selected="true"]'); if (!a) return false; const r = a.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'the chosen task tab is on screen');
