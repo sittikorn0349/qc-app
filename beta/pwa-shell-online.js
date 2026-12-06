@@ -1119,6 +1119,8 @@
       '.qo-pill{position:fixed;left:8px;bottom:8px;z-index:99999;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 16px);padding:6px 12px;border-radius:999px;border:1px solid var(--line,#ccd);background:var(--surface,#fff);color:var(--fg,#222);font-size:.8rem;box-shadow:0 2px 10px rgba(0,0,0,.15);cursor:pointer}',
       '.qo-pill .qo-d{width:8px;height:8px;border-radius:50%;background:#12b76a;flex:0 0 auto}.qo-pill.qo-pending .qo-d{background:#f79009}.qo-pill.qo-offline .qo-d{background:#98a2b3}.qo-pill.qo-error .qo-d{background:#d92d20}',
       '.qo-pill .qo-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      /* review 2.3: the floating pill must not cover the last fields of the form (due date, note): room below, and only a dot when all is sent */
+      '.wrap{padding-bottom:72px}.qo-pill.qo-ok .qo-t{display:none}.qo-pill.qo-ok{padding:10px;opacity:.85}',
       '.qo-gbtn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;font-size:1rem}',
       '.qo-tb{position:fixed;right:8px;bottom:8px;z-index:99999;display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line,#ccd);background:var(--surface,#fff);color:var(--fg,#222);font:inherit;font-size:.85rem;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.15);cursor:pointer}',
       '.qo-tb b{min-width:1.4em;padding:0 5px;border-radius:999px;background:#f79009;color:#fff;font-size:.78rem;line-height:1.5;text-align:center}.qo-tb b:empty{display:none}',
@@ -1484,6 +1486,10 @@
   function msgQ(){try{return JSON.parse(lsGet('qc-msgq:'+UID)||'[]')}catch(e){return []}}
   function setMsgQ(q){lsSet('qc-msgq:'+UID,JSON.stringify(q));notifyMsgs()}
   var msgListeners=[];function notifyMsgs(){msgListeners.forEach(function(f){try{f()}catch(e){}})}
+  /* a message goes out at once, not after the whole sync (uploads, saves, pull) — review 2.2 */
+  var msgBusy=null;
+  function sendNow(){if(!navigator.onLine||authErr){schedule(0);return}
+    if(msgBusy)return;msgBusy=flushMsgs().catch(function(){}).then(function(){msgBusy=null;if(msgQ().some(function(m){return !m.failed}))schedule(0)})}
   function flushMsgs(){
     var q=msgQ();if(!q.length||!WS||wsNo)return Promise.resolve();
     var m=q[0];
@@ -1533,9 +1539,9 @@
       })},
     post:function(m){
       var row={client_id:'msg_'+QCU.randHex(10),project_id:CUR,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body||'',files:m.files||[],at:new Date().toISOString()};
-      setMsgQ(msgQ().concat([row]));schedule(0);return row;
+      setMsgQ(msgQ().concat([row]));sendNow();return row;
     },
-    retry:function(cid){setMsgQ(msgQ().map(function(x){if(x.client_id===cid){x=Object.assign({},x);delete x.failed}return x}));schedule(0)},
+    retry:function(cid){setMsgQ(msgQ().map(function(x){if(x.client_id===cid){x=Object.assign({},x);delete x.failed}return x}));sendNow()},
     drop:function(cid){setMsgQ(msgQ().filter(function(x){return x.client_id!==cid}))},
     pendingMessages:function(){return msgQ().length},
     onMessages:function(f){msgListeners.push(f)},
