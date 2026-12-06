@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-beta-v26"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="qc-ver" content="qc-beta-v27"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -384,6 +384,13 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
 .meas-add{background:none;border:1px dashed var(--line);border-radius:8px;padding:4px 10px;min-height:34px;color:var(--muted,#667085);font:inherit;font-size:13px}
 .item.compact .meas{display:none}
 .sheet .msr{font-size:10px;color:#344054;margin-top:2px}.sheet .msr.bad{color:#b42318}
+.m-link{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding-top:6px;border-top:1px dashed var(--line)}
+.m-link .fhelp{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.tp-list{display:flex;flex-direction:column;gap:4px;max-height:55vh;overflow:auto;margin-top:8px}
+.tp-g{font-weight:700;font-size:13px;color:var(--muted);margin:8px 0 2px}
+.tp-row{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font:inherit;min-height:48px;cursor:pointer}
+.tp-row span{font-size:13px;color:var(--muted)}.tp-row.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.tp-only{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .sheet .siglic{font-size:10px;color:#344054}
 .sheet .sigline{height:46px;border-bottom:1px solid #475467;margin:0 16px 6px;font-size:10.5px;color:#475467;display:flex;align-items:flex-end;justify-content:center}
 
@@ -496,6 +503,10 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       <div><label class="fl" for="m-inspector">ผู้ตรวจ</label><input type="text" id="m-inspector" data-path="meta.inspector"></div>
       <div><label class="fl" for="m-contractor">ผู้รับเหมา</label><input type="text" id="m-contractor" data-path="meta.contractor"></div>
       <div><label class="fl" for="m-weather">สภาพอากาศ</label><input type="text" id="m-weather" data-path="meta.weather"></div>
+      <div class="m-link" id="m-link">
+        <div><label class="fl" for="m-zone">โซนของรายงาน</label><select id="m-zone" aria-describedby="m-zone-h"><option value="">— ไม่ระบุโซน —</option></select><span class="fhelp" id="m-zone-h">ใส่ให้ทุกรายการที่ยังไม่มีโซน</span></div>
+        <div id="m-task-w"><span class="fl">งานจากแผนงาน</span><button type="button" class="btn" id="m-task">เลือกงานจากแผนงาน…</button><span class="fhelp" id="m-task-h"></span></div>
+      </div>
     </div>
   </section>
 
@@ -1048,6 +1059,10 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   function save(){
     if(viewing)return;
     touched=true;
+    /* report zone: a row without a location gets it as soon as something is filled in (empty rows stay empty) */
+    var mc=state.meta&&state.meta.taskCat;if(mc)state.items.forEach(function(it){if(!it.cat&&!isBlankItem(it)){it.cat=mc;var a=document.querySelector('.item[data-id="'+it.id+'"]'),cs=a&&a.querySelector('select[aria-label^="หมวดงาน"]');if(cs)cs.value=mc}});
+    var mz=state.meta&&state.meta.zone;if(mz)state.items.forEach(function(it){if(!it.loc&&!isBlankItem(it)){it.loc=mz+' · ';
+      var a=document.querySelector('.item[data-id="'+it.id+'"]'),ta=a&&a.querySelector('.loc textarea'),zs=a&&a.querySelector('.loc select.zsel');if(ta&&document.activeElement!==ta)ta.value=it.loc;if(zs){if(![].some.call(zs.options,function(o){return o.value===mz}))zs.insertBefore(el('option',{value:mz},mz),zs.options[1]||null);zs.value=mz}}});
     if(mode==='store'){
       dirty=true;
       if(booted){setStatus('กำลังบันทึก…');clearTimeout(saveTimer);saveTimer=setTimeout(flush,800)}
@@ -2636,7 +2651,48 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       return el('div',{class:'rec lib-form m2','data-fid':d.id},el('span',{class:'grip','aria-hidden':'true'},''),b);
     }
   }
-  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();if(viewing)lockForm(true);metaFold()}
+  /* report header ↔ zone ↔ plan task (meta.zone, meta.task / taskName stay in the report's meta) */
+  function renderLink(){
+    var zs=$('#m-zone'),m=state.meta||{},list=zonesFor();if(!zs)return;
+    zs.textContent='';zs.appendChild(el('option',{value:''},list.length?'— ไม่ระบุโซน —':'ยังไม่มีรายชื่อโซน'));list.forEach(function(z){zs.appendChild(el('option',{value:z},z))});
+    if(m.zone&&list.indexOf(m.zone)<0)zs.appendChild(el('option',{value:m.zone},m.zone));zs.value=m.zone||'';
+    var tw=$('#m-task-w'),ok=!!(window.__qcApp&&window.__qcApp.planTasks);tw.hidden=!ok;
+    $('#m-task').textContent=m.task?'เปลี่ยนงาน…':'เลือกงานจากแผนงาน…';
+    $('#m-task-h').textContent=m.task?'ผูกกับงาน “'+(m.taskName||m.work||'')+'” ในแผนงาน':'รายงานจะผูกกับงานในแผน ใช้ปลดล็อก/อัปเดตแผนให้เอง';
+  }
+  function applyZone(z){
+    state.meta.zone=z||'';
+    if(z){var zs=zonesFor().concat([z]);state.items.forEach(function(it){if(!isBlankItem(it)&&!zoneOf(it.loc,zs))it.loc=z+' · '+(it.loc||'')})}
+    save();renderItems();renderLink();
+  }
+  function setTask(t){
+    if(!t)return;var m=state.meta;m.task=t.id;m.taskName=t.name;m.work=t.name+(t.group?' ('+t.group+')':'');
+    m.taskCat=t.cat&&catsFor(state).indexOf(t.cat)>=0?t.cat:'';if(m.taskCat)state.items.forEach(function(it){if(!it.cat&&!isBlankItem(it))it.cat=m.taskCat});
+    if(t.zone)applyZone(t.zone);else{save();renderItems()}
+    bindValues();renderBar();renderLink();setStatus('ผูกรายงานกับงาน “'+t.name+'” ในแผนงานแล้ว');
+  }
+  function taskPicker(){
+    var bk=$('#phsheet'),b=$('#phsheet-b');b.textContent='';$('#phsheet-t').textContent='เลือกงานจากแผนงาน';bk.hidden=false;
+    b.appendChild(el('p',{class:'fhelp'},'กำลังโหลดแผนงาน…'));
+    window.__qcApp.planTasks().then(function(ts){b.textContent='';
+      var z=state.meta.zone||'',only=el('input',{type:'checkbox',checked:z?true:null}),q=el('input',{type:'search',placeholder:'ค้นหางาน','aria-label':'ค้นหางานในแผน'}),list=el('div',{class:'tp-list'});
+      function draw(){list.textContent='';var groups={},order=[],qq=q.value.trim();
+        ts.filter(function(t){return (!only.checked||!z||t.zone===z)&&(!qq||(t.name+' '+t.group+' '+t.cat).indexOf(qq)>=0)}).forEach(function(t){var g=t.cat||t.group||'ไม่ระบุหมวด';if(!groups[g]){groups[g]=[];order.push(g)}groups[g].push(t)});
+        if(!order.length)list.appendChild(el('p',{class:'fhelp'},ts.length?'ไม่พบงาน'+(only.checked&&z?'ในโซน '+z:''):'ยังไม่มีงานในแผนงาน'));
+        order.forEach(function(g){list.appendChild(el('div',{class:'tp-g'},g));groups[g].forEach(function(t){
+          list.appendChild(el('button',{type:'button',class:'tp-row'+(t.id===state.meta.task?' on':''),onclick:function(){bk.hidden=true;setTask(t)}},el('b',null,(t.wbs?t.wbs+' ':'')+t.name),
+            el('span',null,[t.zone,fmtDate(t.es)+' – '+fmtDate(t.ef),Math.round(t.pct)+'%'].filter(Boolean).join(' · '))))})});
+      }
+      only.addEventListener('change',draw);q.addEventListener('input',draw);
+      if(z)b.appendChild(el('label',{class:'tp-only'},only,'เฉพาะงานในโซน '+z));
+      b.appendChild(q);b.appendChild(list);
+      if(state.meta.task)b.appendChild(el('button',{type:'button',class:'btn',onclick:function(){delete state.meta.task;delete state.meta.taskName;delete state.meta.taskCat;save();renderLink();bk.hidden=true}},'ยกเลิกการผูกกับแผนงาน'));
+      draw();
+    },function(){b.textContent='';b.appendChild(el('p',null,'โหลดแผนงานไม่สำเร็จ'))});
+  }
+  $('#m-zone').addEventListener('change',function(){applyZone($('#m-zone').value)});
+  $('#m-task').addEventListener('click',taskPicker);
+  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();renderLink();if(viewing)lockForm(true);metaFold()}
   /* on a phone the report header folds to one line once project, number and date are filled, so the checklist
      is on the first screen (review #4); tap the line to edit */
   var metaOpen={};
@@ -2829,7 +2885,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})}
   };
 
-  window.__qcForm={cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
+  window.__qcForm={setTask:function(t){setTask(t)},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
     openDoc:function(id,iid){
       var own=records.filter(function(x){return x.id===id})[0],p;
       if(own)p=(viewing?(viewing=null,lockForm(false),Promise.resolve()):Promise.resolve()).then(function(){return openRecord(id)});
