@@ -110,7 +110,8 @@ const FAKE = `
         setMemberRoles:function(p,u,ids){var w=W();if(perms(p).indexOf('mem_manage')<0&&perms(p).indexOf('*')<0)return Promise.reject(new Error('ไม่มีสิทธิ์ให้ยศ'));w.my[p]=ids;return Promise.resolve(null)},
         audit:function(){return Promise.resolve(c(W().audit))},
         ensureChannels:function(p){var w=W();(S.zones||[]).forEach(function(z,i){var id='ch_'+z;if(!w.chs[id])w.chs[id]={id:id,project_id:p,name:z,category:'โซนงาน',kind:'zone',hold:null,standard_ref:'',position:i}});
-          if(!w.chs.ch_ann)w.chs.ch_ann={id:'ch_ann',project_id:p,name:'ประกาศ',category:'ทั่วไป',kind:'announce',position:-1};return Promise.resolve(null)},
+          if(!w.chs.ch_ann)w.chs.ch_ann={id:'ch_ann',project_id:p,name:'ประกาศ',category:'ทั่วไป',kind:'announce',position:-1};
+          if(!w.chs.ch_room)w.chs.ch_room={id:'ch_room',project_id:p,name:'ห้องรวม',category:'แชท',kind:'topic',position:100};return Promise.resolve(null)},
         channels:function(p){return Promise.resolve(Object.values(W().chs).filter(function(x){return x.project_id===p&&!x.archived_at}).map(c))},
         saveChannel:function(r){var w=W();var p=perms(r.project_id||'p1');if(p.indexOf('ch_manage')<0&&p.indexOf('*')<0)return Promise.reject(new Error('ไม่มีสิทธิ์จัดการช่อง'));r=c(r);r.id=r.id||('ch_'+r.name);w.chs[r.id]=Object.assign(w.chs[r.id]||{},r);return Promise.resolve([c(w.chs[r.id])])},
         access:function(ch){return Promise.resolve(c(W().access[ch]||[]))},setAccess:function(rows){var w=W();rows.forEach(function(r){w.access[r.channel_id]=(w.access[r.channel_id]||[]).filter(function(x){return x.role_id!==r.role_id}).concat([c(r)])});return Promise.resolve(null)},

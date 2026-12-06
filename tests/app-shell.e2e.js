@@ -167,6 +167,12 @@ const ONLINE = MODE !== 'offline';
   if (ONLINE && MODE !== 'no006') {
     console.log('\n[online: message sync, announce permission, unread, assigned fix]');
     ok(await until(() => window.__fake.S.w && window.__fake.S.w.msgs.some(m => m.body === 'ต่อทาบเหล็กไม่พอ 40d' && m.item_id), null, 12000), 'thread message reached the server with its item id');
+    console.log('\n[chat: its own room, zones are for reports]');
+    ok(!(await S(() => { location.hash = '#/c/' + encodeURIComponent('ch_ชั้น 1'); return new Promise(r => setTimeout(() => r(!!document.querySelector('#qa-main .qa-send')), 600)); })), 'a zone has no chat box (reports only)');
+    await hash('#/chat'); await page.waitForTimeout(600);
+    ok(await S(() => decodeURIComponent(location.hash) === '#/c/ch_room'), 'chat tab opens the project room');
+    await page.fill('#qa-main textarea', 'นัดเทพื้นชั้น 2 พรุ่งนี้ 8 โมง'); await page.click('#qa-main .qa-send'); await page.waitForTimeout(600);
+    ok(await until(() => window.__fake.S.w.msgs.some(m => m.channel_id === 'ch_room' && /นัดเทพื้น/.test(m.body)), null, 8000), 'room message reached the server');
     const ann = await chHref('ประกาศ'); await hash(ann);
     ok(!(await S(() => !!document.querySelector('#qa-main .qa-send'))), 'announcements: no composer without ch_manage');
     await S(() => { const w = window.__fake.S.w; w.msgs.push({ id: 99, client_id: 'x1', channel_id: 'ch_ชั้น 1', author: window.__fake.OTHER, body: 'พรุ่งนี้เทพื้น', created_at: new Date(Date.now() + 5000).toISOString() }); window.__fake.fire(); });

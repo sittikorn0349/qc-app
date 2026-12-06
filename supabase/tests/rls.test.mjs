@@ -354,10 +354,10 @@ ok((await rows(U.pm, `select roles from project_people('p1') where id=$1`, [U.fo
 ok((await one(U.foreman2, `select has_perm('p1','ins_recheck') v`)).v === true, 'permissions are the union of roles');
 ok((await one(U.admin, `select set_member_roles('p1',$1,array['qc']) b`, [U.foreman2])).b === 'foreman', 'roles can be narrowed again');
 
-ok((await one(U.foreman, `select ensure_channels('p1') n`)).n === 3, 'first visit makes ประกาศ + one channel per zone');
+ok((await one(U.foreman, `select ensure_channels('p1') n`)).n === 4, 'first visit makes ประกาศ + one channel per zone + the chat room');
 ok((await one(U.foreman, `select ensure_channels('p1') n`)).n === 0, 'only once');
 const chs = await rows(U.viewer, `select id, name, kind from channels where project_id='p1' order by position`);
-ok(chs.length === 3 && chs[0].kind === 'announce', 'members see the channels ' + chs.map(c => c.name).join(','));
+ok(chs.length === 4 && chs[0].kind === 'announce' && chs[3].kind === 'topic', 'members see the channels ' + chs.map(c => c.name).join(','));
 ok((await rows(U.outsider, `select id from channels where project_id='p1'`)).length === 0, 'outsiders do not');
 const zone = chs[1].id, ann = chs[0].id;
 await fails(U.foreman, `insert into channels(project_id, name) values ('p1','ชั้น 9')`, [], 'QC cannot create channels');
@@ -488,6 +488,13 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
   await as(U.foreman, () => q(`select answer_commitment($1, date_trunc('week', now())::date, 'done')`, [ch]));
   const a2 = await one(U.pm, `select pct, afinish from plan_tasks where id=$1`, [ch]);
   ok(Number(a2.pct) === 100 && a2.afinish, 'done = 100% with the actual finish');
+}
+{ // 009: every project has one chat room, made once
+  const before = await rows(U.pm, `select id from channels where project_id='p1' and kind='topic'`);
+  ok(before.length >= 1, 'project has its chat room: ' + before.length);
+  await as(U.pm, () => q(`select ensure_channels('p1')`));
+  ok((await rows(U.pm, `select id from channels where project_id='p1' and kind='topic'`)).length === before.length, 'not made twice');
+  ok((await one(U.foreman, `select public.can_post_channel($1) ok`, [before[0].id])).ok === true, 'members can post in the room');
 }
 { // rows packed by a new client before 008 ran are unpacked by the migration's own statements
   await as(U.pm, () => q(`insert into plan_tasks(id, project_id, name, dur, preds) values ('pk1','p1','แพ็ก',3,'[{"id":"${t8}","type":"FS","lag":0},{"$x":{"lvl":2,"cons":{"type":"MSO","date":"2027-04-01"},"astart":"2027-04-01"}}]')`));

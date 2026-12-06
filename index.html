@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-v30"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="qc-ver" content="qc-v31"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -41,22 +41,28 @@ body{
 h1{font-size:1.65rem;line-height:1.25;margin:0;font-weight:600;text-wrap:balance}
 .status{font-size:.8rem;color:var(--muted);margin-top:4px}
 h2{font-size:1rem;font-weight:600;margin:0 0 12px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;box-shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06)}
 .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .lbl,.fl{display:block;font-size:.78rem;color:var(--muted);margin-bottom:4px}
 input[type=text],input[type=date],input[type=search],textarea,select{
   width:100%;font:inherit;color:var(--fg);background:var(--bg);
-  border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:40px;
+  border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;transition:border-color .15s,box-shadow .15s;
 }
+input[type=text]:focus,input[type=date]:focus,input[type=search]:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent);outline:none}
 textarea{resize:vertical;field-sizing:content;min-height:3.4rem}
 ::placeholder{color:var(--muted);opacity:.7}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button{font:inherit;cursor:pointer}
-.btn{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:6px;min-height:40px;padding:0 14px}
-.btn:hover{border-color:var(--accent)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
+/* buttons: one calm, consistent look (Dec 2026 polish) */
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:10px;min-height:44px;padding:0 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  box-shadow:0 1px 2px rgba(16,24,40,.06);transition:background .15s,border-color .15s,box-shadow .15s,transform .08s}
+.btn:hover{border-color:var(--accent);box-shadow:0 2px 6px rgba(16,24,40,.10)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none;transform:none}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:700;box-shadow:0 1px 2px rgba(16,24,40,.15),inset 0 1px 0 rgba(255,255,255,.15)}
+.btn.primary:hover{filter:brightness(1.06)}
 .btn.armed{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
-.btn.sm{min-height:34px;padding:0 10px;font-size:.85rem}
+.btn.sm{min-height:38px;padding:0 12px;font-size:.88rem;border-radius:8px}
 
 /* Saved inspections bar */
 .rb{display:flex;flex-direction:column;gap:12px}
@@ -284,7 +290,8 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
 .addphoto:hover,.addphoto:focus-within{border-color:var(--accent);color:var(--accent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .seg{display:grid;gap:4px}
-.seg button{min-height:48px;font-size:.95rem;font-weight:500;touch-action:manipulation;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px}
+.seg button{min-height:48px;font-size:.95rem;font-weight:500;touch-action:manipulation;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;font-weight:600;transition:background .12s,border-color .12s,transform .08s}
+.seg button:active{transform:scale(.98)}
 .seg button.on[data-k="ok"]{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:600}
 .seg button.on[data-k="fix"]{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);font-weight:600}
 .seg button.on[data-k="bad"]{background:var(--bad-bg);border-color:var(--bad);color:var(--bad);font-weight:600}

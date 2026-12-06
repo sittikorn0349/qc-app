@@ -248,7 +248,9 @@
     var hd=el('header',{class:'qa-hd'});
     var tt=el('div',{class:'qa-tt'},el('h1',null,p?p.name:'ยังไม่มีโครงการ'),el('div',{class:'qa-sub',id:'qa-sync'},(ONLINE&&M.company&&M.company.name?M.company.name+' · ':'')+syncLine()));
     var sr=el('a',{class:'qa-ib',href:'#/search','aria-label':'ค้นหาในโครงการนี้'},ic('search'));
-    hd.append(tt,sr);sideEl.appendChild(hd);
+    var tn=tasks(),nn=tn.fix.length+tn.re.length+tn.req.length;
+    var bl=el('a',{class:'qa-ib qa-bell',href:'#/noti','aria-label':'แจ้งเตือน'+(nn?' '+nn+' รายการ':'')},ic('bell'),nn?el('span',{class:'qa-badge'},String(nn)):null);
+    hd.append(tt,bl,sr);sideEl.appendChild(hd);
     var sc=el('div',{class:'qa-scroll'}),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);sideEl.appendChild(sc);
     if(!p){
       pad.appendChild(el('p',{class:'qa-empty'},ONLINE?'ยังไม่มีโครงการให้ตรวจ · ขอให้ PM หรือผู้ดูแลเพิ่มคุณเข้าโครงการ แล้วโครงการจะขึ้นที่นี่เอง':'ยังไม่มีโครงการ · กด “สร้างโครงการ” เพื่อเริ่ม'));
@@ -266,14 +268,15 @@
     pad.appendChild(chips);
     /* channels, grouped by category */
     var groups={},order=[];
-    M.channels.forEach(function(c){var g=c.kind==='announce'?'ทั่วไป':(c.category||'โซนงาน');if(!groups[g]){groups[g]=[];order.push(g)}groups[g].push(c)});
+    var rooms=chatOn()?chatRooms():[];
+    M.channels.forEach(function(c){if(rooms.indexOf(c)>=0||c.kind==='topic')return;var g=c.kind==='announce'?'ทั่วไป':(c.category||'โซนงาน');if(!groups[g]){groups[g]=[];order.push(g)}groups[g].push(c)});
     if((M.byChannel['__nozone']||[]).length){if(!groups['ทั่วไป']){groups['ทั่วไป']=[];order.push('ทั่วไป')}groups['ทั่วไป'].push(chById('__nozone'))}
     order.sort(function(a,b){return (b==='ทั่วไป')-(a==='ทั่วไป')});
     if(!order.filter(function(g){return g!=='ทั่วไป'}).length&&can('ch_manage')){groups['โซนงาน']=[];order.push('โซนงาน')}
     var addG=order.filter(function(g){return g!=='ทั่วไป'})[0]||order[0];
     order.forEach(function(g,gi){
       var box=el('div',null);
-      var sec=el('div',{class:'qa-sec'},el('span',null,g));
+      var sec=el('div',{class:'qa-sec'},el('span',null,g==='โซนงาน'?'โซนงาน · ส่งรายงาน':g));
       if(g===addG&&can('ch_manage')){
         var ab=el('button',{type:'button',class:'qa-ib','aria-label':'เพิ่มชั้นหรือโซน','aria-expanded':addingCh?'true':'false'},ic('plus'));
         ab.addEventListener('click',function(){addingCh=!addingCh;renderSide()});sec.appendChild(ab);
@@ -283,6 +286,15 @@
       groups[g].forEach(function(c){box.appendChild(chRow(c))});
       pad.appendChild(box);
     });
+    /* chat lives in rooms of its own (one project room by default); zones are where reports go */
+    if(chatOn()){
+      var cs=el('div',{class:'qa-sec'},el('span',null,'แชท'));
+      if(can('ch_manage')){var rb=el('button',{type:'button',class:'qa-ib','aria-label':'สร้างห้องแชท','aria-expanded':addingRoom?'true':'false'},ic('plus'));rb.addEventListener('click',function(){addingRoom=!addingRoom;renderSide()});cs.appendChild(rb)}
+      var cbox=el('div',null,cs);if(addingRoom)cbox.appendChild(addRoomForm());
+      rooms.forEach(function(c){cbox.appendChild(chRow(c))});
+      if(!rooms.length)cbox.appendChild(el('p',{class:'qa-empty',style:'margin:0;padding:4px 12px;text-align:left'},'ยังไม่มีห้องแชท'));
+      pad.appendChild(cbox);
+    }
     if(!M.channels.length&&!(M.byChannel['__nozone']||[]).length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่ได้แบ่งชั้นหรือโซน · กด + เพื่อเพิ่ม เช่น ชั้น 1, ชั้น 2'));
     var me=M.me||{};
     var foot=el('a',{class:'qa-row',href:'#/me',style:'border-top:1px solid var(--qa-bd);background:var(--qa-side)'},el('span',{class:'qa-av',style:'background:'+colorOf(me.id)},ini(me.name)),
@@ -294,12 +306,31 @@
   function chRow(c){
     var n=unreadOf(c.id),on=(route.name==='c'&&route.args[0]===c.id)||(route.name==='cs'&&route.args[0]===c.id)||(route.name==='t'&&(function(){var x=findItem(route.args[0],route.args[1]);return x&&x.ch===c.id})()),cnt=itemsIn(c.id).filter(function(x){return x.st.open}).length;
     var a=el('a',{class:'qa-ch'+(n?' unread':'')+(on?' on':''),href:'#/c/'+encodeURIComponent(c.id),'aria-current':on?'page':null},
-      el('span',{class:'h','aria-hidden':'true'},c.kind==='announce'?'!':'#'),el('span',{style:'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},c.name));
+      c.kind==='topic'?el('span',{class:'h','aria-hidden':'true'},ic('chat',16)):el('span',{class:'h','aria-hidden':'true'},c.kind==='announce'?'!':'#'),el('span',{style:'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},c.name));
+    if(c.kind==='zone'){var zs=itemsIn(c.id),lt=zs.some(function(x){return x.st.late}),op=zs.some(function(x){return x.st.open}),dn=zs.some(function(x){return x.st.k==='ok'||x.st.k==='closed'});
+      if(lt||op||dn)a.insertBefore(el('span',{class:'zdot '+(lt?'bad':op?'warn':'ok'),title:lt?'มีจุดเลยกำหนด':op?'มีจุดค้าง':'ผ่านครบ'}),a.lastChild)}
     if(c.hold)a.appendChild(el('span',{class:'qa-tag '+c.hold,title:c.hold==='H'?'จุดหยุดตรวจ':'จุดเชิญตรวจ'},c.hold));
     if(cnt&&!n)a.appendChild(el('span',{class:'qa-pill qa-p-fix','aria-label':'ค้าง '+cnt},String(cnt)));
     if(n)a.appendChild(el('span',{class:'qa-badge','aria-label':'ยังไม่อ่าน '+n},String(n)));
     return a;
   }
+  var addingRoom=false;
+  function chatOn(){return ONLINE&&!M.legacy}
+  function addRoomForm(){
+    var f=el('form',{class:'qa-card',style:'margin:0 4px 8px;padding:10px;display:flex;flex-direction:column;gap:8px'});
+    var name=el('input',{placeholder:'เช่น ทีมไฟฟ้า หรือ ผู้รับเหมาช่วง','aria-label':'ชื่อห้องแชท',class:'qa-in'});
+    var ok=el('button',{type:'submit',class:'qa-btn pri',style:'flex:1'},'สร้างห้อง'),cn=el('button',{type:'button',class:'qa-btn'},'ยกเลิก');
+    cn.addEventListener('click',function(){addingRoom=false;renderSide()});
+    f.addEventListener('submit',function(e){e.preventDefault();var v=name.value.trim();if(!v)return;ok.disabled=true;
+      W.saveChannel({name:v,category:'แชท',kind:'topic',position:100+chatRooms().length}).then(function(r){addingRoom=false;return reloadChannels().then(function(){var c=(r&&r[0])||M.channels.filter(function(x){return x.name===v&&x.kind==='topic'})[0];if(c)go('#/c/'+encodeURIComponent(c.id));else render()})})
+        .catch(function(e){ok.disabled=false;flash('สร้างห้องไม่สำเร็จ: '+((e&&e.message)||''))})});
+    f.append(name,el('div',{style:'display:flex;gap:8px'},ok,cn));setTimeout(function(){name.focus()},0);return f;
+  }
+  /* every project gets one chat room; made once by someone who may manage channels */
+  var roomMade={};
+  function ensureRoom(){if(!chatOn()||!can('ch_manage')||roomMade[M.project])return;roomMade[M.project]=1;
+    if(M.channels.some(function(c){return c.kind==='topic'}))return;
+    W.saveChannel({name:'ห้องรวม',category:'แชท',kind:'topic',position:100}).then(function(){return reloadChannels()}).catch(function(){roomMade[M.project]=0})}
   function addChannelForm(cat){
     var f=el('form',{class:'qa-card',style:'margin:0 4px 8px;padding:10px;display:flex;flex-direction:column;gap:8px'});
     var name=el('input',{placeholder:'เช่น ชั้น 4 หรือ ลานจอดรถ','aria-label':'ชื่อชั้นหรือโซน',style:'min-height:48px;padding:0 12px;border-radius:6px;border:1px solid #C9D2DC;font-size:16px'});
@@ -331,8 +362,12 @@
       var a=el('a',{href:h,'aria-current':on?'page':null},el('span',{style:'position:relative;display:flex'},ic(icon,26),n?el('span',{class:'qa-badge'},String(n)):null),label);return a}
     var fab=el('button',{type:'button',class:'qa-fab','aria-label':'สร้างรายงาน'},ic('plus',26),el('span',null,'รายงาน'));
     fab.addEventListener('click',function(){newReport(route.name==='c'?route.args[0]:null)});
-    navEl.append(item('#/','home','โครงการ','home'),item('#/tasks','tasks','งานของฉัน','list'),fab,
-      item('#/noti','noti','แจ้งเตือน','bell',t.fix.length+t.re.length+t.req.length||0),item('#/me','me','ฉัน','user'));
+    var chatN=chatOn()?chatRooms().reduce(function(n,c){return n+unreadOf(c.id)},0):0;
+    var onChat=cur==='chat'||(cur==='c'&&(function(){var c=chById(route.args[0]);return c&&c.kind!=='zone'})());
+    var chatA=chatOn()?item('#/chat','chat','แชท','chat',chatN):null;if(chatA&&onChat)chatA.setAttribute('aria-current','page');
+    var homeA=item('#/','home','โครงการ','home');if(onChat)homeA.removeAttribute('aria-current');
+    navEl.append(homeA,item('#/tasks','tasks','งานของฉัน','list'),fab,
+      chatA||item('#/noti','noti','แจ้งเตือน','bell',t.fix.length+t.re.length+t.req.length||0),item('#/me','me','ฉัน','user'));
   }
 
   /* ---------- router ---------- */
@@ -446,21 +481,39 @@
     box.append(avatar(m.author,who),b);return box;
   }
   function repCard(d,chId){
-    var data=d.data,its=(data.items||[]).filter(function(it){if(blankRow(it))return false;var x=findItem(d.id,it.id);return !chId||!x||x.ch===chId});   /* no empty rows on the card (review #2) */
-    var open=its.filter(function(it){return statusOf(it).open}).length;
-    var card=el('div',{class:'qa-rep'});
-    var h=el('div',{class:'h'},ic('doc',18),el('b',null,docTitle(data)),txt(' · '+(d.shared?W.nameOf(d.owner||data._owner):'คุณ')+' · '+fmtDay(data.updatedAt||data.createdAt)));
-    card.appendChild(h);
-    var list=el('div',{class:'its'});
-    its.slice(0,6).forEach(function(it){var st=statusOf(it);
-      var b=el('button',{type:'button',class:'qa-it'},el('span',{class:'qa-pill '+st.cls},st.label),el('span',{class:'tx'},(function(){var t=itemTitle(it),r=locRest(it.loc,zoneOf(it.loc,M.zones));return t+(r&&r!==t?' · '+r:'')})()));
-      b.addEventListener('click',function(){go('#/t/'+encodeURIComponent(d.id)+'/'+encodeURIComponent(it.id))});list.appendChild(b)});
-    if(its.length>6)list.appendChild(el('span',{style:'font-size:13px;color:var(--qa-mu)'},'และอีก '+(its.length-6)+' รายการ'));
-    card.appendChild(list);
-    var act=el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'});
-    var o=el('button',{type:'button',class:'qa-btn sm'},'เปิดรายงาน'+(open?' · ค้าง '+open:''));o.addEventListener('click',function(){openDoc(d.id)});act.appendChild(o);
-    var sh=el('button',{type:'button',class:'qa-btn sm'},ic('share',16),ONLINE?'ส่งลิงก์ให้คนนอก':'ส่ง PDF / ZIP');sh.addEventListener('click',function(){shareSheet(d)});act.appendChild(sh);
-    card.appendChild(act);
+    var data=d.data,R=repStats(d,chId),its=R.its,m=data.meta||{};
+    var who=d.shared?W.nameOf(d.owner||data._owner):((M.me&&M.me.name)||'คุณ'),whoId=d.shared?(d.owner||data._owner):myId();
+    var total=R.ok+R.fix+R.bad,state=R.open?(its.some(function(it){var st=statusOf(it);return st.open&&st.late})?'late':'open'):total?'done':'empty';
+    var card=el('article',{class:'qa-rep zb-card '+state,'aria-label':docTitle(data)});
+    /* photos of the report, or a calm band when there are none */
+    var ph=el('div',{class:'zb-ph'+(R.photos.length?'':' none')});
+    if(R.photos.length)R.photos.forEach(function(p){var i=photoImg(p,'');i.alt='';ph.appendChild(i)});else ph.appendChild(ic('doc',22));
+    var badge=el('span',{class:'zb-badge '+state},state==='done'?'ปิดครบ':state==='late'?'เลยกำหนด':state==='open'?'ค้าง '+R.open:'ยังไม่ลงผล');ph.appendChild(badge);
+    card.appendChild(ph);
+    var body=el('div',{class:'zb-cb'});
+    body.appendChild(el('div',{class:'zb-ct'},el('b',null,docTitle(data)),el('span',null,m.date?fmtDate(m.date):fmtDay(data.updatedAt||data.createdAt))));
+    body.appendChild(el('div',{class:'zb-who'},avatar(whoId,who),el('span',null,who+(d.shared?'':' (คุณ)')),R.re?el('span',{class:'qa-pill qa-p-re'},'รอตรวจซ้ำ '+R.re):null));
+    /* tally + how much is closed */
+    var tl=el('div',{class:'zb-tally'});
+    if(R.ok)tl.appendChild(el('span',{class:'t ok'},el('i'),'ผ่าน '+R.ok));
+    if(R.fix)tl.appendChild(el('span',{class:'t fix'},el('i'),'ต้องแก้ '+R.fix));
+    if(R.bad)tl.appendChild(el('span',{class:'t bad'},el('i'),'ไม่ผ่าน '+R.bad));
+    if(!total)tl.appendChild(el('span',{class:'t'},'ยังไม่ลงผล '+its.length+' จุด'));
+    body.appendChild(tl);
+    var need=R.fix+R.bad;
+    if(need){var pc=Math.round(R.closed/need*100);body.appendChild(el('div',{class:'zb-prog',role:'img','aria-label':'แก้แล้ว '+R.closed+' จาก '+need},el('span',{style:'width:'+pc+'%'}),el('em',null,'แก้แล้ว '+R.closed+'/'+need)))}
+    /* the open points, each opens its thread */
+    var openIts=its.filter(function(it){return statusOf(it).open}).slice(0,3);
+    if(openIts.length){var list=el('div',{class:'its'});
+      openIts.forEach(function(it){var st=statusOf(it);
+        var b=el('button',{type:'button',class:'qa-it'},el('span',{class:'qa-pill '+st.cls},st.label),el('span',{class:'tx'},(function(){var t=itemTitle(it),r=locRest(it.loc,zoneOf(it.loc,M.zones));return t+(r&&r!==t?' · '+r:'')})()));
+        b.addEventListener('click',function(){go('#/t/'+encodeURIComponent(d.id)+'/'+encodeURIComponent(it.id))});list.appendChild(b)});
+      if(R.open>3)list.appendChild(el('span',{class:'zb-more'},'และอีก '+(R.open-3)+' จุดค้าง'));
+      body.appendChild(list)}
+    var act=el('div',{class:'zb-act'});
+    var o=el('button',{type:'button',class:'qa-btn sm pri'},'เปิดรายงาน');o.addEventListener('click',function(){openDoc(d.id)});act.appendChild(o);
+    var sh=el('button',{type:'button',class:'qa-btn sm ghost'},ic('share',16),ONLINE?'ส่งลิงก์ให้คนนอก':'ส่ง PDF / ZIP');sh.addEventListener('click',function(){shareSheet(d)});act.appendChild(sh);
+    body.appendChild(act);card.appendChild(body);
     return card;
   }
   /* external share (D-Share): PDF of the report on a link that expires; the chooser picks 1 / 7 / 30 days */
@@ -525,34 +578,102 @@
   VIEWS.c=function(chId){
     var c=chById(chId);if(!c){mainEl.appendChild(el('p',{class:'qa-empty'},'ไม่พบโซนนี้ หรือคุณไม่มีสิทธิ์เห็น'));return}
     if(c.id!==chId){location.replace('#/c/'+encodeURIComponent(c.id));return}
+    if(c.kind==='zone'||c.virtual)zoneBoard(c,chId);else chatRoom(c,chId);
+    if(M.unread[chId]){W.markRead(chId);M.unread[chId]=0}
+  };
+  /* ---------- a zone = where reports are sent (no chat here): progress at a glance + the reports ---------- */
+  function zoneStats(chId){
+    var its=itemsIn(chId).filter(function(x){return x.st.k!=='none'||x.it.chk||x.it.note}),open=0,late=0,re=0,done=0,checked=0;
+    its.forEach(function(x){if(x.st.k==='carried')return;if(x.st.k!=='none')checked++;if(x.st.open){open++;if(x.st.late)late++;if(x.st.k==='re')re++}else if(x.st.k!=='none')done++});
+    return {its:its,open:open,late:late,re:re,done:done,checked:checked,pct:checked?Math.round(done/checked*100):0};
+  }
+  function ring(pct,size,color){
+    var NS='http://www.w3.org/2000/svg',r=(size-8)/2,C=2*Math.PI*r,svg=document.createElementNS(NS,'svg');
+    svg.setAttribute('viewBox','0 0 '+size+' '+size);svg.setAttribute('width',size);svg.setAttribute('height',size);svg.setAttribute('aria-hidden','true');
+    function c_(st,w,da,doff){var e=document.createElementNS(NS,'circle');e.setAttribute('cx',size/2);e.setAttribute('cy',size/2);e.setAttribute('r',r);e.setAttribute('fill','none');e.setAttribute('stroke',st);e.setAttribute('stroke-width',w);
+      if(da){e.setAttribute('stroke-dasharray',da);e.setAttribute('stroke-dashoffset',doff);e.setAttribute('stroke-linecap','round');e.setAttribute('transform','rotate(-90 '+size/2+' '+size/2+')')}svg.appendChild(e)}
+    c_('var(--qa-soft)',8);if(pct>0)c_(color,8,C+' '+C,C*(1-pct/100));return svg}
+  function zoneBoard(c,chId){
     var docs=(M.byChannel[chId]||[]).slice().sort(function(a,b){return String(b.data.updatedAt||'').localeCompare(String(a.data.updatedAt||''))});
-    var its=itemsIn(chId),open=its.filter(function(x){return x.st.open}).length;
+    var Z=zoneStats(chId),mayNew=can('ins_create')&&!c.virtual;
     var right=[];
     if(can('ch_manage')&&!c.virtual)right.push(el('a',{class:'qa-ib',href:'#/cs/'+encodeURIComponent(chId),'aria-label':'ตั้งค่าโซนนี้'},ic('gear')));
-    var nb=el('button',{type:'button',class:'qa-btn pri sm qa-mainnew',style:'margin-left:4px'},ic('plus',18),'รายงาน');nb.addEventListener('click',function(){newReport(chId)});
-    if(can('ins_create')&&!c.virtual&&c.kind!=='announce')right.push(nb);
-    mainEl.appendChild(header((c.kind==='announce'?'':'#')+c.name+(c.hold?' · '+c.hold:''),docs.length+' รายงาน · ค้าง '+open+(c.standard_ref?' · '+c.standard_ref:''),{right:right}));
+    var nb=el('button',{type:'button',class:'qa-btn pri sm qa-mainnew',style:'margin-left:4px'},ic('plus',18),'ส่งรายงาน');nb.addEventListener('click',function(){newReport(chId)});
+    if(mayNew)right.push(nb);
+    mainEl.appendChild(header('#'+c.name+(c.hold?' · '+c.hold:''),docs.length+' รายงาน · ค้าง '+Z.open+(c.standard_ref?' · '+c.standard_ref:''),{right:right}));
+    var sc=scroller(),pad=el('div',{class:'zb'});sc.appendChild(pad);mainEl.appendChild(sc);
+    /* hero: how far the zone is */
+    var col=Z.late?'var(--qa-red)':Z.open?'var(--qa-ora)':'var(--qa-grn)';
+    var rg=el('div',{class:'zb-ring'},ring(Z.pct,92,col),el('div',{class:'zb-ring-t'},el('b',null,Z.checked?Z.pct+'%':'–'),el('span',null,'ผ่านแล้ว')));
+    function stat(n,label,cls,href){return el(href?'a':'div',{class:'zb-stat'+(cls?' '+cls:''),href:href||null},el('b',null,String(n)),el('span',null,label))}
+    var last=docs[0]&&(docs[0].data.meta&&docs[0].data.meta.date||docs[0].data.updatedAt);
+    var hero=el('section',{class:'zb-hero','aria-label':'สรุปโซน '+c.name},
+      el('div',{class:'zb-hero-top'},rg,el('div',{class:'zb-hero-tx'},
+        el('div',{class:'zb-kicker'},c.hold==='H'?'จุดหยุดตรวจ (Hold point)':c.hold==='W'?'จุดเชิญตรวจ (Witness point)':(c.category&&c.category!=='โซนงาน'?c.category:'พื้นที่ส่งรายงาน')),
+        el('h3',null,c.name),
+        el('div',{class:'zb-sub'},last?'ตรวจล่าสุด '+fmtDay(last):'ยังไม่มีการตรวจ'))),
+      el('div',{class:'zb-stats'},stat(docs.length,'รายงาน'),stat(Z.checked,'จุดที่ตรวจ'),stat(Z.open,'ค้างแก้',Z.open?'warn':''),stat(Z.late,'เลยกำหนด',Z.late?'bad':''),stat(Z.re,'รอตรวจซ้ำ',Z.re?'info':'')));
+    if(c.hold==='H'&&Z.open)hero.appendChild(el('div',{class:'zb-alert',role:'note'},ic('lock',16),el('span',null,'งานถัดไปในโซนนี้ยังเริ่มไม่ได้ จนกว่าจุดค้าง '+Z.open+' จุดจะผ่านการตรวจซ้ำ')));
+    if(mayNew){var cta=el('button',{type:'button',class:'qa-btn pri big zb-cta'},ic('plus',20),'ส่งรายงานในโซนนี้');cta.addEventListener('click',function(){newReport(chId)});hero.appendChild(cta)}
+    pad.appendChild(hero);
+    /* filter */
+    var f=sticky.zbCh===chId&&sticky.zb||'all';
+    var withOpen=function(d){return repStats(d,chId).open>0};
+    var F=[['all','ทั้งหมด',docs.length],['open','มีจุดค้าง',docs.filter(withOpen).length],['done','ปิดครบ',docs.filter(function(d){return !withOpen(d)}).length]];
+    var seg=el('div',{class:'zb-seg',role:'tablist','aria-label':'กรองรายงาน'});
+    F.forEach(function(x){var b=el('button',{type:'button',role:'tab','aria-selected':f===x[0]?'true':'false'},x[1],el('span',{class:'n'},String(x[2])));
+      b.addEventListener('click',function(){sticky.zb=x[0];sticky.zbCh=chId;render()});seg.appendChild(b)});
+    if(docs.length)pad.appendChild(el('div',{class:'zb-bar'},el('h4',null,'รายงานในโซนนี้'),seg));
+    var shown=docs.filter(function(d){return f==='all'||(f==='open'?withOpen(d):!withOpen(d))});
+    var grid=el('div',{class:'zb-grid'});shown.forEach(function(d){grid.appendChild(repCard(d,chId))});
+    if(shown.length)pad.appendChild(grid);
+    if(!docs.length)pad.appendChild(el('div',{class:'zb-empty'},emptyArt(),el('b',null,'ยังไม่มีรายงานในโซนนี้'),
+      el('span',null,mayNew?'กด “ส่งรายงานในโซนนี้” เพื่อเริ่มตรวจ · รายงานทุกฉบับของโซนจะรวมอยู่ที่นี่':'เมื่อมีคนส่งรายงานในโซนนี้ จะขึ้นที่นี่')));
+    else if(!shown.length)pad.appendChild(el('p',{class:'qa-empty'},f==='open'?'ไม่มีรายงานที่ยังค้าง':'ยังไม่มีรายงานที่ปิดครบ'));
+    /* messages written in the zone before chat moved to its own rooms: still readable */
+    if(!c.virtual&&W.messages)W.messages({channel:chId}).then(function(ms){if(!(ms||[]).length||route.name!=='c'||route.args[0]!==chId)return;
+      var dt=el('details',{class:'zb-old'},el('summary',null,'ข้อความเดิมในโซนนี้ ('+ms.length+') · ตอนนี้คุยกันในห้องแชท'));
+      ms.forEach(function(m){dt.appendChild(msgView(m))});pad.appendChild(dt)}).catch(function(){});
+    zonePanel(chId,null);
+  }
+  function emptyArt(){var d=document.createElement('div');d.className='zb-art';d.setAttribute('aria-hidden','true');
+    d.innerHTML='<svg viewBox="0 0 120 96" width="120" height="96"><rect x="24" y="10" width="72" height="80" rx="8" fill="var(--qa-soft)"/><rect x="44" y="4" width="32" height="14" rx="4" fill="var(--qa-pri)"/><rect x="36" y="32" width="12" height="12" rx="3" fill="var(--qa-grn)" opacity=".85"/><rect x="54" y="35" width="30" height="6" rx="3" fill="var(--qa-bd)"/><rect x="36" y="52" width="12" height="12" rx="3" fill="var(--qa-ora)" opacity=".85"/><rect x="54" y="55" width="24" height="6" rx="3" fill="var(--qa-bd)"/><rect x="36" y="72" width="12" height="12" rx="3" fill="var(--qa-bd)"/><rect x="54" y="75" width="28" height="6" rx="3" fill="var(--qa-bd)"/></svg>';return d}
+  function repStats(d,chId){var its=(d.data.items||[]).filter(function(it){if(blankRow(it))return false;var x=findItem(d.id,it.id);return !chId||!x||x.ch===chId});
+    var o={its:its,ok:0,fix:0,bad:0,open:0,re:0,closed:0,photos:[]};
+    its.forEach(function(it){var st=statusOf(it);if(it.res==='ok')o.ok++;else if(it.res==='fix')o.fix++;else if(it.res==='bad')o.bad++;
+      if(st.k!=='carried'){if(st.open)o.open++;else if(it.res==='fix'||it.res==='bad')o.closed++}if(st.k==='re')o.re++;
+      (it.before||[]).concat(it.after||[]).forEach(function(p){if(o.photos.length<3&&p)o.photos.push(p)})});
+    return o}
+  /* ---------- chat rooms: one project room by default, more if the team makes them ---------- */
+  function chatRoom(c,chId){
+    var right=[];
+    if(can('ch_manage')&&!c.virtual&&c.kind==='topic')right.push(el('a',{class:'qa-ib',href:'#/cs/'+encodeURIComponent(chId),'aria-label':'ตั้งค่าห้องนี้'},ic('gear')));
+    mainEl.appendChild(header((c.kind==='announce'?'':'#')+c.name,c.kind==='announce'?'ประกาศจาก PM / ผู้ดูแล':'ห้องแชทของโครงการ',{right:right}));
     var sc=scroller(),feed=el('div',{class:'qa-feed',id:'qa-feed'});sc.appendChild(feed);mainEl.appendChild(sc);
-    if(c.hold==='H'&&open)feed.appendChild(el('div',{class:'qa-note bad',role:'note'},el('b',null,'จุดหยุดตรวจ: '),txt('ยังมี '+open+' รายการที่ต้องแก้ · งานขั้นถัดไปในแผนงานยังเริ่มไม่ได้จนกว่าจะตรวจผ่าน')));
-    var entries=docs.map(function(d){return {t:d.data.updatedAt||d.data.createdAt||'',d:d}});
     var drawn=false;
     function draw(msgs){
-      feed.querySelectorAll('.qa-x').forEach(function(n){n.remove()});
-      var all=entries.concat((msgs||[]).map(function(m){return {t:m.created_at,m:m}})).sort(function(a,b){return String(a.t).localeCompare(String(b.t))});
-      var lastDay='';
-      if(!all.length)feed.appendChild(el('p',{class:'qa-empty qa-x'},c.kind==='announce'?'ยังไม่มีประกาศ':'ยังไม่มีรายงานในโซนนี้ · กด “+ รายงาน” เพื่อเริ่มตรวจ หรือพิมพ์คุยกับทีมด้านล่าง'));
-      all.forEach(function(e){var day=fmtDay(e.t);if(day!==lastDay){feed.appendChild(el('div',{class:'qa-day qa-x'},day));lastDay=day}
-        var n=e.d?repCard(e.d,chId):msgView(e.m);n.classList.add('qa-x');feed.appendChild(n)});
+      feed.textContent='';var lastDay='';
+      if(!(msgs||[]).length)feed.appendChild(el('div',{class:'zb-empty'},el('b',null,c.kind==='announce'?'ยังไม่มีประกาศ':'ยังไม่มีข้อความ'),el('span',null,c.kind==='announce'?'ประกาศของโครงการจะขึ้นที่นี่':'เริ่มคุยกับทีมได้เลย · เรื่องของจุดตรวจแต่ละจุด คุยในหน้าจุดนั้นจะตามได้ง่ายกว่า')));
+      (msgs||[]).slice().sort(function(a,b){return String(a.created_at).localeCompare(String(b.created_at))}).forEach(function(m){var day=fmtDay(m.created_at);if(day!==lastDay){feed.appendChild(el('div',{class:'qa-day'},day));lastDay=day}feed.appendChild(msgView(m))});
       if(!drawn){sc.scrollTop=sc.scrollHeight;drawn=true}
     }
     draw([]);
     if(!c.virtual)W.messages({channel:chId}).then(function(ms){if(route.name==='c'&&route.args[0]===chId)draw(ms)}).catch(function(){});
-    if(c.legacy)mainEl.appendChild(el('div',{class:'qa-note info',style:'margin:8px'},'ยังพิมพ์คุยในโครงการนี้ไม่ได้ (ผู้ดูแลระบบยังไม่เปิดใช้) · ตรวจงานและติดตามงานแก้ได้ตามปกติ'));
+    if(c.legacy)mainEl.appendChild(el('div',{class:'qa-note info',style:'margin:8px'},'ยังพิมพ์คุยในโครงการนี้ไม่ได้ (ผู้ดูแลระบบยังไม่เปิดระบบแชท)'));
     if(canPost(c))mainEl.appendChild(composer({channel:chId,label:'ข้อความถึง #'+c.name,placeholder:'ข้อความถึง #'+c.name+'…',note:ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
-    else if(!c.virtual)mainEl.appendChild(el('div',{class:'qa-comp-note'},c.kind==='announce'?'เฉพาะ PM หรือผู้ดูแลที่ประกาศได้':'คุณดูได้ แต่ส่งข้อความในโซนนี้ไม่ได้'));
-    if(M.unread[chId]){W.markRead(chId);M.unread[chId]=0}
-    zonePanel(chId,null);
+    else if(!c.virtual)mainEl.appendChild(el('div',{class:'qa-comp-note'},c.kind==='announce'?'เฉพาะ PM หรือผู้ดูแลที่ประกาศได้':'คุณดูได้ แต่ส่งข้อความในห้องนี้ไม่ได้'));
+    if(c.kind==='announce'&&!M.channels.some(function(x){return x.kind==='topic'}))mainEl.insertBefore(el('div',{class:'qa-note info',style:'padding:10px 12px;border-radius:10px;background:var(--qa-n-info);border:1px solid var(--qa-n-info-bd);font-size:14px'},'ห้องแชทของทีมจะขึ้นเมื่อ PM หรือผู้ดูแลเปิดโครงการนี้'),sc);
+    lsSJ('qa-lastroom:'+M.project,chId);
+    asideEl.hidden=true;
+  }
+  /* the chat tab: the room used last, else the project room */
+  VIEWS.chat=function(){var rooms=chatRooms(),last=lsJ('qa-lastroom:'+M.project,'');
+    var r=rooms.filter(function(c){return c.id===last})[0]||rooms.filter(function(c){return c.kind==='topic'})[0]||rooms[0];
+    if(r){location.replace('#/c/'+encodeURIComponent(r.id));return}
+    mainEl.appendChild(header('แชท',null,{}));
+    mainEl.appendChild(el('div',{class:'zb-empty',style:'margin:16px'},el('b',null,'ยังไม่มีห้องแชท'),el('span',null,can('ch_manage')?'กด + ที่หัวข้อ “แชท” ในหน้าโครงการเพื่อสร้างห้อง':'ให้ PM หรือผู้ดูแลสร้างห้องแชทของโครงการ')));
   };
+  function chatRooms(){return M.channels.filter(function(c){return c.kind==='topic'||c.kind==='announce'})}
   /* ---------- zone panel (desktop right column, canvas Main): every check item in the zone ---------- */
   function sigOf(x){var it=x.it;return [it.res,it.rres,it.st,it.asg,it.due,(it.after||[]).length,it.fnote||''].join('|')}
   function seenMap(){return lsJ('qa-seen:'+(myId()||''),{})}
@@ -1695,7 +1816,7 @@
   }
   function reloadChannels(soft){
     if(legacyMode()){M.legacy=true;M.channels=legacyChannels();render(soft);return Promise.resolve()}
-    return Promise.resolve(M.project?W.channels(M.project):[]).then(function(cs){M.channels=(cs||[]).slice().sort(function(a,b){return (a.kind==='announce'?-1:0)-(b.kind==='announce'?-1:0)||(a.position||0)-(b.position||0)});if(ONLINE)zonesToForm();render(soft)}).catch(function(){});
+    return Promise.resolve(M.project?W.channels(M.project):[]).then(function(cs){M.channels=(cs||[]).slice().sort(function(a,b){return (a.kind==='announce'?-1:0)-(b.kind==='announce'?-1:0)||(a.position||0)-(b.position||0)});if(ONLINE)zonesToForm();render(soft);if(M.perms&&M.perms.length)ensureRoom()}).catch(function(){});
   }
   function reloadAll(){
     return Promise.all([
