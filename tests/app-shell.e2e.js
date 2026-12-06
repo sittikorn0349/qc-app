@@ -165,6 +165,25 @@ const ONLINE = MODE !== 'offline';
   await page.keyboard.press('Escape');
 
   if (ONLINE && MODE !== 'no006') {
+    console.log('\n[hold point ↔ plan, both ways (011)]');
+    await S(() => { const w = window.__fake.S.w; w.plan.tk1 = { id: 'tk1', project_id: 'p1', name: 'เทพื้นชั้น 5', dur: 2, lvl: 0, position: 10, pct: 0, preds: [], weight: 0 }; });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await hash('#/plan'); await page.waitForTimeout(900);
+    await page.locator('.qp .qp-row:not(.qp-h)', { hasText: 'เทพื้นชั้น 5' }).first().dblclick(); await page.waitForTimeout(500);
+    const rb = page.locator('.qa-sheet button:has-text("ขอตรวจจุดหยุดตรวจก่อนเริ่มงานนี้")');
+    ok(await rb.count() === 1, 'plan task offers a hold-point request');
+    await rb.click(); await page.waitForTimeout(700);
+    ok(await S(() => { const s = document.querySelector('select[aria-label="งานในแผนที่รอผลนี้"]'); return !!s && s.value === 'tk1' && !s.closest('label').hidden; }), 'request form has the task chosen');
+    await page.fill('.qo-f input[placeholder^="เช่น ตรวจเหล็ก"]', 'ตรวจเหล็กพื้นชั้น 5');
+    await S(() => { const s = [...document.querySelectorAll('.qo-f select')].find(x => [...x.options].some(o => /เลือกผู้ตรวจ/.test(o.text))); s.value = s.options[1].value; s.dispatchEvent(new Event('change')); });
+    await page.click('button:has-text("ส่งใบขอตรวจ")'); await page.waitForTimeout(400);
+    ok(await until(() => Object.values(window.__fake.S.reqs || {}).some(r => r.task_id === 'tk1' && r.hold), null, 8000), 'request reached the server linked to the task');
+    await S(() => { const o = document.querySelector('.qo-ov'); if (o) o.remove(); }); await hash('#/'); await hash('#/plan'); await page.waitForTimeout(800);
+    ok(/รอจุดหยุดตรวจ ใบขอตรวจ “ตรวจเหล็กพื้นชั้น 5”/.test(await mainText()), 'the task is locked by the request');
+    await S(() => { Object.values(window.__fake.S.reqs).forEach(r => { if (r.task_id === 'tk1') r.status = 'passed'; }); window.__fake.fire && window.__fake.fire(); window.__qcOnline.sync(); });
+    ok(await until(() => !/ใบขอตรวจ “ตรวจเหล็กพื้นชั้น 5”/.test(document.querySelector('#qa-main').innerText), null, 10000), 'pass → the task unlocks by itself');
+  }
+  if (ONLINE && MODE !== 'no006') {
     console.log('\n[online: message sync, announce permission, unread, assigned fix]');
     ok(await until(() => window.__fake.S.w && window.__fake.S.w.msgs.some(m => m.body === 'ต่อทาบเหล็กไม่พอ 40d' && m.item_id), null, 12000), 'thread message reached the server with its item id');
     console.log('\n[chat: its own room, zones are for reports]');
@@ -262,10 +281,10 @@ const ONLINE = MODE !== 'offline';
     const row1 = page.locator('.qp .qp-row:not(.qp-h)').first();
     if (await row1.count()) {
       await row1.click(); await page.waitForTimeout(500);
-      ok(await S(() => { const sh = document.querySelector('.qa-sheet'); return !!sh && /ดูอย่างเดียวบนจอนี้/.test(sh.textContent) && !sh.querySelector('input:disabled,select:disabled') && !!sh.querySelector('.qp-rov'); }), 'phone: task opens read-only as text (no greyed boxes), says where to edit');
+      ok(await S(() => { const sh = document.querySelector('.qa-sheet'); return !!sh && /แก้โครงสร้างแผนทำบนจอกว้าง/.test(sh.textContent) && !sh.querySelector('input:disabled,select:disabled') && !!sh.querySelector('.qp-rov'); }), 'phone: task opens read-only as text (no greyed boxes), says where to edit');
       await page.keyboard.press('Escape'); await S(() => { const sh = document.querySelector('.qa-sheet'); if (sh) sh.remove(); });
     }
-    ok(/ดูอย่างเดียวบนจอนี้/.test(await mainText()), 'phone Gantt says it is view-only');
+    ok(/แก้โครงสร้างแผน.*ทำบนจอกว้าง/.test(await mainText()), 'phone Gantt says what can be changed here and what needs a wide screen');
     await page.click('#qa-main button:has-text("← สรุป")'); await page.waitForTimeout(400);
     /* review 2.3: library from “ฉัน” opens on top of the app */
     await hash('#/me'); await page.click('button.qa-row:has-text("คลังเอกสาร")'); await page.waitForTimeout(400);

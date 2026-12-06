@@ -525,5 +525,19 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
   ok((await ev()).length === 2, 'recheck fields are not content edits');
   ok((await rows(U.foreman, `select 1 from item_events where item_id='e10' and kind='edited'`)).length === 2, 'members read the trail');
 }
+{ // 011: a hold-point request names the plan task it unlocks; pass → the task is free, with no plan edit
+  const tk = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position) values ('p1','เทพื้นชั้น 5',2,0,3000) returning id`)).id;
+  const wk = (await one(null, `select date_trunc('week', now())::date w`)).w;
+  await as(U.pm, () => q(`insert into plan_commitments(task_id, week, user_id) values ($1, $2, $3)`, [tk, wk, U.foreman]));
+  const rq = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, next_step, task_id) values ('p1','ตรวจเหล็กพื้นชั้น 5',$1,$2,true,'เทพื้นชั้น 5',$3) returning id`, [U.pm, tomorrow, tk])).id;
+  ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'held', 'open hold request holds its task');
+  await as(U.pm, () => q(`select answer_inspection_request($1,'fail','ยังไม่ผ่าน')`, [rq]));
+  ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'held', 'failed: still held');
+  const rq2 = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, task_id) values ('p1','ตรวจใหม่',$1,$2,true,$3) returning id`, [U.pm, tomorrow, tk])).id;
+  await as(U.pm, () => q(`select answer_inspection_request($1,'pass','ผ่าน')`, [rq2]));
+  ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'ok', 're-request passed: the task is free by itself (the old fail no longer counts)');
+  await as(U.pm, () => q(`delete from plan_tasks where id=$1`, [tk]));
+  ok((await one(null, `select task_id from inspection_requests where id=$1`, [rq2])).task_id === null, 'deleting the task keeps the request');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
