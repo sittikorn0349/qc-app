@@ -1,4 +1,4 @@
-var V='qc-beta-v22',FONTS='qc-fonts-v1';
+var V='qc-beta-v23',FONTS='qc-fonts-v1';
 var SHELL=['./','./index.html','./manifest.webmanifest','./pwa-util.js','./pwa-shell.js','./pwa-shell-online.js','./libs/supabase.min.js','./pwa-extras.js','./pwa-send.js','./pwa-home.js','./pwa-forms.js','./pwa-plan.js','./pwa-app.js','./pwa-app.css','./share-test.html','./libs/jspdf.umd.min.js','./libs/html2canvas.min.js','./libs/pdfjs/pdf.min.js','./libs/pdfjs/pdf.worker.min.js','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
 /* one version = one coherent set of files: fetched past the browser's HTTP cache, so a new version never
    picks up an old copy of some file (mixed versions were a source of odd behaviour after updates) */
