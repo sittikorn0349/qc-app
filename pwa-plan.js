@@ -201,7 +201,7 @@
   function pack(row){var r=Object.assign({},row),x={},any=false;XF.forEach(function(k){if(k in r){if(r[k]!=null&&r[k]!==''&&!(k==='lvl'&&!r[k])){x[k]=r[k];any=true}delete r[k]}});
     r.preds=(r.preds||[]).filter(function(e){return !e||!e.$x});if(any)r.preds=r.preds.concat([{$x:x}]);return r}
   function unpack(row){if(!row)return row;var r=Object.assign({},row),x=null;
-    r.preds=(r.preds||[]).filter(function(e){if(e&&e.$x){x=e.$x;return false}return !(e&&e.$cal)});
+    r.preds=(r.preds||[]).filter(function(e){if(e&&e.$x){x=e.$x;return false}if(e&&e.$d){if(!r.det)r.det=e.$d;return false}return !(e&&e.$cal)});   /* $d: task details (หมวด หน่วย ปริมาณ ผู้รับผิดชอบ หมายเหตุ อัตโนมัติ), no schema change */
     if(x)XF.forEach(function(k){if(r[k]==null||r[k]===''||(k==='lvl'&&!r[k]))r[k]=x[k]});return r}
   var API={Calendar:Calendar,pack:pack,unpack:unpack,schedule:schedule,variance:variance,outline:outline,consOf:consOf,parsePreds:parsePreds,predText:predText,
     TH_HOL:TH_HOL,CONS:CONS,LINKS:LINKS,ymd:ymd};
