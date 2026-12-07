@@ -588,5 +588,28 @@ if ((await one(null, `select qc_schema() v`)).v >= 14) { // 014: critical → PM
   ok(n >= 1 && esc.some(r => r.user_id === U.viewer && /\[วิกฤต\] ค้ำยันทรุด/.test(r.body)), 'morning escalation lists critical + >3 days late for PMs');
   ok(esc.some(r => r.user_id === U.viewer && /กำหนด/.test(r.body)), 'late item listed with its due date');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 15) { // 015: a member of a contractor firm sees only that firm's work
+  console.log('\n[015 contractor scope]');
+  await as(U.foreman2, async () => {
+    await q(`insert into inspections(id, project_id, docno) values ('i15','p1','CT-1')`);
+    await q(`insert into inspection_items(id, inspection_id, ord, chk, res) values ('k1','i15',0,'งานผนังบริษัท ก','fix'),('k2','i15',1,'งานไฟบริษัท ข','fix'),('k3','i15',2,'ยังไม่มอบ','fix')`);
+  });
+  const before = (await rows(U.headman, `select id from inspection_items where inspection_id='i15'`)).length;
+  ok(before === 3, 'without a firm the member sees every item (as before)');
+  await fails(U.foreman2, `select set_member_contractor('p1',$1,'บริษัท ก')`, [U.headman], 'only mem_manage may set a firm');
+  const cid = (await one(U.pm, `select set_member_contractor('p1',$1,'บริษัท ก') c`, [U.headman])).c;
+  ok(!!cid, 'PM puts the member in firm “บริษัท ก”');
+  await q(`update inspection_items set assignee_id=$1 where id='k1'`, [U.headman]);
+  await q(`update inspection_items set assignee_id=$1 where id='k2'`, [U.foreman]);
+  ok((await one(null, `select contractor_id c from inspection_items where id='k1'`)).c === cid, 'assigning stamps the assignee’s firm');
+  const seen = (await rows(U.headman, `select id from inspection_items where inspection_id='i15' order by id`)).map(r => r.id);
+  ok(seen.length === 1 && seen[0] === 'k1', 'scoped member sees only his firm’s item: ' + seen.join(','));
+  ok((await rows(U.headman, `select id from inspections where id='i15'`)).length === 1, '…and the report it is in');
+  ok((await rows(U.headman, `select id from inspections where id='i1'`)).length === 0 || (await rows(U.headman, `select id from inspection_items where inspection_id='i1' and contractor_id is distinct from $1 and assignee_id is distinct from $2`, [cid, U.headman])).length === 0, 'other reports’ items stay hidden');
+  ok((await rows(U.foreman, `select id from inspection_items where inspection_id='i15'`)).length === 3, 'members without a firm still see everything');
+  ok((await rows(U.headman, `select id from item_events where item_id='k2'`)).length === 0, 'history of hidden items hidden too');
+  await as(U.pm, () => q(`select set_member_contractor('p1',$1,'')`, [U.headman]));
+  ok((await rows(U.headman, `select id from inspection_items where inspection_id='i15'`)).length === 3, 'clearing the firm restores the full view');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

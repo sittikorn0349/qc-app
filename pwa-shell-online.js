@@ -110,6 +110,10 @@
         updateCompany:function(patch){return sb.from('company').update(patch).eq('id',1).then(chk)},
         people:function(){return sb.rpc('company_people').then(chk)},
         projectPeople:function(p){return sb.rpc('project_people',{p:p}).then(chk)},
+        /* 015: contractor firms and who belongs to which */
+        firms:function(p){return Promise.all([sb.from('contractors').select('id,name').eq('project_id',p).then(chk),sb.from('project_members').select('user_id,contractor_id').eq('project_id',p).then(chk)])
+          .then(function(r){var by={};(r[1]||[]).forEach(function(m){if(m.contractor_id)by[m.user_id]=m.contractor_id});return {firms:r[0]||[],member:by}})},
+        setFirm:function(p,u,name){return sb.rpc('set_member_contractor',{p:p,u:u,firm:name||''}).then(chk)},
         perms:function(p){return sb.rpc('my_permissions',{p:p}).then(chk).then(function(r){return r&&r[0]||{perms:[],roles:[],top:-1}})},
         roles:function(){return sb.from('roles').select('*').order('position',{ascending:false}).then(chk)},
         saveRole:function(row){return sb.from('roles').upsert(row).select('*').then(chk)},
@@ -226,7 +230,7 @@
       return {id:r.id.indexOf(pre)===0?r.id.slice(pre.length):r.id,loc:r.loc,chk:r.chk,res:r.res,note:r.note,cat:r.cat,ref:r.ref,
         rres:r.rres,rdate:r.rdate,rnote:r.rnote,before:(r.before||[]).map(pathToId),after:(r.after||[]).map(pathToId),
         asg:r.assignee_id||'',due:r.due_date||'',st:r.status||'',rat:r.rchk_at||'',fnote:r.fixed_note||'',
-        sev:r.severity||'',zid:r.zone_id||'',did:r.defect_id||'',rnd:r.round||1,cfrom:r.carried_from||'',cto:r.carried_to||''};
+        sev:r.severity||'',ct:r.contractor_id||'',zid:r.zone_id||'',did:r.defect_id||'',rnd:r.round||1,cfrom:r.carried_from||'',cto:r.carried_to||''};
     });
     if(ex.ms)its.forEach(function(it){if(ex.ms[it.id])it.ms=ex.ms[it.id]});
     return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:h.sign||{},summary:h.summary||'',remarks:h.remarks||'',
@@ -1663,6 +1667,8 @@
     updateCompany:function(p){return WS.updateCompany(p)},
     people:function(){return cached('people',WS?WS.people:null)},
     projectPeople:function(p){p=p||CUR;return cached('pp:'+p,function(){return WS.projectPeople(p)})},
+    firms:function(p){p=p||CUR;if(!(SCHEMA>=15)||!WS.firms)return Promise.resolve(null);return WS.firms(p)},
+    setFirm:function(u,name,p){p=p||CUR;return WS.setFirm(p,u,name)},
     perms:function(p){p=p||CUR;return cached('perm:'+p,function(){return WS.perms(p)})},
     roles:function(){return cached('roles',WS?WS.roles:null)},
     saveRole:function(r){return WS.saveRole(r)},deleteRole:function(id){return WS.deleteRole(id)},

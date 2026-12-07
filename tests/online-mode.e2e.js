@@ -104,6 +104,9 @@ const FAKE = `
         join:function(code){var w=W();if(code===w.code){w.joined=true;return Promise.resolve(true)}return Promise.resolve(false)},
         updateCompany:function(){return Promise.reject(new Error('not admin'))},
         people:function(){return Promise.resolve([{id:ME,name:'Foreman Test',email:'foreman@example.com',org_role:'staff',joined:true},{id:OTHER,name:'PM สมชาย',email:'pm@example.com',org_role:'staff',joined:true},{id:HM,name:'เฮดแมน สมศักดิ์',email:'hm@example.com',org_role:'staff',joined:true}])},
+        firms:function(p){var w=W();return Promise.resolve({firms:(w.firms||[]).slice(),member:Object.assign({},w.fmem||{})})},
+        setFirm:function(p,u,n){var w=W();w.firms=w.firms||[];w.fmem=w.fmem||{};n=(n||'').trim();if(!n){delete w.fmem[u];return Promise.resolve(null)}
+          var f=w.firms.filter(function(x){return x.name===n})[0];if(!f){f={id:'ct_'+w.firms.length,name:n};w.firms.push(f)}w.fmem[u]=f.id;return Promise.resolve(f.id)},
         projectPeople:function(p){var w=W();return Promise.resolve([{id:ME,name:'Foreman Test',email:'foreman@example.com',base:'foreman',roles:w.my[p]||[]},{id:OTHER,name:'PM สมชาย',email:'pm@example.com',base:'pm',roles:['pm']},{id:HM,name:'เฮดแมน สมศักดิ์',email:'hm@example.com',base:'headman',roles:['headman']}])},
         perms:function(p){var w=W();return Promise.resolve({perms:perms(p),roles:w.my[p]||[],top:60})},
         roles:function(){return Promise.resolve(c(W().roles))},
