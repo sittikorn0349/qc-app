@@ -423,7 +423,7 @@
   /* offline -> online from inside the app (installed apps have no address bar to add ?mode=online) */
   /* item 29: demo mode entry / exit */
   function demoBtn(){
-    var b=el('button',{type:'button',class:'btn',id:'qs-demo'},window.__QC_DEMO?'ออกจากโหมดตัวอย่าง':'เปิดโหมดตัวอย่าง (สาธิต ไม่ปนข้อมูลจริง)');
+    var b=el('button',{type:'button',class:'btn',id:'qs-demo'},window.__QC_DEMO?'ออกจากโหมดตัวอย่าง':'ลองโหมดตัวอย่าง (สาธิต ไม่ปนข้อมูลจริง)');
     b.addEventListener('click',function(){location.href=location.pathname+(window.__QC_DEMO?'':'?mode=demo')});
     return b;
   }
