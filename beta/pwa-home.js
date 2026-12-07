@@ -452,8 +452,8 @@
     }
     persist.addEventListener('click',function(){try{navigator.storage.persist().then(renderStore,renderStore)}catch(e){}});
     (function(){   /* review 2.3: the page's own version (beta caches are named qc-beta-v…, so the old cache filter showed “-”) */
-      var mv=document.querySelector('meta[name="qc-ver"]'),pg=mv?mv.content:'';
-      function put(c){ver.textContent='เวอร์ชันแอป: '+(pg||c||'-')+(c&&pg&&c!==pg?' (ในเครื่อง '+c+' · ปิดแล้วเปิดใหม่เพื่ออัปเดต)':'')+(navigator.onLine?'':' · ออฟไลน์')}
+      var mv=document.querySelector('meta[name="qc-ver"]'),mb=document.querySelector('meta[name="qc-build"]'),pg=mv?mv.content:'',bd=mb&&mb.content!=='dev'?mb.content:'';
+      function put(c){ver.textContent='เวอร์ชันแอป: '+(pg||c||'-')+(bd?' · '+bd:'')+(c&&pg&&c!==pg?' (ในเครื่อง '+c+' · ปิดแล้วเปิดใหม่เพื่ออัปเดต)':'')+(navigator.onLine?'':' · ออฟไลน์')}
       put('');try{caches.keys().then(function(k){put(k.filter(function(x){return /^qc-(beta-)?v\d/.test(x)}).sort().pop()||'')}).catch(function(){})}catch(e){}})();
     renderStore();
     openSheet('ตั้งค่า',[
