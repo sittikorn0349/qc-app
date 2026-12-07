@@ -649,10 +649,39 @@
     var ks=Object.keys(by).sort();
     ks.forEach(function(k){var x=by[k];var c=el('button',{type:'button',class:'qa-rep'},el('div',{class:'h'},ic('drawing',18),el('b',null,k),txt(' · ใช้ใน '+x.uses+' รายงาน · หมุด '+x.pins+' จุด')));
       var im=photoImg(x.sh.a,k);im.style.width='100%';im.style.maxHeight='220px';im.style.objectFit='contain';im.style.background='#fff';c.appendChild(im);
-      c.addEventListener('click',function(){openDoc(x.doc.id,null,{plan:true})});pad.appendChild(c)});
+      c.addEventListener('click',function(){openDoc(x.doc.id,null,{plan:true})});
+      var nOpen=defectsOn(k).filter(function(p){return p.x.st.open}).length;
+      var mb=el('a',{class:'qa-btn sm','data-dmap':k,href:'#/dmap/'+encodeURIComponent(k)},'แผนผังจุดค้างบนแบบนี้'+(nOpen?' ('+nOpen+')':''));
+      pad.appendChild(el('div',{style:'display:flex;flex-direction:column;gap:6px;margin-bottom:12px'},c,mb))});
     if(!ks.length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีแบบแปลน · เพิ่มได้จาก “ระบุบนแบบแปลน” ในรายการตรวจ (ไม่บังคับ)'));
   };
 
+  /* item 31 contract — the defect map of one drawing: every pinned item of every report in this project placed on the
+   *  sheet with that name, coloured by status (late red, open orange, waiting for recheck blue, closed green). Items moved
+   *  to a newer report are left out (their newer copy carries the pin). in: sheet name · out: [{x: item entry, px, py}] */
+  function defectsOn(name){var out=[];
+    M.docs.forEach(function(d){var pl=d.data.plan;if(!pl||!pl.sheets)return;
+      pl.sheets.forEach(function(sh,i){if((sh.name||('แผ่น '+(i+1)))!==name)return;
+        Object.keys(pl.pins||{}).forEach(function(id){var x=M.items.filter(function(e){return e.doc.id===d.id&&e.it.id===id})[0];if(!x||x.st.k==='carried'||x.st.k==='none')return;
+          (pl.pins[id]||[]).forEach(function(p){if(p.s===i)out.push({x:x,px:+p.x,py:+p.y,sh:sh})})})})});
+    return out}
+  VIEWS.dmap=function(name){
+    name=decodeURIComponent(name||'');var all=defectsOn(name),only=lsJ('qa-dmap-open',true);
+    mainEl.appendChild(header('แผนผังจุดบนแบบ',name,{back:'#/drawings'}));
+    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
+    if(!all.length){pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีจุดที่ปักบนแบบนี้'));return}
+    var col=function(st){return st.k==='closed'||st.k==='ok'?'#12B76A':st.k==='re'?'#2E90FA':st.late?'#D92D20':'#F79009'};
+    var cnt={late:0,open:0,re:0,closed:0};all.forEach(function(p){var s=p.x.st;if(s.k==='re')cnt.re++;else if(s.open&&s.late)cnt.late++;else if(s.open)cnt.open++;else cnt.closed++});
+    var tg=el('label',{class:'qa-sm',style:'display:flex;gap:6px;align-items:center'},el('input',{type:'checkbox',id:'qa-dmap-only',checked:only?true:null}),'แสดงเฉพาะที่ยังค้าง');
+    pad.appendChild(el('div',{class:'qa-dmap-legend'},el('span',null,el('i',{style:'background:#D92D20'}),'เลยกำหนด '+cnt.late),el('span',null,el('i',{style:'background:#F79009'}),'ค้างแก้ '+cnt.open),
+      el('span',null,el('i',{style:'background:#2E90FA'}),'รอตรวจซ้ำ '+cnt.re),el('span',null,el('i',{style:'background:#12B76A'}),'ปิด/ผ่าน '+cnt.closed),tg));
+    var wrap=el('div',{class:'qa-dmap',id:'qa-dmap'}),im=photoImg(all[0].sh.a,name);wrap.appendChild(im);pad.appendChild(wrap);
+    function draw(){wrap.querySelectorAll('.qa-dot').forEach(function(n){n.remove()});
+      all.forEach(function(p){if(only&&!p.x.st.open)return;var it=p.x.it;
+        var a=el('a',{class:'qa-dot',href:'#/t/'+encodeURIComponent(p.x.doc.id)+'/'+encodeURIComponent(it.id),title:(it.loc||'')+' · '+(it.chk||'')+' · '+p.x.st.label,'aria-label':p.x.st.label+': '+(it.loc||'')+' '+(it.chk||''),
+          style:'left:'+(p.px*100)+'%;top:'+(p.py*100)+'%;background:'+col(p.x.st)+(it.sev==='critical'?';box-shadow:0 0 0 3px #fff,0 0 0 5px #D92D20':'')});wrap.appendChild(a)})}
+    tg.querySelector('input').addEventListener('change',function(e){only=e.target.checked;lsSJ('qa-dmap-open',only);draw()});draw();
+  };
   /* ---------- view: overview (M39 / D-Overview) ---------- */
   VIEWS.overview=function(){
     mainEl.appendChild(header('ภาพรวมโครงการ','อัปเดต '+fmtTime(new Date().toISOString()),{back:'#/'}));

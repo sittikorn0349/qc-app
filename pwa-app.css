@@ -480,3 +480,8 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 /* item 24: search filters + selection */
 .qa-sfilters{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.qa-sfilters select,.qa-sfilters input[type=date]{min-height:40px;border:1px solid var(--qa-bd);border-radius:10px;padding:0 8px;background:var(--qa-card);color:inherit;font:inherit;font-size:14px}
 .qa-sdate{font-size:13px;color:var(--qa-mu);display:flex;gap:4px;align-items:center;flex-wrap:wrap}.qa-srow{display:flex;gap:8px;align-items:center}.qa-srow input[type=checkbox]{width:22px;height:22px;flex:none}.qa-srow .qa-task{flex:1}
+
+/* item 31: defect map on a drawing */
+.qa-dmap{position:relative;background:#fff;border-radius:10px;overflow:hidden}.qa-dmap img{display:block;width:100%;height:auto}
+.qa-dot{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.qa-dmap-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin-bottom:8px;align-items:center}.qa-dmap-legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-1px}
