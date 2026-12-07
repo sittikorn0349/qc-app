@@ -153,6 +153,8 @@
           return sb.storage.from('shares').upload(path,blob,{contentType:'application/pdf',upsert:true}).then(chk)
             .then(function(){return sb.storage.from('shares').createSignedUrl(path,Math.max(60,Math.round(days*86400)))}).then(chk)
             .then(function(r){return sb.from('share_links').insert(row).then(chk).then(function(){return r.signedUrl})})},
+        myShares:function(docId){return sb.from('share_links').select('id,created_at,expires_at').eq('doc_id',docId).is('revoked_at',null).order('created_at',{ascending:false}).then(chk)},
+        revokeShare:function(id){return sb.rpc('revoke_share_link',{p_id:id}).then(chk)},
         subscribe:function(p,cb){return liveChannel('qcw-'+p,[{table:'messages',filter:'project_id=eq.'+p},{table:'channels',filter:'project_id=eq.'+p}],cb)}
       },
       subscribe:function(p,cb){return liveChannel('qc-'+p,[{table:'inspections',filter:'project_id=eq.'+p},{table:'inspection_items',filter:'project_id=eq.'+p},{table:'inspection_requests',filter:'project_id=eq.'+p}],cb)}
@@ -1734,6 +1736,8 @@
     setProject:function(patch){return WS.setProject(CUR,patch)},
     share:function(docId,blob,days){var path=UID+'/'+docId+'-'+Date.now()+'.pdf';
       return WS.share(path,blob,days,{project_id:CUR,doc_id:docId,path:path,expires_at:new Date(Date.now()+days*864e5).toISOString()})},
+    listShares:function(docId){return WS.myShares(docId)},
+    revokeShare:function(id){return WS.revokeShare(id)},
     photoUrl:function(id){return window.__qcUrl?window.__qcUrl(id):null},
     subscribe:function(cb){wsSubs.push(cb);wsResub();return function(){wsSubs=wsSubs.filter(function(x){return x!==cb});wsResub()}},
     nameOf:nameOf,

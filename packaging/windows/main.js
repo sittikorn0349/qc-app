@@ -14,11 +14,20 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 if (process.defaultApp) app.setAsDefaultProtocolClient('qcapp', process.execPath, [path.resolve(process.argv[1])]);
 else app.setAsDefaultProtocolClient('qcapp');
 
+// qcapp:// is a system-wide custom protocol: ANY website or program on the machine can open
+// "qcapp://auth?..." (e.g. a plain <a href>), not just our own OAuth redirect. PKCE means a
+// forged `code` can't complete a sign-in (the matching code_verifier only exists in this app's
+// own storage from a flow it started), but forwarding the whole query string unfiltered still
+// lets an outside page inject arbitrary params into the app's URL. Security review (2026-12-07,
+// MEDIUM): only forward the params the auth return actually needs.
+const AUTH_RETURN_PARAMS = ['code', 'state', 'error', 'error_description'];
 function authReturn(url) {
   // qcapp://auth?code=...  ->  load the app with ?code= so it finishes signing in
   try {
     const u = new URL(url);
-    const q = new URLSearchParams(u.search);
+    const src = new URLSearchParams(u.search);
+    const q = new URLSearchParams();
+    for (const key of AUTH_RETURN_PARAMS) { const v = src.get(key); if (v !== null) q.set(key, v); }
     q.set('mode', 'online');
     if (win) { win.loadURL(APP_URL + '?' + q.toString()); if (win.isMinimized()) win.restore(); win.focus(); }
   } catch (e) { /* ignore malformed links */ }

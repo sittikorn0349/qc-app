@@ -1,5 +1,12 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
+<!-- Security review 2026-12-07 (LOW): no second line of defense existed if an XSS ever slipped
+     past the app's own textContent-only rendering. This doesn't remove 'unsafe-inline' (the app
+     has inline <script>/<style> blocks that would need real refactoring to drop it) — what it
+     does is stop an attacker who finds a way in from loading code or exfiltrating data to any
+     host but our own Supabase project. Update the supabase.co origin here if CFG.url in
+     pwa-shell-online.js ever changes. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://kcuhizrtegornpqtaijx.supabase.co wss://kcuhizrtegornpqtaijx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'">
 <meta name="qc-ver" content="qc-v47">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
