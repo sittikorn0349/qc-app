@@ -7,7 +7,7 @@ window.QAplan=function(A){
   /* ---------- plan (docs/PLAN-SCHEDULE.md): table + Gantt like Microsoft Project, on a working-day calendar ---------- */
   function dIso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
   function dAdd(iso,n){var d=new Date(iso+'T00:00:00');d.setDate(d.getDate()+n);return dIso(d)}
-  function dDiff(a,b){return Math.round((new Date(a+'T00:00:00')-new Date(b+'T00:00:00'))/864e5)}
+  function dDiff(a,b){return Math.round((new Date(a+'T00:00:00').getTime()-new Date(b+'T00:00:00').getTime())/864e5)}
   function monday(iso){var d=new Date((iso||today())+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return dIso(d)}
   var QP=window.QCPlan;
   /* project calendar settings: {work:[1..6], th:true, off:[{d,n}], on:[dates], start} */
@@ -74,7 +74,7 @@ window.QAplan=function(A){
     for(var j=0;j<=24;j++){var aj=dAdd(s,Math.round(n*j/24));if(aj>today())break;apts.push([j/24*Wd,Hd-actualPctAt(ts,S,mode,aj)/100*Hd])}
     if(apts.length&&tx>apts[apts.length-1][0])apts.push([tx,ty]);
     function path(a){return a.map(function(p,i){return (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ')}
-    var NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','-4 -4 '+(Wd+8)+' '+(Hd+8));svg.setAttribute('role','img');
+    var NS='http://www.w3.org/2000/svg',svg=/** @type {SVGSVGElement} */(document.createElementNS(NS,'svg'));svg.setAttribute('viewBox','-4 -4 '+(Wd+8)+' '+(Hd+8));svg.setAttribute('role','img');
     svg.setAttribute('aria-label','เส้นความคืบหน้า: '+refName(D)+' '+refPct(D,mode,today()).toFixed(1)+'% ทำได้ '+actualPct(ts,S,mode).toFixed(1)+'%');svg.style.cssText='width:100%;max-width:520px;height:auto';
     function add(tag,a){var x=document.createElementNS(NS,tag);Object.keys(a).forEach(function(k){x.setAttribute(k,a[k])});svg.appendChild(x);return x}
     add('rect',{x:0,y:0,width:Wd,height:Hd,fill:'none',stroke:'currentColor','stroke-opacity':'.15'});
@@ -84,7 +84,7 @@ window.QAplan=function(A){
     add('line',{x1:tx,y1:0,x2:tx,y2:Hd,stroke:'#C2372E','stroke-dasharray':'3 3'});
     if(apts.length>1)add('path',{d:path(apts),fill:'none',stroke:'#E8590C','stroke-width':'2'});
     add('circle',{cx:tx,cy:ty,r:4,fill:'#E8590C'});
-    [[0,'100%'],[Hd/2,'50%'],[Hd,'0%']].forEach(function(g){add('line',{x1:0,y1:g[0],x2:Wd,y2:g[0],stroke:'currentColor','stroke-opacity':'.08'});var tt=add('text',{x:2,y:g[0]?g[0]-2:9,'font-size':'8',fill:'currentColor','fill-opacity':'.55'});tt.textContent=g[1]});
+    /** @type {Array<[number,string]>} */([[0,'100%'],[Hd/2,'50%'],[Hd,'0%']]).forEach(function(g){add('line',{x1:0,y1:g[0],x2:Wd,y2:g[0],stroke:'currentColor','stroke-opacity':'.08'});var tt=add('text',{x:2,y:g[0]?g[0]-2:9,'font-size':'8',fill:'currentColor','fill-opacity':'.55'});tt.textContent=g[1]});
     var cap=el('div',{style:'display:flex;justify-content:space-between;font-size:11px;color:var(--qa-mu);max-width:520px'},el('span',null,fmtDate(s)),el('span',null,'เส้นแดง = วันนี้'),el('span',null,fmtDate(e)));
     return el('div',null,el('b',{style:'font-size:14px'},'S-curve: '+refName(D)+' เทียบ ทำได้จริง'),svg,cap,el('div',{style:'font-size:12px;color:var(--qa-mu)'},
       (bpts.length?'เส้นน้ำเงิน = แผนฐานที่ล็อกไว้'+(D.base&&D.base.created_at?' ('+fmtDate(D.base.created_at)+')':'')+' · เส้นจุด = แผนปัจจุบัน':'เส้นน้ำเงิน = แผนปัจจุบัน (ยังไม่ล็อกแผนฐาน เส้นนี้ขยับตามการแก้แผน)')+' · เส้นส้ม = ทำได้จริง (คิดจากวันเริ่ม/เสร็จจริงและ % ล่าสุด)'));
@@ -250,7 +250,7 @@ window.QAplan=function(A){
     if(!st.cols)st.cols=(wrap.clientWidth||window.innerWidth)<1250?'short':'full';
     var cols=phone?[['out','#',30],['name','ชื่องาน',150],['dur','วัน',40]]:(st.cols==='short'?[['out','#',44],['name','ชื่องาน',220],['dur','ระยะเวลา',70],['es','เริ่ม',84],['ef','เสร็จ',84]]:
       [['out','#',48],['name','ชื่องาน',250],['dur','ระยะเวลา',72],['es','เริ่ม',84],['ef','เสร็จ',84],['pred','งานก่อนหน้า',100],['pct','%',46],['tf','เผื่อ',50]]);
-    var LW=cols.reduce(function(m,c){return m+c[2]},0),RH=34;
+    var LW=cols.reduce(function(m,c){return m+(+c[2])},0),RH=34;
     var grid=el('div',{class:'qp',role:'grid','aria-label':'แผนงาน '+vis.length+' แถว','aria-rowcount':String(vis.length+1),tabindex:'0',style:'--qpL:'+LW+'px;--qpW:'+GW+'px;--qpH:'+RH+'px'});wrap.appendChild(grid);
     /* header */
     var hd=el('div',{class:'qp-row qp-h',role:'row'}),hl=el('div',{class:'qp-l'});
@@ -309,8 +309,8 @@ window.QAplan=function(A){
       /* no dblclick handler: a double-click is already select + open; a second handler opened two sheets */
     });
     /* dependency arrows (own links; summary links drawn from/to the summary bar) */
-    var NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('class','qp-links');svg.setAttribute('aria-hidden','true');
-    svg.setAttribute('width',GW);svg.setAttribute('height',vis.length*RH);svg.style.left=LW+'px';
+    var NS='http://www.w3.org/2000/svg',svg=/** @type {SVGSVGElement} */(document.createElementNS(NS,'svg'));svg.setAttribute('class','qp-links');svg.setAttribute('aria-hidden','true');
+    svg.setAttribute('width',String(GW));svg.setAttribute('height',String(vis.length*RH));svg.style.left=LW+'px';
     var defs=document.createElementNS(NS,'defs');defs.innerHTML='<marker id="qpa" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker>';svg.appendChild(defs);
     function edge(id,end){var x=R[id];if(x.ms){var m=X(x.ef)+(x.drv==='finish'?px:0);return end?m+6:m-6}return end?X(x.ef)+px:X(x.es)}
     vis.forEach(function(t){(t.preds||[]).forEach(function(p){if(!R[p.id]||rowY[p.id]==null||rowY[t.id]==null)return;

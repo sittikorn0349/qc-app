@@ -17,5 +17,5 @@
 - [x] Publish beta v29 (beta suite, push)
 - [x] A. Beta installable as an app on phones / PCs / Mac: own manifest (name "QC (ทดสอบ)", scope /qc-app/beta/), install button + per-platform steps (Android, iPhone/iPad, Mac Safari, Chrome/Edge desktop)
 - [x] B1. Lint gate: ESLint (no-redeclare, no-func-assign, no-dupe-keys, no-undef with globals, no-shadow of functions) on all app files; fix findings; run in runall
-- [x] B2. (8 ของ 9 ไฟล์ผ่าน tsc · pwa-app.js ยังเหลือ) JSDoc + `tsc --checkJs --noEmit` file by file: start pwa-util.js, pwa-plan.js
-- [ ] C. Split pwa-app.js into modules (shared context object), one module at a time, full suite after each
+- [x] B2. ทุกไฟล์ผ่าน tsc JSDoc + `tsc --checkJs --noEmit` file by file: start pwa-util.js, pwa-plan.js
+- [x] C. (pwa-app.js 2,137 → 1,274 บรรทัด + pwa-app-plan.js + pwa-app-admin.js) Split pwa-app.js into modules (shared context object), one module at a time, full suite after each

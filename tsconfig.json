@@ -24,6 +24,9 @@
     "pwa-forms.js",
     "pwa-home.js",
     "pwa-shell-online.js",
-    "pwa-send.js"
+    "pwa-send.js",
+    "pwa-app-plan.js",
+    "pwa-app-admin.js",
+    "pwa-app.js"
   ]
 }

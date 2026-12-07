@@ -41,17 +41,18 @@
   function ini(name){name=String(name||'?').replace(/^(คุณ|นาย|นาง|น\.ส\.)\s*/,'').trim();var p=name.split(/\s+/);return (p.length>1?p[0][0]+p[1][0]:name.slice(0,2)).toUpperCase()}
   var COLORS=['#2B6CB0','#2F7D6B','#8A5A00','#7A2E8E','#B42318','#1F5FA8','#4A2F86','#0E7C66'];
   function colorOf(s){var h=0;s=String(s||'');for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return COLORS[Math.abs(h)%COLORS.length]}
-  function fmtTime(iso){var d=new Date(iso);if(isNaN(d))return '';return d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}
-  function fmtDay(iso){var d=new Date(iso);if(isNaN(d))return '';var t=new Date();var y=new Date(Date.now()-864e5);
+  function fmtTime(iso){var d=new Date(iso);if(isNaN(+d))return '';return d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}
+  function fmtDay(iso){var d=new Date(iso);if(isNaN(+d))return '';var t=new Date();var y=new Date(Date.now()-864e5);
     if(d.toDateString()===t.toDateString())return 'วันนี้';if(d.toDateString()===y.toDateString())return 'เมื่อวาน';
     return d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})}
-  function fmtDate(iso){if(!iso)return '';var d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso)?iso+'T00:00:00':iso);return isNaN(d)?iso:d.toLocaleDateString('th-TH',{day:'numeric',month:'short'})}
+  function fmtDate(iso){if(!iso)return '';var d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso)?iso+'T00:00:00':iso);return isNaN(+d)?iso:d.toLocaleDateString('th-TH',{day:'numeric',month:'short'})}
   function lsJ(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
   function lsSJ(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
   /* a write that must not be lost silently: a full storage says so instead of pretending it saved (stability) */
   function lsMust(k,v){if(!lsSJ(k,v))throw new Error('บันทึกในเครื่องไม่สำเร็จ: พื้นที่เก็บข้อมูลของเบราว์เซอร์เต็ม · สำรองข้อมูลแล้วลบโครงการเก่าที่ไม่ใช้');return true}
   function uid(p){return (p||'')+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
-  function flash(msg){var t=$('#qa-flash');if(!t)return;t.textContent=msg;t.hidden=false;clearTimeout(flash.t);flash.t=setTimeout(function(){t.hidden=true},3500)}
+  var flashT=0;
+  function flash(msg){var t=$('#qa-flash');if(!t)return;t.textContent=msg;t.hidden=false;clearTimeout(flashT);flashT=setTimeout(function(){t.hidden=true},3500)}
 
   /* ---------- offline fallback: the same calls, answered from this device ---------- */
   var BUILTIN=[
@@ -276,7 +277,7 @@
     var rooms=chatOn()?chatRooms():[];
     M.channels.forEach(function(c){if(rooms.indexOf(c)>=0||c.kind==='topic')return;var g=c.kind==='announce'?'ทั่วไป':(c.category||'โซนงาน');if(!groups[g]){groups[g]=[];order.push(g)}groups[g].push(c)});
     if((M.byChannel['__nozone']||[]).length){if(!groups['ทั่วไป']){groups['ทั่วไป']=[];order.push('ทั่วไป')}groups['ทั่วไป'].push(chById('__nozone'))}
-    order.sort(function(a,b){return (b==='ทั่วไป')-(a==='ทั่วไป')});
+    order.sort(function(a,b){return (+(b==='ทั่วไป'))-(+(a==='ทั่วไป'))});
     if(!order.filter(function(g){return g!=='ทั่วไป'}).length&&can('ch_manage')){groups['โซนงาน']=[];order.push('โซนงาน')}
     var addG=order.filter(function(g){return g!=='ทั่วไป'})[0]||order[0];
     order.forEach(function(g,gi){
@@ -479,9 +480,9 @@
     var z=pendingZone,pt=pendingTask;pendingZone=null;pendingTask=null;
     setTimeout(function(){
       if(pt&&window.__qcForm&&window.__qcForm.setTask){window.__qcForm.setTask(pt);z=null}
-      var proj=M.projects.filter(function(x){return x.id===M.project})[0],pf=document.getElementById('m-project');
+      var proj=M.projects.filter(function(x){return x.id===M.project})[0],pf=/** @type {HTMLInputElement} */(document.getElementById('m-project'));
       if(proj&&pf&&!pf.value){pf.value=proj.name;pf.dispatchEvent(new Event('input',{bubbles:true}))}
-      var t=document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]');
+      var t=/** @type {HTMLTextAreaElement} */(document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'));
       if(z&&t&&!t.value.trim()){t.value=z+' · ';t.dispatchEvent(new Event('input',{bubbles:true}))}
     },250);
   }
@@ -565,7 +566,7 @@
         box.appendChild(el('p',{style:'margin:0'},'โหมดออฟไลน์: ส่งเป็นไฟล์ (PDF หรือ ZIP) ผ่าน LINE / อีเมล · ลิงก์หมดอายุใช้ได้ในโหมดออนไลน์'));
         var f=el('button',{type:'button',class:'qa-btn pri big'},'เลือกวิธีส่ง');f.addEventListener('click',function(){loadDoc(d.id).then(function(){close();window.__qcHome.send()})});box.appendChild(f);return}
       var days=7,tri=el('div',{class:'qa-tri',role:'radiogroup','aria-label':'อายุลิงก์'});
-      [[1,'1 วัน'],[7,'7 วัน'],[30,'30 วัน']].forEach(function(x){var b=el('button',{type:'button',role:'radio','aria-checked':x[0]===days?'true':'false'},x[1]);b.addEventListener('click',function(){days=x[0];tri.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false')})});tri.appendChild(b)});
+      /** @type {Array<[number,string]>} */([[1,'1 วัน'],[7,'7 วัน'],[30,'30 วัน']]).forEach(function(x){var b=el('button',{type:'button',role:'radio','aria-checked':x[0]===days?'true':'false'},x[1]);b.addEventListener('click',function(){days=x[0];tri.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false')})});tri.appendChild(b)});
       box.append(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'คนนอก (ผู้ว่าจ้าง ผู้ควบคุมงาน) เปิดดู PDF ได้โดยไม่ต้องมีบัญชี · คนในโครงการเห็นผ่านแอปอยู่แล้ว'),el('div',{class:'qa-field'},el('span',null,'อายุลิงก์'),tri));
       var out=el('div',{style:'display:flex;flex-direction:column;gap:8px'});
       var go_=el('button',{type:'button',class:'qa-btn pri big'},'สร้างลิงก์');
@@ -632,7 +633,7 @@
   function ring(pct,size,color){
     var NS='http://www.w3.org/2000/svg',r=(size-8)/2,C=2*Math.PI*r,svg=document.createElementNS(NS,'svg');
     svg.setAttribute('viewBox','0 0 '+size+' '+size);svg.setAttribute('width',size);svg.setAttribute('height',size);svg.setAttribute('aria-hidden','true');
-    function c_(st,w,da,doff){var e=document.createElementNS(NS,'circle');e.setAttribute('cx',size/2);e.setAttribute('cy',size/2);e.setAttribute('r',r);e.setAttribute('fill','none');e.setAttribute('stroke',st);e.setAttribute('stroke-width',w);
+    function c_(st,w,da,doff){var e=document.createElementNS(NS,'circle');e.setAttribute('cx',String(size/2));e.setAttribute('cy',String(size/2));e.setAttribute('r',String(r));e.setAttribute('fill','none');e.setAttribute('stroke',st);e.setAttribute('stroke-width',w);
       if(da){e.setAttribute('stroke-dasharray',da);e.setAttribute('stroke-dashoffset',doff);e.setAttribute('stroke-linecap','round');e.setAttribute('transform','rotate(-90 '+size/2+' '+size/2+')')}svg.appendChild(e)}
     c_('var(--qa-soft)',8);if(pct>0)c_(color,8,C+' '+C,C*(1-pct/100));return svg}
   function zoneBoard(c,chId){
@@ -712,7 +713,7 @@
     }
     var near=true;sc.addEventListener('scroll',function(){near=sc.scrollHeight-sc.scrollTop-sc.clientHeight<80});
     draw([]);
-    function load(){if(c.virtual)return;W.messages({channel:chId}).then(function(ms){if(route.name==='c'&&route.args[0]===chId&&feed.isConnected){var k=feedKey(ms);if(k!==load.k){load.k=k;draw(ms)}}}).catch(function(){})}
+    var loadK='';function load(){if(c.virtual)return;W.messages({channel:chId}).then(function(ms){if(route.name==='c'&&route.args[0]===chId&&feed.isConnected){var k=feedKey(ms);if(k!==loadK){loadK=k;draw(ms)}}}).catch(function(){})}
     load();liveFeed=load;
     if(c.legacy)mainEl.appendChild(el('div',{class:'qa-note info',style:'margin:8px'},'ยังพิมพ์คุยในโครงการนี้ไม่ได้ (ผู้ดูแลระบบยังไม่เปิดระบบแชท)'));
     if(canPost(c))mainEl.appendChild(composer({channel:chId,label:'ข้อความถึง #'+c.name,placeholder:'ข้อความถึง #'+c.name+'…',note:ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
@@ -865,9 +866,9 @@
     }
     drawHist([],[]);
     var ev=[],ms=[];
-    function loadT(){Promise.all([ONLINE?W.itemEvents([sidOf(d.id,it.id)]).catch(function(){return []}):Promise.resolve([]),W.messages({item:sidOf(d.id,it.id)}).catch(function(){return []})]).then(function(r){
-      if(route.name!=='t'||route.args[1]!==itemId||!hist.isConnected)return;var k=feedKey(r[0])+feedKey(r[1]);if(k===loadT.k)return;loadT.k=k;
-      var nb=!loadT.done||sc.scrollHeight-sc.scrollTop-sc.clientHeight<80;ev=r[0]||[];ms=r[1]||[];drawHist(ev,ms);if(nb)sc.scrollTop=sc.scrollHeight;loadT.done=true})}
+    var tK='',tDone=false;function loadT(){Promise.all([ONLINE?W.itemEvents([sidOf(d.id,it.id)]).catch(function(){return []}):Promise.resolve([]),W.messages({item:sidOf(d.id,it.id)}).catch(function(){return []})]).then(function(r){
+      if(route.name!=='t'||route.args[1]!==itemId||!hist.isConnected)return;var k=feedKey(r[0])+feedKey(r[1]);if(k===tK)return;tK=k;
+      var nb=!tDone||sc.scrollHeight-sc.scrollTop-sc.clientHeight<80;ev=r[0]||[];ms=r[1]||[];drawHist(ev,ms);if(nb)sc.scrollTop=sc.scrollHeight;tDone=true})}
     loadT();liveFeed=loadT;
     if(ch&&!ch.virtual&&!ch.legacy&&(can('ch_post')||it.asg===me||own))mainEl.appendChild(composer({channel:ch.id,item:sidOf(d.id,it.id),doc:d.id,label:'ข้อความในจุดตรวจนี้',placeholder:'คุยเรื่องจุดนี้…',note:ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
   };
@@ -956,7 +957,7 @@
         a.addEventListener('click',function(){window.__qcOnline.tasks('req')});pad.appendChild(a)});
       if(!t.req.length)pad.appendChild(el('p',{class:'qa-empty'},'ไม่มีใบขอตรวจที่ค้าง'));return;
     }
-    var list=(TABS.filter(function(x){return x[0]===tab})[0]||[])[2]||[];
+    var list=/** @type {any[]} */((TABS.filter(function(x){return x[0]===tab})[0]||[])[2]||[]);
     list.forEach(function(x){pad.appendChild(taskCard(x))});
     if(!list.length)pad.appendChild(el('p',{class:'qa-empty'},{fix:'ไม่มีงานแก้ที่มอบให้คุณ',re:'ไม่มีรายการรอตรวจซ้ำ',mine:'ยังไม่ได้มอบงานแก้ให้ใคร',late:'ไม่มีงานเลยกำหนด',none:'ทุกรายการที่ต้องแก้มีผู้รับผิดชอบแล้ว'}[tab]||''));
   };
@@ -1104,350 +1105,6 @@
     if(!ks.length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีแบบแปลน · เพิ่มได้จาก “ระบุบนแบบแปลน” ในรายการตรวจ (ไม่บังคับ)'));
   };
 
-  /* ---------- view: company, join, billing (M11/M12/M14/M15, D-Members, D-Billing) ---------- */
-  VIEWS.company=function(){
-    var co=M.company||{};
-    mainEl.appendChild(header(co.name||'บริษัท','คนในบริษัท รหัสเข้า และการตั้งค่า',{back:'#/me'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    if(!ONLINE){pad.appendChild(el('div',{class:'qa-note info'},'โหมดออฟไลน์ใช้คนเดียวในเครื่องนี้ · บริษัท รหัสเข้า และการเพิ่มคน ใช้ได้ในโหมดออนไลน์ (เปลี่ยนได้ที่ ฉัน › ตั้งค่า)'));}
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center'},
-      el('div',null,el('b',{style:'font-size:22px;display:block'},String(co.members||1)),el('span',{style:'font-size:12px;color:var(--qa-mu)'},'คนในบริษัท')),
-      el('div',null,el('b',{style:'font-size:22px;display:block'},String(M.projects.length)),el('span',{style:'font-size:12px;color:var(--qa-mu)'},'โครงการที่คุณอยู่')),
-      el('div',null,el('b',{style:'font-size:22px;display:block'},{free:'ฟรี',team:'ทีม',org:'องค์กร',local:'เครื่องนี้'}[co.plan]||co.plan||'—'),el('span',{style:'font-size:12px;color:var(--qa-mu)'},'แพ็กเกจ'))));
-    if(ONLINE&&co.is_admin){
-      var codeBox=el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('b',null,'รหัสเข้าบริษัท'),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'คนที่ได้รหัสนี้เข้าบริษัทได้ (ยังไม่เห็นโครงการจนกว่า PM จะเพิ่ม) · ใช้ฟรีสำหรับผู้ถูกชวน'));
-      var codeEl=el('div',{style:'font-size:28px;font-weight:700;letter-spacing:.12em'},'…');codeBox.appendChild(codeEl);
-      var acts=el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'});
-      var cp=el('button',{type:'button',class:'qa-btn pri'},'คัดลอกข้อความชวน'),rt=el('button',{type:'button',class:'qa-btn'},'เปลี่ยนรหัส');
-      acts.append(cp,rt);codeBox.appendChild(acts);pad.appendChild(codeBox);
-      W.companyCode().then(function(c){codeEl.textContent=c||'—'});
-      cp.addEventListener('click',function(){var t='เข้าบริษัท '+(co.name||'')+' ใน QC App: เปิด '+location.origin+location.pathname+'?mode=online แล้วใส่รหัส '+codeEl.textContent;
-        (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){flash('คัดลอกแล้ว · วางใน LINE ได้เลย')},function(){prompt('คัดลอกข้อความนี้',t)})});
-      QCU.arm(rt,{armed:'กดอีกครั้ง: รหัสเดิมจะใช้ไม่ได้',timeoutMs:4000,onConfirm:function(){W.rotateCode().then(function(c){codeEl.textContent=c;flash('เปลี่ยนรหัสแล้ว')},function(e){flash(e.message)})}});
-      var nm=el('input',{value:co.name||'','aria-label':'ชื่อบริษัท'}),sv=el('button',{type:'button',class:'qa-btn'},'บันทึกชื่อ');
-      sv.addEventListener('click',function(){W.updateCompany({name:nm.value.trim()}).then(function(){flash('บันทึกแล้ว');reloadAll()},function(e){flash(e.message)})});
-      pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:8px'},el('label',{class:'qa-field'},el('span',null,'ชื่อบริษัท'),nm),sv));
-    }
-    pad.appendChild(group('ตั้งค่าบริษัท',[row('#/roles','shield','ยศและสิทธิ์','9 ยศสำเร็จรูป · แก้ชื่อ สี สิทธิ์ ลำดับ'),row('#/standards','flag','มาตรฐานตั้งต้น',(co.standards||[]).join(' → ')),
-      ONLINE?row('#/people','people','คนในบริษัท','ทุกคนที่เข้ามาด้วยรหัส'):null,ONLINE&&co.is_admin?row('#/audit','hist','ประวัติการเปลี่ยนสิทธิ์','ใคร เปลี่ยนอะไร เมื่อไร'):null,row('#/billing','card','แพ็กเกจ','ฟรี / ทีม / องค์กร')]));
-  };
-  VIEWS.standards=function(){
-    var co=M.company||{},list=(co.standards||['รายการประกอบแบบของโครงการ','มยผ.','วสท.']).slice();
-    mainEl.appendChild(header('มาตรฐานตั้งต้น','ใช้ตามลำดับ · บนสุดมาก่อน',{back:'#/company'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    pad.appendChild(el('div',{class:'qa-note info'},'รายการประกอบแบบของโครงการเป็นเอกสารตามสัญญา จึงมาก่อน · ถ้าไม่ได้ระบุไว้ ใช้ มยผ. สำหรับงานโครงสร้างและสถาปัตย์ และ วสท. สำหรับงานไฟฟ้าและระบบ'));
-    var box=el('div',{class:'qa-card'});pad.appendChild(box);
-    function draw(){box.textContent='';list.forEach(function(s,i){var up=el('button',{type:'button',class:'qa-ib','aria-label':'เลื่อน '+s+' ขึ้น',disabled:i===0?true:null},'↑');
-      up.addEventListener('click',function(){var t=list[i-1];list[i-1]=list[i];list[i]=t;draw()});box.appendChild(el('div',{class:'qa-row',style:'cursor:default'},el('b',{style:'width:24px'},String(i+1)),el('span',{class:'qa-rt'},el('b',null,s)),up))})}
-    draw();
-    var editable=!ONLINE||co.is_admin;
-    if(editable){var sv=el('button',{type:'button',class:'qa-btn pri'},'บันทึกลำดับ');sv.addEventListener('click',function(){(ONLINE?W.updateCompany({standards:list}):Promise.resolve(lsSJ('qc-loc-std',list))).then(function(){flash('บันทึกแล้ว');reloadAll()},function(e){flash(e.message)})});pad.appendChild(sv)}
-    else pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'แอดมินบริษัทเปลี่ยนลำดับได้'));
-  };
-  VIEWS.billing=function(){
-    var co=M.company||{};
-    mainEl.appendChild(header('แพ็กเกจ','เก็บเงินที่ระดับบริษัท · ผู้ถูกชวนใช้ฟรี',{back:'#/company'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    [['free','เริ่มต้น','ฟรี','ทีมเล็ก · ตรวจงานได้ครบ · ทำงานร่วมกันทั้งทีม'],['team','ทีม','1,490 ฿ / เดือน','หลายโครงการ · แผนงาน · ยศกำหนดเอง · LINE'],['org','องค์กร','ติดต่อ','หลายบริษัทในเครือ · รายงานผู้บริหาร · SSO']].forEach(function(p){
-      var on=co.plan===p[0];pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:4px;'+(on?'border:2px solid var(--qa-pri)':'')},el('b',{style:'font-size:17px'},p[1]+(on?' · ใช้อยู่':'')),el('span',{style:'font-size:20px;font-weight:700'},p[2]),el('span',{style:'color:var(--qa-mu)'},p[3])))});
-    pad.appendChild(el('div',{class:'qa-note warn'},'ยังไม่มีระบบชำระเงินในแอป · เปลี่ยนแพ็กเกจผ่านผู้ดูแลระบบ'));
-  };
-  VIEWS.people=function(){
-    mainEl.appendChild(header('คนในบริษัท','',{back:'#/company'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    W.people().then(function(ps){(ps||[]).forEach(function(p){pad.appendChild(el('div',{class:'qa-row qa-card',style:'cursor:default'},avatar(p.id,p.name),el('span',{class:'qa-rt'},el('b',null,p.name||p.email),el('span',null,(p.email||'')+(p.joined?'':' · ยังไม่ได้ใส่รหัสเข้า'))),el('span',{class:'qa-pill qa-p-mu'},{admin:'แอดมิน',ceo:'ผู้บริหาร',staff:'พนักงาน'}[p.org_role]||'')))});
-      if(!(ps||[]).length)pad.appendChild(el('p',{class:'qa-empty'},'ไม่มีข้อมูล (เฉพาะแอดมินและ PM เห็นรายชื่อทั้งบริษัท)'))});
-  };
-  VIEWS.join=function(){
-    mainEl.appendChild(header('เข้าบริษัท','',{back:'#/'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    var co=M.company||{};
-    if(co.joined){pad.append(el('div',{class:'qa-note ok'},'คุณอยู่ใน '+(co.name||'บริษัท')+' แล้ว'),el('p',{class:'qa-empty'},M.projects.length?'เลือกโครงการที่ต้องการตรวจได้เลย':'ยังไม่มีโครงการให้ตรวจ · ขอให้ PM หรือผู้ดูแลเพิ่มคุณเข้าโครงการ แล้วโครงการจะขึ้นเอง'));return}
-    var inp=el('input',{'aria-label':'รหัสเข้าบริษัท',placeholder:'เช่น SCC-4K7',autocapitalize:'characters',style:'font-size:24px;letter-spacing:.12em;text-align:center'});
-    var b=el('button',{type:'button',class:'qa-btn pri big'},'เข้าบริษัท');
-    b.addEventListener('click',function(){var v=inp.value.trim();if(!v)return;b.disabled=true;W.join(v).then(function(ok){b.disabled=false;if(ok){flash('เข้าบริษัทแล้ว');reloadAll()}else flash('รหัสไม่ถูกต้อง · ขอรหัสจากแอดมินของบริษัท')},function(e){b.disabled=false;flash(e.message)})});
-    pad.append(el('p',null,'ใส่รหัสเข้าบริษัทที่ได้จากแอดมิน · ใช้ฟรี'),el('label',{class:'qa-field'},el('span',null,'รหัสเข้า'),inp),b,el('p',{style:'font-size:13px;color:var(--qa-mu)'},'เข้าบริษัทแล้ว โครงการจะขึ้นเฉพาะเมื่อ PM เพิ่มคุณเข้าโครงการ'));
-  };
-
-  /* ---------- permissions catalogue (D-Roles) ---------- */
-  var PERMS=[
-    ['รายงานตรวจงาน',[['ins_view','ดูรายงานและรายการตรวจ','ทุกโซนที่เห็น'],['ins_create','สร้างรายงาน','ตรวจงานและออก PDF'],['ins_recheck','ตรวจซ้ำ','ลงผลผ่าน / ยังไม่ผ่าน'],
-      ['ins_assign','มอบหมายงานแก้','เลือกผู้แก้และวันครบกำหนด'],['ins_fix','รับงานแก้','แจ้งแก้แล้วพร้อมรูปหลังแก้'],['ins_approve','อนุมัติและลงนาม','ใบขอเท แบบฟอร์มที่ต้องอนุมัติ']]],
-    ['โซนและการคุย',[['ch_post','ส่งข้อความ','ในโซนที่เห็น'],['ch_manage','จัดการชั้น/โซน','เพิ่ม แก้ ตั้งว่าใครเห็น และประกาศ']]],
-    ['คนและโครงการ',[['mem_manage','เพิ่มคนและให้ยศ','ได้เฉพาะยศที่ต่ำกว่าตัวเอง'],['dw_upload','อัปโหลดแบบ','แบบแปลนและรุ่นแบบ'],['req_create','ขอตรวจงาน','ใบขอตรวจ'],['req_answer','รับนัด / ตอบใบขอตรวจ','']]],
-    ['แผนงาน',[['pl_edit','แก้แผนงาน','เลื่อนงาน ตั้งงานก่อน-หลัง'],['pl_baseline','อนุมัติแผนฐาน','ล็อกแผนเป็นเส้นฐานวัดความคืบหน้าและงวดงาน'],['pl_assign','มอบงานในแผน','ส่งงานประจำสัปดาห์ให้คน'],['pl_progress','รายงานความคืบหน้า','รับปาก / ติดอุปสรรค / %']]]];
-  var BASE_TH={pm:'ผู้จัดการ (PM)',foreman:'ผู้ตรวจ / โฟร์แมน',headman:'ผู้แก้งาน',viewer:'ผู้ดู'};
-
-  /* ---------- view: project members (D-ProjectMembers / M7) ---------- */
-  VIEWS.members=function(){
-    var p=M.projects.filter(function(x){return x.id===M.project})[0]||{};
-    mainEl.appendChild(header('สมาชิกโครงการ',p.name||'',{back:'#/'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    if(!ONLINE){pad.appendChild(el('div',{class:'qa-note info'},'โหมดออฟไลน์ใช้คนเดียว · เพิ่มคนเข้าโครงการและให้ยศได้ในโหมดออนไลน์'));return}
-    var mng=can('mem_manage');
-    Promise.all([W.projectPeople(),W.roles()]).then(function(r){
-      var people=r[0]||[],roles=(r[1]||[]).filter(function(x){return x.id!=='everyone'});
-      people.forEach(function(u){
-        var rr=(u.roles||[]).map(function(id){return roles.filter(function(x){return x.id===id})[0]}).filter(Boolean);
-        var line=el('div',{class:'qa-card',style:'padding:10px 12px;display:flex;flex-direction:column;gap:8px'});
-        line.appendChild(el('div',{style:'display:flex;align-items:center;gap:10px'},avatar(u.id,u.name),el('span',{class:'qa-rt',style:'flex:1;min-width:0;display:flex;flex-direction:column'},el('b',null,(u.id===myId()?'คุณ · ':'')+(u.name||u.email)),el('span',{style:'font-size:13px;color:var(--qa-mu)'},u.email||''))));
-        var chips=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});
-        rr.forEach(function(x){chips.appendChild(el('span',{class:'qa-pill qa-p-mu',style:'display:inline-flex;align-items:center;gap:6px;color:var(--qa-tx)'},el('span',{class:'qa-dotc',style:'width:10px;height:10px;flex:0 0 10px;background:'+x.color}),txt(x.name)))});
-        if(!rr.length)chips.appendChild(el('span',{class:'qa-pill qa-p-mu'},BASE_TH[u.base]||u.base));
-        line.appendChild(chips);
-        if(mng&&u.id!==myId()){var e=el('button',{type:'button',class:'qa-btn sm'},'แก้ยศ');e.addEventListener('click',function(){rolePicker(u,roles)});line.appendChild(e)}
-        pad.appendChild(line);
-      });
-      if(mng){var add=el('button',{type:'button',class:'qa-btn pri'},ic('plus',18),'เพิ่มคนในบริษัทเข้าโครงการ');add.addEventListener('click',function(){addPeople(people,roles)});pad.insertBefore(add,pad.firstChild)}
-    }).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},'โหลดรายชื่อไม่สำเร็จ: '+e.message))});
-  };
-  function rolePicker(u,roles){
-    sheet('ยศของ '+(u.name||u.email),function(box,close){
-      var sel={};(u.roles||[]).forEach(function(id){sel[id]=1});
-      box.appendChild(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'มีได้หลายยศ · สิทธิ์รวมกัน · ให้ได้เฉพาะยศที่ต่ำกว่ายศของคุณ'));
-      roles.forEach(function(r){var on=!!sel[r.id];var b=el('button',{type:'button',role:'checkbox','aria-checked':on?'true':'false',class:'qa-row qa-card'},el('span',{class:'qa-dotc',style:'background:'+r.color}),el('span',{class:'qa-rt'},el('b',null,r.name),el('span',null,BASE_TH[r.base])),ic(on?'check':'plus',20));
-        b.addEventListener('click',function(){on=!on;if(on)sel[r.id]=1;else delete sel[r.id];b.setAttribute('aria-checked',on?'true':'false');b.lastChild.replaceWith(ic(on?'check':'plus',20))});box.appendChild(b)});
-      var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึกยศ'),rm=el('button',{type:'button',class:'qa-btn danger'},'นำออกจากโครงการ');
-      sv.addEventListener('click',function(){var ids=Object.keys(sel);if(!ids.length){flash('เลือกอย่างน้อย 1 ยศ หรือกด “นำออกจากโครงการ”');return}
-        sv.disabled=true;W.setMemberRoles(null,u.id,ids).then(function(){close();flash('บันทึกยศแล้ว');reloadAll()},function(e){sv.disabled=false;flash(e.message)})});
-      QCU.arm(rm,{armed:'กดอีกครั้งเพื่อนำออก',onConfirm:function(){W.setMemberRoles(null,u.id,[]).then(function(){close();flash('นำออกแล้ว');reloadAll()},function(e){flash(e.message)})}});
-      box.append(sv,rm);
-    });
-  }
-  function addPeople(already,roles){
-    sheet('เพิ่มคนเข้าโครงการ',function(box,close){
-      var have={};already.forEach(function(u){have[u.id]=1});
-      var q=el('input',{type:'search','aria-label':'ค้นหาคนในบริษัท',placeholder:'ชื่อหรืออีเมล',style:'min-height:48px;padding:0 12px;border-radius:8px;border:1px solid #C9D2DC'});
-      var role=el('select',{'aria-label':'ยศในโครงการ',style:'min-height:48px;border-radius:8px;border:1px solid #C9D2DC;padding:0 10px'});
-      roles.forEach(function(r){role.appendChild(el('option',{value:r.id},r.name))});role.value='qc';
-      var list=el('div',{class:'qa-card'});box.append(q,el('label',{class:'qa-field'},el('span',null,'ยศที่จะให้'),role),list);
-      var picked={};
-      W.people().then(function(ps){
-        function draw(){list.textContent='';var v=q.value.trim().toLowerCase();
-          (ps||[]).filter(function(p){return !have[p.id]&&(!v||((p.name||'')+(p.email||'')).toLowerCase().indexOf(v)>=0)}).forEach(function(p){
-            var on=!!picked[p.id],b=el('button',{type:'button',role:'checkbox','aria-checked':on?'true':'false',class:'qa-row'},avatar(p.id,p.name),el('span',{class:'qa-rt'},el('b',null,p.name||p.email),el('span',null,p.email||'')),ic(on?'check':'plus',20));
-            b.addEventListener('click',function(){if(picked[p.id])delete picked[p.id];else picked[p.id]=1;draw()});list.appendChild(b)});
-          if(!list.children.length)list.appendChild(el('p',{class:'qa-empty'},'ไม่พบ · คนนอกบริษัทต้องเข้าบริษัทด้วยรหัสก่อน'))}
-        q.addEventListener('input',draw);draw();
-      });
-      var go_=el('button',{type:'button',class:'qa-btn pri big'},'เพิ่มเข้าโครงการ');
-      go_.addEventListener('click',function(){var ids=Object.keys(picked);if(!ids.length)return;go_.disabled=true;
-        Promise.all(ids.map(function(u){return W.setMemberRoles(null,u,[role.value])})).then(function(){close();flash('เพิ่ม '+ids.length+' คนแล้ว');reloadAll()},function(e){go_.disabled=false;flash(e.message)})});
-      box.appendChild(go_);
-    });
-  }
-
-  /* ---------- view: roles & permissions (D-Roles, Discord-style) ---------- */
-  VIEWS.roles=function(sel){
-    mainEl.appendChild(header('ยศและสิทธิ์','ใช้ทั้งบริษัท · ให้ยศรายโครงการได้',{back:'#/company'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    var admin=!ONLINE||(!M.legacy&&M.company&&M.company.is_admin);
-    W.roles().then(function(rs){
-      rs=(rs&&rs.length?rs:BUILTIN).slice().sort(function(a,b){return b.position-a.position});
-      if(M.legacy)pad.appendChild(el('div',{class:'qa-note warn'},'ตอนนี้ใช้สิทธิ์ตามบทบาท PM / โฟร์แมน / เฮดแมน · การแก้ยศเองยังไม่เปิดใช้ (แจ้งผู้ดูแลระบบ)'));
-      if(!sel){
-        pad.appendChild(el('div',{class:'qa-note info'},'ยศบนกว่า = อาวุโสกว่า · จัดการได้เฉพาะยศที่ต่ำกว่าตัวเอง · สิทธิ์ของคนที่มีหลายยศรวมกัน · ยศเจ้าของล็อกไว้เพื่อไม่ให้บริษัทถูกล็อกออก'));
-        rs.forEach(function(r){var a=el('a',{class:'qa-row qa-card',href:'#/roles/'+encodeURIComponent(r.id)},el('span',{class:'qa-dotc',style:'background:'+r.color}),el('span',{class:'qa-rt'},el('b',null,r.name),el('span',null,BASE_TH[r.base]+' · '+(r.perms.indexOf('*')>=0?'ทุกสิทธิ์':r.perms.length+' สิทธิ์'))),ic('chev',20));pad.appendChild(a)});
-        if(admin){var nb=el('button',{type:'button',class:'qa-btn pri'},ic('plus',18),'สร้างยศใหม่');nb.addEventListener('click',function(){W.saveRole({name:'ยศใหม่',color:'#5B6B7F',position:20,base:'viewer',perms:['ins_view']}).then(function(r){go('#/roles/'+encodeURIComponent(r[0].id))},function(e){flash(e.message)})});pad.insertBefore(nb,pad.children[1])}
-        return;
-      }
-      var r=rs.filter(function(x){return x.id===sel})[0];if(!r){pad.appendChild(el('p',{class:'qa-empty'},'ไม่พบยศนี้'));return}
-      var locked=r.id==='owner'||!admin,draft=JSON.parse(JSON.stringify(r));
-      var nm=el('input',{value:r.name,'aria-label':'ชื่อยศ',disabled:locked||r.builtin&&r.id==='everyone'?true:null}),co=el('input',{type:'color',value:r.color,'aria-label':'สียศ',disabled:locked?true:null,style:'width:64px;padding:0'});
-      var base=el('select',{'aria-label':'ระดับสิทธิ์หลัก',disabled:locked||r.builtin?true:null});Object.keys(BASE_TH).forEach(function(k){base.appendChild(el('option',{value:k},BASE_TH[k]))});base.value=r.base;
-      var pos=el('input',{type:'number',value:String(r.position),min:'1',max:'95','aria-label':'ลำดับ (สูง = อาวุโส)',disabled:locked||r.builtin?true:null});
-      pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end'},el('label',{class:'qa-field'},el('span',null,'ชื่อยศ'),nm),el('label',{class:'qa-field'},el('span',null,'สี'),co),
-        el('label',{class:'qa-field'},el('span',null,'ระดับสิทธิ์หลัก'),base),el('label',{class:'qa-field'},el('span',null,'ลำดับ'),pos)));
-      if(locked&&r.id==='owner')pad.appendChild(el('div',{class:'qa-note warn'},'ยศเจ้าของล็อกไว้ทุกสิทธิ์ เพื่อไม่ให้บริษัทถูกล็อกออก'));
-      var all=draft.perms.indexOf('*')>=0;
-      PERMS.forEach(function(g){var box=el('div',{class:'qa-card',style:'padding:4px 14px'});box.appendChild(el('div',{class:'qa-sec',style:'padding-left:0'},el('span',null,g[0])));
-        g[1].forEach(function(p){var on=all||draft.perms.indexOf(p[0])>=0;var sw=el('button',{type:'button',role:'switch',class:'qa-sw','aria-checked':on?'true':'false','aria-label':p[1],disabled:locked||all?true:null});
-          sw.addEventListener('click',function(){var i=draft.perms.indexOf(p[0]);if(i>=0)draft.perms.splice(i,1);else draft.perms.push(p[0]);sw.setAttribute('aria-checked',i>=0?'false':'true')});
-          box.appendChild(el('div',{class:'qa-perm'},el('div',null,el('b',null,p[1]),p[2]?el('span',null,p[2]):null),sw))});
-        pad.appendChild(box)});
-      var acts=el('div',{class:'qa-actions'});
-      var pv=el('button',{type:'button',class:'qa-btn'},'ดูแอปในฐานะยศนี้');pv.addEventListener('click',function(){M.preview={name:draft.name,perms:draft.perms.slice()};flash('กำลังดูในฐานะ '+draft.name+' · กด “กลับเป็นตัวเอง” ด้านบนเพื่อเลิกดู');go('#/')});acts.appendChild(pv);
-      if(!locked){var sv=el('button',{type:'button',class:'qa-btn pri'},'บันทึก');sv.addEventListener('click',function(){
-          draft.name=nm.value.trim()||draft.name;draft.color=co.value;draft.base=base.value;draft.position=Math.max(1,Math.min(95,+pos.value||draft.position));
-          W.saveRole({id:draft.id,name:draft.name,color:draft.color,position:draft.position,base:draft.base,perms:draft.perms,builtin:draft.builtin}).then(function(){flash('บันทึกยศแล้ว · บันทึกในประวัติแล้ว');go('#/roles')},function(e){flash(e.message)})});acts.appendChild(sv);
-        if(!r.builtin){var dl=el('button',{type:'button',class:'qa-btn danger'},'ลบยศ');QCU.arm(dl,{armed:'กดอีกครั้งเพื่อลบ',onConfirm:function(){W.deleteRole(r.id).then(function(){go('#/roles')},function(e){flash(e.message)})}});acts.appendChild(dl)}}
-      pad.appendChild(acts);
-    });
-  };
-  VIEWS.audit=function(){
-    mainEl.appendChild(header('ประวัติการเปลี่ยนสิทธิ์','ใคร เปลี่ยนอะไร เมื่อไร',{back:'#/company'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    if(!ONLINE||!W.audit){pad.appendChild(el('p',{class:'qa-empty'},'ใช้ได้ในโหมดออนไลน์'));return}
-    var A={insert_role:'สร้างยศ',update_role:'แก้ยศ',delete_role:'ลบยศ',set_roles:'ให้ยศ',remove_member:'นำออกจากโครงการ',approve_baseline:'อนุมัติแผนฐาน'};
-    W.audit().then(function(rows){(rows||[]).forEach(function(r){var d=r.detail||{};var what=A[r.action]||r.action;
-      var det=r.action==='set_roles'?(d.roles||[]).join(', '):r.action==='update_role'&&d.after?(d.after.name||''):'';
-      pad.appendChild(el('div',{class:'qa-ev'},el('span',{class:'dot'}),el('div',null,el('b',null,W.nameOf(r.actor)),txt(' '+what+' '+(r.action==='set_roles'||r.action==='remove_member'?W.nameOf(r.target):'')+(det?' · '+det:'')),el('span',{style:'margin-left:6px;font-size:12px'},fmtDay(r.at)+' '+fmtTime(r.at)))))});
-      if(!(rows||[]).length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีการเปลี่ยนแปลง'))},function(e){pad.appendChild(el('p',{class:'qa-empty'},e.message))});
-  };
-
-  /* ---------- view: channel settings (D-ChannelSettings / M9) ---------- */
-  VIEWS.cs=function(chId){
-    var c=chById(chId);if(!c){mainEl.appendChild(el('p',{class:'qa-empty'},'ไม่พบโซนนี้'));return}
-    mainEl.appendChild(header('ตั้งค่า #'+c.name,'ใครเห็น ใครโพสต์ได้',{back:'#/c/'+encodeURIComponent(chId)}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    var nm=el('input',{value:c.name,'aria-label':'ชื่อชั้นหรือโซน'}),cat=el('input',{value:c.category||'','aria-label':'หมวด',list:'qa-cats'}),ref=el('input',{value:c.standard_ref||'','aria-label':'มาตรฐานอ้างอิง',placeholder:'เช่น มยผ. 1103'});
-    var dl=el('datalist',{id:'qa-cats'});['โซนงาน','โครงสร้าง','สถาปัตย์','ไฟฟ้า','สุขาภิบาล','ป้องกันอัคคีภัย'].forEach(function(x){dl.appendChild(el('option',{value:x}))});
-    var hold=c.hold||'';var tri=el('div',{class:'qa-tri',role:'radiogroup','aria-label':'ชนิดจุดตรวจ'});
-    [['','ปกติ'],['W','W เชิญตรวจ'],['H','H หยุดตรวจ']].forEach(function(h){var b=el('button',{type:'button',role:'radio','aria-checked':hold===h[0]?'true':'false'},h[1]);b.addEventListener('click',function(){hold=h[0];tri.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false')})});tri.appendChild(b)});
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('label',{class:'qa-field'},el('span',null,'ชื่อชั้นหรือโซน'),nm),el('label',{class:'qa-field'},el('span',null,'หมวด'),cat,dl),
-      el('label',{class:'qa-field'},el('span',null,'มาตรฐานอ้างอิง'),ref),el('div',{class:'qa-field'},el('span',null,'จุดตรวจ'),tri),
-      el('p',{style:'margin:0;font-size:12px;color:var(--qa-mu)'},'H = ห้ามทำขั้นต่อไปจนกว่าจะตรวจผ่าน (ผูกกับแผนงาน) · W = แจ้งผู้ตรวจ ถ้าไม่มาตามนัดทำต่อได้')));
-    var rows=[];
-    if(ONLINE&&!c.virtual){
-      var acc=el('div',{class:'qa-card',style:'padding:6px 14px'});acc.appendChild(el('div',{class:'qa-sec',style:'padding-left:0'},el('span',null,'ใครเห็นและพิมพ์ในโซนนี้ได้ · อนุญาต / ตามยศ / ห้าม')));pad.appendChild(acc);
-      Promise.all([W.roles(),W.access(chId)]).then(function(r){var rs=(r[0]||[]).filter(function(x){return x.id!=='owner'&&x.id!=='admin'}),cur={};(r[1]||[]).forEach(function(a){cur[a.role_id]=a});
-        rs.forEach(function(role){var a=cur[role.id]||{see:'inherit',post:'inherit'},o={role_id:role.id,channel_id:chId,see:a.see,post:a.post};rows.push(o);
-          function tri3(k,lbl){var t=el('div',{class:'qa-tri',role:'radiogroup','aria-label':lbl+' '+role.name});[['allow','อนุญาต'],['inherit','ตามยศ'],['deny','ห้าม']].forEach(function(v){var b=el('button',{type:'button',role:'radio','aria-checked':o[k]===v[0]?'true':'false'},v[1]);b.addEventListener('click',function(){o[k]=v[0];t.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false')})});t.appendChild(b)});return t}
-          acc.appendChild(el('div',{style:'padding:8px 0;border-top:1px solid var(--qa-bd);display:flex;flex-direction:column;gap:6px'},el('b',null,el('span',{class:'qa-dotc',style:'background:'+role.color+';margin-right:6px'}),txt(role.name)),
-            el('div',{style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center'},el('span',{style:'width:56px;font-size:13px'},'เห็น'),tri3('see','ใครเห็น')),el('div',{style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center'},el('span',{style:'width:56px;font-size:13px'},'โพสต์'),tri3('post','ใครโพสต์'))))})});
-    }
-    var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึก');
-    sv.addEventListener('click',function(){sv.disabled=true;var rename=nm.value.trim()&&nm.value.trim()!==c.name;
-      saveCh({id:M.legacy?undefined:c.id,project_id:c.project_id,name:nm.value.trim()||c.name,category:cat.value.trim()||'โซนงาน',kind:c.kind,hold:hold||null,standard_ref:ref.value.trim(),position:c.position||0},c.name)
-        .then(function(r){return rows.length?W.setAccess(rows).then(function(){return r}):r}).then(function(r){
-          flash('บันทึกแล้ว');var nm_=nm.value.trim()||c.name;
-          var nid=ONLINE&&!M.legacy?chId:(M.legacy?'Z:'+nm_:(r&&r[0]&&r[0].id)||chId);
-          return reloadChannels().then(function(){if(rename&&ONLINE)syncZones();return nid});
-        }).then(function(nid){go('#/c/'+encodeURIComponent(nid))},function(e){sv.disabled=false;flash(e.message)})});
-    pad.appendChild(sv);
-  };
-
-  /* ---------- view: new project (M6 / D-NewProject): channels from floors, forms by work category ---------- */
-  /* review 3.3: ready-made starting points. Zones as before; the plan gets one group per zone with the usual
-     sequence, categories and hold points (concrete waits for the rebar inspection of that zone). Durations are
-     working days to adjust; the PM edits everything afterwards. */
-  var TEMPLATES=[
-    {id:'bldg',name:'อาคาร คสล. หลายชั้น',floors:5,base:true,roof:true,note:'ฐานราก · ต่อชั้น: เสา คาน-พื้น (รอตรวจเหล็กก่อนเท) ก่อฉาบ งานระบบ · หลังคา'},
-    {id:'house',name:'บ้านพักอาศัย 1–2 ชั้น',floors:2,base:true,roof:true,note:'ฐานราก · โครงสร้างต่อชั้น · ก่อฉาบ · หลังคา · งานระบบและสถาปัตย์'},
-    {id:'shed',name:'โรงงาน / โกดัง ชั้นเดียว',floors:1,base:true,roof:true,note:'ฐานราก · พื้นและเสา · โครงหลังคาเหล็ก · มุงหลังคาและผนัง · งานระบบ'},
-    {id:'none',name:'ว่าง (สร้างแผนเอง)',floors:null,note:'มีแค่ชั้นและโซน ไม่สร้างแผนงานให้'}];
-  function tplTasks(id,zones){var out=[];
-    function g(zone,list){out.push({zone:zone,list:list})}
-    zones.forEach(function(z){
-      if(z==='ฐานราก')g(z,[['งานดิน / เสาเข็ม','งานดิน / ฐานราก',8],['ตรวจเหล็กฐานราก / คานคอดิน','เหล็กเสริม',2,'insp'],['เทคอนกรีตฐานราก / คานคอดิน','คอนกรีต',4,'hold']]);
-      else if(z==='หลังคา')g(z,id==='shed'?[['โครงหลังคาเหล็ก','งานโครงสร้างเหล็ก',10],['ตรวจรอยเชื่อม / สลักเกลียว','งานโครงสร้างเหล็ก',2,'insp'],['มุงหลังคาและผนัง','งานหลังคา',8,'hold']]:
-        [['โครงหลังคา','งานหลังคา',6],['ตรวจโครงหลังคา','งานหลังคา',1,'insp'],['มุงหลังคา','งานหลังคา',5,'hold']]);
-      else if(id==='shed')g(z,[['เสาและผนังรับแรง','คอนกรีต',8],['ตรวจเหล็กพื้น','เหล็กเสริม',2,'insp'],['เทพื้นโรงงาน','คอนกรีต',5,'hold'],['งานระบบไฟฟ้า / ประปา','งานไฟฟ้า',10]]);
-      else g(z,[['แบบหล่อและเหล็กเสา','เหล็กเสริม',3],['เทคอนกรีตเสา','คอนกรีต',1],['แบบหล่อ / นั่งร้าน คาน-พื้น','แบบหล่อ / นั่งร้าน',4],['ตรวจเหล็กคาน-พื้น','เหล็กเสริม',2,'insp'],
-        ['เทคอนกรีตคาน-พื้น','คอนกรีต',1,'hold'],['ก่ออิฐ / ฉาบ','งานก่ออิฐ / ฉาบ',id==='house'?8:10],['งานระบบไฟฟ้า / สุขาภิบาล','งานไฟฟ้า',id==='house'?6:8]]);
-    });
-    if(id==='house')out.push({zone:null,group:'งานสถาปัตย์และส่งมอบ',list:[['ฝ้า / พื้น / สี','งานสถาปัตย์ / อื่นๆ',12],['ตรวจรับงานก่อนส่งมอบ','งานสถาปัตย์ / อื่นๆ',2,'insp']]});
-    return out}
-  /* turn a template into plan rows: one summary per zone, tasks linked finish-to-start, each zone after the previous one's structure */
-  function tplRows(id,zones,chOf){var rows=[],pos=10,prevStruct=null,groups=tplTasks(id,zones);
-    function nid(){return uid('pt_')}
-    groups.forEach(function(gp){var c=gp.zone?chOf(gp.zone):null;rows.push({id:nid(),name:gp.group||gp.zone,lvl:0,dur:1,position:pos,preds:[],pct:0,weight:0,cons:{type:'ASAP'},channel_id:c?c.id:null});pos+=10;
-      var prev=null,struct=null;
-      gp.list.forEach(function(t){var r={id:nid(),name:t[0],lvl:1,dur:t[2],position:pos,pct:0,weight:0,cons:{type:'ASAP'},channel_id:c?c.id:null,hold_channel_id:t[3]==='hold'&&c?c.id:null,
-          preds:[],det:{cat:t[1],auto:t[3]==='insp'?'insp':''}};pos+=10;
-        var p=prev||(struct===null&&prevStruct?prevStruct:null);if(p)r.preds.push({id:p,type:'FS',lag:0});
-        r.preds=r.preds.concat(detOf(r)?[{$d:detOf(r)}]:[]);delete r.det;
-        if(/เท|มุง/.test(t[0])&&struct===null)struct=r.id;prev=r.id;rows.push(r)});
-      if(struct)prevStruct=struct});
-    return rows}
-  /* after the project is created: when its zones exist, add the starter plan once (by someone who may edit the plan) */
-  function tplPending(){var p=lsJ('qa-newproj-plan',null);if(!p||p.id!==M.project||M.chProject!==M.project||!can('pl_edit'))return;
-    var zs=M.channels.filter(function(c){return c.kind==='zone'});if(!zs.length)return;
-    try{localStorage.removeItem('qa-newproj-plan')}catch(e){}
-    var chOf=function(n){return zs.filter(function(c){return c.name===n})[0]||null};
-    W.plan().then(function(ex){if((ex||[]).filter(function(t){return String(t.id).indexOf('pcal_')!==0}).length)return;
-      saveRows(tplRows(p.tpl,p.zones,chOf)).then(function(){flash('สร้างแผนงานเริ่มต้นจากแม่แบบแล้ว · ปรับวันและระยะเวลาได้ที่ “แผนงาน”');if(route.name==='plan'||route.name==='overview')render()},function(e){flash('สร้างแผนจากแม่แบบไม่สำเร็จ: '+e.message)})}).catch(function(){})}
-  /* review 3.4: help by role — short, step by step, for PM / QC engineer / contractor; opens on the reader's own role */
-  var HELP={
-    pm:{name:'PM / ผู้จัดการโครงการ',steps:[
-      ['ตั้งโครงการ','สร้างโครงการจากแม่แบบ แล้วตรวจชั้น/โซนและแผนงานเริ่มต้น ปรับวันและระยะเวลาให้ตรงงานจริง'],
-      ['เชิญทีม','“ฉัน” → สมาชิกโครงการ → เพิ่มคนด้วยอีเมล เลือกยศ (วิศวกร QC, หัวหน้างาน, ผู้รับเหมา)'],
-      ['ล็อกแผนฐาน','เมื่อแผนพร้อม กด “อนุมัติแผนฐาน” · กราฟ S-curve และ “เร็ว/ช้ากว่าแผน” จะวัดกับแผนที่ล็อกไว้'],
-      ['ติดตามทุกเช้า','“ภาพรวมโครงการ” ดูจุดค้าง เลยกำหนด และความคืบหน้าเทียบแผนฐาน · แตะโซนเพื่อดูรายละเอียด'],
-      ['จุดหยุดตรวจ','งานที่ต้องตรวจก่อนทำต่อ ตั้ง “ต้องรอจุดหยุดตรวจ” ในงานของแผน หรือให้ทีมส่งใบขอตรวจแบบ H ผูกกับงาน · ตรวจผ่านแล้วงานปลดล็อกเอง']]},
-    qc:{name:'วิศวกร QC / ผู้ตรวจ',steps:[
-      ['ส่งรายงานตรวจ','เปิดโซน → “ส่งรายงานในโซนนี้” หรือเลือก “งานจากแผนงาน” ที่หัวรายงาน · หมวดและโซนใส่ให้เอง'],
-      ['บันทึกผล','แตะ ผ่าน / ต้องแก้ / ไม่ผ่าน · ใส่ค่าที่วัดและเกณฑ์ ระบบตัดสินผลให้ · ถ่ายรูปก่อนแก้'],
-      ['มอบงานแก้','รายการที่ไม่ผ่าน มอบให้ผู้รับเหมาพร้อมกำหนดวัน · คุยกันในจุดตรวจนั้นได้เลย'],
-      ['ตรวจซ้ำ','“งานของฉัน” → รอตรวจซ้ำ · ผู้แก้ปิดงานเองไม่ได้ ต้องให้ผู้ตรวจยืนยัน'],
-      ['ลงนาม','ตั้งชื่อและเลขใบอนุญาตไว้ใน “ตั้งค่า” ครั้งเดียว ใส่ในช่องผู้ตรวจของทุกฉบับให้เอง']]},
-    ct:{name:'ผู้รับเหมา / หัวหน้างาน',steps:[
-      ['ดูงานที่ต้องแก้','“งานของฉัน” → ฉันต้องแก้ · แตะรายการเพื่อดูรูป ตำแหน่ง และกำหนดวัน'],
-      ['แก้แล้วส่งตรวจ','ถ่ายรูปหลังแก้ แล้วกด “แจ้งแก้แล้ว” · ผู้ตรวจจะได้รับแจ้งให้ตรวจซ้ำ'],
-      ['ขอตรวจก่อนทำต่อ','งานที่เป็นจุดหยุดตรวจ ส่ง “ใบขอตรวจ” นัดวันเวลา · ผ่านแล้วเริ่มงานถัดไปได้'],
-      ['อัปเดตความคืบหน้า','ถ้ามีสิทธิ์ แตะงานในแผนเพื่อใส่ % เสร็จและวันจริงได้จากมือถือ'],
-      ['ไม่มีสัญญาณ','บันทึกได้ตามปกติ แอปส่งให้เองเมื่อมีสัญญาณ · ดูสถานะที่แถบบนสุด']]}};
-  function myHelpRole(){return can('mem_manage')||can('pl_baseline')?'pm':can('ins_create')||can('ins_recheck')?'qc':'ct'}
-  /* install as an app (phone, tablet, Windows, Mac, Linux): one tap where the browser allows, otherwise the steps for this device */
-  function platform(){var u=navigator.userAgent||'',p=navigator.platform||'';
-    if(/iphone|ipad|ipod/i.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))return 'ios';if(/android/i.test(u))return 'android';
-    if(/Mac/i.test(p)||/Macintosh/.test(u))return 'mac';if(/Win/i.test(p))return 'win';return 'other'}
-  var INSTALL={
-    android:['Android (Chrome)',['เปิดลิงก์นี้ใน Chrome','แตะเมนู ⋮ มุมขวาบน → “ติดตั้งแอป” (หรือ “เพิ่มลงในหน้าจอหลัก”)','ไอคอนจะอยู่บนหน้าจอ เปิดได้เหมือนแอปทั่วไป']],
-    ios:['iPhone / iPad (Safari)',['เปิดลิงก์นี้ใน Safari (ไม่ใช่ในแอป LINE)','แตะปุ่มแชร์ (สี่เหลี่ยมมีลูกศรชี้ขึ้น)','เลือก “เพิ่มไปยังหน้าจอโฮม” แล้วแตะ “เพิ่ม”']],
-    mac:['Mac',['Safari (macOS 14 ขึ้นไป): เมนู ไฟล์ → “เพิ่มไปยัง Dock”','Chrome / Edge: กดไอคอนติดตั้ง (จอมีลูกศร) ท้ายช่องที่อยู่ หรือเมนู ⋮ → “ติดตั้ง…”','แอปจะอยู่ใน Dock และ Launchpad']],
-    win:['Windows (Chrome / Edge)',['กดไอคอนติดตั้ง (จอมีลูกศร) ท้ายช่องที่อยู่','หรือเมนู ⋮ / … → “แอป” → “ติดตั้งไซต์นี้เป็นแอป”','แอปจะอยู่ในเมนู Start และปักไว้ที่แถบงานได้']],
-    other:['คอมพิวเตอร์อื่น (Chrome / Edge)',['กดไอคอนติดตั้งท้ายช่องที่อยู่ หรือเมนู → “ติดตั้ง…”']]};
-  VIEWS.install=function(){
-    stSet('install');
-    var I=window.__qcInstall,beta=/\/beta\//.test(location.pathname);
-    mainEl.appendChild(header('ติดตั้งเป็นแอป'+(beta?' (รุ่นทดสอบ)':''),'ใช้ได้ทั้งมือถือ แท็บเล็ต Windows และ Mac · เปิดเร็ว ใช้ออฟไลน์ได้',{back:'#/me'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    if(I&&I.standalone()){pad.appendChild(el('div',{class:'qa-note ok'},'เครื่องนี้ติดตั้งแอปแล้ว และกำลังเปิดในแอป'));}
-    else if(I&&I.inApp()){pad.appendChild(el('div',{class:'qa-note warn'},'เปิดอยู่ในแอป LINE/Facebook ซึ่งติดตั้งไม่ได้ · คัดลอกลิงก์แล้วเปิดใน Safari หรือ Chrome'));}
-    else if(I&&I.ready()){var b=el('button',{type:'button',class:'qa-btn pri big'},'ติดตั้งแอปบนเครื่องนี้');b.addEventListener('click',function(){I.prompt().then(function(r){if(r==='accepted')flash('ติดตั้งแล้ว · เปิดได้จากไอคอนบนหน้าจอ');render()})});pad.appendChild(b)}
-    if(beta)pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'รุ่นทดสอบติดตั้งแยกจากแอปหลัก (ไอคอนมีป้าย “ทดสอบ”) · ติดตั้งทั้งสองแบบพร้อมกันได้'));
-    var me=platform(),order=[me].concat(Object.keys(INSTALL).filter(function(k){return k!==me&&k!=='other'}));
-    order.forEach(function(k,i){var x=INSTALL[k],ol=el('ol',{class:'qa-help'});x[1].forEach(function(t){ol.appendChild(el('li',null,el('span',{style:'color:var(--qa-tx)'},t)))});
-      var c=el('details',{class:'qa-card',style:'padding:12px 16px',open:i===0?true:null},el('summary',{style:'min-height:40px;display:flex;align-items:center;font-weight:600;cursor:pointer'},x[0]+(i===0?' · เครื่องนี้':'')),ol);pad.appendChild(c)});
-    var u=location.href.split('#')[0],cp=el('button',{type:'button',class:'qa-btn'},'คัดลอกลิงก์ไปเปิดในเครื่องอื่น');
-    cp.addEventListener('click',function(){(navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(u):Promise.reject()).then(function(){flash('คัดลอกลิงก์แล้ว')},function(){window.prompt('คัดลอกลิงก์นี้',u)})});
-    pad.appendChild(el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},cp,navigator.share?(function(){var sh=el('button',{type:'button',class:'qa-btn'},'แชร์ลิงก์');sh.addEventListener('click',function(){navigator.share({title:document.title,url:u}).catch(function(){})});return sh})():null));
-  };
-  window.addEventListener('qc-install',function(){if(route&&route.name==='install')render()});
-  VIEWS.help=function(r){
-    r=HELP[r]?r:myHelpRole();
-    mainEl.appendChild(header('ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อ่านจบใน 2 นาที',{back:'#/me'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    var tl=el('div',{class:'qa-chips',role:'tablist','aria-label':'บทบาท',style:'flex-wrap:wrap;overflow:visible;margin-bottom:10px'});Object.keys(HELP).forEach(function(k){tl.appendChild(el('a',{role:'tab',class:'qa-chip',href:'#/help/'+k,'aria-selected':k===r?'true':'false'},HELP[k].name))});pad.appendChild(tl);
-    var ol=el('ol',{class:'qa-help'});HELP[r].steps.forEach(function(x){ol.appendChild(el('li',null,el('b',null,x[0]),el('span',null,x[1])))});
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 16px'},ol));
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 16px;display:flex;flex-direction:column;gap:8px'},el('b',null,'ติดตั้งและอนุญาต'),
-      el('span',{style:'font-size:14px;color:var(--qa-mu)'},'ติดตั้งแอปลงหน้าจอ อนุญาตกล้องและการแจ้งเตือน'),el('a',{href:'#/welcome',class:'qa-btn'},'เปิดหน้าตั้งค่าเริ่มต้น')));
-    try{localStorage.removeItem(startKey('hide'))}catch(e){}
-  };
-  VIEWS.newproject=function(){
-    mainEl.appendChild(header('สร้างโครงการ','ใส่จำนวนชั้น แล้วแอปแบ่งชั้นให้',{back:'#/'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    if(ONLINE&&!(M.me&&M.me.org_role==='admin')){pad.appendChild(el('div',{class:'qa-note info'},'สร้างโครงการได้เฉพาะแอดมินบริษัท · ขอให้แอดมินสร้าง แล้วเพิ่มคุณเป็น PM'));return}
-    var name=el('input',{'aria-label':'ชื่อโครงการ',placeholder:'เช่น อาคารพักอาศัย 8 ชั้น'}),site=el('input',{'aria-label':'สถานที่',placeholder:'เช่น บางนา'});
-    var floors=el('input',{type:'number',min:'0',max:'80',value:'5','aria-label':'จำนวนชั้น'}),base=el('input',{type:'checkbox',checked:true,id:'qa-np-b'}),roof=el('input',{type:'checkbox',checked:true,id:'qa-np-r'});
-    var prev=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});
-    var tpl=el('select',{'aria-label':'แม่แบบแผนงาน'});TEMPLATES.forEach(function(t){tpl.appendChild(el('option',{value:t.id},t.name))});tpl.value='bldg';
-    var tplHelp=el('span',{style:'font-size:13px;color:var(--qa-mu)'});function tplNote(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];tplHelp.textContent=t.note}
-    tpl.addEventListener('change',function(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];if(t.floors!=null){floors.value=t.floors;base.checked=t.base;roof.checked=t.roof}tplNote();draw()});tplNote();
-    function zones(){var z=[];if(base.checked)z.push('ฐานราก');for(var i=1;i<=Math.min(80,+floors.value||0);i++)z.push('ชั้น '+i);if(roof.checked)z.push('หลังคา');return z}
-    function draw(){prev.textContent='';zones().forEach(function(z){prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'#'+z))});prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'! ประกาศ'))}
-    [floors,base,roof].forEach(function(i){i.addEventListener('input',draw);i.addEventListener('change',draw)});draw();
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('label',{class:'qa-field'},el('span',null,'ชื่อโครงการ'),name),el('label',{class:'qa-field'},el('span',null,'สถานที่'),site),
-      el('label',{class:'qa-field'},el('span',null,'จำนวนชั้น'),floors),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},base,txt('มีฐานราก')),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},roof,txt('มีหลังคา')),
-      el('label',{class:'qa-field'},el('span',null,'เริ่มจากแม่แบบ'),tpl,tplHelp),
-      el('div',{class:'qa-field'},el('span',null,'ชั้นและโซนที่จะมี'),prev)));
-    pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'เพิ่มหรือแก้ชั้นและโซนภายหลังได้ · แบบฟอร์มตรวจงานทุกแบบใช้ได้ทุกโครงการ'));
-    var go_=el('button',{type:'button',class:'qa-btn pri big'},'สร้างโครงการ');
-    go_.addEventListener('click',function(){var n=name.value.trim();if(!n){name.focus();return}go_.disabled=true;var z=zones();
-      try{localStorage.setItem('qc-zones:'+n,JSON.stringify(z))}catch(e){}
-      W.createProject(n,site.value.trim()).then(function(r){
-        if(tpl.value!=='none'&&r&&r.id)lsSJ('qa-newproj-plan',{id:r.id,tpl:tpl.value,zones:z});   /* starter plan is made once the project's zones exist */
-        if(!ONLINE){W.switchProject(r.id);flash('สร้างโครงการแล้ว');go('#/');return}
-        /* online: zones on the project, then the PM opens it (channels are made on first visit) */
-        var api=window.__qcOnline;var pid=r&&r.id;
-        flash('สร้างโครงการแล้ว · เพิ่มคนเข้าโครงการได้ที่ “สมาชิก”');
-        lsSJ('qa-newproj-zones',{id:pid,zones:z});setTimeout(function(){W.switchProject(pid)},600);
-      },function(e){go_.disabled=false;flash('สร้างไม่สำเร็จ: '+e.message)})});
-    pad.appendChild(go_);
-  };
-
   /* ---------- view: overview (M39 / D-Overview) ---------- */
   VIEWS.overview=function(){
     mainEl.appendChild(header('ภาพรวมโครงการ','อัปเดต '+fmtTime(new Date().toISOString()),{back:'#/'}));
@@ -1480,11 +1137,15 @@
   /* context handed to the feature modules (pwa-app-*.js): helpers by reference, shared state through getters */
   var A={el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,sheet:sheet,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,
     chById:chById,statusOf:statusOf,scroller:scroller,repStats:repStats,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,
-    header:header,blankRow:blankRow,VIEWS:VIEWS};
+    header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,avatar:avatar,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,
+    row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid};
   Object.defineProperties(A,{W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},
     ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}}});
-  if(!window.QAplan){try{console.error('pwa-app-plan.js not loaded')}catch(e){}return}
+  if(!window.QAplan||!window.QAadmin){try{console.error('pwa-app-plan.js / pwa-app-admin.js not loaded')}catch(e){}return}
   var plan_=window.QAplan(A),actualPct=plan_.actualPct,detOf=plan_.detOf,heldBy=plan_.heldBy,linkedReports=plan_.linkedReports,planAuto=plan_.planAuto,planAutoSoon=plan_.planAutoSoon,planData=plan_.planData,planMode=plan_.planMode,planTasksMine=plan_.planTasksMine,plannedPct=plan_.plannedPct,progressCard=plan_.progressCard,refName=plan_.refName,saveRows=plan_.saveRows,taskInfo=plan_.taskInfo;
+  A.detOf=detOf;A.saveRows=saveRows;   /* from the plan module, for the admin module */
+  /* Admin and setup views: company, members, roles, channel settings, new project (templates), help by role, install: in pwa-app-admin.js */
+  var admin_=window.QAadmin(A),tplPending=admin_.tplPending;
   /* ---------- welcome / first run (M33) ---------- */
   VIEWS.welcome=function(){
     mainEl.appendChild(header('เริ่มใช้งาน','',{back:'#/me'}));
@@ -1557,9 +1218,10 @@
   /* the open message feed can update on its own while the composer has focus (review 2.2: a full redraw is held back
      while typing, so new and just-sent messages stayed on “รอส่ง” until reload) */
   var liveFeed=null;
-  document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('#qa-sync');var O=window.__qcOnline;if(t&&O&&O.rt&&O.rt()!=='live'&&O.reconnect){O.reconnect();flash('กำลังต่อการอัปเดตสดใหม่…')}});
+  document.addEventListener('click',function(e){var tg=/** @type {Element} */(e.target),t=tg&&tg.closest&&tg.closest('#qa-sync');var O=window.__qcOnline;if(t&&O&&O.rt&&O.rt()!=='live'&&O.reconnect){O.reconnect();flash('กำลังต่อการอัปเดตสดใหม่…')}});
   function feedKey(a){return (a||[]).map(function(m){return (m.id||m.client_id||'')+':'+(m.pending?'p':'')+(m.failed?'f':'')+(m.to_value||'')}).join('|')}
-  function refresh(e){var soft=!!(e&&e.type);if(rT&&!soft)refresh.hard=true;clearTimeout(rT);rT=setTimeout(function(){rT=null;var sf=soft&&!refresh.hard;refresh.hard=false;if(!root||root.hidden)return;var a=document.activeElement;if(a&&root.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){if(liveFeed)try{liveFeed()}catch(x){}return};if(!ONLINE)reloadChannels(sf);else render(sf)},120)}
+  var rHard=false,rWide=false;
+  function refresh(e){var soft=!!(e&&e.type);if(rT&&!soft)rHard=true;clearTimeout(rT);rT=setTimeout(function(){rT=null;var sf=soft&&!rHard;rHard=false;if(!root||root.hidden)return;var a=document.activeElement;if(a&&root.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){if(liveFeed)try{liveFeed()}catch(x){}return};if(!ONLINE)reloadChannels(sf);else render(sf)},120)}
 
   /* ---------- boot ---------- */
   function show(on){
@@ -1602,7 +1264,7 @@
     if(ONLINE)setInterval(function(){if(liveFeed&&!document.hidden&&navigator.onLine&&root&&!root.hidden)try{liveFeed()}catch(e){}},15000);
     if(W.subscribe)try{W.subscribe(function(){M.unread=M.unread||{};Promise.resolve(W.unread(M.project)).then(function(u){M.unread={};(u||[]).forEach(function(x){M.unread[x.channel_id]=+x.n||0});refresh()}).catch(refresh)})}catch(e){}
     document.addEventListener('keydown',function(e){if(root.hidden)return;if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();palette()}});
-    window.addEventListener('resize',function(){var w=window.innerWidth>=900;if(w!==refresh.w){refresh.w=w;refresh()}});refresh.w=window.innerWidth>=900;
+    window.addEventListener('resize',function(){var w=window.innerWidth>=900;if(w!==rWide){rWide=w;refresh()}});rWide=window.innerWidth>=900;
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
       sig:function(){rebuild();return modelSig()},
       planAuto:function(){return planAuto()},

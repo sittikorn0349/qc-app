@@ -1,4 +1,5 @@
 #!/bin/bash
+bash /home/claude/qc-app/tests/lint.sh | head -1
 r=$(node /home/claude/qc-app/tests/plan-engine.test.js 2>&1 | tail -1); echo "plan-engine: $r"
 # $1 = path prefix ('' or beta/)
 for f in features forms annotate plan review-fixes review-fixes2 softdelete handoff ux-field coverage toonline; do r=$(timeout 400 node $f.e2e.js "$1" 2>&1 | grep -E "passed|failed|Error" | tail -1); echo "$f: $r"; done
