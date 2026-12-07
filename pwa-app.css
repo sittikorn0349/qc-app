@@ -457,3 +457,7 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 @media (max-width:899px){.qa-start{bottom:76px;right:8px;left:8px;width:auto}}
 .qa-start.min{left:auto;width:auto;padding:0;border-radius:20px}.qa-start-chip{min-height:40px;padding:0 14px;border:0;background:var(--qa-pri);color:#fff;border-radius:20px;font:inherit;font-weight:600}
 .qa-help{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:12px}.qa-help li{display:flex;flex-direction:column;gap:2px}.qa-help li span{font-size:14px;color:var(--qa-mu)}
+
+/* item 21: announcement acknowledgement bar */
+.qa-ack{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.qa-ack .qa-btn.done{background:#ecfdf3;border-color:#75e0a7;color:#067647}

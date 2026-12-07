@@ -19,11 +19,11 @@ window.QAplan=function(A){
   function sched(ts,conf){var c=calConf(conf);return QP.schedule(ts,{cal:calOf(c),start:c.start||undefined,status:today()})}
   /* the plan, its latest baseline and the calendar, scheduled */
   function planData(){
-    return Promise.all([A.W.plan(),A.W.baselines(),A.W.calendar?A.W.calendar():Promise.resolve(null)]).then(function(r){
+    return Promise.all([A.W.plan(),A.W.baselines(),A.W.calendar?A.W.calendar():Promise.resolve(null),A.W.progress?A.W.progress():null]).then(function(r){
       var ts=sortTs((r[0]||[]).map(function(x){return window.QCPlan?QCPlan.unpack(x):x})),bases=r[1]||[],base=bases[0]||null,conf=calConf(r[2]),S=sched(ts,conf);
       PLAN_ALL=ts;
       var BS=base&&base.snapshot&&base.snapshot.length?sched(sortTs(base.snapshot.map(QP.unpack)),conf):null;
-      return {ts:ts,base:base,conf:conf,S:S,BS:BS};
+      return {ts:ts,base:base,conf:conf,S:S,BS:BS,snaps:(r[3]||[]).filter(function(x){return x&&x.day})};
     });
   }
   /* compatibility for the week view and the S-curve: R[id].es/ef/dur/float/crit */
@@ -81,7 +81,10 @@ window.QAplan=function(A){
     var Wd=320,Hd=120,pts=[],bpts=[];
     for(var i=0;i<=24;i++){var at=dAdd(s,Math.round(n*i/24));pts.push([i/24*Wd,Hd-plannedPct(ts,S,mode,at)/100*Hd]);if(D.BS)bpts.push([i/24*Wd,Hd-plannedPct(baseTs(D),D.BS,mode,at)/100*Hd])}
     var tx=Math.max(0,Math.min(1,dDiff(today(),s)/n))*Wd,ty=Hd-actualPct(ts,S,mode)/100*Hd,apts=[];
-    for(var j=0;j<=24;j++){var aj=dAdd(s,Math.round(n*j/24));if(aj>today())break;apts.push([j/24*Wd,Hd-actualPctAt(ts,S,mode,aj)/100*Hd])}
+    /* item 19: with recorded daily progress (server 016, value-weighted) the actual line is the record, not an estimate */
+    var rec=mode==='boq'&&D.snaps&&D.snaps.length>0;
+    if(rec)D.snaps.forEach(function(r){var d=String(r.day).slice(0,10);if(d<s||d>today())return;apts.push([dDiff(d,s)/n*Wd,Hd-Math.max(0,Math.min(100,+r.pct||0))/100*Hd])});
+    else for(var j=0;j<=24;j++){var aj=dAdd(s,Math.round(n*j/24));if(aj>today())break;apts.push([j/24*Wd,Hd-actualPctAt(ts,S,mode,aj)/100*Hd])}
     if(apts.length&&tx>apts[apts.length-1][0])apts.push([tx,ty]);
     function path(a){return a.map(function(p,i){return (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ')}
     var NS='http://www.w3.org/2000/svg',svg=/** @type {SVGSVGElement} */(document.createElementNS(NS,'svg'));svg.setAttribute('viewBox','-4 -4 '+(Wd+8)+' '+(Hd+8));svg.setAttribute('role','img');
@@ -95,10 +98,12 @@ window.QAplan=function(A){
     if(apts.length>1)add('path',{d:path(apts),fill:'none',stroke:'#E8590C','stroke-width':'2'});
     add('circle',{cx:tx,cy:ty,r:4,fill:'#E8590C'});
     /** @type {Array<[number,string]>} */([[0,'100%'],[Hd/2,'50%'],[Hd,'0%']]).forEach(function(g){add('line',{x1:0,y1:g[0],x2:Wd,y2:g[0],stroke:'currentColor','stroke-opacity':'.08'});var tt=add('text',{x:2,y:g[0]?g[0]-2:9,'font-size':'8',fill:'currentColor','fill-opacity':'.55'});tt.textContent=g[1]});
-    var cap=el('div',{style:'display:flex;justify-content:space-between;font-size:11px;color:var(--qa-mu);max-width:520px'},el('span',null,fmtDate(s)),el('span',null,'เส้นแดง = วันนี้'),el('span',null,fmtDate(e)));
+    var cap=el('div',{style:'display:flex;justify-content:space-between;font-size:11px;color:var(--qa-mu);max-width:520px'},el('span',null,fmtDate(s)),el('span',{'data-actual':rec?'record':'estimate'},'เส้นแดง = วันนี้ · เส้นส้ม = '+(rec?'ทำได้จริงจากบันทึกรายวัน ('+D.snaps.length+' วัน)':'ทำได้จริง (ประมาณจาก % ปัจจุบัน)')),el('span',null,fmtDate(e)));
     return el('div',null,el('b',{style:'font-size:14px'},'S-curve: '+refName(D)+' เทียบ ทำได้จริง'),svg,cap,el('div',{style:'font-size:12px;color:var(--qa-mu)'},
       (bpts.length?'เส้นน้ำเงิน = แผนฐานที่ล็อกไว้'+(D.base&&D.base.created_at?' ('+fmtDate(D.base.created_at)+')':'')+' · เส้นจุด = แผนปัจจุบัน':'เส้นน้ำเงิน = แผนปัจจุบัน (ยังไม่ล็อกแผนฐาน เส้นนี้ขยับตามการแก้แผน)')+' · เส้นส้ม = ทำได้จริง (คิดจากวันเริ่ม/เสร็จจริงและ % ล่าสุด)'));
   }
+  /* test hooks (item 19): the S-curve from given plan data */
+  window.__qcPlanTest={data:function(){return planData()},curve:function(D,m){return scurve(D,m)}};
   function progressCard(pad){
     var box=el('div',{class:'qa-card',style:'padding:12px 14px;display:flex;flex-direction:column;gap:8px'});pad.appendChild(box);
     box.appendChild(el('b',null,'ความคืบหน้าตามแผน'));

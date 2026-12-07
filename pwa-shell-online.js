@@ -137,6 +137,10 @@
         plan:function(p){return sb.from('plan_tasks').select('*').eq('project_id',p).order('position').then(chk)},
         savePlanTask:function(row){return sb.from('plan_tasks').upsert(row).select('*').then(chk)},
         deletePlanTask:function(id){return sb.from('plan_tasks').delete().eq('id',id).then(chk)},
+        acks:function(ids){return sb.from('message_acks').select('message_id,user_id').in('message_id',ids).then(chk)},
+        ack:function(mid){return sb.from('message_acks').insert({message_id:mid}).then(chk)},
+        announceStatus:function(mid){return sb.rpc('announce_status',{mid:mid}).then(chk)},
+        progress:function(p){return sb.from('plan_progress_daily').select('day,pct').eq('project_id',p).order('day').then(chk)},
         baselines:function(p){return sb.from('plan_baselines').select('id,approved_by,approved_at,snapshot').eq('project_id',p).order('approved_at',{ascending:false}).limit(5).then(chk)},
         approveBaseline:function(p){return sb.rpc('approve_baseline',{p:p}).then(chk)},
         commitments:function(taskIds){return taskIds.length?sb.from('plan_commitments').select('*').in('task_id',taskIds).then(chk):Promise.resolve([])},
@@ -1715,6 +1719,14 @@
         if(!/set_project_calendar|function|PGRST202/i.test((e&&(e.message||e.code))||''))throw e;
         return WS.savePlanTask({id:'pcal_'+p,project_id:p,name:'ปฏิทินโครงการ',position:-1,dur:0,preds:[{$cal:c}]})})},deletePlanTask:function(id){return WS.deletePlanTask(id)},
     baselines:function(p){p=p||CUR;return cached('bl:'+p,function(){return WS.baselines(p)})},
+    /* 016: announcement acknowledgements (item 21); null when the server is older */
+    acks:function(ids){ids=(ids||[]).filter(function(x){return x!=null&&!isNaN(+x)});if(!ids.length)return Promise.resolve(null);
+      return schemaNow().then(function(v){if(!(v>=16)||!WS.acks)return null;return WS.acks(ids).then(function(rows){var o={};ids.forEach(function(i){o[i]={n:0,mine:false}});
+        (rows||[]).forEach(function(r){var x=o[r.message_id]||(o[r.message_id]={n:0,mine:false});x.n++;if(r.user_id===UID)x.mine=true});return o})})},
+    ack:function(mid){return WS.ack(mid)},
+    announceStatus:function(mid){return WS.announceStatus(mid)},
+    /* 016: recorded daily % complete (item 19); null when the server is older */
+    progress:function(p){p=p||CUR;return schemaNow().then(function(v){return v>=16&&WS.progress?WS.progress(p).catch(function(){return null}):null})},
     approveBaseline:function(p){return WS.approveBaseline(p||CUR)},
     commitments:function(ids){return cached('cm:'+CUR,function(){return WS.commitments(ids)})},
     assign:function(row){return WS.assign(row)},

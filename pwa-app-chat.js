@@ -9,7 +9,7 @@ window.QAchat=function(A){
   function avatar(uidv,name){return el('span',{class:'qa-av',style:'background:'+colorOf(uidv),'aria-hidden':'true'},ini(name))}
   function msgView(m){
     var me=m.author===myId()||m.author==='me',who=me?'คุณ':A.W.nameOf(m.author);
-    var box=el('div',{class:'qa-msg'+(me?' me':'')});
+    var box=el('div',{class:'qa-msg'+(me?' me':''),'data-mid':m.id!=null?String(m.id):null});
     var b=el('div',{class:'qa-bub'},el('div',{class:'who'},el('b',null,who),txt(' · '+fmtTime(m.created_at))));
     if(m.body)b.appendChild(el('div',{class:'txt'},m.body));
     if((m.photos||[]).length){var ph=el('div',{class:'qa-photos'});m.photos.forEach(function(p){ph.appendChild(photoImg(p,'รูปในข้อความ'))});b.appendChild(ph)}
@@ -137,8 +137,26 @@ window.QAchat=function(A){
       feed.textContent='';var lastDay='';
       if(!(msgs||[]).length)feed.appendChild(el('div',{class:'zb-empty'},el('b',null,c.kind==='announce'?'ยังไม่มีประกาศ':'ยังไม่มีข้อความ'),el('span',null,c.kind==='announce'?'ประกาศของโครงการจะขึ้นที่นี่':'เริ่มคุยกับทีมได้เลย · เรื่องของจุดตรวจแต่ละจุด คุยในหน้าจุดนั้นจะตามได้ง่ายกว่า')));
       (msgs||[]).slice().sort(function(a,b){return String(a.created_at).localeCompare(String(b.created_at))}).forEach(function(m){var day=fmtDay(m.created_at);if(day!==lastDay){feed.appendChild(el('div',{class:'qa-day'},day));lastDay=day}feed.appendChild(msgView(m))});
+      if(c.kind==='announce')ackBars(msgs||[]);
       if(!drawn||near){sc.scrollTop=sc.scrollHeight;drawn=true}
     }
+    /* item 21: announcements — "รับทราบ" separate from opening; the poster / PM sees who read and who acknowledged */
+    function ackBars(msgs){
+      if(!A.W.acks)return;var ids=msgs.map(function(m){return m.id}).filter(function(x){return x!=null&&!isNaN(+x)});
+      A.W.acks(ids).then(function(o){if(!o||!feed.isConnected)return;
+        msgs.forEach(function(m){var x=o[m.id];if(!x)return;var host=feed.querySelector('[data-mid="'+m.id+'"]');if(!host||host.querySelector('.qa-ack'))return;
+          var bar=el('div',{class:'qa-ack'}),mine=m.author===myId();
+          if(!mine){var b=el('button',{type:'button',class:'qa-btn sm'+(x.mine?' done':''),disabled:x.mine?true:null,'data-ack':m.id},x.mine?'✓ รับทราบแล้ว':'รับทราบ');
+            b.addEventListener('click',function(){b.disabled=true;A.W.ack(m.id).then(function(){b.textContent='✓ รับทราบแล้ว';b.classList.add('done')},function(){b.disabled=false;flash('ส่งไม่สำเร็จ ลองใหม่')})});bar.appendChild(b)}
+          if(mine||can('ch_manage')){var s2=el('button',{type:'button',class:'qa-btn sm ghost','data-ack-status':m.id},'รับทราบแล้ว '+x.n+' คน · ดูว่าใครอ่าน');
+            s2.addEventListener('click',function(){ackSheet(m)});bar.appendChild(s2)}
+          host.appendChild(bar)})}).catch(function(){});
+    }
+    function ackSheet(m){A.W.announceStatus(m.id).then(function(rows){sheet('ใครอ่าน / รับทราบประกาศนี้',function(box){
+      var ackd=rows.filter(function(r){return r.ack_at}),read=rows.filter(function(r){return r.read_at&&!r.ack_at}),none=rows.filter(function(r){return !r.read_at&&!r.ack_at});
+      [['รับทราบแล้ว',ackd],['เปิดอ่านแล้ว ยังไม่กดรับทราบ',read],['ยังไม่เปิดอ่าน',none]].forEach(function(g){
+        box.appendChild(el('b',null,g[0]+' ('+g[1].length+')'));box.appendChild(el('div',{class:'qa-sm','data-ack-group':g[0]},g[1].map(function(r){return r.name}).join(', ')||'—'))});
+    })},function(e){flash('ดูสถานะไม่ได้: '+((e&&e.message)||''))})}
     var near=true;sc.addEventListener('scroll',function(){near=sc.scrollHeight-sc.scrollTop-sc.clientHeight<80});
     draw([]);
     var loadK='';function load(){if(c.virtual)return;A.W.messages({channel:chId}).then(function(ms){if(A.route.name==='c'&&A.route.args[0]===chId&&feed.isConnected){var k=feedKey(ms);if(k!==loadK){loadK=k;draw(ms)}}}).catch(function(){})}

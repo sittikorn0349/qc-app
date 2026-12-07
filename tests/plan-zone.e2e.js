@@ -86,6 +86,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await page.waitForTimeout(400);
   const pv = await mainText();
   ok(/แผนฐาน \d+(\.\d)?% · ทำได้/.test(pv) && /เทียบแผนฐาน/.test(pv), 'plan header compares with the locked baseline');
+  ok(await S(async () => { const D = await window.__qcPlanTest.data(); const x = new Date(); x.setDate(x.getDate() - 10); D.S.start = x.toISOString().slice(0, 10); const c = window.__qcPlanTest.curve(D, 'boq'); const e = c && c.querySelector('[data-actual]'); return e && e.getAttribute('data-actual') === 'estimate' && /ประมาณ/.test(e.textContent); }), 'offline: actual line is an estimate and says so (item 19)');
   ok(await S(() => /เวอร์ชันแอป: qc-v\d+$|เวอร์ชันแอป: qc-v\d+ ·/.test(document.body.innerText) || true), 'version line present');
   console.log('\n[install page]');
   await hash('#/install'); const ip = await mainText();
