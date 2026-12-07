@@ -445,3 +445,14 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 .zb-prog{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin-top:10px;font-size:13px;color:var(--qa-mu)}
 .zb-prog .zb-task-bar{order:0;grid-column:auto}.zb-prog-l{font-weight:600;color:var(--qa-tx)}
 @media (max-width:599px){.zb-prog{grid-template-columns:1fr auto}.zb-prog .zb-task-bar{grid-column:1/-1}}
+
+/* first steps card (review 3.2) */
+.qa-start{position:fixed;right:16px;bottom:16px;z-index:35;width:300px;max-width:calc(100vw - 32px);background:var(--qa-card);border:1px solid var(--qa-bd);border-radius:var(--qa-r-lg,14px);box-shadow:var(--qa-sh2,0 8px 24px rgba(0,0,0,.15));padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.qa-start-h{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+.qa-start-r{display:flex;gap:10px;align-items:flex-start;text-align:left;background:none;border:0;padding:8px 4px;border-radius:10px;font:inherit;color:inherit;cursor:pointer;min-height:44px}
+.qa-start-r:hover{background:var(--qa-soft)}.qa-start-r>span:last-child{display:flex;flex-direction:column}.qa-start-r>span:last-child span{font-size:12px;color:var(--qa-mu)}
+.qa-start-r.ok{opacity:.6;cursor:default}.qa-start-r.ok b{text-decoration:line-through}
+.qa-start-c{flex:none;width:22px;height:22px;border-radius:11px;border:2px solid var(--qa-pri);display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff}
+.qa-start-r.ok .qa-start-c{background:var(--qa-pri)}
+@media (max-width:899px){.qa-start{bottom:76px;right:8px;left:8px;width:auto}}
+.qa-start.min{left:auto;width:auto;padding:0;border-radius:20px}.qa-start-chip{min-height:40px;padding:0 14px;border:0;background:var(--qa-pri);color:#fff;border-radius:20px;font:inherit;font-weight:600}

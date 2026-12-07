@@ -33,7 +33,14 @@
     var IH='id,project_id,owner_id,docno,insp_date,site,work,weather,meta,sign,summary,remarks,rev,created_at,updated_at,deleted_at,folder_id,extra';
     var II='*';   /* every column: newer servers add defect / zone columns (007), older ones simply do not have them */
     function chunks(a,n){var o=[];for(var i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o}
+    var hiddenAt=0;
+    function rtCheck(force){try{if(sb.realtime&&sb.realtime.isConnected&&!sb.realtime.isConnected()&&navigator.onLine){sb.realtime.connect();force=true}}catch(e){}LIVE.forEach(function(h){h.check(force)})}
+    setInterval(function(){if(!document.hidden)rtCheck(false)},20000);
+    document.addEventListener('visibilitychange',function(){if(document.hidden){hiddenAt=Date.now();return}rtCheck(hiddenAt&&Date.now()-hiddenAt>30000)});
+    window.addEventListener('online',function(){rtCheck(true)});
+    window.addEventListener('offline',function(){try{rtChanged()}catch(e){}});
     return {
+      rtCheck:rtCheck,
       session:function(){return sb.auth.getSession().then(function(r){return r.data&&r.data.session||null})},
       signIn:function(redirect){return sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect}})},
       signOut:function(){return sb.auth.signOut()},
@@ -137,23 +144,25 @@
           return sb.storage.from('shares').upload(path,blob,{contentType:'application/pdf',upsert:true}).then(chk)
             .then(function(){return sb.storage.from('shares').createSignedUrl(path,Math.max(60,Math.round(days*86400)))}).then(chk)
             .then(function(r){return sb.from('share_links').insert(row).then(chk).then(function(){return r.signedUrl})})},
-        subscribe:function(p,cb){
-          var ch=sb.channel('qcw-'+p)
-            .on('postgres_changes',{event:'*',schema:'public',table:'messages',filter:'project_id=eq.'+p},cb)
-            .on('postgres_changes',{event:'*',schema:'public',table:'channels',filter:'project_id=eq.'+p},cb)
-            .subscribe();
-          return function(){try{sb.removeChannel(ch)}catch(e){}};
-        }
+        subscribe:function(p,cb){return liveChannel('qcw-'+p,[{table:'messages',filter:'project_id=eq.'+p},{table:'channels',filter:'project_id=eq.'+p}],cb)}
       },
-      subscribe:function(p,cb){
-        var ch=sb.channel('qc-'+p)
-          .on('postgres_changes',{event:'*',schema:'public',table:'inspections',filter:'project_id=eq.'+p},cb)
-          .on('postgres_changes',{event:'*',schema:'public',table:'inspection_items',filter:'project_id=eq.'+p},cb)
-          .on('postgres_changes',{event:'*',schema:'public',table:'inspection_requests',filter:'project_id=eq.'+p},cb)
-          .subscribe();
-        return function(){try{sb.removeChannel(ch)}catch(e){}};
-      }
+      subscribe:function(p,cb){return liveChannel('qc-'+p,[{table:'inspections',filter:'project_id=eq.'+p},{table:'inspection_items',filter:'project_id=eq.'+p},{table:'inspection_requests',filter:'project_id=eq.'+p}],cb)}
     };
+    /* review 1.1–1.2: realtime that heals itself. Each live channel is watched: when it drops (error, timeout, closed),
+       when the page comes back to the front or the network returns, or when a 20 s check finds it not joined,
+       it is opened again and the page catches up once (a reconnect can miss changes). */
+    function liveChannel(name,binds,cb){
+      var ch=null,st='connecting',seq=0,h={};
+      function open(){if(ch)try{sb.removeChannel(ch)}catch(e){}
+        var my=++seq;st='connecting';rtChanged();ch=sb.channel(name+(my>1?'-r'+my:''));
+        binds.forEach(function(b){ch.on('postgres_changes',{event:'*',schema:'public',table:b.table,filter:b.filter},cb)});
+        ch.subscribe(function(x){if(my!==seq)return;var was=st;st=x==='SUBSCRIBED'?'live':(x==='CHANNEL_ERROR'||x==='TIMED_OUT'||x==='CLOSED')?'down':st;
+          if(st!==was){rtChanged();if(st==='live'&&my>1)try{cb()}catch(e){}   /* back after a drop: catch up */
+            if(st==='down')setTimeout(function(){if(my===seq&&st==='down'&&navigator.onLine)open()},3000+Math.random()*2000)}});}
+      function stop(){seq++;if(ch)try{sb.removeChannel(ch)}catch(e){}ch=null;st='off';LIVE=LIVE.filter(function(x){return x!==h});rtChanged()}
+      h.stop=stop;h.state=function(){return st};h.check=function(force){if(!navigator.onLine)return;if(force||st==='down'||!ch||(ch.state&&ch.state!=='joined'&&st!=='connecting'))open()};
+      LIVE.push(h);open();return stop;
+    }
   }
   var api=window.__qcOnlineApi||makeApi();
 
@@ -844,7 +853,12 @@
     }).then(function(){return done(key,v,[])});
   }
   /* 011: a hold-point request can name the plan task it unlocks. Older servers: the column is not there, the form hides the choice */
-  var REQTASK=null;
+  var REQTASK=null,LIVE=[],rtLast='';
+  window.addEventListener('online',function(){try{schedule(0);sendNow()}catch(e){}});
+  /* 1.4: one connection state for the app: offline / live updates down / connecting / live */
+  function rtState(){if(!navigator.onLine)return 'offline';if(!LIVE.length)return 'live';var a=LIVE.map(function(h){return h.state()});
+    return a.indexOf('down')>=0?'down':a.indexOf('connecting')>=0?'connecting':'live'}
+  function rtChanged(){var s=rtState();if(s===rtLast)return;rtLast=s;try{status()}catch(e){}}
   function reqTask(){if(REQTASK!==null||!api.reqTaskOk)return Promise.resolve(REQTASK);return api.reqTaskOk().then(function(v){if(v!==null)REQTASK=v;return REQTASK},function(){return REQTASK})}
   function requestCreate(o){
     var id='req_'+hex(16);
@@ -1110,9 +1124,10 @@
     try{window.dispatchEvent(new Event('qc-sync'))}catch(e){}
     if(!pill)return;
     var p=PROJECTS.filter(function(x){return x.id===CUR})[0];
-    var txt=s.state==='offline'?'ออฟไลน์ · รอส่ง '+s.pending:s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · รอส่ง '+s.pending:s.state==='error'?'ซิงก์ไม่สำเร็จ ชั่วคราว':s.state==='pending'?'กำลังซิงก์…':'ซิงก์แล้ว';
+    var rt=rtState();
+    var txt=s.state==='offline'?'ออฟไลน์ · รอส่ง '+s.pending:rt==='down'&&s.state!=='auth'?'การอัปเดตสดหลุด · กำลังต่อใหม่':s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · รอส่ง '+s.pending:s.state==='error'?'ซิงก์ไม่สำเร็จ ชั่วคราว':s.state==='pending'?'กำลังซิงก์…':'ซิงก์แล้ว';
     pill.querySelector('.qo-t').textContent=(p?p.name:'')+' · '+txt;
-    pill.className='qo-pill qo-'+s.state;
+    pill.className='qo-pill qo-'+(rt==='down'&&s.state==='ok'?'error':s.state);pill.setAttribute('data-rt',rt);
     pill.title=(ME?ME.email+' · ':'')+(ROLE_TH[ROLE]||'')+(s.error?' · '+s.error:'')+(conflicts?' · ผลตรวจซ้ำชนกัน '+conflicts+' รายการ (ใช้ผลที่ถึงระบบก่อน ของคุณเก็บไว้ในประวัติ)':'');
   }
 
@@ -1499,16 +1514,18 @@
   function setMsgQ(q){lsSet('qc-msgq:'+UID,JSON.stringify(q));notifyMsgs()}
   var msgListeners=[];function notifyMsgs(){msgListeners.forEach(function(f){try{f()}catch(e){}})}
   /* a message goes out at once, not after the whole sync (uploads, saves, pull) — review 2.2 */
-  var msgBusy=null;
-  function sendNow(){if(!navigator.onLine||authErr){schedule(0);return}
-    if(msgBusy)return;msgBusy=flushMsgs().catch(function(){}).then(function(){msgBusy=null;if(msgQ().some(function(m){return !m.failed}))schedule(0)})}
+  var msgBusy=null,msgBusyAt=0,MSG_TIMEOUT=window.__qcMsgTimeout||15000;
+  /* a send that hangs (network stuck) must not block later sends: after 12 s, or when asked again by hand, start a fresh one (client_id keeps it single) */
+  function sendNow(force){if(!navigator.onLine||authErr){schedule(0);return}
+    if(msgBusy&&!force&&Date.now()-msgBusyAt<12000)return;var me=msgBusy=flushMsgs().catch(function(){}).then(function(){if(msgBusy===me)msgBusy=null;if(msgQ().some(function(m){return !m.failed}))schedule(0)});msgBusyAt=Date.now()}
   function flushMsgs(){
     var q=msgQ();if(!q.length||!WS||wsNo)return Promise.resolve();
     var m=q[0];
     if((m.files||[]).some(function(f){return uploads.has(f)}))return Promise.resolve();   /* photos first (uploadAll), then the message */
     return Promise.resolve((m.files||[]).map(function(f){return idToPath(f)||f})).then(function(ph){
       var row={client_id:m.client_id,project_id:m.project_id,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body,photos:ph.filter(Boolean)};
-      return WS.post(row);
+      /* a request that never answers counts as a network failure after 15 s, so it is retried and does not hold up the sync */
+      return Promise.race([WS.post(row),new Promise(function(_,no){setTimeout(function(){no(new Error('network timeout'))},MSG_TIMEOUT)})]);
     }).then(function(){setMsgQ(msgQ().filter(function(x){return x.client_id!==m.client_id}));return flushMsgs()},function(e){
       if(isNet(e)||isAuth(e))throw e;
       /* refused by the server (no permission / channel gone): keep it visible as failed instead of retrying forever */
@@ -1553,7 +1570,7 @@
       var row={client_id:'msg_'+QCU.randHex(10),project_id:CUR,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body||'',files:m.files||[],at:new Date().toISOString()};
       setMsgQ(msgQ().concat([row]));sendNow();return row;
     },
-    retry:function(cid){setMsgQ(msgQ().map(function(x){if(x.client_id===cid){x=Object.assign({},x);delete x.failed}return x}));sendNow()},
+    retry:function(cid){setMsgQ(msgQ().map(function(x){if(x.client_id===cid){x=Object.assign({},x);delete x.failed}return x}));sendNow(true)},
     drop:function(cid){setMsgQ(msgQ().filter(function(x){return x.client_id!==cid}))},
     pendingMessages:function(){return msgQ().length},
     onMessages:function(f){msgListeners.push(f)},
@@ -1604,7 +1621,7 @@
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
   window.__qc={importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
   window.__qcOnline={sync:function(){runSync()},state:syncState,project:function(){return CUR},role:function(){return ROLE},
-    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},
+    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
     assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},

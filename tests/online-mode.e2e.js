@@ -120,7 +120,7 @@ const FAKE = `
         markRead:function(ch){W().reads[ch]=now();return Promise.resolve(null)},
         messages:function(f){return Promise.resolve(W().msgs.filter(function(m){return f.item?m.item_id===f.item:(m.channel_id===f.channel&&!m.item_id)}).map(c))},
         search:function(p,t){return Promise.resolve(W().msgs.filter(function(m){return (m.body||'').indexOf(t)>=0}).map(c))},
-        post:function(row){log('post');var w=W();var ch=w.chs[row.channel_id];var p=perms('p1');
+        post:function(row){log('post');if(window.__fakeHang){window.__fakeHang--;return new Promise(function(){})}var w=W();var ch=w.chs[row.channel_id];var p=perms('p1');
           if(ch&&ch.kind==='announce'&&p.indexOf('ch_manage')<0&&p.indexOf('*')<0)return Promise.reject(Object.assign(new Error('ช่องประกาศโพสต์ได้เฉพาะผู้จัดการช่อง'),{code:'42501'}));
           if(w.msgs.some(function(m){return m.client_id===row.client_id}))return Promise.resolve([]);
           var m=c(row);m.id=w.msgs.length+1;m.author=ME;m.created_at=now();w.msgs.push(m);return Promise.resolve([m])},

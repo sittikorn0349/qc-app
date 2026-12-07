@@ -16,7 +16,7 @@ const ONLINE = MODE !== 'offline';
       if (!sessionStorage.getItem('fakeS')) sessionStorage.setItem('fakeS', JSON.stringify({ insp: {}, items: {}, folders: {}, blobs: {}, events: [], calls: [], zones: ['ชั้น 1', 'ชั้น 2'] }));
       if (no006) sessionStorage.setItem('fk-no006', '1');
     }, MODE === 'no006');
-    const { FAKE } = require('./online-mode.e2e.js'); await ctx.addInitScript(FAKE);
+    const { FAKE } = require('./online-mode.e2e.js'); await ctx.addInitScript(FAKE); await ctx.addInitScript(() => { window.__qcMsgTimeout = 3000; });
   }
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(e.message)); page.on('dialog', d => { if (d.type() === 'prompt') d.accept('ของยังไม่มา'); else { errs.push('native dialog: ' + d.message()); d.dismiss(); } });
@@ -165,6 +165,13 @@ const ONLINE = MODE !== 'offline';
   await page.keyboard.press('Escape');
 
   if (ONLINE && MODE !== 'no006') {
+    console.log('\n[first steps (online)]');
+    await S(() => Object.keys(localStorage).filter(k => k.startsWith('qa-start:')).forEach(k => localStorage.removeItem(k)));
+    await hash('#/tasks/req'); await hash('#/'); await page.waitForTimeout(400);
+    const stc = await S(() => { const c = document.getElementById('qa-start'); return c ? c.innerText : ''; });
+    ok(/คุยกับทีมในจุดตรวจ/.test(stc) && /ส่งรายงานตรวจฉบับแรก|ดูงานที่มอบให้คุณ/.test(stc), 'online card lists the role’s steps');
+    await page.click('#qa-start button[aria-label="ซ่อนคำแนะนำเริ่มใช้งาน"]'); await hash('#/tasks'); await hash('#/');
+    ok(await S(() => !document.getElementById('qa-start')), 'hidden stays hidden');
     console.log('\n[hold point ↔ plan, both ways (011)]');
     await S(() => { const w = window.__fake.S.w; w.plan.tk1 = { id: 'tk1', project_id: 'p1', name: 'เทพื้นชั้น 5', dur: 2, lvl: 0, position: 10, pct: 0, preds: [], weight: 0 }; });
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -198,6 +205,12 @@ const ONLINE = MODE !== 'offline';
     await S(() => { const w = window.__fake.S.w; w.msgs.push({ id: 98, client_id: 'x0', project_id: 'p1', channel_id: 'ch_room', author: window.__fake.OTHER, body: 'รับทราบครับ', created_at: new Date(Date.now() + 3000).toISOString() }); window.__fake.fire && window.__fake.fire(); });
     ok(await until(() => /รับทราบครับ/.test(document.querySelector('#qa-main').textContent), null, 8000) && await S(() => document.activeElement && document.activeElement.value === 'กำลังพิมพ์'), 'a teammate’s message appears while typing, text kept');
     await page.fill('#qa-main textarea', '');
+    /* review 1.3: a message stuck on “รอส่ง” gets a send-again button after 5 s */
+    await S(() => { window.__fakeHang = 99; });
+    await page.fill('#qa-main textarea', 'ค้างส่ง'); await page.keyboard.press('Enter');
+    ok(await until(() => [...document.querySelectorAll('#qa-main .qa-msg.me')].some(m => /ค้างส่ง/.test(m.textContent) && m.querySelector('.qa-retry')), null, 9000), 'stuck message offers “ลองส่งอีกครั้ง”');
+    await S(() => { window.__fakeHang = 0; const m = [...document.querySelectorAll('#qa-main .qa-msg.me')].find(m => /ค้างส่ง/.test(m.textContent)); m.querySelector('.qa-retry').click(); });
+    ok(await until(() => window.__fake.S.w.msgs.some(m => m.body === 'ค้างส่ง'), null, 8000), 'send-again delivers it');
     const ann = await chHref('ประกาศ'); await hash(ann);
     ok(!(await S(() => !!document.querySelector('#qa-main .qa-send'))), 'announcements: no composer without ch_manage');
     await S(() => { const w = window.__fake.S.w; w.msgs.push({ id: 99, client_id: 'x1', channel_id: 'ch_ชั้น 1', author: window.__fake.OTHER, body: 'พรุ่งนี้เทพื้น', created_at: new Date(Date.now() + 5000).toISOString() }); window.__fake.fire(); });
