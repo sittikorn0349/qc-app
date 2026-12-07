@@ -611,5 +611,29 @@ if ((await one(null, `select qc_schema() v`)).v >= 15) { // 015: a member of a c
   await as(U.pm, () => q(`select set_member_contractor('p1',$1,'')`, [U.headman]));
   ok((await rows(U.headman, `select id from inspection_items where inspection_id='i15'`)).length === 3, 'clearing the firm restores the full view');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 16) { // 016: daily progress snapshots; announcement read / acknowledge
+  console.log('\n[016 progress snapshots + acknowledgements]');
+  await q(`insert into projects(id, name) values ('p16','ทดสอบ 016') on conflict do nothing`).catch(e => console.log('p16', e.message));
+  await q(`insert into plan_tasks(id, project_id, name, dur, lvl, position, pct, weight) values ('g1','p16','หมวด A',0,0,1,0,0),('g2','p16','งาน 1',3,1,2,0,100),('g3','p16','งาน 2',3,1,3,0,300)`).catch(e => console.log('g', e.message));
+  const pj = (await one(null, `select project_id from plan_tasks where id='g2'`) || {}).project_id;
+  if (pj) {
+    await q(`update plan_tasks set pct=100 where id='g2'`); await q(`update plan_tasks set pct=50 where id='g3'`);
+    const s = await one(null, `select pct, tasks from plan_progress_daily where project_id=$1`, [pj]);
+    ok(s && Number(s.pct) === 62.5 && s.tasks === 2, 'today’s row is weighted by value and skips the summary: ' + (s && s.pct));
+    ok((await rows(U.outsider, `select * from plan_progress_daily where project_id=$1`, [pj])).length === 0, 'outsiders cannot read progress');
+    ok((await one(null, `select snapshot_all_progress() n`)).n >= 1, 'nightly job runs');
+    await fails(U.pm, `insert into plan_progress_daily(project_id, day, pct) values ($1, current_date - 1, 99)`, [pj], 'nobody writes history by hand');
+  } else ok(false, 'plan fixture for 016 not created');
+  const ann = (await one(U.pm, `insert into channels(project_id, name, kind) values ('p1','ประกาศ 016','announce') returning id`)).id;
+  const m = (await one(U.pm, `insert into messages(client_id, project_id, channel_id, body) values ('ann16','p1',$1,'เปลี่ยนแบบชั้น 5') returning id`, [ann])).id;
+  await as(U.foreman, () => q(`insert into channel_reads(channel_id, last_read) values ($1, now() + interval '1 second') on conflict (user_id, channel_id) do update set last_read = excluded.last_read`, [ann]));
+  await as(U.headman, () => q(`insert into message_acks(message_id) values ($1)`, [m]));
+  await fails(U.headman, `insert into message_acks(message_id, user_id) values ($1, $2)`, [m, U.foreman], 'cannot acknowledge for someone else');
+  await fails(U.outsider, `insert into message_acks(message_id) values ($1)`, [m], 'outsiders cannot acknowledge');
+  const st = await rows(U.pm, `select user_id, read_at, ack_at from announce_status($1)`, [m]);
+  ok(st.some(r => r.user_id === U.foreman && r.read_at && !r.ack_at), 'status: foreman read, not acknowledged');
+  ok(st.some(r => r.user_id === U.headman && r.ack_at), 'status: headman acknowledged');
+  ok((await rows(U.outsider, `select * from announce_status($1)`, [m])).length === 0, 'outsiders see no status');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

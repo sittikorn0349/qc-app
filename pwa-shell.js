@@ -5,7 +5,10 @@
   var U=window.QCU;  /* shared helpers: pwa-util.js */
   var clone=U.clone;
   window.__PWA=true;
-  var DBN='qc-offline',UID='local',MAXB=20*1024*1024;
+  /* item 29: ?mode=demo uses its own database with sample data, so a sales demo never touches real work
+     (and real work never shows in a demo). The page wears a "ตัวอย่าง" band and watermark the whole time. */
+  var DEMO=/[?&]mode=demo\b/.test(location.search);window.__QC_DEMO=DEMO;
+  var DBN=DEMO?'qc-demo':'qc-offline',UID='local',MAXB=20*1024*1024;
   var idb=null,docs=new Map(),subs=[],bc=null;
   function open(){
     return new Promise(function(res,rej){
@@ -39,6 +42,16 @@
   }
   function notify(){try{window.dispatchEvent(new Event('qc-change'))}catch(e){}subs.forEach(function(s){setTimeout(function(){try{s.next(snapOf(s.q))}catch(e){}},0)})}
   function announce(){try{bc&&bc.postMessage('chg')}catch(e){}}
+  function seedDemo(){
+    var d=new Date(),iso=function(k){var x=new Date(d);x.setDate(x.getDate()+k);return x.toISOString().slice(0,10)},now=d.toISOString(),P='data/users/local/';
+    var it=function(id,loc,chk,res,note,cat,extra){return Object.assign({id:id,loc:loc,chk:chk,res:res,note:note||'',cat:cat,ref:'',before:[],after:[],rres:'',rdate:'',rnote:''},extra||{})};
+    var mk=function(id,no,date,work,items){return {v:2,meta:{project:'โครงการตัวอย่าง · อาคารพักอาศัย 8 ชั้น',site:'ตัวอย่าง',docno:no,date:date,work:work},sign:{},summary:'',remarks:'ข้อมูลสมมติสำหรับสาธิต',items:items,createdAt:now,updatedAt:now,rev:1}};
+    var rows=[
+      [P+'demo1',mk('demo1','DEMO-001',iso(-6),'โครงสร้างชั้น 3',[it('a1','ชั้น 3 · เสา C-3','ระยะหุ้มคอนกรีต (ลูกปูน) เพียงพอ','fix','ลูกปูนหลุด 2 จุด','เหล็กเสริม',{sev:'major',due:iso(-2)}),it('a2','ชั้น 3 · คาน B-2','ระยะต่อทาบและระยะฝังตรงตามมาตรฐาน','ok','','เหล็กเสริม'),it('a3','ชั้น 3 · พื้น S-2','ภายในแบบหล่อสะอาดก่อนเท','bad','มีเศษไม้และลวด','แบบหล่อ / นั่งร้าน',{sev:'minor',due:iso(3)}),it('a4','ชั้น 3 · นั่งร้านด้านทิศเหนือ','นั่งร้านมั่นคง มีราวกันตกและตาข่ายกันของตก','bad','ไม่มีราวกันตกช่วงบันได','แบบหล่อ / นั่งร้าน',{sev:'critical',due:iso(1)})])],
+      [P+'demo2',mk('demo2','DEMO-002',iso(-1),'งานระบบชั้น 2',[it('b1','ชั้น 2 · ห้อง 201','ขนาดสายไฟและท่อร้อยสายตรงตามแบบ','ok','','งานไฟฟ้า'),it('b2','ชั้น 2 · ห้องน้ำรวม','ความลาดเอียงท่อน้ำทิ้งตามกำหนด','fix','ลาดเอียงไม่พอ','งานสุขาภิบาล',{sev:'major',due:iso(2)}),it('b3','ชั้น 2 · ทางเดิน','ระดับพื้นและความลาดเอียงถูกต้อง','','','งานสถาปัตย์ / อื่นๆ')])]
+    ];
+    return tx('docs','readwrite',function(s){rows.forEach(function(r){s.put({path:r[0],data:r[1]})})}).then(loadAll);
+  }
   function put(path,data){
     return tx('docs','readwrite',function(s){return s.put({path:path,data:data})}).then(function(){docs.set(path,data);notify();announce()});
   }
@@ -85,7 +98,7 @@
     return Promise.resolve({status:'saved'});
   }};
 
-  var ready=open().then(function(d){idb=d;return loadAll()}).then(function(){
+  var ready=open().then(function(d){idb=d;return loadAll()}).then(function(){if(DEMO&&!docs.size)return seedDemo()}).then(function(){
     try{bc=new BroadcastChannel('qc-offline');bc.onmessage=function(){loadAll().then(notify)}}catch(e){}
     try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   });

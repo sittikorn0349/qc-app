@@ -78,6 +78,19 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   if (dl) { const fs = require('fs'); csv = fs.readFileSync(await dl.path(), 'utf8'); }
   ok(csv && /L-003/.test(csv) && !/L-001/.test(csv), 'CSV holds only the ticked report');
 
+  console.log('\n[Excel (.xlsx) export (item 32)]');
+  const [dx] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), page.click('#exp-xlsx')]);
+  let xb = null; if (dx) xb = require('fs').readFileSync(await dx.path());
+  ok(xb && xb[0] === 0x50 && xb[1] === 0x4b && xb.includes(Buffer.from('xl/worksheets/sheet1.xml')), 'Excel export is a real .xlsx workbook (headless names blob downloads “download”)');
+  ok(xb && xb.includes(Buffer.from('L-003')) && !xb.includes(Buffer.from('L-001')), 'Excel holds only the ticked report');
+
+  console.log('\n[drawing revisions (item 16)]');
+  const dw = await S(() => [window.__qcDwg.of('A-101 Rev.B ชั้น 2'), window.__qcDwg.newer('A-101 Rev.A', ['A-101 Rev.A', 'A-101 Rev.B', 'A-102 Rev.C']), window.__qcDwg.newer('A-101 Rev.B', ['A-101 Rev.A', 'A-101 Rev.B']), window.__qcDwg.newer('S-03', ['S-03', 'S-03 Rev.1']), window.__qcDwg.newer('S-03 Rev.10', ['S-03 Rev.9']), window.__qcDwg.of('review ผนัง')]);
+  ok(dw[0] && dw[0].no === 'A101' && dw[0].rev === 'B', 'reads drawing number and revision from the sheet name');
+  ok(dw[1] === 'A-101 Rev.B' && dw[2] === '', 'older revision is superseded, the newest is not');
+  ok(dw[3] === 'S-03 Rev.1' && dw[4] === '', 'no revision < Rev.1; Rev.10 > Rev.9 (numbers compare as numbers)');
+  ok(dw[5] === null, 'ordinary names are not drawing numbers');
+
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   console.log(`\n${pass} passed, ${fail} failed`);
   await browser.close();

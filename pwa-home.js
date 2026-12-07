@@ -421,6 +421,12 @@
     openList();var t=$('.fd-trash .fd-open');if(t)t.click();
   }
   /* offline -> online from inside the app (installed apps have no address bar to add ?mode=online) */
+  /* item 29: demo mode entry / exit */
+  function demoBtn(){
+    var b=el('button',{type:'button',class:'btn',id:'qs-demo'},window.__QC_DEMO?'ออกจากโหมดตัวอย่าง':'เปิดโหมดตัวอย่าง (สาธิต ไม่ปนข้อมูลจริง)');
+    b.addEventListener('click',function(){location.href=location.pathname+(window.__QC_DEMO?'':'?mode=demo')});
+    return b;
+  }
   function toOnlineBtn(){
     var b=el('button',{type:'button',class:'btn',id:'qs-online'},'ใช้โหมดออนไลน์ (ทำงานร่วมทีม)');
     b.addEventListener('click',function(){
@@ -466,7 +472,8 @@
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lt'},'ประเภทใบอนุญาตประกอบวิชาชีพ'),lt),
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lic'},'เลขทะเบียนใบอนุญาต'),lic),
       save,saved,store,persist,ver,
-      window.__ONLINE?null:toOnlineBtn(),
+      window.__ONLINE||window.__QC_DEMO?null:toOnlineBtn(),
+      window.__ONLINE?null:demoBtn(),
       (function(){var off=ls('qa-shell')==='off';var b=el('button',{type:'button',class:'btn'},off?'ใช้หน้าตาใหม่ (แยกตามโครงการและชั้น)':'ใช้หน้าแรกแบบเดิม');
         b.addEventListener('click',function(){if(off)localStorage.removeItem('qa-shell');else lsSet('qa-shell','off');location.reload()});return b})(),
       /[?&]dev=1\b/.test(location.search)?el('a',{href:'./share-test.html',class:'qh-kv'},'ทดสอบการส่งไฟล์จากมือถือ (หน้าทดสอบ)'):null   /* developers only */
