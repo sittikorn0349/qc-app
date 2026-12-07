@@ -896,6 +896,55 @@
     if(o.task&&REQTASK)row.task_id=o.task;
     return queue('rq:'+id,{type:'rq',row:row}).then(function(){return id});
   }
+  /* item 6 — reports written in offline mode on this device (IndexedDB 'qc-offline', before signing in or with no
+   *  project yet) can be copied into the open project. Read-only on the offline store: offline mode keeps its copies
+   *  untouched. Each copy gets a new id and new photo ids (photos are queued for upload like any new photo); the
+   *  offline ids already copied are remembered per account so the same report is not copied twice. */
+  function offKey(){return 'qc-adopted:'+UID}
+  function offDone(){try{return JSON.parse(localStorage.getItem(offKey())||'{}')||{}}catch(e){return {}}}
+  function offOpen(){
+    if(!window.indexedDB)return Promise.resolve(null);
+    var has=indexedDB.databases?indexedDB.databases().then(function(l){return l.some(function(d){return d.name==='qc-offline'})},function(){return true}):Promise.resolve(true);
+    return has.then(function(h){if(!h)return null;return new Promise(function(res){
+      var r=indexedDB.open('qc-offline');
+      r.onupgradeneeded=function(){try{r.transaction.abort()}catch(e){}};   /* never create the offline database from here */
+      r.onsuccess=function(){res(r.result)};r.onerror=function(){res(null)};r.onblocked=function(){res(null)};
+    })});
+  }
+  function offGet(db,store,key){return new Promise(function(res){try{var t=db.transaction(store,'readonly'),q=key===undefined?t.objectStore(store).getAll():t.objectStore(store).get(key);q.onsuccess=function(){res(q.result)};q.onerror=function(){res(undefined)}}catch(e){res(undefined)}})}
+  function offList(){
+    return offOpen().then(function(db){if(!db)return null;
+      if(!db.objectStoreNames.contains('docs')){db.close();return null}
+      var done=offDone();
+      return offGet(db,'docs').then(function(rows){
+        rows=(rows||[]).filter(function(r){var d=r&&r.data;return r.path.indexOf('data/users/local/')===0&&d&&d.kind!=='folder'&&!d.deletedAt&&Array.isArray(d.items)&&!done[r.path]});
+        return {db:db,rows:rows};
+      });
+    });
+  }
+  function offlineDrafts(){return offList().then(function(x){if(!x)return [];x.db.close();
+    return x.rows.map(function(r){var m=r.data.meta||{};return {path:r.path,title:m.docno||m.work||m.project||'ไม่มีชื่อ',date:m.date||'',n:r.data.items.length}})},function(){return []})}
+  function adoptOffline(paths){
+    if(!CUR||!canCreate())return Promise.reject(new Error('ต้องอยู่ในโครงการ และเป็น PM หรือโฟร์แมน'));
+    return offList().then(function(x){if(!x)return 0;
+      var rows=x.rows.filter(function(r){return !paths||paths.indexOf(r.path)>=0}),n=0,chain=Promise.resolve();
+      rows.forEach(function(r){chain=chain.then(function(){
+        var js=JSON.stringify(r.data),ids={},m,re=/"(a[0-9a-f]{24})"/g;while((m=re.exec(js)))ids[m[1]]=1;
+        var map={},c2=Promise.resolve();
+        Object.keys(ids).forEach(function(old){c2=c2.then(function(){return offGet(x.db,'blobs',old).then(function(b){
+          if(!b)return;var nid=newAssetId();map[old]=nid;uploads.add(nid);return persist([['blobs',nid,b],['uploads',nid,1]]);
+        })})});
+        return c2.then(function(){
+          Object.keys(map).forEach(function(o){js=js.split('"'+o+'"').join('"'+map[o]+'"')});
+          var d=JSON.parse(js),id='i'+Date.now().toString(36)+QCU.randHex(4),now=new Date().toISOString();
+          d._project=CUR;d._owner=UID;d.folder='';d.sub=null;d.rx=null;d.rev=1;d.by='offline';d.updatedAt=now;d.createdAt=d.createdAt||now;
+          remember(id,d);
+          return localPut(id,d).then(function(){var dn=offDone();dn[r.path]=now;try{localStorage.setItem(offKey(),JSON.stringify(dn))}catch(e){}n++});
+        });
+      })});
+      return chain.then(function(){x.db.close();return n},function(e){x.db.close();throw e});
+    });
+  }
   /* item 7: the local report started from this request (meta.req), newest first */
   function reqReport(rid){var best=null,bt='';
     cache.forEach(function(d,p){if(p.indexOf(PFX)!==0||!d||d.deletedAt||!d.meta||d.meta.req!==rid)return;var t=d.updatedAt||d.createdAt||'';if(!best||t>bt){best=p.slice(PFX.length);bt=t}});
@@ -1678,7 +1727,7 @@
   var NOT_ONLINE='โหมดออนไลน์ยังไม่รองรับการรับไฟล์/กู้คืนจากไฟล์ สลับไปโหมดออฟไลน์เพื่อใช้ฟีเจอร์นี้';
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
   window.__qc={importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
-  window.__qcOnline={sync:function(){runSync()},state:syncState,project:function(){return CUR},role:function(){return ROLE},
+  window.__qcOnline={sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
     uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},

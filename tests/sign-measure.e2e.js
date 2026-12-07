@@ -84,6 +84,21 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(orig && orig.data.meta.revByNo === 1 && orig.data.sign.contractor.img, 'signed original kept, pointing to Rev.1');
   ok(await S(() => { const ds = window.__qcDocs(); const a = ds.find(x => x.data.meta.docno === 'M-001'), b = ds.find(x => x.data.meta.docno === 'M-001 Rev.1'); return a && b && !a.data.items.some(i => b.data.items.some(j => j.id === i.id)); }), 'Rev.1 items have their own ids');
 
+  /* item 8: ITP template → measured checks come with unit + reference; the project's criterion is remembered */
+  const cover = 'ระยะหุ้มคอนกรีต (ลูกปูน) เพียงพอ';
+  const coverRows = () => S(c => [...document.querySelectorAll('#items .item')].filter(a => [...a.querySelectorAll('textarea')].some(t => t.value === c)).map(a => ({ id: a.dataset.id, u: (a.querySelector('.meas-u') || {}).value, s: (a.querySelector('.meas-s') || {}).value, lo: (a.querySelector('.meas-lo') || {}).value, hi: (a.querySelector('.meas-hi') || {}).value })), cover);
+  await page.selectOption('#tpl', 'เหล็กเสริม'); await page.waitForTimeout(500);
+  let cr = await coverRows();
+  ok(cr.length === 1 && cr[0].u === 'มม.' && /วสท\. 1008-38/.test(cr[0].s) && cr[0].lo === '' && cr[0].hi === '', 'ITP check comes with unit and reference, criterion left for the project');
+  await page.fill(`#items .item[data-id="${cr[0].id}"] .meas-lo`, '25'); await page.fill(`#items .item[data-id="${cr[0].id}"] .meas-hi`, '40'); await page.waitForTimeout(300);
+  await page.selectOption('#tpl', 'เหล็กเสริม'); await page.waitForTimeout(500);
+  cr = await coverRows();
+  ok(cr.length === 2 && cr[1].lo === '25' && cr[1].hi === '40' && cr[1].u === 'มม.', 'next time the project criterion is filled in by itself');
+  await page.fill(`#items .item[data-id="${cr[1].id}"] .meas-v`, '20'); await page.waitForTimeout(300);
+  ok(await S(id => document.querySelector(`#items .item[data-id="${id}"]`).dataset.res === 'bad', cr[1].id), 'measured outside the criterion → ไม่ผ่าน');
+  await page.waitForTimeout(1200);
+  ok(await S(() => { const d = window.__qcDocs().find(x => x.data.meta.docno === 'M-001 Rev.1'); return d && d.data.items.some(i => i.ms && i.ms.v === '20' && i.ms.lo === '25' && /วสท\. 1008-38/.test(i.ms.s || '')); }), 'reference saved with the measurement');
+
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await browser.close();

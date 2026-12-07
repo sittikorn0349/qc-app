@@ -540,7 +540,7 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
   ok((await one(null, `select task_id from inspection_requests where id=$1`, [rq2])).task_id === null, 'deleting the task keeps the request');
 }
 { // 012: task details in real columns; old devices' {"$d":..} in preds is copied across; schema number
-  ok((await one(null, `select qc_schema() v`)).v === 12, 'qc_schema() says 12');
+  ok((await one(null, `select qc_schema() v`)).v >= 12, 'qc_schema() says 12 or later');
   const r = await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position, preds) values ('p1','ผูกเหล็ก',3,0,5000,'[{"id":"x1","type":"FS","lag":0},{"$d":{"cat":"เหล็กเสริม","resp":"ช่างสม","qty":"12","unit":"ตัน","note":"ระวังระยะหุ้ม","auto":"insp"}}]') returning id, cat, resp, qty, unit, note, auto_mode, preds`);
   ok(r.cat === 'เหล็กเสริม' && r.resp === 'ช่างสม' && Number(r.qty) === 12 && r.unit === 'ตัน' && r.note === 'ระวังระยะหุ้ม' && r.auto_mode === 'insp', 'old-style $d lands in the columns');
   ok(Array.isArray(r.preds) ? r.preds.length === 1 && r.preds[0].id === 'x1' : JSON.parse(r.preds).length === 1, 'preds keeps only predecessors');
@@ -549,6 +549,28 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
   const r3 = await one(U.pm, `update plan_tasks set cat='คอนกรีต', preds='[]' where id=$1 returning cat`, [r.id]);
   ok(r3.cat === 'คอนกรีต', 'new devices write the columns directly');
   await as(U.pm, () => q(`delete from plan_tasks where id=$1`, [r.id]));
+}
+if ((await one(null, `select qc_schema() v`)).v >= 13) { // 013 (draft until approved): severity; only ins_critical may set critical
+  console.log('\n[013 severity]');
+  ok((await one(null, `select qc_schema() v`)).v === 13, 'qc_schema() says 13');
+  ok((await one(U.foreman2, `select has_perm('p1','ins_critical') h`)).h === false && (await one(U.pm, `select has_perm('p1','ins_critical') h`)).h === true, 'ins_critical: PM yes, plain foreman no');
+  await as(U.foreman2, async () => {
+    await q(`insert into inspections(id, project_id, docno) values ('i13f','p1','SEV-F')`);
+    await q(`insert into inspection_items(id, inspection_id, res) values ('f13','i13f','fix')`);
+  });
+  const s1 = await one(U.foreman2, `update inspection_items set severity='major' where id='f13' returning severity`);
+  ok(s1 && s1.severity === 'major', 'a plain foreman sets major on his own item');
+  await fails(U.foreman2, `update inspection_items set severity='critical' where id='f13'`, [], 'a plain foreman cannot mark critical');
+  await fails(U.foreman2, `insert into inspection_items(id, inspection_id, res, severity) values ('f14','i13f','bad','critical')`, [], 'nor add an item already critical');
+  await fails(U.foreman2, `update inspection_items set severity='huge' where id='f13'`, [], 'unknown severity refused');
+  await as(U.pm, async () => {
+    await q(`insert into inspections(id, project_id, docno) values ('i13','p1','SEV-1')`);
+    await q(`insert into inspection_items(id, inspection_id, res, severity) values ('s13','i13','bad','critical')`);
+  });
+  ok((await one(null, `select severity from inspection_items where id='s13'`)).severity === 'critical', 'PM marks critical');
+  const s2 = await one(U.pm, `update inspection_items set note='ตรวจแล้ว' where id='s13' returning severity`);
+  ok(s2 && s2.severity === 'critical', 'other edits keep the critical mark');
+  ok((await one(null, `select severity from inspection_items where id='f13'`)).severity === 'major', 'refused changes left it as it was');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

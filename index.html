@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-v44">
+<meta name="qc-ver" content="qc-v45">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -892,7 +892,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     return (Array.isArray(a)?a:[]).filter(function(x){return typeof x==='string'&&x}).map(function(x){return x.indexOf('data:')===0?{d:x}:{a:x}});
   }
   /* review 11.2: optional measurement per item {v value, u unit, lo/hi spec}; verdict is computed, never stored */
-  function normMs(m){if(!m||typeof m!=='object')return null;var o={v:String(m.v==null?'':m.v),u:String(m.u||''),lo:String(m.lo==null?'':m.lo),hi:String(m.hi==null?'':m.hi)};return (o.v||o.lo||o.hi||o.u)?o:null}
+  function normMs(m){if(!m||typeof m!=='object')return null;var o={v:String(m.v==null?'':m.v),u:String(m.u||''),lo:String(m.lo==null?'':m.lo),hi:String(m.hi==null?'':m.hi)};if(m.s)o.s=String(m.s);return (o.v||o.lo||o.hi||o.u)?o:null}
   function num(x){x=String(x==null?'':x).replace(/,/g,'').trim();return x===''||isNaN(+x)?null:+x}
   /** Measured value vs spec → result.
    *  in:  m = {v, u, lo, hi} (strings as typed; commas allowed; lo and/or hi may be empty) or null
@@ -900,7 +900,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
    *  pure; the caller sets it.res from 'ok'/'bad' (the inspector can still override by hand) */
   function msVerdict(m){if(!m)return '';var v=num(m.v),lo=num(m.lo),hi=num(m.hi);if(v==null||(lo==null&&hi==null))return '';return ((lo==null||v>=lo)&&(hi==null||v<=hi))?'ok':'bad'}
   function msText(m){if(!m||!m.v)return '';var lo=m.lo,hi=m.hi,u=m.u?' '+m.u:'';
-    return 'วัดได้ '+m.v+u+((lo||hi)?' (เกณฑ์ '+(lo&&hi?lo+'–'+hi:(lo?'≥ '+lo:'≤ '+hi))+u+')':'')}
+    return 'วัดได้ '+m.v+u+((lo||hi)?' (เกณฑ์ '+(lo&&hi?lo+'–'+hi:(lo?'≥ '+lo:'≤ '+hi))+u+(m.s?' · '+m.s:'')+')':'')}
   function normItem(r){
     r=r||{};
     return {id:r.id||uid(),loc:r.loc||'',chk:r.chk||'',res:r.res||'',note:r.note||'',cat:r.cat||'',ref:r.ref||'',
@@ -2043,12 +2043,13 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     if(!it.ms&&!it._ms){box.appendChild(el('button',{type:'button',class:'meas-add','aria-label':'เพิ่มค่าที่วัด รายการที่ '+(i+1),onclick:function(){it._ms=true;var n=refreshRow(it);var f=n&&n.querySelector('.meas input');if(f)f.focus()}},'+ ค่าที่วัด'));return box}
     var m=it.ms||{v:'',u:'',lo:'',hi:''},vd=el('span',{class:'meas-vd',role:'status'});
     function f(k,lab,ph,w){var x=el('input',{type:'text',inputmode:k==='u'?'text':'decimal','aria-label':lab+' รายการที่ '+(i+1),placeholder:ph,class:'meas-'+k,style:w?'width:'+w:null});x.value=m[k]||'';
-      x.addEventListener('input',function(){m[k]=x.value;it.ms=normMs(m);var v=msVerdict(it.ms);
+      x.addEventListener('input',function(){m[k]=x.value;it.ms=normMs(m);if(k!=='v')itpRemember(it);var v=msVerdict(it.ms);
         if(v&&it.res!==v){it.res=v;var a=x.closest('.item');if(a)a.dataset.res=v;a&&a.querySelectorAll('.irow .seg button').forEach(function(b){var on=b.dataset.k===v;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')});updateCounts()}
         show();save()});return x}
     function show(){var v=msVerdict(it.ms);vd.className='meas-vd '+(v||'');vd.textContent=v==='ok'?'อยู่ในเกณฑ์':(v==='bad'?'นอกเกณฑ์':'ใส่ค่าที่วัดและเกณฑ์')}
     box.append(el('span',{class:'meas-l'},'ค่าที่วัด'),f('v','ค่าที่วัดได้','เช่น 32'),f('u','หน่วย','มม.'),
-      el('span',{class:'meas-l'},'เกณฑ์'),f('lo','เกณฑ์ต่ำสุด','ต่ำสุด'),el('span',null,'–'),f('hi','เกณฑ์สูงสุด','สูงสุด'),vd);
+      el('span',{class:'meas-l'},'เกณฑ์'),f('lo','เกณฑ์ต่ำสุด','ต่ำสุด'),el('span',null,'–'),f('hi','เกณฑ์สูงสุด','สูงสุด'),vd,
+      el('span',{class:'meas-l'},'อ้างอิง'),f('s','มาตรฐานหรือข้อกำหนดอ้างอิง','เช่น ตามแบบ / มยผ.','14rem'));
     show();return box;
   }
   function row(it,i){
@@ -2256,6 +2257,35 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     'งานสุขาภิบาล':['ชนิดและขนาดท่อ/ข้อต่อตรงตามแบบ','ความลาดเอียงท่อน้ำทิ้งตามกำหนด','การเชื่อมต่อท่อไม่รั่วซึม','ทดสอบแรงดันท่อน้ำดี','ทดสอบการไหล/อุดตันของท่อน้ำทิ้ง','ตำแหน่งและระดับสุขภัณฑ์ ตะแกรงระบายน้ำถูกต้อง'],
     'งานสถาปัตย์ / อื่นๆ':['ขนาดและตำแหน่งตรงตามแบบสถาปัตย์','ระดับพื้นและความลาดเอียงถูกต้อง','วัสดุและสีตรงตามที่กำหนด','ประตู-หน้าต่างใช้งานได้ ปิดสนิท','ผิวงานและรอยต่อเรียบร้อย','ความสะอาดและการป้องกันความเสียหาย']
   };
+  /* item 8 — ITP: checks that are measured come with a unit and where the criterion comes from. The numbers depend on
+     the drawings and the project specification, so they are not guessed here: the first time someone types the
+     criterion for a template check, it is kept for that project on this device and filled in every later report. */
+  var ITP_SPEC={
+    'ระยะห่างเหล็กปลอก/เหล็กลูกตั้งตรงตามแบบ':{u:'มม.',s:'ตามแบบ'},
+    'ระยะหุ้มคอนกรีต (ลูกปูน) เพียงพอ':{u:'มม.',s:'ตามแบบ · วสท. 1008-38'},
+    'ระยะต่อทาบและระยะฝังตรงตามมาตรฐาน':{u:'มม.',s:'ตามแบบ · วสท. 1008-38'},
+    'ระยะดิ่งและแนวฉากถูกต้อง':{u:'มม.',s:'ข้อกำหนดโครงการ'},
+    'ใบส่งของ กำลังอัดและค่ายุบตัวตรงตามกำหนด':{u:'ซม.',s:'ค่ายุบตัวตามข้อกำหนดโครงการ'},
+    'เก็บตัวอย่างก้อนคอนกรีต / ทดสอบค่ายุบตัว':{u:'ซม.',s:'ค่ายุบตัวตามข้อกำหนดโครงการ'},
+    'ระยะดิ่งและความเรียบของผนัง':{u:'มม.',s:'ข้อกำหนดโครงการ'},
+    'ความหนาและส่วนผสมปูนฉาบ':{u:'มม.',s:'ตามแบบ / ข้อกำหนดโครงการ'},
+    'ต่อลงดินและวัดค่าความต้านทานฉนวน':{u:'MΩ',s:'มาตรฐานการติดตั้งทางไฟฟ้า วสท.'},
+    'ความลาดเอียงท่อน้ำทิ้งตามกำหนด':{u:'%',s:'ตามแบบ'},
+    'ทดสอบแรงดันท่อน้ำดี':{u:'บาร์',s:'ข้อกำหนดโครงการ'},
+    'ระดับพื้นและความลาดเอียงถูกต้อง':{u:'มม.',s:'ตามแบบ'}
+  };
+  function itpKey(){return 'qc-itp:'+String((state.meta&&state.meta.project)||'').trim()}
+  function itpGet(){try{return JSON.parse(localStorage.getItem(itpKey())||'{}')||{}}catch(e){return {}}}
+  function itpRemember(it){
+    var chk=(it.chk||'').trim();if(!ITP_SPEC[chk]||!it.ms)return;
+    var all=itpGet();all[chk]={u:it.ms.u||'',lo:it.ms.lo||'',hi:it.ms.hi||'',s:it.ms.s||''};
+    try{localStorage.setItem(itpKey(),JSON.stringify(all))}catch(e){}
+  }
+  function itpItem(chk,cat){
+    var base=ITP_SPEC[chk],mine=itpGet()[chk],o={chk:chk,cat:cat};
+    if(base||mine){var s=Object.assign({lo:'',hi:''},base||{},mine||{});o.ms={v:'',u:s.u||'',lo:s.lo||'',hi:s.hi||'',s:s.s||''}}
+    return normItem(o);
+  }
   function isBlankItem(it){return !((it.ms&&it.ms.v)||it.loc||it.chk||it.note||it.res||it.ref||it.cat||it.before.length||it.after.length||it.rres||it.rdate||it.rnote)}
   function appendItems(arr,msg){
     if(!arr.length)return;
@@ -2272,7 +2302,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     CATS.forEach(function(k){t.appendChild(el('option',{value:k},k))});
     t.addEventListener('change',function(){
       var k=t.value;t.value='';
-      if(TPL[k])appendItems(TPL[k].map(function(x){return normItem({chk:x,cat:k})}),'เพิ่มรายการตรวจจากแม่แบบ “'+k+'” '+TPL[k].length+' รายการ (แก้ไขได้ตามต้องการ)');
+      if(TPL[k])appendItems(TPL[k].map(function(x){return itpItem(x,k)}),'เพิ่มรายการตรวจจากแม่แบบ “'+k+'” '+TPL[k].length+' รายการ (แก้ไขได้ตามต้องการ)');
     });
     function fill(){
       c.textContent='';c.appendChild(el('option',{value:''},'+ คัดลอกรายการจากฉบับก่อน…'));
@@ -2692,8 +2722,13 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   function setReq(r){
     if(!r||!r.id)return;var m=state.meta;m.req=r.id;m.reqTitle=r.title||'';
     if(r.cat&&!m.taskCat&&catsFor(state).indexOf(r.cat)>=0)m.taskCat=r.cat;
-    var it=state.items[0];if(it&&r.loc&&!(it.loc||'').trim())it.loc=r.loc;
-    if(it&&r.title&&!(it.chk||'').trim()&&'chk' in it)it.chk=r.title;
+    if(r.cat&&TPL[r.cat]&&state.items.every(isBlankItem)){
+      /* the request names a work category: start from that category's ITP checks, all at the request's location */
+      state.items=TPL[r.cat].map(function(x){var n=itpItem(x,r.cat);if(r.loc)n.loc=r.loc;return n});
+    }else{
+      var it=state.items[0];if(it&&r.loc&&!(it.loc||'').trim())it.loc=r.loc;
+      if(it&&r.title&&!(it.chk||'').trim())it.chk=r.title;
+    }
     save();renderItems();renderLink();setStatus('รายงานนี้ตามใบขอตรวจ “'+(r.title||'')+'” · ผลของรายงานจะปิดใบขอตรวจเอง');
   }
   function taskPicker(){
