@@ -197,6 +197,13 @@ window.QAchat=function(A){
       el('b',{style:'font-size:17px'},itemTitle(it)),
       el('div',{style:'font-size:14px;color:var(--qa-mu)'},'ตำแหน่ง: '+(it.loc||'ไม่ระบุ')+(it.asg?' · ผู้แก้: '+A.W.nameOf(it.asg):'')+(it.due?' · ครบกำหนด '+fmtDate(it.due):'')));
     if(it.note)card.appendChild(el('div',{style:'white-space:pre-wrap'},it.note));
+    /* delighter: fixed on time → a ready thank-you the PM can send (the app is not only for finding faults) */
+    if(st.k==='closed'&&it.asg&&(!it.due||!it.rdate||it.rdate<=it.due)&&A.can('ins_assign')){
+      var who=A.W.nameOf(it.asg)||'',msg='ขอบคุณ'+(who?'คุณ'+who:'')+'ที่แก้ไข “'+itemTitle(it)+'”'+(it.loc?' ('+it.loc+')':'')+' ได้เรียบร้อย'+(it.due?'ทันกำหนด':'')+' ครับ 🙏';
+      var tb=el('button',{type:'button',class:'qa-btn sm','data-thanks':'1'},'คัดลอกข้อความขอบคุณ');
+      tb.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(msg):Promise.reject()).then(function(){A.flash('คัดลอกแล้ว · วางส่งในแชตหรือ LINE ได้เลย')},function(){A.flash(msg)})});
+      card.appendChild(el('div',{class:'qa-note ok',style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},el('span',null,'แก้เสร็จ'+(it.due?'ทันกำหนด':'')+' · '),tb));
+    }
     /* where it is on the drawing (docs/PLAN-MARKING.md §6) */
     (function(){var P=data.plan,q=P&&(P.pins&&P.pins[it.id]||[]).filter(function(q){return P.sheets[q.s]})[0];if(!q)return;var sh=P.sheets[q.s];
       var box=el('button',{type:'button',class:'qa-mini','aria-label':'ดูตำแหน่งบนแบบ '+(sh.name||'')});

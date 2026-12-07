@@ -324,6 +324,10 @@
           v.forEach(function(p,i){
             var f=el('figure',null,el('img',{src:p.d,alt:p.c||('รูปที่ '+(i+1))}));
             if(w.caption!==false)f.appendChild(inp('text',p.c,function(x){setV(function(){p.c=x})},{'aria-label':'คำบรรยายรูปที่ '+(i+1),placeholder:'คำบรรยาย'}));
+            /* photo markup: same editor and layer rule as the inspection report — p.o original, p.d shown, p.s marks */
+            if(window.__qcAnnotate)f.appendChild(btn(p.o?'✎ แก้ที่ขีดเขียน':'✎ ขีดเขียน',function(){
+              window.__qcAnnotate(p.o||p.d,{shapes:p.s||[]}).then(function(r){if(!r)return;
+                setV(function(){if(!r.shapes.length){if(p.o)p.d=p.o;delete p.o;delete p.s}else{if(!p.o)p.o=p.d;p.d=r.dataURL;p.s=r.shapes}});drawPh()})},'sm'));
             f.appendChild(btn('ลบรูป',function(){setV(function(){v.splice(i,1)});drawPh()},'sm'));
             wrap.appendChild(f);
           });

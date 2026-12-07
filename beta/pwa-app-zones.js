@@ -37,7 +37,11 @@ window.QAzones=function(A){
         el('div',{class:'zb-sub'},last?'ตรวจล่าสุด '+fmtDay(last):'ยังไม่มีการตรวจ'))),
       el('div',{class:'zb-stats'},stat(docs.length,'รายงาน'),stat(Z.checked,'จุดที่ตรวจ'),stat(Z.open,'ค้างแก้',Z.open?'warn':''),stat(Z.late,'เลยกำหนด',Z.late?'bad':''),stat(Z.re,'รอตรวจซ้ำ',Z.re?'info':'')));
     if(c.hold==='H'&&Z.open)hero.appendChild(el('div',{class:'zb-alert',role:'note'},ic('lock',16),el('span',null,'งานถัดไปในโซนนี้ยังเริ่มไม่ได้ จนกว่าจุดค้าง '+Z.open+' จุดจะผ่านการตรวจซ้ำ')));
-    if(mayNew){var cta=el('button',{type:'button',class:'qa-btn pri big zb-cta'},ic('plus',20),'ส่งรายงานในโซนนี้');cta.addEventListener('click',function(){newReport(chId)});hero.appendChild(cta)}
+    if(mayNew){var lf=window.__qcHome&&window.__qcHome.lastForm&&window.__qcHome.lastForm();
+      /* item 25: with a form used before, one tap starts it in this zone; the picker is one link away */
+      var cta=el('button',{type:'button',class:'qa-btn pri big zb-cta','data-quick':lf?lf.id:null},ic('plus',20),lf?'ส่งรายงานในโซนนี้ · '+lf.name.replace(/^แบบ(ฟอร์ม)?/,''):'ส่งรายงานในโซนนี้');
+      cta.addEventListener('click',function(){newReport(chId,!!lf)});hero.appendChild(cta);
+      if(lf){var other=el('button',{type:'button',class:'qa-btn sm ghost zb-other'},'ใช้แบบฟอร์มอื่น…');other.addEventListener('click',function(){newReport(chId)});hero.appendChild(other)}}
     pad.appendChild(hero);
     /* filter */
     var f=A.sticky.zbCh===chId&&A.sticky.zb||'all';
@@ -142,7 +146,8 @@ window.QAzones=function(A){
   function stColor(st){return {ok:'var(--qa-grn)',re:'var(--qa-blu)',bad:'var(--qa-red)',fix:'var(--qa-ora)',mu:'var(--qa-mu)'}[stKey(st)]}
   function taskCard(x,extra){
     var c=stColor(x.st),b=el('a',{class:'qa-task',href:'#/t/'+encodeURIComponent(x.doc.id)+'/'+encodeURIComponent(x.it.id),style:'border-left-color:'+c});
-    b.append(el('span',{class:'qa-pill qa-p-'+stKey(x.st)},x.st.label),el('b',null,itemTitle(x.it)),
+    var sh=window.__qcStatusHelp&&window.__qcStatusHelp[x.st.k];
+    b.append(el('span',{class:'qa-pill qa-p-'+stKey(x.st),title:sh?sh[1]:null},x.st.label),el('b',null,itemTitle(x.it)),
       el('span',{class:'m'},el('span',null,(x.zone?'#'+x.zone:'ไม่ระบุโซน')+(function(){var r=locRest(x.it.loc,x.zone),t=itemTitle(x.it);return r&&r!==t?' · '+r:''})()+' · '+(x.doc.data.meta&&x.doc.data.meta.docno||'')+(x.it.asg?' · '+A.W.nameOf(x.it.asg):'')+(extra?' · '+extra:'')),el('span',null,x.it.due?(x.st.late?'เลย '+fmtDate(x.it.due):'ครบ '+fmtDate(x.it.due)):'')));
     return b;
   }

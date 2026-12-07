@@ -207,6 +207,9 @@
     if(d.bin&&d.bin.length)x.bin=binMap(d.bin,idToPath);
     if(d.cf&&Object.keys(d.cf).length)x.cf=d.cf;
     var ms={};(d.items||[]).forEach(function(it){if(it.ms&&(it.ms.v||it.ms.lo||it.ms.hi))ms[it.id]=it.ms});if(Object.keys(ms).length)x.ms=ms;   /* review 11.2: measurements, no schema change */
+    /* photo markup layers: shown photo path → {o: original photo path, s: shapes} (018 lets teammates see the originals) */
+    var mk={};(d.items||[]).forEach(function(it){if(!it.mk)return;var m={};Object.keys(it.mk).forEach(function(k){var a=idToPath(k),o=it.mk[k]&&idToPath(it.mk[k].o);if(a&&o)m[a]={o:o,s:it.mk[k].s||[]}});if(Object.keys(m).length)mk[it.id]=m});
+    if(Object.keys(mk).length)x.mk=mk;
     return x;
   }
   function binMap(bin,f){
@@ -245,6 +248,7 @@
         sev:r.severity||'',ct:r.contractor_id||'',zid:r.zone_id||'',did:r.defect_id||'',rnd:r.round||1,cfrom:r.carried_from||'',cto:r.carried_to||''};
     });
     if(ex.ms)its.forEach(function(it){if(ex.ms[it.id])it.ms=ex.ms[it.id]});
+    if(ex.mk)its.forEach(function(it){var m=ex.mk[it.id];if(!m)return;it.mk={};Object.keys(m).forEach(function(pth){var k=pathToId(pth),o=m[pth]&&pathToId(m[pth].o);if(k&&o)it.mk[k]={o:o,s:m[pth].s||[]}})});
     return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:h.sign||{},summary:h.summary||'',remarks:h.remarks||'',
       items:its,createdAt:h.created_at||'',updatedAt:h.updated_at||'',rev:0,folder:h.folder_id||'',deletedAt:h.deleted_at||'',
       rx:ex.rx||null,plan:planFromRow(ex.plan),_project:h.project_id,_owner:h.owner_id,
@@ -435,7 +439,7 @@
     if(!navigator.onLine){status();return}
     if(authErr){status();return}            /* waiting for a new sign-in; local writes still go to the outbox */
     syncing=true;status();
-    uploadAll().then(pushAll).then(pull).then(applySigned).then(formSync).then(flushMsgs).then(function(){lastErr='';netOk()},function(e){
+    uploadAll().then(pushAll).then(pull).then(applySigned).then(formSync).then(flushMsgs).then(function(){lastErr='';lastOkAt=Date.now();netOk()},function(e){
       if(isAuth(e)){authErr=true;lastErr='';}
       else{lastErr=isNet(e)?'':(e&&(e.message||e.code))||'error';if(isNet(e))netFail()}
       try{console.warn('[qc-online] sync',e)}catch(x){}
@@ -1257,11 +1261,12 @@
 
   /* ---------- status (badge + floating pill) ---------- */
   var pill=null;
+  var lastOkAt=0;
   function syncState(){
     var n=outbox.size+uploads.size+(FS.ready===true?FS.pending:0);
     return {online:navigator.onLine,pending:n,syncing:syncing,error:lastErr,conflicts:conflicts,project:CUR,role:ROLE,
       setup:!!setupInfo(),auth:authErr,forms:{ready:FS.ready===true,pending:FS.pending,why:FS.why||(FS.ready===null?'ยังไม่ได้ตรวจกับเซิร์ฟเวอร์':'')},
-      state:!navigator.onLine?'offline':authErr?'auth':lastErr?'error':(n||syncing)?'pending':'ok'};
+      lastOk:lastOkAt,state:!navigator.onLine?'offline':authErr?'auth':lastErr?'error':(n||syncing)?'pending':'ok'};
   }
   window.__qcSync=syncState;
   window.__qcPendingUpload=function(id){return uploads.has(id)};

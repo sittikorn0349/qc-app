@@ -450,6 +450,9 @@ window.QAadmin=function(A){
     pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 16px'},ol));
     pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 16px;display:flex;flex-direction:column;gap:8px'},el('b',null,'ติดตั้งและอนุญาต'),
       el('span',{style:'font-size:14px;color:var(--qa-mu)'},'ติดตั้งแอปลงหน้าจอ อนุญาตกล้องและการแจ้งเตือน'),el('a',{href:'#/welcome',class:'qa-btn'},'เปิดหน้าตั้งค่าเริ่มต้น')));
+    var SH=window.__qcStatusHelp||{},leg=el('div',{class:'qa-card',id:'qa-status-help',style:'padding:12px 16px;display:flex;flex-direction:column;gap:6px'},el('b',null,'ความหมายสถานะ (สีเดียวกันทุกหน้า)'));
+    ['fix','asg','late','re','again','bad','closed','ok','carried'].forEach(function(k){if(SH[k])leg.appendChild(el('div',{class:'qa-sh-row'},el('span',{class:'qa-pill qa-p-'+({fix:'fix',asg:'fix',late:'bad',re:'re',again:'bad',bad:'bad',closed:'ok',ok:'ok',carried:'mu'}[k])},SH[k][0]),el('span',null,SH[k][1])))});
+    pad.appendChild(leg);
     try{localStorage.removeItem(startKey('hide'))}catch(e){}
   };
   VIEWS.newproject=function(){

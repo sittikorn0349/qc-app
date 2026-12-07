@@ -144,6 +144,13 @@
    *       'closed' (rechecked ok) | open states ('late', 'recheck', 'fix'...) with open=true
    *  rule: only fix/bad items can be open; an open item closes only by a recheck = ok (the fixer cannot close it)
    *  pure (reads TODAY for 'late') */
+  /* item 26: what each status means and what happens next, the same words everywhere (pill tooltips + help page) */
+  var STATUS_HELP={late:['เลยกำหนด','เลยวันครบกำหนดแก้แล้ว · ผู้แก้ควรแก้และกด “แจ้งแก้แล้ว” · PM ได้รับแจ้งเมื่อเลยเกิน 3 วัน'],
+    asg:['ค้างแก้','มอบให้ผู้แก้แล้ว · รอแก้และถ่ายรูปหลังแก้'],fix:['ต้องแก้ไข','ยังไม่ได้มอบหมาย · PM / ผู้ตรวจ มอบให้ผู้แก้และตั้งวันครบกำหนด'],
+    bad:['ไม่ผ่าน','ผิดมาตรฐาน · ต้องมอบหมายแก้เหมือน “ต้องแก้ไข”'],re:['รอตรวจซ้ำ','ผู้แก้แจ้งว่าแก้แล้ว · ผู้ตรวจต้องตรวจซ้ำ (ผู้แก้ปิดงานเองไม่ได้)'],
+    again:['ตรวจซ้ำไม่ผ่าน','ตรวจซ้ำแล้วยังไม่ผ่าน · กลับไปแก้อีกรอบ'],closed:['ปิดงาน','ตรวจซ้ำผ่านแล้ว · จบ'],ok:['ผ่าน','ผ่านตั้งแต่ตรวจครั้งแรก'],
+    none:['ยังไม่ลงผล','ยังไม่ได้เลือก ผ่าน / ต้องแก้ / ไม่ผ่าน'],carried:['ตามต่อในฉบับใหม่','ย้ายไปติดตามในรายงานฉบับใหม่แล้ว']};
+  window.__qcStatusHelp=STATUS_HELP;
   function statusOf(it){
     var res=it.res||'';
     if(it.cto||it.st==='carried')return {k:'carried',label:'ตามต่อในฉบับใหม่',cls:'qa-p-mu',open:false};
@@ -251,11 +258,19 @@
       add.addEventListener('click',function(){go('#/newproject')});railEl.appendChild(add);
     }
   }
+  /* delighter: theme by choice — เริ่มต้น (as before), มืด, สว่าง, ตามระบบ; also sets the report form's theme */
+  var THEMES=[['','เริ่มต้น'],['dark','มืด (กลางคืน / ที่แสงน้อย)'],['light','สว่าง'],['auto','ตามระบบของเครื่อง']];
+  function applyTheme(){var v=lsJ('qa-theme','');if(!root)return;root.classList.remove('th-dark','th-light','th-auto');
+    var dk=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if(v==='dark')root.classList.add('th-dark');else if(v==='light')root.classList.add('th-light');else if(v==='auto'){root.classList.add('th-auto');if(!dk)root.classList.add('th-light')}
+    var r=document.documentElement;if(v==='dark'||v==='light')r.setAttribute('data-theme',v);else r.removeAttribute('data-theme')}
   function syncLine(){
     if(!ONLINE)return 'เก็บในเครื่องนี้ · ใช้ได้แม้ไม่มีเน็ต';
     var s=window.__qcSync?window.__qcSync():null;if(!s)return '';
     var q=W.pendingMessages?W.pendingMessages():0,n=(s.pending||0)+q;
     var rt=window.__qcOnline&&window.__qcOnline.rt?window.__qcOnline.rt():'live';
+    /* delighter: when everything is in, say how fresh it is in plain words (no system wording) */
+    if(s.state==='ok'&&rt==='live'&&s.lastOk){var ag=Math.round((Date.now()-s.lastOk)/60000);return 'ข้อมูลล่าสุด · อัปเดต'+(ag<1?'เมื่อครู่':' '+(ag<60?ag+' นาที':Math.round(ag/60)+' ชม.')+'ที่แล้ว')}
     return s.state==='offline'?'ไม่มีสัญญาณ · รอส่ง '+n:rt==='weak'?'สัญญาณอ่อน · รอส่ง '+n+' · ส่งให้เองเมื่อสัญญาณดีขึ้น':rt==='down'&&s.state!=='auth'?'การอัปเดตสดหลุด · กำลังต่อใหม่ (แตะเพื่อต่อทันที)':s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · งานไม่หาย':s.state==='error'?'ส่งไม่สำเร็จ · จะลองใหม่เอง':n?'กำลังส่ง '+n+' รายการ':'ส่งให้ทีมแล้ว';
   }
   function renderSide(){
@@ -474,6 +489,7 @@
     if(opts.navy)back.style.color='#fff';
     hd.append(back,el('div',{class:'qa-tt'},el('h2',null,title),sub?el('div',{class:'qa-sub'},sub):null));
     (opts.right||[]).forEach(function(r){if(r)hd.appendChild(r)});
+    if(route.name!=='help')hd.appendChild(el('a',{class:'qa-ib qa-help-btn',href:'#/help','aria-label':'ช่วยเหลือ',title:'ช่วยเหลือ · ความหมายสถานะ'},'?'));   /* item 26 */
     return hd;
   }
   function scroller(){var s=el('div',{class:'qa-scroll'});return s}
@@ -503,13 +519,16 @@
   }
   function chByZoneName(loc){loc=(loc||'').trim();if(!loc)return null;
     return (M.channels||[]).filter(function(c){return c.kind==='zone'&&!c.virtual&&(loc===c.name||loc.indexOf(c.name+' ')===0||loc.indexOf(c.name+'·')===0)})[0]||null}
-  function newReport(chId){
+  function newReport(chId,quick){
     stSet('report');
     var c=chId&&chById(chId);pendingZone=c&&c.kind==='zone'&&!c.virtual?c.name:null;backTo=location.hash||'#/';
     lastFormId=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();
     setBackLabel();
+    if(quick&&window.__qcHome&&window.__qcHome.quick&&window.__qcHome.quick())return;
     if(window.__qcHome&&window.__qcHome.picker)window.__qcHome.picker();
   }
+  /* the home-screen shortcut “รายงานใหม่” (manifest) lands here: the last form, straight away */
+  VIEWS['new']=function(){try{history.replaceState(null,'','#/')}catch(e){}route={name:'home',args:[]};VIEWS.home();setTimeout(function(){newReport(null,true)},0)};
   /* after a new report opens from a channel: its first location starts with the channel's zone */
   function fillZone(){
     if(!pendingZone&&!pendingTask&&!pendingReq)return;
@@ -533,10 +552,17 @@
   }
 
   /* ---------- views: project home (phone shows the sidebar) ---------- */
+  /* delighter: greet by name with today's short list instead of a bare menu */
+  function greeting(){var h=new Date().getHours(),t=tasks(),me=(M.me&&M.me.name)||'';
+    var nm=me.split(/\s+/)[0],part=h<12?'สวัสดีตอนเช้า':h<17?'สวัสดีตอนบ่าย':'สวัสดีตอนเย็น';
+    var today_=(t.req||[]).filter(function(r){return String(r.at||r.scheduled_at||'').slice(0,10)===today()}).length,my=(t.mine||[]).length,late=(t.late||[]).length;
+    var parts=[];if(today_)parts.push('วันนี้มีนัดตรวจ '+today_+' จุด');if(my)parts.push('งานค้างของคุณ '+my+' รายการ');if(late)parts.push('เลยกำหนด '+late);
+    return el('div',{class:'qa-greet',id:'qa-greet'},el('b',null,part+(nm?' คุณ'+nm:'')),el('span',null,parts.length?parts.join(' · '):'วันนี้ไม่มีงานค้าง · พร้อมเริ่มงานได้เลย'))}
   VIEWS.home=function(){
     var first=M.channels.filter(function(c){return c.kind==='zone'})[0];
     /* big screen: the project overview first (review #10); the zones stay one click away in the sidebar */
     if(window.innerWidth>=900&&first){location.replace(VIEWS.overview?'#/overview':'#/c/'+encodeURIComponent(first.id));return}
+    mainEl.appendChild(greeting());
     mainEl.appendChild(el('p',{class:'qa-empty'},'เลือกชั้นหรือโซนเพื่อดูรายงานและคุยกับทีม'));
   };
 
@@ -562,6 +588,22 @@
     hd.appendChild(sl);mainEl.appendChild(hd);
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
     if(!(can('ins_assign')||can('mem_manage'))){var msb=MODX.myScoreBadge&&MODX.myScoreBadge();if(msb)pad.appendChild(msb)}
+    /* delighter: my own week, in numbers, without comparing with anyone */
+    (function(){var td=today(),from=(function(){var x=new Date(td+'T00:00:00');x.setDate(x.getDate()-6);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')})(),mine=M.items.filter(function(x){var d=String((x.doc.data.meta||{}).date||'');return isMine(x.doc)&&d>=from&&d<=td&&x.it.res});
+      var closed=M.items.filter(function(x){return isMine(x.doc)&&x.st.k==='closed'&&String(x.it.rdate||'')>=from});
+      if(!mine.length&&!closed.length)return;
+      pad.appendChild(el('div',{class:'qa-note info',id:'qa-myweek'},el('b',null,'สัปดาห์นี้ของคุณ: '),'ตรวจ '+mine.length+' จุด · ผ่านตั้งแต่รอบแรก '+mine.filter(function(x){return x.it.res==='ok'}).length+' จุด · ปิดงานหลังตรวจซ้ำ '+closed.length+' จุด'))})();
+    var thv=lsJ('qa-theme',''),thb=el('button',{type:'button',class:'qa-btn sm',id:'qa-theme'},'ธีม: '+(THEMES.filter(function(t){return t[0]===thv})[0]||THEMES[0])[1]);
+    thb.addEventListener('click',function(){var i=THEMES.findIndex(function(t){return t[0]===lsJ('qa-theme','')});var n=THEMES[(i+1)%THEMES.length];lsSJ('qa-theme',n[0]);applyTheme();thb.textContent='ธีม: '+n[1]});
+    var snd=el('label',{class:'qa-sm',style:'display:flex;gap:6px;align-items:center'},el('input',{type:'checkbox',id:'qa-sound',checked:(function(){try{return localStorage.getItem('qc-sound')==='on'}catch(e){return false}})()?true:null}),'เสียงสั้นๆ เมื่อรายงานผ่านครบทุกรายการ');
+    snd.querySelector('input').addEventListener('change',function(e){try{localStorage.setItem('qc-sound',e.target.checked?'on':'off')}catch(x){}});
+    pad.appendChild(el('div',{class:'qa-card',style:'padding:10px 14px;display:flex;gap:12px;flex-wrap:wrap;align-items:center'},thb,snd));
+    /* item 26: features people miss — one card, each a link, hidden once dismissed */
+    if(!lsJ('qa-discover-off',false)){var dz=el('div',{class:'qa-card',id:'qa-discover',style:'padding:12px 16px;display:flex;flex-direction:column;gap:6px'},el('b',null,'ฟีเจอร์ที่อาจยังไม่รู้'));
+      [['#/search','ค้นหา + ตัวกรองหลายแบบ → ส่งออก Excel เฉพาะที่เลือก'],['#/drawings','แผนผังจุดค้างบนแบบ (รวมทุกรายงาน)'],planOn()&&can('pl_edit')?['#/plan','นำเข้าแผนจาก MS Project / Excel (ปุ่ม “นำเข้า”)']:null,
+        (can('ins_assign')||can('mem_manage'))?['#/weekly','สรุปประจำสัปดาห์สำหรับผู้บริหาร']:null,can('mem_manage')?['#/members','เชิญด้วยลิงก์ / QR · ดูแอปแบบผู้รับเหมา']:null,['#/help','ความหมายสถานะและวิธีใช้ตามบทบาท']]
+        .forEach(function(x){if(x)dz.appendChild(el('a',{href:x[0],class:'qa-sm',style:'color:var(--qa-link,#2F5D9A)'},'→ '+x[1]))});
+      var hx=el('button',{type:'button',class:'qa-btn sm ghost',style:'align-self:flex-start'},'ซ่อนการ์ดนี้');hx.addEventListener('click',function(){lsSJ('qa-discover-off',true);dz.remove()});dz.appendChild(hx);pad.appendChild(dz)}
     pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?'ใบขอตรวจ (H/W) และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
       row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
       row(null,'doc','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง',function(){if(window.__qcForms)window.__qcForms.library()}),
@@ -649,14 +691,44 @@
     var ks=Object.keys(by).sort();
     ks.forEach(function(k){var x=by[k];var c=el('button',{type:'button',class:'qa-rep'},el('div',{class:'h'},ic('drawing',18),el('b',null,k),txt(' · ใช้ใน '+x.uses+' รายงาน · หมุด '+x.pins+' จุด')));
       var im=photoImg(x.sh.a,k);im.style.width='100%';im.style.maxHeight='220px';im.style.objectFit='contain';im.style.background='#fff';c.appendChild(im);
-      c.addEventListener('click',function(){openDoc(x.doc.id,null,{plan:true})});pad.appendChild(c)});
+      c.addEventListener('click',function(){openDoc(x.doc.id,null,{plan:true})});
+      var nOpen=defectsOn(k).filter(function(p){return p.x.st.open}).length;
+      var mb=el('a',{class:'qa-btn sm','data-dmap':k,href:'#/dmap/'+encodeURIComponent(k)},'แผนผังจุดค้างบนแบบนี้'+(nOpen?' ('+nOpen+')':''));
+      pad.appendChild(el('div',{style:'display:flex;flex-direction:column;gap:6px;margin-bottom:12px'},c,mb))});
     if(!ks.length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีแบบแปลน · เพิ่มได้จาก “ระบุบนแบบแปลน” ในรายการตรวจ (ไม่บังคับ)'));
   };
 
+  /* item 31 contract — the defect map of one drawing: every pinned item of every report in this project placed on the
+   *  sheet with that name, coloured by status (late red, open orange, waiting for recheck blue, closed green). Items moved
+   *  to a newer report are left out (their newer copy carries the pin). in: sheet name · out: [{x: item entry, px, py}] */
+  function defectsOn(name){var out=[];
+    M.docs.forEach(function(d){var pl=d.data.plan;if(!pl||!pl.sheets)return;
+      pl.sheets.forEach(function(sh,i){if((sh.name||('แผ่น '+(i+1)))!==name)return;
+        Object.keys(pl.pins||{}).forEach(function(id){var x=M.items.filter(function(e){return e.doc.id===d.id&&e.it.id===id})[0];if(!x||x.st.k==='carried'||x.st.k==='none')return;
+          (pl.pins[id]||[]).forEach(function(p){if(p.s===i)out.push({x:x,px:+p.x,py:+p.y,sh:sh})})})})});
+    return out}
+  VIEWS.dmap=function(name){
+    name=decodeURIComponent(name||'');var all=defectsOn(name),only=lsJ('qa-dmap-open',true);
+    mainEl.appendChild(header('แผนผังจุดบนแบบ',name,{back:'#/drawings'}));
+    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
+    if(!all.length){pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีจุดที่ปักบนแบบนี้'));return}
+    var col=function(st){return st.k==='closed'||st.k==='ok'?'#12B76A':st.k==='re'?'#2E90FA':st.late?'#D92D20':'#F79009'};
+    var cnt={late:0,open:0,re:0,closed:0};all.forEach(function(p){var s=p.x.st;if(s.k==='re')cnt.re++;else if(s.open&&s.late)cnt.late++;else if(s.open)cnt.open++;else cnt.closed++});
+    var tg=el('label',{class:'qa-sm',style:'display:flex;gap:6px;align-items:center'},el('input',{type:'checkbox',id:'qa-dmap-only',checked:only?true:null}),'แสดงเฉพาะที่ยังค้าง');
+    pad.appendChild(el('div',{class:'qa-dmap-legend'},el('span',null,el('i',{style:'background:#D92D20'}),'เลยกำหนด '+cnt.late),el('span',null,el('i',{style:'background:#F79009'}),'ค้างแก้ '+cnt.open),
+      el('span',null,el('i',{style:'background:#2E90FA'}),'รอตรวจซ้ำ '+cnt.re),el('span',null,el('i',{style:'background:#12B76A'}),'ปิด/ผ่าน '+cnt.closed),tg));
+    var wrap=el('div',{class:'qa-dmap',id:'qa-dmap'}),im=photoImg(all[0].sh.a,name);wrap.appendChild(im);pad.appendChild(wrap);
+    function draw(){wrap.querySelectorAll('.qa-dot').forEach(function(n){n.remove()});
+      all.forEach(function(p){if(only&&!p.x.st.open)return;var it=p.x.it;
+        var a=el('a',{class:'qa-dot',href:'#/t/'+encodeURIComponent(p.x.doc.id)+'/'+encodeURIComponent(it.id),title:(it.loc||'')+' · '+(it.chk||'')+' · '+p.x.st.label,'aria-label':p.x.st.label+': '+(it.loc||'')+' '+(it.chk||''),
+          style:'left:'+(p.px*100)+'%;top:'+(p.py*100)+'%;background:'+col(p.x.st)+(it.sev==='critical'?';box-shadow:0 0 0 3px #fff,0 0 0 5px #D92D20':'')});wrap.appendChild(a)})}
+    tg.querySelector('input').addEventListener('change',function(e){only=e.target.checked;lsSJ('qa-dmap-open',only);draw()});draw();
+  };
   /* ---------- view: overview (M39 / D-Overview) ---------- */
   VIEWS.overview=function(){
     mainEl.appendChild(header('ภาพรวมโครงการ','อัปเดต '+fmtTime(new Date().toISOString()),{back:'#/'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
+    pad.appendChild(greeting());
     var t=tasks(),openAll=M.items.filter(function(x){return x.st.open});
     var kp=el('div',{style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px'});
     [[openAll.length,'จุดค้างแก้ทั้งหมด','var(--qa-tx)','#/tasks/mine'],[t.late.length,'เลยกำหนด','var(--qa-red)','#/tasks/late'],[openAll.filter(function(x){return x.st.k==='re'}).length,'รอตรวจซ้ำ','var(--qa-blu)','#/tasks/re'],[M.docs.length,'รายงานทั้งหมด','var(--qa-tx)',null]].forEach(function(k){
@@ -780,7 +852,7 @@
     if(!window.__qcHome||!window.__qcActions||!document.body){setTimeout(boot,60);return}
     if(ONLINE&&!window.__qcWS){setTimeout(boot,60);return}
     W=(ONLINE&&window.__qcWS)?window.__qcWS:LocalWS();
-    root=el('div',{id:'qa'});
+    root=el('div',{id:'qa'});applyTheme();
     var body=el('div',{class:'qa-body'});
     railEl=el('nav',{class:'qa-rail','aria-label':'บริษัทและโครงการ'});
     sideEl=el('aside',{class:'qa-side','aria-label':'ชั้นและโซนในโครงการ'});
