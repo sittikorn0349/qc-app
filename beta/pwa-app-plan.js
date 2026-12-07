@@ -41,9 +41,17 @@ window.QAplan=function(A){
     for(var j=i-1;j>=0&&lv>0;j--){var l=+ts[j].lvl||0;if(l<lv){out.push(ts[j]);lv=l}}return out}
   /* a task waits for (1) a hold zone that still has open items, or (2) a hold-point inspection request linked to it
      that has not passed yet. Both clear by themselves: close the items / pass the request → the task can start. */
+  /** Hold-point requests that currently lock a plan task (011).
+   *  out: the latest non-cancelled hold request per task_id whose status is not 'passed'
+   *       (a re-request after a fail replaces the old one; same rule as answer_commitment on the server) */
   function reqHolds(){var O=window.__qcOnline;if(!O||!O.requests)return [];var last={};   /* the latest request per task decides (a re-request after a fail replaces it) */
     (O.requests()||[]).forEach(function(r){if(!r.hold||!r.task_id||r.status==='cancelled')return;var c=last[r.task_id];if(!c||String(r.created_at||'9')>String(c.created_at||''))last[r.task_id]=r});
     return Object.keys(last).map(function(k){return last[k]}).filter(function(r){return r.status!=='passed'})}
+  /** Is plan task t (or a summary task above it) waiting for a hold point?
+   *  in:  t = plan task row
+   *  out: null (free) | {label, why, n, via, ch|req}: the first hold found walking up from t —
+   *       a linked H request not passed yet, or a hold zone (hold_channel_id) with open items
+   *  clears by itself: pass the request / close the zone's items; nothing is written */
   function heldBy(t){var list=[t].concat(ancestorsOf(t)),rq=reqHolds();
     for(var k=0;k<list.length;k++){
       var r=rq.filter(function(q){return q.task_id===list[k].id})[0];
@@ -55,6 +63,8 @@ window.QAplan=function(A){
   function weightOf(t,mode,S){return mode==='days'?Math.max(1,S&&S.R[t.id]?S.R[t.id].dur:(+t.dur||1)):(+t.weight||0)}
   /* “แผน” to measure against: the locked baseline when there is one (so moving the live plan cannot make the job look on time), else the live plan */
   function baseTs(D){if(!D.BS)return null;if(!D._bts)D._bts=sortTs(D.base.snapshot.map(QP.unpack));return D._bts}
+  /** Planned % at date `at` to measure progress against: the locked baseline if one exists, else the live plan.
+   *  in: D = planData() result, mode = 'dur'|'boq' weighting, at = 'YYYY-MM-DD'  out: 0..100 */
   function refPct(D,mode,at){return D.BS?plannedPct(baseTs(D),D.BS,mode,at):plannedPct(D.ts,D.S,mode,at)}
   function refName(D){return D.BS?'แผนฐาน':'แผน'}
   function plannedPct(ts,S,mode,at){var W_=0,P=0;leafTs(ts,S).forEach(function(t){var w=weightOf(t,mode,S);W_+=w;P+=w*S.frac(t.id,at)});return W_?P/W_*100:0}
@@ -123,6 +133,12 @@ window.QAplan=function(A){
        or its latest hold-point request passed */
   var autoT=null,autoAt=0;
   function planAutoSoon(){if(!can('pl_edit'))return;clearTimeout(autoT);autoT=setTimeout(planAuto,Math.max(1500,5000-(Date.now()-autoAt)))}
+  /** Plan updates that follow from inspections (runs for users with pl_edit, ≥5 s apart, after renders).
+   *  writes, per leaf task:
+   *   - actual start = date of its first linked report, if it has none yet
+   *   - if det.auto==='insp' and pct<100: pct=100 + actual finish=today when every non-blank item of its linked
+   *     reports is ok or closed (none carried), or its latest hold request passed
+   *  never lowers progress or clears dates; returns a promise (saved rows) */
   function planAuto(){autoAt=Date.now();if(!can('pl_edit'))return Promise.resolve();
     return planData().then(function(D){var rows=[],msg=[],td=today(),O=window.__qcOnline,rq=O&&O.requests?O.requests()||[]:[];
       D.ts.forEach(function(t){var x=D.S.R[t.id];if(!x||x.sum)return;var lr=linkedReports(t.id),ch={};
@@ -538,5 +554,5 @@ window.QAplan=function(A){
       })}).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},e.message))});
   }
 
-  return {actualPct:actualPct,detOf:detOf,heldBy:heldBy,linkedReports:linkedReports,planAuto:planAuto,planAutoSoon:planAutoSoon,planData:planData,planMode:planMode,planTasksMine:planTasksMine,plannedPct:plannedPct,progressCard:progressCard,refName:refName,saveRows:saveRows,taskInfo:taskInfo};
+  return {actualPct:actualPct,actualPctAt:actualPctAt,ancestorsOf:ancestorsOf,answerRow:answerRow,assignSheet:assignSheet,baseTs:baseTs,blockOf:blockOf,calConf:calConf,calOf:calOf,calendarSheet:calendarSheet,cpm:cpm,dAdd:dAdd,dDiff:dDiff,dIso:dIso,dObj:dObj,detOf:detOf,drawPlan:drawPlan,heldBy:heldBy,leafTs:leafTs,linkedReports:linkedReports,maxD:maxD,monday:monday,planAuto:planAuto,planAutoSoon:planAutoSoon,planData:planData,planMode:planMode,planSummary:planSummary,planTasksMine:planTasksMine,planWeek:planWeek,plannedPct:plannedPct,progressCard:progressCard,qpSave:qpSave,qpState:qpState,refName:refName,refPct:refPct,renumber:renumber,reqHolds:reqHolds,rowOf:rowOf,saveRows:saveRows,sched:sched,scurve:scurve,shortD:shortD,sortTs:sortTs,taskInfo:taskInfo,taskSheet:taskSheet,weightOf:weightOf};
 };

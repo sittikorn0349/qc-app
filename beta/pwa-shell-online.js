@@ -80,6 +80,7 @@
       setZones:function(p,z){return sb.rpc('set_project_zones',{p:p,z:z}).then(chk)},
       requests:function(p){return sb.from('inspection_requests').select('*').eq('project_id',p).order('scheduled_at',{ascending:true}).then(chk)},
       insertRequest:function(row){return sb.from('inspection_requests').insert(row).then(chk)},
+      schema:function(){return sb.rpc('qc_schema').then(function(r){return r.error?0:(+r.data||0)},function(){return null})},
       reqTaskOk:function(){return sb.from('inspection_requests').select('task_id').limit(1).then(function(r){return !r.error},function(){return null})},
       answerRequest:function(id,action,note,photos,at){return sb.rpc('answer_inspection_request',{p_id:id,p_action:action,p_note:note||'',p_photos:photos||[],p_scheduled:at||null}).then(chk)},
       lineStatus:function(){return sb.rpc('line_status').then(chk)},
@@ -854,6 +855,21 @@
   }
   /* 011: a hold-point request can name the plan task it unlocks. Older servers: the column is not there, the form hides the choice */
   var REQTASK=null,LIVE=[],rtLast='';
+  /* which migration the server is at (012+: qc_schema()). 0 = older than 012, null = not known yet (offline) */
+  var SCHEMA=null;
+  function schemaNow(){if(SCHEMA!==null||!api.schema)return Promise.resolve(SCHEMA);return api.schema().then(function(v){if(v!==null)SCHEMA=v;return SCHEMA})}
+  var DETK=['cat','resp','unit','qty','note','auto'];
+  /* 012 shim: task details live in columns on the server; the app still works with {$d:{...}} inside preds.
+     read: columns → $d (a row saved by an old device was already moved by the server trigger)
+     write (server 12+): $d → columns, preds keeps only predecessors */
+  function detFromCols(r){if(!r||!(r.cat||r.resp||r.unit||r.qty!=null||r.note||r.auto_mode))return r;
+    var has=(r.preds||[]).some(function(e){return e&&e.$d});if(has)return r;
+    var /** @type {any} */d={};if(r.cat)d.cat=r.cat;if(r.resp)d.resp=r.resp;if(r.unit)d.unit=r.unit;if(r.qty!=null)d.qty=String(r.qty);if(r.note)d.note=r.note;if(r.auto_mode)d.auto=r.auto_mode;
+    return Object.assign({},r,{preds:(r.preds||[]).concat([{$d:d}])})}
+  function detToCols(row){var /** @type {any} */d=null;(row.preds||[]).forEach(function(e){if(e&&e.$d)d=e.$d});var o=Object.assign({},row,{preds:(row.preds||[]).filter(function(e){return !(e&&e.$d)})});
+    d=d||{};var q=String(d.qty==null?'':d.qty).trim();
+    o.cat=d.cat||null;o.resp=d.resp||null;o.unit=d.unit||null;o.qty=/^-?\d+(\.\d+)?$/.test(q)?+q:null;
+    o.note=[d.note||'',q&&!/^-?\d+(\.\d+)?$/.test(q)?'ปริมาณ: '+q:''].filter(Boolean).join(' · ')||null;o.auto_mode=d.auto==='insp'?'insp':null;return o}
   /* live 1.5 test (7 Dec): the app asked for live chat updates before the project was known, so it listened to no project at all
      (messages from others showed only on the 15 s re-read). Listeners are now kept here and (re)attached whenever the
      project is set; one live channel per project for all of them. */
@@ -1387,7 +1403,7 @@
     setInterval(function(){if(!document.hidden)schedule(0)},60000);
     document.addEventListener('visibilitychange',function(){if(!document.hidden){schedule(0);setTimeout(dueCheck,3000)}});
     setTimeout(dueCheck,4000);
-    setTimeout(function(){if(authErr||!navigator.onLine)return;reqTask().then(function(v){if(v)notify()}).catch(function(){})},1500);   /* does the server link requests to plan tasks (011)? */
+    setTimeout(function(){if(authErr||!navigator.onLine)return;schemaNow().catch(function(){});reqTask().then(function(v){if(v)notify()}).catch(function(){})},1500);   /* does the server link requests to plan tasks (011)? */
     try{stopRealtime=api.subscribe(CUR,function(){schedule(1500)})}catch(e){}
     try{wsResub()}catch(e){}
     schedule(0);
@@ -1587,10 +1603,11 @@
     itemEvents:function(ids){return cached('ev:'+ids.join(',').slice(0,120),function(){return WS.itemEvents(ids)})},
     /* plan rows: new fields go to their own columns (008) or ride inside preds on an older server */
     plan:function(p){p=p||CUR;return cached('plan:'+p,function(){return WS.plan(p)}).then(function(rows){
-      return (rows||[]).filter(function(r){return String(r.id).indexOf('pcal_')!==0}).map(window.QCPlan?QCPlan.unpack:function(r){return r})})},
+      return (rows||[]).filter(function(r){return String(r.id).indexOf('pcal_')!==0}).map(detFromCols).map(window.QCPlan?QCPlan.unpack:function(r){return r})})},
     savePlanTask:function(r){var row=Object.assign({project_id:CUR},r),Q=window.QCPlan;
       if(!Q)return WS.savePlanTask(row);
       if(PLAN008===false)return WS.savePlanTask(Q.pack(row));
+      if(SCHEMA>=12&&String(row.id||'').indexOf('pcal_')!==0)row=detToCols(row);
       return WS.savePlanTask(row).then(function(x){PLAN008=true;return x},function(e){
         if(/lvl|cons|astart|afinish|column/i.test((e&&(e.message||e.code))||'')){PLAN008=false;return WS.savePlanTask(Q.pack(row))}throw e})},
     /* the working calendar (Mon–Sat + Thai holidays by default) */
@@ -1628,7 +1645,7 @@
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
   window.__qc={importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
   window.__qcOnline={sync:function(){runSync()},state:syncState,project:function(){return CUR},role:function(){return ROLE},
-    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
+    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
     assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},

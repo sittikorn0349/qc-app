@@ -78,6 +78,13 @@
   }
 
   /* schedule(tasks, {cal, start, status}) — tasks in display order */
+  /** CPM schedule, like MS Project (working days only).
+   *  in:  tsIn = tasks in outline order {id, lvl, dur (working days, 0 = milestone), preds:[{id,type FS|SS|FF|SF,lag}],
+   *       cons:{type ASAP|SNET|FNLT|MSO|..., date}, pct, astart, afinish}; opt = {start (project start), cal (Calendar)}
+   *  out: {R: id → {es, ef, ls, lf (dates), tf (total float, days), crit, sum, pct, done, ...}, start, finish, days, warn, loop}
+   *  rules: forward pass from preds + constraints; actual dates override; backward pass for float; summary tasks
+   *         roll up from their leaves; a dependency loop is reported in `loop` instead of hanging
+   *  pure (does not change tsIn) */
   function schedule(tsIn,opt){
     opt=opt||{};
     var cal=opt.cal||Calendar(opt.calendar),ts=(tsIn||[]).filter(function(t){return t&&t.id}),by={};ts.forEach(function(t){by[t.id]=t});
