@@ -52,20 +52,74 @@ window.QAnotify=function(A){
   };
 
   /* ---------- view: search across channels (M30 / D-Search) ---------- */
+  /* item 24 contract — one search over reports, check items, plan tasks, requests and messages.
+   *  Filters combine (AND) and work with or without words: status, severity, zone, contractor, report date range.
+   *  Ticked items (or all shown) export to Excel; the result list and the export always show the same items. */
   VIEWS.search=function(q){
-    q=q||'';
+    q=q||'';var F=A.lsJ('qa-sf:'+A.M.project,{st:'',sev:'',zone:'',firm:'',from:'',to:''}),picked={};
     A.mainEl.appendChild(header('ค้นหา','ทั้งโครงการ',{back:'#/'}));
-    var inp=el('input',{type:'search',value:q,'aria-label':'ค้นหา',placeholder:'คำในรายการ ตำแหน่ง เลขที่ หรือข้อความ',style:'width:100%;min-height:52px;padding:0 14px;border-radius:8px;border:1px solid #C9D2DC;font-size:17px'});
-    var box=el('div',{class:'qa-pad',style:'background:var(--qa-card);border-bottom:1px solid var(--qa-bd)'},inp);A.mainEl.appendChild(box);
+    var inp=el('input',{type:'search',value:q,'aria-label':'ค้นหา',placeholder:'คำในรายการ ตำแหน่ง เลขที่ งานในแผน หรือข้อความ',style:'width:100%;min-height:52px;font-size:16px;padding:0 14px;border:1px solid var(--qa-bd);border-radius:12px'});
+    function sel(key,label,opts){var s=el('select',{'aria-label':label,'data-f':key},el('option',{value:''},label+': ทั้งหมด'));opts.forEach(function(o){s.appendChild(el('option',{value:o[0]},o[1]))});s.value=F[key]||'';
+      s.addEventListener('change',function(){F[key]=s.value;A.lsSJ('qa-sf:'+A.M.project,F);run()});return s}
+    var zones=A.M.channels.filter(function(c){return c.kind==='zone'}).map(function(c){return [c.name,c.name]});
+    var firms={};A.M.items.forEach(function(x){if(x.it.ct)firms[x.it.ct]=1});
+    var fl=el('div',{class:'qa-sfilters'},
+      sel('st','สถานะ',[['open','ค้างแก้'],['late','เลยกำหนด'],['re','รอตรวจซ้ำ'],['closed','ปิดงานแล้ว'],['ok','ผ่าน']]),
+      sel('sev','ความรุนแรง',[['critical','วิกฤต'],['major','สำคัญ'],['minor','เล็กน้อย']]),
+      zones.length?sel('zone','โซน',zones):null,
+      Object.keys(firms).length?sel('firm','บริษัท',Object.keys(firms).map(function(f){return [f,(A.firmName&&A.firmName(f))||f]})):null);
+    var from=el('input',{type:'date','aria-label':'ตั้งแต่วันที่ตรวจ','data-f':'from',value:F.from||''}),to=el('input',{type:'date','aria-label':'ถึงวันที่ตรวจ','data-f':'to',value:F.to||''});
+    [from,to].forEach(function(d){d.addEventListener('change',function(){F[d.getAttribute('data-f')]=d.value;A.lsSJ('qa-sf:'+A.M.project,F);run()})});
+    var clr=el('button',{type:'button',class:'qa-btn sm ghost'},'ล้างตัวกรอง');clr.addEventListener('click',function(){F={st:'',sev:'',zone:'',firm:'',from:'',to:''};A.lsSJ('qa-sf:'+A.M.project,F);fl.querySelectorAll('select').forEach(function(s){s.value=''});from.value=to.value='';run()});
+    fl.append(el('label',{class:'qa-sdate'},'ตรวจตั้งแต่ ',from,' ถึง ',to),clr);
+    var box=el('div',{class:'qa-pad',style:'background:var(--qa-card);border-bottom:1px solid var(--qa-bd);display:flex;flex-direction:column;gap:8px'},inp,fl);A.mainEl.appendChild(box);
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
+    var shown=[];
+    function stOk(x){var k=x.st.k;switch(F.st){case '':return true;case 'open':return !!x.st.open;case 'late':return !!(x.st.open&&x.st.late);case 're':return k==='re';case 'closed':return k==='closed';case 'ok':return k==='ok';default:return true}}
+    function itemOk(x,v){var d=String((x.doc.data.meta||{}).date||'');
+      if(!stOk(x))return false;if(F.sev&&x.it.sev!==F.sev)return false;if(F.zone&&x.zone!==F.zone)return false;if(F.firm&&x.it.ct!==F.firm)return false;
+      if(F.from&&d<F.from)return false;if(F.to&&d>F.to)return false;
+      return !v||[x.it.chk,x.it.loc,x.it.note,x.it.cat,docTitle(x.doc.data),(x.doc.data.meta||{}).docno].join(' ').toLowerCase().indexOf(v)>=0}
+    function anyFilter(){return Object.keys(F).some(function(k){return F[k]})}
     function run(){
-      var v=inp.value.trim().toLowerCase();pad.textContent='';if(!v){pad.appendChild(el('p',{class:'qa-empty'},'พิมพ์อย่างน้อย 1 คำ'));return}
-      var hits=A.M.items.filter(function(x){return [x.it.chk,x.it.loc,x.it.note,docTitle(x.doc.data)].join(' ').toLowerCase().indexOf(v)>=0}).slice(0,60);
-      pad.appendChild(el('div',{class:'qa-sec'},el('span',null,'รายการตรวจ ('+hits.length+')')));hits.forEach(function(x){pad.appendChild(taskCard(x,docTitle(x.doc.data)))});
-      A.W.search(v).then(function(ms){if(!ms||!ms.length)return;pad.appendChild(el('div',{class:'qa-sec'},el('span',null,'ข้อความ ('+ms.length+')')));
-        ms.forEach(function(m){var c=chById(m.channel_id);var a=el('a',{class:'qa-task',href:m.item_id?'#/c/'+encodeURIComponent(m.channel_id):'#/c/'+encodeURIComponent(m.channel_id),style:'border-left-color:#5B6B7F'},el('b',null,m.body),el('span',{class:'m'},el('span',null,(c?'#'+c.name:'')+' · '+A.W.nameOf(m.author)),el('span',null,fmtDay(m.created_at))));pad.appendChild(a)})});
+      var v=inp.value.trim().toLowerCase();pad.textContent='';picked={};
+      if(!v&&!anyFilter()){pad.appendChild(el('p',{class:'qa-empty'},'พิมพ์คำค้น หรือเลือกตัวกรองด้านบน'));shown=[];return}
+      /* reports */
+      if(v){var docs=A.M.docs.filter(function(d){var m=d.data.meta||{};return [m.docno,m.work,m.project,m.site,docTitle(d.data)].join(' ').toLowerCase().indexOf(v)>=0}).slice(0,20);
+        if(docs.length){pad.appendChild(el('div',{class:'qa-sec'},el('span',null,'รายงาน ('+docs.length+')')));
+          docs.forEach(function(d){var a=el('button',{type:'button',class:'qa-task','data-doc':d.id,style:'border-left-color:#2F5D9A;text-align:left'},el('b',null,docTitle(d.data)),el('span',{class:'m'},((d.data.meta||{}).date||'')+' · '+(d.data.items||[]).length+' รายการ'));
+            a.addEventListener('click',function(){A.openDoc(d.id)});pad.appendChild(a)})}}
+      /* check items, with selection → Excel */
+      shown=A.M.items.filter(function(x){return itemOk(x,v)});
+      var hd=el('div',{class:'qa-sec',style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},el('span',{id:'qa-s-count'},'รายการตรวจ ('+shown.length+')'));
+      if(shown.length){var all=el('button',{type:'button',class:'qa-btn sm ghost'},'เลือกทั้งหมด'),xb=el('button',{type:'button',class:'qa-btn sm',id:'qa-s-xlsx'},'Excel ทั้งหมดที่แสดง');
+        all.addEventListener('click',function(){var on=Object.keys(picked).length<shown.length;pad.querySelectorAll('input[data-pick]').forEach(function(c){c.checked=on;if(on)picked[c.getAttribute('data-pick')]=1;else delete picked[c.getAttribute('data-pick')]});upd()});
+        xb.addEventListener('click',exportSel);hd.append(all,xb)}
+      pad.appendChild(hd);
+      shown.slice(0,200).forEach(function(x){var key=x.doc.id+'|'+x.it.id,cb=el('input',{type:'checkbox','aria-label':'เลือกรายการนี้','data-pick':key});
+        cb.addEventListener('change',function(){if(cb.checked)picked[key]=1;else delete picked[key];upd()});
+        pad.appendChild(el('div',{class:'qa-srow'},cb,taskCard(x,docTitle(x.doc.data))))});
+      if(shown.length>200)pad.appendChild(el('p',{class:'qa-empty'},'แสดง 200 รายการแรก · ส่งออก Excel ได้ครบ '+shown.length+' รายการ'));
+      function upd(){var n=Object.keys(picked).length,b=document.getElementById('qa-s-xlsx');if(b)b.textContent=n?'Excel ที่เลือก ('+n+')':'Excel ทั้งหมดที่แสดง'}
+      if(!v)return;
+      /* plan tasks and requests */
+      if(A.planOn())A.planData().then(function(D){var ts=D.ts.filter(function(t){return (t.name||'').toLowerCase().indexOf(v)>=0}).slice(0,15);if(!ts.length||!pad.isConnected)return;
+        pad.appendChild(el('div',{class:'qa-sec'},el('span',null,'งานในแผน ('+ts.length+')')));ts.forEach(function(t){pad.appendChild(el('a',{class:'qa-task',href:'#/plan',style:'border-left-color:#7F56D9'},el('b',null,t.name),el('span',{class:'m'},(+t.pct||0)+'% · '+(+t.dur||0)+' วัน')))})}).catch(function(){});
+      if(A.W.requests)Promise.resolve(A.W.requests()).then(function(rs){rs=(rs||[]).filter(function(r){return [r.title,r.loc,r.note].join(' ').toLowerCase().indexOf(v)>=0}).slice(0,15);if(!rs.length||!pad.isConnected)return;
+        pad.appendChild(el('div',{class:'qa-sec'},el('span',null,'ใบขอตรวจ ('+rs.length+')')));rs.forEach(function(r){var b=el('button',{type:'button',class:'qa-task',style:'border-left-color:#DC6803;text-align:left'},el('b',null,r.title||''),el('span',{class:'m'},(r.loc||'')+' · '+(r.status||'')));
+          b.addEventListener('click',function(){if(window.__qcOnline&&window.__qcOnline.tasks)window.__qcOnline.tasks('req')});pad.appendChild(b)})}).catch(function(){});
+      A.W.search(v).then(function(ms){if(!ms||!ms.length||!pad.isConnected)return;pad.appendChild(el('div',{class:'qa-sec'},el('span',null,'ข้อความ ('+ms.length+')')));
+        ms.forEach(function(m){var c=chById(m.channel_id);pad.appendChild(el('a',{class:'qa-task',href:'#/c/'+encodeURIComponent(m.channel_id),style:'border-left-color:#5B6B7F'},el('b',null,(c?'#'+c.name+' · ':'')+A.W.nameOf(m.author)),el('span',{class:'m'},(m.body||'').slice(0,120))))})}).catch(function(){});
     }
-    var tmr;inp.addEventListener('input',function(){clearTimeout(tmr);tmr=setTimeout(run,200)});setTimeout(function(){inp.focus();if(q)run()},0);
+    function exportSel(){
+      var keys=Object.keys(picked),list=keys.length?shown.filter(function(x){return picked[x.doc.id+'|'+x.it.id]}):shown;
+      var rows=[['เลขที่เอกสาร','วันที่ตรวจ','โซน','ตำแหน่ง','รายการตรวจ','ผล','สถานะ','ความรุนแรง','กำหนดแก้','ผู้แก้','หมายเหตุ']].concat(list.map(function(x){var m=x.doc.data.meta||{};
+        return [m.docno||'',m.date||'',x.zone||'',x.it.loc||'',x.it.chk||'',{ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'}[x.it.res]||'',x.st.label,{minor:'เล็กน้อย',major:'สำคัญ',critical:'วิกฤต'}[x.it.sev]||'',x.it.due||'',x.it.asg?A.W.nameOf(x.it.asg):'',x.it.note||'']}));
+      var blob=window.QCU.xlsx(rows,'ผลค้นหา'),dl=window.__qc&&window.__qc.downloads,fn='ผลค้นหา_'+A.today()+'.xlsx';
+      if(dl&&dl.save)dl.save({filename:fn,data:blob});else{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;a.click()}
+      A.flash('ส่งออก '+list.length+' รายการแล้ว');
+    }
+    var tmr;inp.addEventListener('input',function(){clearTimeout(tmr);tmr=setTimeout(run,200)});setTimeout(function(){inp.focus();run()},0);
   };
 
   return {};

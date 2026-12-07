@@ -476,3 +476,7 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 /* item 22: invite / signature links */
 .qcu-link{display:flex;flex-direction:column;gap:8px;align-items:stretch}.qcu-link .qcu-qr{align-self:center;image-rendering:pixelated;background:#fff;border-radius:8px}.qcu-link-url{font-size:13px;padding:8px;border:1px solid var(--qa-ln,#d0d5dd);border-radius:8px}
 .qo-invite{background:#eff8ff;border:1px solid #b2ddff;border-radius:12px;padding:12px;margin-bottom:12px;text-align:left}.qo-invite ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+
+/* item 24: search filters + selection */
+.qa-sfilters{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.qa-sfilters select,.qa-sfilters input[type=date]{min-height:40px;border:1px solid var(--qa-bd);border-radius:10px;padding:0 8px;background:var(--qa-card);color:inherit;font:inherit;font-size:14px}
+.qa-sdate{font-size:13px;color:var(--qa-mu);display:flex;gap:4px;align-items:center;flex-wrap:wrap}.qa-srow{display:flex;gap:8px;align-items:center}.qa-srow input[type=checkbox]{width:22px;height:22px;flex:none}.qa-srow .qa-task{flex:1}
