@@ -106,7 +106,7 @@
   }
   var nativeFetch=window.fetch.bind(window);
   window.fetch=function(input,init){
-    var u=typeof input==='string'?input:(input&&input.url)||'',m=BLOBRE.exec(u);
+    var u=typeof input==='string'?input:(input&&/** @type {Request} */(input).url)||'',m=BLOBRE.exec(u);
     if(!m)return nativeFetch(input,init);
     return getBlob(decodeURIComponent(m[1])).then(function(b){
       return b?new Response(b,{status:200,headers:{'Content-Type':b.type||'image/jpeg'}}):new Response('',{status:404});

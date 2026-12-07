@@ -6,7 +6,7 @@
    5-day task starting Monday finishes Friday and its FS successor starts the next working day.
    A milestone (0 days) sits at s; when it is driven by a finish it is shown on the previous working day
    ("end of that day"), as MS Project shows it. */
-(function(root){
+(/** @param {any} root */function(root){
   'use strict';
   var DAY=86400000;
   /* official Thai public holidays (and substitution days) — projects can add or remove days */

@@ -242,7 +242,7 @@
           var m=1600,s=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');
           c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
           res(c.toDataURL('image/jpeg',0.82));
-        };img.src=r.result;
+        };img.src=/** @type {string} */(r.result);
       };r.readAsDataURL(file);
     });
   }
