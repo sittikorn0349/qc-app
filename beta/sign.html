@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ลงนามรายงานตรวจงาน · QC App</title>
+<style>
+  :root{--fg:#101828;--mu:#667085;--ln:#d0d5dd;--pri:#2F5D9A}
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Sarabun","Noto Sans Thai",sans-serif;color:var(--fg);background:#f2f4f7}
+  main{max-width:560px;margin:0 auto;padding:16px}
+  .card{background:#fff;border:1px solid #eaecf0;border-radius:14px;padding:16px;margin-bottom:12px}
+  h1{font-size:1.25rem;margin:0 0 4px}.mu{color:var(--mu);font-size:.9rem}
+  .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.kpi div{border:1px solid #eaecf0;border-radius:10px;padding:8px;text-align:center}.kpi b{display:block;font-size:1.3rem}
+  ul{padding-left:18px;margin:6px 0}li{margin:4px 0;font-size:.92rem}
+  label{display:block;font-weight:600;margin:10px 0 4px}input{width:100%;font-size:1rem;padding:10px;border:1px solid var(--ln);border-radius:10px}
+  canvas{width:100%;height:200px;border:1px dashed var(--ln);border-radius:10px;background:#fff;touch-action:none;display:block}
+  .row{display:flex;gap:8px;margin-top:10px}button{font:inherit;font-weight:600;min-height:48px;border-radius:10px;border:1px solid var(--ln);background:#fff;padding:0 16px;cursor:pointer}
+  button.pri{background:var(--pri);border-color:var(--pri);color:#fff;flex:1}button:disabled{opacity:.5}
+  .ok{background:#ecfdf3;border-color:#75e0a7}.bad{background:#fef3f2;border-color:#fecdca}
+</style>
+</head>
+<body>
+<main id="app"><div class="card">กำลังเปิดลิงก์…</div></main>
+<script src="./libs/supabase.min.js"></script>
+<script>
+/* item 22: sign one report through a one-time link, without an account. The page only reads the summary the report's
+   owner chose to share and can only submit one signature (server: sign_request_info / submit_signature). */
+(function(){
+  'use strict';
+  var CFG={url:'https://kcuhizrtegornpqtaijx.supabase.co',key:'sb_publishable_nFtSYV-yofy8A49VPojy3g_TvNUCSgX'};
+  var app=document.getElementById('app'),t=(/[?&]t=([0-9a-f]{64})\b/.exec(location.search)||[])[1];
+  function el(tag,attrs){var n=document.createElement(tag);Object.keys(attrs||{}).forEach(function(k){if(k==='class')n.className=attrs[k];else n.setAttribute(k,attrs[k])});
+    [].slice.call(arguments,2).forEach(function(c){if(c==null)return;n.appendChild(typeof c==='string'?document.createTextNode(c):c)});return n}
+  function msg(cls,title,text){app.textContent='';app.appendChild(el('div',{class:'card '+cls},el('h1',null,title),el('p',{class:'mu'},text)))}
+  if(!t)return msg('bad','ลิงก์ไม่ถูกต้อง','ขอลิงก์ใหม่จากผู้ส่ง');
+  var sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false,autoRefreshToken:false}});
+  sb.rpc('sign_request_info',{t:t}).then(function(r){
+    var i=r.data&&r.data[0];
+    if(r.error||!i)return msg('bad','ไม่พบลิงก์นี้','ลิงก์อาจพิมพ์ไม่ครบ ขอลิงก์ใหม่จากผู้ส่ง');
+    if(i.signed)return msg('ok','ลงนามแล้ว','รายงานนี้ได้รับลายเซ็นทางลิงก์นี้แล้ว ขอบคุณครับ');
+    if(!i.valid)return msg('bad','ลิงก์หมดอายุหรือถูกยกเลิก','ขอลิงก์ใหม่จากผู้ส่ง');
+    var s=i.summary||{};app.textContent='';
+    var head=el('div',{class:'card'},el('div',{class:'mu'},i.project||s.project||''),el('h1',null,'รายงานตรวจงาน '+(s.docno||'')),
+      el('div',{class:'mu'},[s.work,s.site,s.date].filter(Boolean).join(' · ')),
+      el('div',{class:'kpi'},el('div',null,el('b',null,String(s.ok||0)),'ผ่าน'),el('div',null,el('b',null,String(s.fix||0)),'ต้องแก้'),el('div',null,el('b',null,String(s.bad||0)),'ไม่ผ่าน')));
+    if((s.failed||[]).length){var ul=el('ul');s.failed.forEach(function(f){ul.appendChild(el('li',null,[f[0],f[1],f[2]].filter(Boolean).join(' · ')+(f[3]==='bad'?' (ไม่ผ่าน)':' (ต้องแก้)')))});head.append(el('b',null,'รายการที่ต้องแก้'),ul)}
+    app.appendChild(head);
+    var name=el('input',{id:'nm',autocomplete:'name',placeholder:'ชื่อ-นามสกุล'});name.value=i.signer_hint||'';
+    var cv=el('canvas',{width:'1000',height:'360','aria-label':'ช่องเซ็นชื่อ ลากนิ้วเพื่อเซ็น'}),cx=cv.getContext('2d'),drawn=false,last=null;
+    cx.lineWidth=5;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#0b2a5c';
+    function pt(e){var b=cv.getBoundingClientRect();return [(e.clientX-b.left)*cv.width/b.width,(e.clientY-b.top)*cv.height/b.height]}
+    cv.addEventListener('pointerdown',function(e){last=pt(e);try{cv.setPointerCapture(e.pointerId)}catch(x){}});
+    cv.addEventListener('pointermove',function(e){if(!last)return;var p=pt(e);cx.beginPath();cx.moveTo(last[0],last[1]);cx.lineTo(p[0],p[1]);cx.stroke();last=p;drawn=true;go.disabled=false});
+    ['pointerup','pointercancel'].forEach(function(n){cv.addEventListener(n,function(){last=null})});
+    var clr=el('button',{type:'button'},'ล้าง'),go=el('button',{type:'button',class:'pri',disabled:'disabled'},'ยืนยันลงนาม');
+    clr.addEventListener('click',function(){cx.clearRect(0,0,cv.width,cv.height);drawn=false;go.disabled=true});
+    var err=el('p',{class:'mu',role:'alert'});
+    go.addEventListener('click',function(){
+      if(!name.value.trim()){err.textContent='กรอกชื่อ-นามสกุลก่อน';name.focus();return}
+      if(!drawn){err.textContent='เซ็นชื่อในช่องก่อน';return}
+      go.disabled=true;err.textContent='กำลังส่ง…';
+      sb.rpc('submit_signature',{t:t,name:name.value.trim(),img:cv.toDataURL('image/png')}).then(function(r2){
+        if(r2.error){go.disabled=false;err.textContent='ส่งไม่สำเร็จ: '+r2.error.message;return}
+        msg('ok','ลงนามแล้ว ขอบคุณครับ','ลายเซ็นของคุณ ('+name.value.trim()+') ถูกส่งไปยังผู้ทำรายงาน '+(s.docno||'')+' แล้ว ปิดหน้านี้ได้เลย');
+      },function(){go.disabled=false;err.textContent='ไม่มีสัญญาณ ลองอีกครั้ง'});
+    });
+    app.appendChild(el('div',{class:'card'},el('h1',null,'ลงนามในฐานะ '+(s.role||({supervisor:'ผู้ควบคุมงาน',contractor:'ผู้รับเหมา'}[i.signer_role]||''))),
+      el('p',{class:'mu'},'การลงนามยืนยันว่าคุณได้ตรวจสอบผลตามสรุปด้านบน · ไม่ต้องมีบัญชี · ลิงก์นี้ลงนามได้ครั้งเดียว'),
+      el('label',{for:'nm'},'ชื่อ-นามสกุล'),name,el('label',null,'ลายมือชื่อ'),cv,el('div',{class:'row'},clr,go),err));
+  },function(){msg('bad','ไม่มีสัญญาณ','ต่ออินเทอร์เน็ตแล้วเปิดลิงก์อีกครั้ง')});
+})();
+</script>
+</body>
+</html>

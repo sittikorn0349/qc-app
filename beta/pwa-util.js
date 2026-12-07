@@ -175,5 +175,22 @@
       {name:'xl/worksheets/sheet1.xml',data:X+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+widths.map(function(w,j){return '<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+w+'" customWidth="1"/>'}).join('')+'</cols><sheetData>'+data+'</sheetData></worksheet>'}
     ]);
   }
-  window.QCU={xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  /* item 22: a QR code as an <img> (SVG data URL), loading libs/qrcode.js (MIT, Kazuhiko Arase) on first use */
+  var qrP=null;
+  function qr(text){
+    qrP=qrP||new Promise(function(res,rej){if(window.qrcode)return res(window.qrcode);var s=document.createElement('script');s.src='./libs/qrcode.js';s.onload=function(){res(window.qrcode)};s.onerror=function(){qrP=null;rej(new Error('โหลดตัวสร้าง QR ไม่ได้'))};document.head.appendChild(s)});
+    return qrP.then(function(Q){var q=Q(0,'M');q.addData(text);q.make();var img=document.createElement('img');img.src=q.createDataURL(6,8);img.alt='QR code';img.className='qcu-qr';img.width=img.height=q.getModuleCount()*6+16;return img});
+  }
+  /* a sheet-like box with a link: QR + copy + share (used for invites and signature links) */
+  function linkBox(url,title){
+    var box=document.createElement('div');box.className='qcu-link';
+    var inp=document.createElement('input');inp.readOnly=true;inp.value=url;inp.setAttribute('aria-label','ลิงก์');inp.className='qcu-link-url';
+    var cp=document.createElement('button');cp.type='button';cp.className='btn';cp.textContent='คัดลอกลิงก์';
+    cp.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){cp.textContent='คัดลอกแล้ว ✓'},function(){inp.select()})});
+    box.append(inp,cp);
+    if(navigator.share){var sh=document.createElement('button');sh.type='button';sh.className='btn';sh.textContent='แชร์ (LINE ฯลฯ)';sh.addEventListener('click',function(){navigator.share({title:title||'QC App',url:url}).catch(function(){})});box.appendChild(sh)}
+    qr(url).then(function(img){box.insertBefore(img,box.firstChild)},function(){});
+    return box;
+  }
+  window.QCU={qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 })();

@@ -561,6 +561,7 @@
     var sl=el('a',{href:'#/data',style:'min-height:48px;padding:0 12px;border-radius:8px;background:rgba(255,255,255,.1);color:#fff;text-decoration:none;display:flex;align-items:center;gap:10px'},el('span',{style:'width:10px;height:10px;border-radius:5px;background:#7BE0B0'}),el('span',{style:'flex:1;font-size:14px'},syncLine()),ic('chev',18));
     hd.appendChild(sl);mainEl.appendChild(hd);
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
+    if(!(can('ins_assign')||can('mem_manage'))){var msb=MODX.myScoreBadge&&MODX.myScoreBadge();if(msb)pad.appendChild(msb)}
     pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?'ใบขอตรวจ (H/W) และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
       row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
       row(null,'doc','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง',function(){if(window.__qcForms)window.__qcForms.library()}),
@@ -568,7 +569,7 @@
     var dev=[row('#/data','cloud','ข้อมูลในเครื่องและการส่งให้ทีม',ONLINE?'ข้อมูลอยู่ที่ไหน · สำรอง · ถังขยะ':'สำรองเป็นไฟล์ · ถังขยะ'),prefSwitch('qa-sun','โหมดกลางแดด','สีเข้มขึ้น อ่านง่ายกลางแจ้ง'),prefSwitch('qa-big','ตัวอักษรใหญ่','ทั้งแอป')];
     pad.appendChild(group('เครื่องนี้',dev));
     var acc=[row('#/profile','bell','การแจ้งเตือน · LINE · ตั้งค่า','ชื่อผู้ตรวจ ลายเซ็น และโหมดการใช้งาน'),row('#/company','building','บริษัทและรหัสเข้า',(M.company&&M.company.name)||''),
-      row('#/members','people','สมาชิกโครงการ','เพิ่มคนและให้ยศ'),(can('*')||!ONLINE)?row('#/roles','shield','ยศและสิทธิ์','ใครทำอะไรได้บ้าง'):null,row('#/install','download','ติดตั้งเป็นแอป','มือถือ แท็บเล็ต Windows Mac'),row('#/help','help','ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อนุญาตกล้อง/แจ้งเตือน')];
+      row('#/members','people','สมาชิกโครงการ','เพิ่มคนและให้ยศ'),(can('ins_assign')||can('mem_manage'))?row('#/scores','chart','คะแนนผู้รับเหมา','ทันกำหนด · ผ่านรอบแรก · เลยกำหนดค้าง'):null,(can('ins_assign')||can('mem_manage')||can('pl_edit'))?row('#/weekly','doc','สรุปประจำสัปดาห์','สำหรับผู้บริหาร · ตรวจก่อนส่ง · พิมพ์ PDF'):null,(can('*')||!ONLINE)?row('#/roles','shield','ยศและสิทธิ์','ใครทำอะไรได้บ้าง'):null,row('#/install','download','ติดตั้งเป็นแอป','มือถือ แท็บเล็ต Windows Mac'),row('#/help','help','ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อนุญาตกล้อง/แจ้งเตือน')];
     pad.appendChild(group('บัญชี',acc));
     pad.appendChild(el('p',{style:'text-align:center;font-size:12px;color:var(--qa-mu)'},'QC App · '+(ONLINE?'โหมดออนไลน์':'โหมดออฟไลน์ (เครื่องนี้)')));
   };

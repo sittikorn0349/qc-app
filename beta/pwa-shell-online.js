@@ -17,6 +17,7 @@
 
   /* ---------- small helpers ---------- */
   function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
   function stable(o){
     if(o===undefined)return 'null';
     if(o===null||typeof o!=='object')return JSON.stringify(o);
@@ -137,6 +138,17 @@
         plan:function(p){return sb.from('plan_tasks').select('*').eq('project_id',p).order('position').then(chk)},
         savePlanTask:function(row){return sb.from('plan_tasks').upsert(row).select('*').then(chk)},
         deletePlanTask:function(id){return sb.from('plan_tasks').delete().eq('id',id).then(chk)},
+        /* 017: invites and remote signing */
+        createInvite:function(p,role,firm,days){return sb.rpc('create_invite',{p:p,role:role,days:days||14,firm:firm||null}).then(chk)},
+        inviteInfo:function(t){return sb.rpc('invite_info',{t:t}).then(chk).then(function(r){return (r||[])[0]||null})},
+        acceptInvite:function(t){return sb.rpc('accept_invite',{t:t}).then(chk)},
+        askSign:function(row){return sb.from('sign_requests').insert(row).select('token').then(chk).then(function(r){return (r||[])[0]&&r[0].token})},
+        signedReqs:function(){return sb.from('sign_requests').select('token,doc_id,signer_role,signer_name,sig_img,signed_at').not('signed_at','is',null).is('applied_at',null).is('revoked_at',null).then(chk)},
+        markApplied:function(t){return sb.from('sign_requests').update({applied_at:new Date().toISOString()}).eq('token',t).then(chk)},
+        acks:function(ids){return sb.from('message_acks').select('message_id,user_id').in('message_id',ids).then(chk)},
+        ack:function(mid){return sb.from('message_acks').insert({message_id:mid}).then(chk)},
+        announceStatus:function(mid){return sb.rpc('announce_status',{mid:mid}).then(chk)},
+        progress:function(p){return sb.from('plan_progress_daily').select('day,pct').eq('project_id',p).order('day').then(chk)},
         baselines:function(p){return sb.from('plan_baselines').select('id,approved_by,approved_at,snapshot').eq('project_id',p).order('approved_at',{ascending:false}).limit(5).then(chk)},
         approveBaseline:function(p){return sb.rpc('approve_baseline',{p:p}).then(chk)},
         commitments:function(taskIds){return taskIds.length?sb.from('plan_commitments').select('*').in('task_id',taskIds).then(chk):Promise.resolve([])},
@@ -423,7 +435,7 @@
     if(!navigator.onLine){status();return}
     if(authErr){status();return}            /* waiting for a new sign-in; local writes still go to the outbox */
     syncing=true;status();
-    uploadAll().then(pushAll).then(pull).then(formSync).then(flushMsgs).then(function(){lastErr='';netOk()},function(e){
+    uploadAll().then(pushAll).then(pull).then(applySigned).then(formSync).then(flushMsgs).then(function(){lastErr='';netOk()},function(e){
       if(isAuth(e)){authErr=true;lastErr='';}
       else{lastErr=isNet(e)?'':(e&&(e.message||e.code))||'error';if(isNet(e))netFail()}
       try{console.warn('[qc-online] sync',e)}catch(x){}
@@ -953,6 +965,26 @@
       return chain.then(function(){x.db.close();return n},function(e){x.db.close();throw e});
     });
   }
+  /* item 22 contract — signatures given through a link (no account) land in the owner's report: once per request,
+   *  into sign[role] (img, name, date), never over a signature already there; the request is then marked applied. */
+  function applySigned(){
+    if(!(SCHEMA>=17)||!WS.signedReqs)return;
+    return WS.signedReqs().then(function(rs){var ch=Promise.resolve();
+      (rs||[]).forEach(function(r){var d=cache.get(PFX+r.doc_id);if(!d||!d.sign)return;
+        ch=ch.then(function(){var cur=d.sign[r.signer_role]||{};
+          if(cur.img)return WS.markApplied(r.token);
+          var nd=JSON.parse(JSON.stringify(d));nd.sign[r.signer_role]=Object.assign({},cur,{img:r.sig_img,name:r.signer_name||cur.name||'',date:String(r.signed_at||'').slice(0,10),remote:true});
+          nd.updatedAt=new Date().toISOString();
+          var F=window.__qcForm,sg=nd.sign[r.signer_role];
+          if(F&&F.currentId&&F.currentId()===r.doc_id&&F.applySign(r.signer_role,sg))return WS.markApplied(r.token).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')});   /* the report is open: hand it over */
+          return localPut(r.doc_id,nd).then(function(){return WS.markApplied(r.token)}).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')})})});
+      return ch}).catch(function(){});
+  }
+  function askSign(docId,role,hint,summary){
+    if(!(SCHEMA>=17))return Promise.reject(new Error('เซิร์ฟเวอร์ยังไม่รองรับ'));
+    return WS.askSign({project_id:CUR,doc_id:docId,signer_role:role,signer_hint:hint||'',summary:summary||{}}).then(function(t){
+      return location.origin+location.pathname.replace(/[^/]*$/,'')+'sign.html?t='+t})}
+  function inviteLink(role,firm,days){return WS.createInvite(CUR,role,firm,days).then(function(t){return location.origin+location.pathname+'?mode=online&invite='+t})}
   /* item 7: the local report started from this request (meta.req), newest first */
   function reqReport(rid){var best=null,bt='';
     cache.forEach(function(d,p){if(p.indexOf(PFX)!==0||!d||d.deletedAt||!d.meta||d.meta.req!==rid)return;var t=d.updatedAt||d.createdAt||'';if(!best||t>bt){best=p.slice(PFX.length);bt=t}});
@@ -1293,7 +1325,13 @@
       b.disabled=true;err.textContent='';if(window.qcDesktop)err.textContent='เปิดหน้าเข้าสู่ระบบในเบราว์เซอร์แล้ว เข้าสู่ระบบเสร็จระบบจะพากลับมาที่โปรแกรมเอง';
       api.signIn((window.qcDesktop&&window.qcDesktop.authRedirect)||(location.origin+location.pathname)).then(function(r){if(r&&r.error)throw r.error}).catch(function(e){b.disabled=false;err.textContent='เข้าสู่ระบบไม่สำเร็จ: '+(e.message||e)});
     });
-    v.c.append(el('h2',null,'QC App · ออนไลน์'),
+    var inv=lsGet('qc-invite'),ib=el('div',{class:'qo-invite',hidden:true});
+    if(inv&&WS.inviteInfo)WS.inviteInfo(inv).then(function(i){if(!i)return;ib.hidden=false;
+      ib.append(el('b',null,i.valid?(i.invited_by+' เชิญคุณเข้าโครงการ “'+i.project+'”'+(i.company?' ของ '+i.company:'')):'ลิงก์เชิญนี้หมดอายุหรือถูกยกเลิกแล้ว'),
+        el('p',null,i.valid?'ในฐานะ '+({foreman:'ทีมควบคุมงาน',headman:'หัวหน้าช่าง / ผู้รับเหมา',viewer:'ผู้ดูอย่างเดียว'}[i.role]||i.role)+(i.firm?' · บริษัท '+i.firm:''):'ขอลิงก์ใหม่จากผู้เชิญ'),
+        el('ul',null,el('li',null,'QC App คือแอปตรวจงานก่อสร้าง: เห็นจุดที่ต้องแก้ ถ่ายรูปหลังแก้ แล้วกด “แจ้งแก้แล้ว”'),el('li',null,'คุยงานในห้องของแต่ละโซน · ได้แจ้งเตือนทาง LINE'),el('li',null,'ใช้ฟรีสำหรับผู้ได้รับเชิญ · ใช้บัญชี Google ที่มีอยู่')))
+      b.textContent=i.valid?'เข้าร่วมด้วยบัญชี Google':'เข้าสู่ระบบด้วย Google'},function(){});
+    v.c.append(ib,el('h2',null,'QC App · ออนไลน์'),
       el('p',null,'เข้าสู่ระบบเพื่อใช้เอกสารร่วมกับทีมในโครงการ ข้อมูลยังบันทึกในเครื่องก่อนเสมอ แม้สัญญาณหลุดก็ใช้งานต่อได้'),
       b,err,el('button',{class:'btn',type:'button',onclick:toOffline},'กลับไปใช้แบบออฟไลน์ (เฉพาะเครื่องนี้)'));
     return new Promise(function(){});   /* the page redirects to Google */
@@ -1472,10 +1510,14 @@
     return pick?pick.id:pickProject(isAdmin);
   }
   /* everything offline work needs, fetched up front (not on demand): profile, projects + roles, members, documents */
+  /* item 22: an invite link opened before sign-in is remembered across the Google redirect and accepted after it */
+  (function(){var m=/[?&]invite=([0-9a-f]{64})\b/.exec(location.search);if(m){lsSet('qc-invite',m[1]);try{history.replaceState(null,'',location.pathname+'?mode=online')}catch(e){}}})();
+  function acceptPending(){var t=lsGet('qc-invite');if(!t||!WS.acceptInvite)return Promise.resolve();
+    return WS.acceptInvite(t).then(function(p){lsDel('qc-invite');if(p)lsSet(PK,p)},function(e){lsDel('qc-invite');toast('ลิงก์เชิญใช้ไม่ได้แล้ว ('+((e&&e.message)||'')+') · ขอลิงก์ใหม่จากผู้เชิญ')});}
   function runSetup(){
     var fail=function(){throw {setup:true}};
-    return Promise.all([api.myProjects().then(function(ps){PROJECTS=ps||[];lsSet(PL+':'+UID,JSON.stringify(PROJECTS))}),
-      api.myProfile(UID).then(function(p){if(p)ME.org_role=p.org_role})]).catch(fail).then(function(){
+    return acceptPending().then(function(){return Promise.all([api.myProjects().then(function(ps){PROJECTS=ps||[];lsSet(PL+':'+UID,JSON.stringify(PROJECTS))}),
+      api.myProfile(UID).then(function(p){if(p)ME.org_role=p.org_role})])}).catch(fail).then(function(){
       lsSet(meKey(UID),JSON.stringify({email:ME.email,name:ME.name,org_role:ME.org_role||null}));
       zonesFromProjects();
       return choose();
@@ -1668,6 +1710,7 @@
     people:function(){return cached('people',WS?WS.people:null)},
     projectPeople:function(p){p=p||CUR;return cached('pp:'+p,function(){return WS.projectPeople(p)})},
     firms:function(p){p=p||CUR;if(!(SCHEMA>=15)||!WS.firms)return Promise.resolve(null);return WS.firms(p)},
+    schema:function(){return SCHEMA},
     setFirm:function(u,name,p){p=p||CUR;return WS.setFirm(p,u,name)},
     perms:function(p){p=p||CUR;return cached('perm:'+p,function(){return WS.perms(p)})},
     roles:function(){return cached('roles',WS?WS.roles:null)},
@@ -1715,6 +1758,14 @@
         if(!/set_project_calendar|function|PGRST202/i.test((e&&(e.message||e.code))||''))throw e;
         return WS.savePlanTask({id:'pcal_'+p,project_id:p,name:'ปฏิทินโครงการ',position:-1,dur:0,preds:[{$cal:c}]})})},deletePlanTask:function(id){return WS.deletePlanTask(id)},
     baselines:function(p){p=p||CUR;return cached('bl:'+p,function(){return WS.baselines(p)})},
+    /* 016: announcement acknowledgements (item 21); null when the server is older */
+    acks:function(ids){ids=(ids||[]).filter(function(x){return x!=null&&!isNaN(+x)});if(!ids.length)return Promise.resolve(null);
+      return schemaNow().then(function(v){if(!(v>=16)||!WS.acks)return null;return WS.acks(ids).then(function(rows){var o={};ids.forEach(function(i){o[i]={n:0,mine:false}});
+        (rows||[]).forEach(function(r){var x=o[r.message_id]||(o[r.message_id]={n:0,mine:false});x.n++;if(r.user_id===UID)x.mine=true});return o})})},
+    ack:function(mid){return WS.ack(mid)},
+    announceStatus:function(mid){return WS.announceStatus(mid)},
+    /* 016: recorded daily % complete (item 19); null when the server is older */
+    progress:function(p){p=p||CUR;return schemaNow().then(function(v){return v>=16&&WS.progress?WS.progress(p).catch(function(){return null}):null})},
     approveBaseline:function(p){return WS.approveBaseline(p||CUR)},
     commitments:function(ids){return cached('cm:'+CUR,function(){return WS.commitments(ids)})},
     assign:function(row){return WS.assign(row)},
@@ -1739,7 +1790,7 @@
   var NOT_ONLINE='โหมดออนไลน์ยังไม่รองรับการรับไฟล์/กู้คืนจากไฟล์ สลับไปโหมดออฟไลน์เพื่อใช้ฟีเจอร์นี้';
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
   window.__qc={importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
-  window.__qcOnline={sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
+  window.__qcOnline={askSign:askSign,inviteLink:inviteLink,sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
     uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_schema:function(v){setSchema(v)},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
