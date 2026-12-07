@@ -209,6 +209,7 @@
         before:(it.before||[]).map(idToPath).filter(Boolean),after:(it.after||[]).map(idToPath).filter(Boolean),
         rres:it.rres||'',rdate:it.rdate||'',rnote:it.rnote||'',assignee_id:it.asg||null,due_date:validDate(it.due)};
       if(it.cfrom)out[sid(id,it.id)].carried_from=it.cfrom.indexOf('.')>0?it.cfrom:null;
+      if(SCHEMA>=13)out[sid(id,it.id)].severity=it.sev||'';   /* item 12: the column exists from 013 */
     });
     return out;
   }
@@ -225,7 +226,7 @@
       return {id:r.id.indexOf(pre)===0?r.id.slice(pre.length):r.id,loc:r.loc,chk:r.chk,res:r.res,note:r.note,cat:r.cat,ref:r.ref,
         rres:r.rres,rdate:r.rdate,rnote:r.rnote,before:(r.before||[]).map(pathToId),after:(r.after||[]).map(pathToId),
         asg:r.assignee_id||'',due:r.due_date||'',st:r.status||'',rat:r.rchk_at||'',fnote:r.fixed_note||'',
-        zid:r.zone_id||'',did:r.defect_id||'',rnd:r.round||1,cfrom:r.carried_from||'',cto:r.carried_to||''};
+        sev:r.severity||'',zid:r.zone_id||'',did:r.defect_id||'',rnd:r.round||1,cfrom:r.carried_from||'',cto:r.carried_to||''};
     });
     if(ex.ms)its.forEach(function(it){if(ex.ms[it.id])it.ms=ex.ms[it.id]});
     return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:h.sign||{},summary:h.summary||'',remarks:h.remarks||'',
@@ -251,7 +252,7 @@
   function recall(id,rev){var h=hist.get(id);return h&&h.get(rev)}
   function syncRev(after){return (Math.floor((+after||0)/1000)+1)*1000}
   var DOCF=['meta','sign','summary','remarks','folder','deletedAt','bin','cf'];
-  var ITF=['loc','chk','res','note','cat','ref','rres','rdate','rnote','before','after','asg','due','st','rat','fnote'];
+  var ITF=['loc','chk','res','note','cat','ref','rres','rdate','rnote','before','after','asg','due','st','rat','fnote','sev'];
   function mergeObj(b,m,t){
     if(!b||typeof m!=='object'||typeof t!=='object'||!m||!t||Array.isArray(m))return eq(m,b)?t:m;
     var o={},keys={};[b,m,t].forEach(function(x){Object.keys(x||{}).forEach(function(k){keys[k]=1})});
@@ -549,7 +550,8 @@
     }
     var d=cache.get(path);if(!d)return done(id,v,[]);
     var LH=headerOf(d),LI=itemsOf(id,d),B=base.get(id)||null;
-    return serverDoc(id).then(function(S){
+    /* know the server's schema before writing items, so new columns (013 severity) are not left out of the first push */
+    return schemaNow().catch(function(){}).then(function(){LI=itemsOf(id,d);return serverDoc(id)}).then(function(S){
       var work=Promise.resolve(),conflictHere=0;
       if(!S.h){
         var row=Object.assign({id:id,project_id:d._project||CUR,owner_id:UID,created_at:d.createdAt||new Date().toISOString()},LH);
@@ -864,7 +866,9 @@
   function netWeak(){return !!netFailAt&&navigator.onLine&&Date.now()-netFailAt<30000}
   /* which migration the server is at (012+: qc_schema()). 0 = older than 012, null = not known yet (offline) */
   var SCHEMA=null;
-  function schemaNow(){if(SCHEMA!==null||!api.schema)return Promise.resolve(SCHEMA);return api.schema().then(function(v){if(v!==null)SCHEMA=v;return SCHEMA})}
+  function schemaNow(){if(SCHEMA!==null||!api.schema)return Promise.resolve(SCHEMA);return api.schema().then(function(v){if(v!==null)setSchema(v);return SCHEMA})}
+  /* columns that exist only on newer servers join the item diff once the server says so */
+  function setSchema(v){SCHEMA=v;if(v>=13&&IF.indexOf('severity')<0)IF.push('severity')}
   var DETK=['cat','resp','unit','qty','note','auto'];
   /* 012 shim: task details live in columns on the server; the app still works with {$d:{...}} inside preds.
      read: columns → $d (a row saved by an old device was already moved by the server trigger)
@@ -951,7 +955,8 @@
     return best}
   /* item 7 contract — closes an open request from its linked report.
    *  in: a saved report document d with d.meta.req; the request must be open, I must be its inspector or the PM.
-   *  rule: only when every non-blank item has a result (ok / fix / bad). Any fix or bad → 'fail' with the failed items
+   *  rule: only when every non-blank item has a result (ok / fix / bad) AND the inspector has signed (results final).
+   *        Any fix or bad → 'fail' with the failed items
    *        in the note; otherwise 'pass'. Queued like a manual answer (works offline), once per request. */
   var reqAuto={};
   function reqFromReport(d){
@@ -960,6 +965,7 @@
     if(!(r.inspector_id===UID||ROLE==='pm'))return;
     var its=(d.items||[]).filter(function(it){return (it.loc||'').trim()||(it.chk||'').trim()||it.res});
     if(!its.length||its.some(function(it){return !it.res}))return;
+    if(!(d.sign&&d.sign.inspector&&d.sign.inspector.img))return;   /* the inspector's signature says the results are final */
     var bad=its.filter(function(it){return it.res==='fix'||it.res==='bad'}),no=m.docno?' '+m.docno:'';
     reqAuto[m.req]=1;
     requestAnswer(r.id,bad.length?'fail':'pass',bad.length?'ไม่ผ่านตามรายงาน'+no+' · '+bad.length+' รายการ: '+bad.slice(0,3).map(function(it){return (it.chk||it.loc||'').trim().slice(0,40)}).join(' / ')+(bad.length>3?' …':''):'ผ่านตามรายงาน'+no);
@@ -995,7 +1001,7 @@
         if(!rep&&window.__qcApp&&window.__qcApp.reportForRequest)acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-start':r.id,onclick:function(){v.close();window.__qcApp.reportForRequest(r)}},'เริ่มตรวจ (เปิดรายงาน)'));
       }
       if(open&&(meIns||ROLE==='pm')&&rep){
-        box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'ผลตรวจมาจากรายงาน: เมื่อทุกรายการในรายงานมีผลแล้ว ใบขอตรวจนี้จะปิดเป็น ผ่าน/ไม่ผ่าน ตามรายงานเอง'));
+        box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'ผลตรวจมาจากรายงาน: เมื่อทุกรายการมีผลและผู้ตรวจลงนามแล้ว ใบขอตรวจนี้จะปิดเป็น ผ่าน/ไม่ผ่าน ตามรายงานเอง'));
       }else if(open&&(meIns||ROLE==='pm')){
         var ta=el('textarea',{rows:2,placeholder:'ผลตรวจ / สิ่งที่ต้องแก้','aria-label':'บันทึกผลตรวจ '+r.title,class:'qo-note'});
         ta.value=reqDraft[r.id]||'';ta.addEventListener('input',function(){reqDraft[r.id]=ta.value});
@@ -1728,7 +1734,7 @@
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
   window.__qc={importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
   window.__qcOnline={sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
-    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
+    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_schema:function(v){setSchema(v)},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
     assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},

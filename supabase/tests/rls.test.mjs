@@ -552,7 +552,7 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
 }
 if ((await one(null, `select qc_schema() v`)).v >= 13) { // 013 (draft until approved): severity; only ins_critical may set critical
   console.log('\n[013 severity]');
-  ok((await one(null, `select qc_schema() v`)).v === 13, 'qc_schema() says 13');
+  ok((await one(null, `select qc_schema() v`)).v >= 13, 'qc_schema() says 13 or later');
   ok((await one(U.foreman2, `select has_perm('p1','ins_critical') h`)).h === false && (await one(U.pm, `select has_perm('p1','ins_critical') h`)).h === true, 'ins_critical: PM yes, plain foreman no');
   await as(U.foreman2, async () => {
     await q(`insert into inspections(id, project_id, docno) values ('i13f','p1','SEV-F')`);
@@ -571,6 +571,22 @@ if ((await one(null, `select qc_schema() v`)).v >= 13) { // 013 (draft until app
   const s2 = await one(U.pm, `update inspection_items set note='ตรวจแล้ว' where id='s13' returning severity`);
   ok(s2 && s2.severity === 'critical', 'other edits keep the critical mark');
   ok((await one(null, `select severity from inspection_items where id='f13'`)).severity === 'major', 'refused changes left it as it was');
+}
+if ((await one(null, `select qc_schema() v`)).v >= 14) { // 014: critical → PMs at once; escalation digest
+  console.log('\n[014 severity alerts]');
+  await q(`insert into member_roles(project_id, user_id, role_id) values ('p1',$1,'pm') on conflict do nothing`, [U.viewer]);
+  const before = (await one(null, `select count(*)::int n from notifications where kind='critical'`)).n;
+  await as(U.pm, () => q(`insert into inspection_items(id, inspection_id, res, severity, chk) values ('c14','i13','bad','critical','ค้ำยันทรุด')`));
+  const crit = await rows(null, `select user_id, title from notifications where kind='critical' and item_id='c14'`);
+  ok(crit.some(r => r.user_id === U.viewer && /วิกฤต/.test(r.title)), 'another PM is told at once');
+  ok(!crit.some(r => r.user_id === U.pm), 'not the PM who marked it');
+  await as(U.pm, () => q(`update inspection_items set note='ยังไม่แก้' where id='c14'`));
+  ok((await one(null, `select count(*)::int n from notifications where kind='critical'`)).n === before + crit.length, 'other edits do not repeat the alert');
+  await q(`update inspection_items set due_date = (now() at time zone 'Asia/Bangkok')::date - 5 where id='f13'`);
+  const n = (await one(null, `select queue_escalations() n`)).n;
+  const esc = await rows(null, `select user_id, body from notifications where kind='escalate'`);
+  ok(n >= 1 && esc.some(r => r.user_id === U.viewer && /\[วิกฤต\] ค้ำยันทรุด/.test(r.body)), 'morning escalation lists critical + >3 days late for PMs');
+  ok(esc.some(r => r.user_id === U.viewer && /กำหนด/.test(r.body)), 'late item listed with its due date');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
