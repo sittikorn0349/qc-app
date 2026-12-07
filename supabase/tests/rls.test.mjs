@@ -811,5 +811,53 @@ if ((await one(null, `select qc_schema() v`)).v >= 20) { // 020: variation order
   ok((await one(U.foreman2, `select claim_act($1,'return','แนบรูปถ่ายงาน') s`, [c2])).s === 'draft', 'certifier returns it to draft');
   ok((await notes('claim_decision', c2)).some(r => r.user_id === U.pm && /ส่งคืน/.test(r.title)), 'PM is told it came back');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 21) { // 021: meeting minutes and delay events
+  console.log('\n[021 meetings + delays]');
+  const crew2 = '00000000-0000-0000-0000-0000000000b8';
+  const m1 = (await one(U.pm, `insert into meetings(project_id, held_at, place, attendees, status) values ('p1', now() - interval '7 days', 'สำนักงานสนาม', '[{"name":"PM"},{"name":"ผู้แทนเจ้าของ","org":"เจ้าของงาน"}]', 'issued') returning id, meeting_no, status`));
+  ok(m1.meeting_no === 1 && m1.status === 'draft', 'meeting ครั้งที่ 1, starts as draft');
+  await fails(U.headman, `insert into meetings(project_id, held_at) values ('p1', now())`, [], 'without mt_manage no minutes');
+  await as(U.pm, () => q(`insert into meeting_items(meeting_id, ord, kind, body) values ($1,1,'agenda','ความคืบหน้างานโครงสร้าง'),($1,2,'decision','เทพื้นชั้น 5 วันศุกร์')`, [m1.id]));
+  const a1 = (await one(U.pm, `insert into meeting_items(meeting_id, ord, kind, body, owner_id, due_date, status) values ($1,3,'action','ส่ง shop drawing บันได',$2,current_date+3,'done') returning id, status, project_id`, [m1.id, U.foreman]));
+  const a2 = (await one(U.pm, `insert into meeting_items(meeting_id, ord, kind, body, owner_id) values ($1,4,'action','เก็บเศษวัสดุชั้น 4',$2) returning id`, [m1.id, U.headman])).id;
+  ok(a1.status === 'open' && a1.project_id === 'p1', 'new action is open (cannot be created done)');
+  await fails(U.headman, `insert into meeting_items(meeting_id, body) values ($1,'x')`, [m1.id], 'non-managers cannot add items');
+  await fails(U.pm, `insert into meeting_items(meeting_id, body, owner_id) values ($1,'x',$2)`, [m1.id, U.outsider], 'an action owner must be a member');
+  ok((await one(U.pm, `select meeting_issue($1) s`, [m1.id])).s === 'issued', 'PM issues the minutes');
+  const mn = await rows(null, `select user_id, body from notifications where kind='meeting_action' and item_id=$1`, [m1.id]);
+  ok(mn.some(r => r.user_id === U.foreman && /shop drawing/.test(r.body)) && mn.some(r => r.user_id === U.headman), 'each action owner is told their actions');
+  ok((await rows(U.pm, `update meeting_items set body='แก้' where id=$1 returning id`, [a1.id])).length === 0, 'issued minutes are frozen');
+  await fails(crew2, `select action_update($1,'done')`, [a2], 'someone else cannot tick another’s action');
+  ok((await one(U.headman, `select action_update($1,'done','เก็บแล้ว') s`, [a2])).s === 'done', 'the owner ticks their action done');
+  const m2 = (await one(U.pm, `insert into meetings(project_id, held_at) values ('p1', now()) returning id, meeting_no`));
+  const carried = await rows(U.foreman, `select id, body, origin_id, carried_from, status from meeting_items where meeting_id=$1`, [m2.id]);
+  ok(m2.meeting_no === 2 && carried.length === 1 && carried[0].origin_id === a1.id && carried[0].status === 'open', 'ครั้งที่ 2 starts with the open action carried forward (done ones stay behind)');
+  ok((await one(null, `select status from meeting_items where id=$1`, [a1.id])).status === 'carried', 'the old row is marked carried');
+  await fails(U.foreman, `select action_update($1,'done')`, [a1.id], 'a carried row is updated in the newer meeting');
+  ok((await one(U.foreman, `select action_update($1,'done') s`, [carried[0].id])).s === 'done', '…where the owner ticks it');
+  ok((await one(U.pm, `select meeting_carry_forward($1) n`, [m2.id])).n === 0, 'carrying again adds nothing');
+  ok((await one(U.pm, `insert into meetings(project_id, series, held_at) values ('p1','safety', now()) returning meeting_no`)).meeting_no === 1, 'another series numbers from 1');
+  ok((await rows(U.outsider, `select id from meetings`)).length === 0 && (await rows(U.outsider, `select id from meeting_items`)).length === 0, 'outsiders see no minutes');
+  // delays
+  const tk = (await one(U.pm, `select id from plan_tasks where project_id='p1' and name='งานรั้วเพิ่ม'`)).id;
+  await fails(U.headman, `insert into delay_events(project_id, cause, title, started_on) values ('p1','rain','ฝนตก', current_date)`, [], 'without dl_record no delay record');
+  await fails(U.foreman, `insert into delay_events(project_id, cause, title, started_on) values ('p1','meteor','x', current_date)`, [], 'unknown cause refused');
+  const d1 = await one(U.foreman, `insert into delay_events(project_id, cause, title, started_on, ended_on, days, task_ids, status, granted_days) values ('p1','rain','ฝนตกหนักเทคอนกรีตไม่ได้', current_date - 3, current_date - 2, 2, array[$1], 'granted', 9) returning id, doc_no, status, granted_days`, [tk]);
+  ok(d1.status === 'recorded' && d1.granted_days === null && d1.doc_no === 'DLY-0001', 'delay recorded (cannot be created granted)');
+  ok((await one(U.foreman, `select delay_act($1,'claim','ขอขยายเวลา 2 วัน') s`, [d1.id])).s === 'claimed', 'claimed for extension of time');
+  ok((await rows(null, `select user_id from notifications where kind='delay' and item_id=$1`, [d1.id])).some(r => r.user_id === U.pm), 'approvers told');
+  ok((await rows(U.foreman, `update delay_events set days=10 where id=$1 returning id`, [d1.id])).length === 0, 'claimed records are frozen');
+  await fails(U.foreman, `select delay_act($1,'grant')`, [d1.id], 'the recorder cannot grant');
+  ok((await one(U.pm, `select delay_act($1,'grant','อนุมัติ 1.5 วัน',1.5) s`, [d1.id])).s === 'granted', 'PM grants 1.5 days');
+  const d2 = (await one(U.pm, `insert into delay_events(project_id, cause, title, started_on, days) values ('p1','material','เหล็กส่งช้า', current_date - 1, 1) returning id`)).id;
+  await as(U.pm, () => q(`select delay_act($1,'claim')`, [d2]));
+  await fails(U.pm, `select delay_act($1,'grant')`, [d2], 'nobody grants their own record');
+  ok((await one(U.viewer, `select delay_act($1,'reject','ผู้รับเหมาสั่งของช้าเอง') s`, [d2])).s === 'rejected', 'another approver rejects with a reason');
+  const sum = await rows(U.pm, `select cause, days, granted from delay_summary('p1') order by cause`);
+  ok(sum.length === 2 && Number(sum.find(r => r.cause === 'rain').granted) === 1.5, 'summary by cause for the EOT report');
+  const cid = (await one(U.pm, `select set_member_contractor('p1',$1,'บริษัท จ') c`, [U.headman])).c;
+  ok((await rows(U.headman, `select id from delay_events`)).length === 0, 'firm-scoped members do not see the EOT file');
+  await as(U.pm, () => q(`select set_member_contractor('p1',$1,'')`, [U.headman]));
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
