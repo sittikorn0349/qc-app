@@ -104,6 +104,31 @@ window.QAplan=function(A){
   }
   /* test hooks (item 19): the S-curve from given plan data */
   window.__qcPlanTest={data:function(){return planData()},curve:function(D,m){return scurve(D,m)}};
+  /* item 20: import a plan (MS Project XML / Excel / CSV), appended after the current plan */
+  function importSheet(D,done){
+    sheet('นำเข้าแผนงาน',function(box,close){
+      box.appendChild(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'Microsoft Project: บันทึกเป็น XML (File → Save As → XML) · Excel/CSV: แถวแรกเป็นหัวตาราง ชื่องาน, ระดับ, ระยะเวลา, เริ่ม, งานก่อนหน้า, มูลค่า, % (มีแค่ “ชื่องาน” ก็ได้)'));
+      var inp=el('input',{type:'file',accept:'.xml,.xlsx,.csv,.txt',id:'qa-plan-import','aria-label':'ไฟล์แผนงาน'}),pv=el('div',{role:'status'}),go=el('button',{type:'button',class:'qa-btn pri big',disabled:true},'นำเข้า');
+      var got=null;
+      inp.addEventListener('change',function(){var f=inp.files&&inp.files[0];if(!f)return;pv.textContent='กำลังอ่าน…';go.disabled=true;
+        window.QCPlanImport.parse(f).then(function(r){got=r;pv.textContent='';
+          pv.appendChild(el('b',null,r.source+': '+r.rows.length+' งาน'+(r.rows.some(function(x){return x._preds.length})?' · มีความสัมพันธ์งานก่อนหน้า':'')));
+          pv.appendChild(el('ul',{style:'margin:6px 0;padding-left:18px;font-size:13px'},r.rows.slice(0,8).map(function(x){return el('li',{style:'padding-left:'+(x.lvl*12)+'px'},x.name+' · '+x.dur+' วัน')})));
+          if(r.rows.length>8)pv.appendChild(el('div',{class:'qa-sm'},'… และอีก '+(r.rows.length-8)+' งาน'));
+          if(r.warnings.length)pv.appendChild(el('div',{class:'qa-note warn',style:'font-size:12px'},r.warnings.slice(0,5).join(' · ')));
+          go.disabled=!r.rows.length;go.textContent='เพิ่ม '+r.rows.length+' งานต่อท้ายแผน';
+        },function(e){pv.textContent='อ่านไฟล์ไม่ได้: '+((e&&e.message)||'')})});
+      go.addEventListener('click',function(){if(!got)return;go.disabled=true;go.textContent='กำลังบันทึก…';
+        var pos=(D.ts.reduce(function(m,t){return Math.max(m,+t.position||0)},0))+10,nid=function(){return 'pt_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)};
+        got.rows.forEach(function(x){x._id=nid()});
+        var rows=got.rows.map(function(x,i){var preds=x._preds.map(function(p){return {id:p.to._id,type:p.type,lag:p.lag}});
+          return {id:x._id,name:x.name.slice(0,200),lvl:x.lvl,dur:x.dur,position:pos+i*10,pct:x.pct,weight:x.weight,preds:preds,
+            cons:x.start&&!preds.length?{type:'SNET',date:x.start}:{type:'ASAP'},astart:x.pct>0&&x.start?x.start:null,channel_id:null,hold_channel_id:null}});
+        saveRows(rows).then(function(){close();flash('นำเข้า '+rows.length+' งานแล้ว');done()},function(e){go.disabled=false;go.textContent='ลองอีกครั้ง';flash('บันทึกไม่สำเร็จ: '+((e&&e.message)||''))});
+      });
+      box.append(inp,pv,go);
+    });
+  }
   function progressCard(pad){
     var box=el('div',{class:'qa-card',style:'padding:12px 14px;display:flex;flex-direction:column;gap:8px'});pad.appendChild(box);
     box.appendChild(el('b',null,'ความคืบหน้าตามแผน'));
@@ -231,6 +256,7 @@ window.QAplan=function(A){
     zs.addEventListener('change',function(){st.zoom=zs.value;qpSave(st);drawPlan(wrap,D,tab,st,o)});bar.appendChild(zs);
     if(!phone){var cs=el('select',{'aria-label':'คอลัมน์',class:'qp-sel'},el('option',{value:'full'},'ตารางเต็ม'),el('option',{value:'short'},'ตารางย่อ'));cs.value=st.cols||'short';
       cs.addEventListener('change',function(){st.cols=cs.value;qpSave(st);drawPlan(wrap,D,tab,st,o)});bar.appendChild(cs)}
+    if(can('pl_edit')&&window.QCPlanImport)tb('นำเข้า','doc',function(){importSheet(D,redraw)},{title:'นำเข้าแผนจาก Microsoft Project (XML), Excel หรือ CSV'});
     tb('วันทำงาน','cal',function(){calendarSheet(D,redraw)},{title:'วันทำงาน วันหยุด และวันเริ่มโครงการของแผนงาน (ไม่ใช่นัดตรวจ)'});
     var wt=el('select',{'aria-label':'ถ่วงน้ำหนักความคืบหน้า',class:'qp-sel'},el('option',{value:'boq'},'ถ่วงด้วย BOQ'),el('option',{value:'days'},'ถ่วงด้วยวันทำงาน'));
     wt.value=mode;wt.addEventListener('change',function(){lsSJ('qa-wt:'+A.M.project,wt.value);if(edit)A.W.setProject({weighting:wt.value}).catch(function(){});redraw()});if(edit||!phone)bar.appendChild(wt);
