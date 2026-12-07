@@ -1,4 +1,4 @@
--- 013 · severity of a failed check (consolidated fix list, item 12) — DRAFT, not applied. Move to migrations/ once approved.
+-- 013 · severity of a failed check (consolidated fix list, item 12) (approved 7 Dec 2569).
 --
 -- (1) inspection_items.severity: '' (not set) | 'minor' | 'major' | 'critical' (stop work).
 -- (2) Only people with the new permission 'ins_critical' may set 'critical', so "critical" keeps its meaning (no
