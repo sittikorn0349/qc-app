@@ -78,7 +78,8 @@
     '.qh-big{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 14px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:12px;font:inherit;text-align:left;cursor:pointer}',
     '.qh-big small{display:block;color:var(--muted);font-size:.78rem}',
     '.qh-row{display:flex;flex-direction:column;gap:4px}.qh-row input{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-height:44px;padding:0 10px}',
-    '.qh-kv{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}'
+    '.qh-kv{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}',
+    '.qh-record-only{font-size:.85rem;font-weight:600;color:#93370d;background:#fffaeb;border:1px solid #fedf89;border-radius:10px;padding:8px 10px}'
   ].join('');
 
   var booted=false,view='home',libFromHome=false,home,wrap,formbar,msgEl,lastEls={},tiles={},sheet,menuEl,armT;
@@ -296,6 +297,7 @@
     FORMS.forEach(function(f){var b=original(f);b.setAttribute('data-form',f.id);nodes.push(b)});}
     if(F){
       nodes.push(grp('แบบฟอร์มสำเร็จรูป'));
+      nodes.push(el('div',{class:'qh-record-only',role:'note'},'บันทึกอย่างเดียว · ไม่ส่งมอบหมายงาน ไม่มีตรวจซ้ำ (ถ้าต้องตามแก้ ใช้ “ตรวจงานก่อสร้าง” หรือส่งข้อที่ไม่ผ่านไปที่นั่น)'));
       nodes.push(el('div',{class:'qh-kv',style:'font-size:13px'},'ใช้บันทึกและพิมพ์ PDF · ข้อที่ไม่ผ่านส่งต่อไป “ตรวจงาน” เพื่อมอบหมายผู้แก้และตรวจซ้ำได้'));
       F.builtins.forEach(function(f){var b=big('plus',f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);nodes.push(b)});
       var cs=F.customs();

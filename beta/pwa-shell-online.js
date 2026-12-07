@@ -358,7 +358,7 @@
     var path=PFX+id;ver[id]=(ver[id]||0)+1;
     var ob={type:data.kind==='folder'?'folder':'doc'};
     cache.set(path,data);outbox.set(id,ob);
-    return persist([['docs',path,data],['outbox',id,ob]]).then(function(){notify();announce();schedule()});
+    return persist([['docs',path,data],['outbox',id,ob]]).then(function(){notify();announce();schedule();try{reqFromReport(data)}catch(e){}});
   }
   function localDelete(id){
     var path=PFX+id,d=cache.get(path);ver[id]=(ver[id]||0)+1;
@@ -418,9 +418,9 @@
     if(!navigator.onLine){status();return}
     if(authErr){status();return}            /* waiting for a new sign-in; local writes still go to the outbox */
     syncing=true;status();
-    uploadAll().then(pushAll).then(pull).then(formSync).then(flushMsgs).then(function(){lastErr=''},function(e){
+    uploadAll().then(pushAll).then(pull).then(formSync).then(flushMsgs).then(function(){lastErr='';netOk()},function(e){
       if(isAuth(e)){authErr=true;lastErr='';}
-      else lastErr=isNet(e)?'':(e&&(e.message||e.code))||'error';
+      else{lastErr=isNet(e)?'':(e&&(e.message||e.code))||'error';if(isNet(e))netFail()}
       try{console.warn('[qc-online] sync',e)}catch(x){}
     }).then(function(){
       syncing=false;status();
@@ -855,6 +855,13 @@
   }
   /* 011: a hold-point request can name the plan task it unlocks. Older servers: the column is not there, the form hides the choice */
   var REQTASK=null,LIVE=[],rtLast='';
+  /* item 4 (consolidated list): the browser's online flag is only on/off; a site with a weak signal says "online" while
+     nothing gets through. A network failure (or a send that times out) while "online" marks the connection weak for 30 s
+     (or until something goes through) — the app then says so and keeps work queued instead of pretending it was sent. */
+  var netFailAt=0;
+  function netFail(){if(!navigator.onLine)return;var was=netWeak();netFailAt=Date.now();if(!was){try{rtChanged()}catch(e){}}setTimeout(function(){try{rtChanged()}catch(e){}},30500)}
+  function netOk(){if(!netFailAt)return;netFailAt=0;try{rtChanged()}catch(e){}}
+  function netWeak(){return !!netFailAt&&navigator.onLine&&Date.now()-netFailAt<30000}
   /* which migration the server is at (012+: qc_schema()). 0 = older than 012, null = not known yet (offline) */
   var SCHEMA=null;
   function schemaNow(){if(SCHEMA!==null||!api.schema)return Promise.resolve(SCHEMA);return api.schema().then(function(v){if(v!==null)SCHEMA=v;return SCHEMA})}
@@ -878,7 +885,7 @@
     if(!WS||wsNo||!CUR||!wsSubs.length)return;wsFor=CUR;wsStop=WS.subscribe(CUR,function(p){wsSubs.forEach(function(f){try{f(p)}catch(e){}})})}
   window.addEventListener('online',function(){try{schedule(0);sendNow()}catch(e){}});
   /* 1.4: one connection state for the app: offline / live updates down / connecting / live */
-  function rtState(){if(!navigator.onLine)return 'offline';if(!LIVE.length)return 'live';var a=LIVE.map(function(h){return h.state()});
+  function rtState(){if(!navigator.onLine)return 'offline';if(netWeak())return 'weak';if(!LIVE.length)return 'live';var a=LIVE.map(function(h){return h.state()});
     return a.indexOf('down')>=0?'down':a.indexOf('connecting')>=0?'connecting':'live'}
   function rtChanged(){var s=rtState();if(s===rtLast)return;rtLast=s;try{status()}catch(e){}}
   function reqTask(){if(REQTASK!==null||!api.reqTaskOk)return Promise.resolve(REQTASK);return api.reqTaskOk().then(function(v){if(v!==null)REQTASK=v;return REQTASK},function(){return REQTASK})}
@@ -888,6 +895,26 @@
       inspection_id:o.doc||null,requested_by:UID,inspector_id:o.inspector,scheduled_at:o.at};
     if(o.task&&REQTASK)row.task_id=o.task;
     return queue('rq:'+id,{type:'rq',row:row}).then(function(){return id});
+  }
+  /* item 7: the local report started from this request (meta.req), newest first */
+  function reqReport(rid){var best=null,bt='';
+    cache.forEach(function(d,p){if(p.indexOf(PFX)!==0||!d||d.deletedAt||!d.meta||d.meta.req!==rid)return;var t=d.updatedAt||d.createdAt||'';if(!best||t>bt){best=p.slice(PFX.length);bt=t}});
+    return best}
+  /* item 7 contract — closes an open request from its linked report.
+   *  in: a saved report document d with d.meta.req; the request must be open, I must be its inspector or the PM.
+   *  rule: only when every non-blank item has a result (ok / fix / bad). Any fix or bad → 'fail' with the failed items
+   *        in the note; otherwise 'pass'. Queued like a manual answer (works offline), once per request. */
+  var reqAuto={};
+  function reqFromReport(d){
+    var m=d&&d.meta;if(!m||!m.req||reqAuto[m.req])return;
+    var r=REQS.filter(function(x){return x.id===m.req})[0];if(!r||!(r.status==='requested'||r.status==='accepted'))return;
+    if(!(r.inspector_id===UID||ROLE==='pm'))return;
+    var its=(d.items||[]).filter(function(it){return (it.loc||'').trim()||(it.chk||'').trim()||it.res});
+    if(!its.length||its.some(function(it){return !it.res}))return;
+    var bad=its.filter(function(it){return it.res==='fix'||it.res==='bad'}),no=m.docno?' '+m.docno:'';
+    reqAuto[m.req]=1;
+    requestAnswer(r.id,bad.length?'fail':'pass',bad.length?'ไม่ผ่านตามรายงาน'+no+' · '+bad.length+' รายการ: '+bad.slice(0,3).map(function(it){return (it.chk||it.loc||'').trim().slice(0,40)}).join(' / ')+(bad.length>3?' …':''):'ผ่านตามรายงาน'+no);
+    toast('ใบขอตรวจ “'+r.title+'” ปิดเป็น '+(bad.length?'ไม่ผ่าน':'ผ่าน')+' ตามรายงาน');
   }
   function requestAnswer(id,action,note,at){
     var key='ra:'+id+':'+action,ob={type:'ra',id:id,action:action,note:note||'',photos:[],at:at||null};
@@ -912,8 +939,15 @@
       if(r.result_note)box.appendChild(el('span',{class:'qo-sm'},'ผลตรวจ: '+r.result_note));
       var acts=el('span',{class:'qo-acts'});
       if(r.inspection_id)acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){v.close();openItem(r.inspection_id,'')}},'เปิดเอกสาร'));
+      var rep=reqReport(r.id);
+      if(rep&&rep!==r.inspection_id)acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){v.close();openItem(rep,'')}},'เปิดรายงานตรวจ'));
       if(open&&(meIns||ROLE==='pm')){
         if(r.status==='requested')acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){requestAnswer(r.id,'accept')}},'รับนัด'));
+        if(!rep&&window.__qcApp&&window.__qcApp.reportForRequest)acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-start':r.id,onclick:function(){v.close();window.__qcApp.reportForRequest(r)}},'เริ่มตรวจ (เปิดรายงาน)'));
+      }
+      if(open&&(meIns||ROLE==='pm')&&rep){
+        box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'ผลตรวจมาจากรายงาน: เมื่อทุกรายการในรายงานมีผลแล้ว ใบขอตรวจนี้จะปิดเป็น ผ่าน/ไม่ผ่าน ตามรายงานเอง'));
+      }else if(open&&(meIns||ROLE==='pm')){
         var ta=el('textarea',{rows:2,placeholder:'ผลตรวจ / สิ่งที่ต้องแก้','aria-label':'บันทึกผลตรวจ '+r.title,class:'qo-note'});
         ta.value=reqDraft[r.id]||'';ta.addEventListener('input',function(){reqDraft[r.id]=ta.value});
         box.appendChild(ta);
@@ -1147,9 +1181,9 @@
     if(!pill)return;
     var p=PROJECTS.filter(function(x){return x.id===CUR})[0];
     var rt=rtState();
-    var txt=s.state==='offline'?'ออฟไลน์ · รอส่ง '+s.pending:rt==='down'&&s.state!=='auth'?'การอัปเดตสดหลุด · กำลังต่อใหม่':s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · รอส่ง '+s.pending:s.state==='error'?'ซิงก์ไม่สำเร็จ ชั่วคราว':s.state==='pending'?'กำลังซิงก์…':'ซิงก์แล้ว';
+    var txt=s.state==='offline'?'ออฟไลน์ · รอส่ง '+s.pending:rt==='weak'?'สัญญาณอ่อน · รอส่ง '+s.pending+' · ส่งให้เองเมื่อสัญญาณดีขึ้น':rt==='down'&&s.state!=='auth'?'การอัปเดตสดหลุด · กำลังต่อใหม่':s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · รอส่ง '+s.pending:s.state==='error'?'ซิงก์ไม่สำเร็จ ชั่วคราว':s.state==='pending'?'กำลังซิงก์…':'ซิงก์แล้ว';
     pill.querySelector('.qo-t').textContent=(p?p.name:'')+' · '+txt;
-    pill.className='qo-pill qo-'+(rt==='down'&&s.state==='ok'?'error':s.state);pill.setAttribute('data-rt',rt);
+    pill.className='qo-pill qo-'+((rt==='down'||rt==='weak')&&s.state==='ok'?'pending':s.state);pill.setAttribute('data-rt',rt);
     pill.title=(ME?ME.email+' · ':'')+(ROLE_TH[ROLE]||'')+(s.error?' · '+s.error:'')+(conflicts?' · ผลตรวจซ้ำชนกัน '+conflicts+' รายการ (ใช้ผลที่ถึงระบบก่อน ของคุณเก็บไว้ในประวัติ)':'');
   }
 
@@ -1549,8 +1583,8 @@
       var row={client_id:m.client_id,project_id:m.project_id,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body,photos:ph.filter(Boolean)};
       /* a request that never answers counts as a network failure after 15 s, so it is retried and does not hold up the sync */
       return Promise.race([WS.post(row),new Promise(function(_,no){setTimeout(function(){no(new Error('network timeout'))},MSG_TIMEOUT)})]);
-    }).then(function(){setMsgQ(msgQ().filter(function(x){return x.client_id!==m.client_id}));return flushMsgs()},function(e){
-      if(isNet(e)||isAuth(e))throw e;
+    }).then(function(){netOk();setMsgQ(msgQ().filter(function(x){return x.client_id!==m.client_id}));return flushMsgs()},function(e){
+      if(isNet(e)){netFail();throw e}if(isAuth(e))throw e;
       /* refused by the server (no permission / channel gone): keep it visible as failed instead of retrying forever */
       setMsgQ(msgQ().map(function(x){return x.client_id===m.client_id?Object.assign({},x,{failed:(e&&e.message)||'ส่งไม่สำเร็จ'}):x}));
     });

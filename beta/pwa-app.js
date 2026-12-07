@@ -252,7 +252,7 @@
     var s=window.__qcSync?window.__qcSync():null;if(!s)return '';
     var q=W.pendingMessages?W.pendingMessages():0,n=(s.pending||0)+q;
     var rt=window.__qcOnline&&window.__qcOnline.rt?window.__qcOnline.rt():'live';
-    return s.state==='offline'?'ไม่มีสัญญาณ · รอส่ง '+n:rt==='down'&&s.state!=='auth'?'การอัปเดตสดหลุด · กำลังต่อใหม่ (แตะเพื่อต่อทันที)':s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · งานไม่หาย':s.state==='error'?'ส่งไม่สำเร็จ · จะลองใหม่เอง':n?'กำลังส่ง '+n+' รายการ':'ส่งให้ทีมแล้ว';
+    return s.state==='offline'?'ไม่มีสัญญาณ · รอส่ง '+n:rt==='weak'?'สัญญาณอ่อน · รอส่ง '+n+' · ส่งให้เองเมื่อสัญญาณดีขึ้น':rt==='down'&&s.state!=='auth'?'การอัปเดตสดหลุด · กำลังต่อใหม่ (แตะเพื่อต่อทันที)':s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · งานไม่หาย':s.state==='error'?'ส่งไม่สำเร็จ · จะลองใหม่เอง':n?'กำลังส่ง '+n+' รายการ':'ส่งให้ทีมแล้ว';
   }
   function renderSide(){
     sideEl.textContent='';
@@ -456,7 +456,7 @@
   function scroller(){var s=el('div',{class:'qa-scroll'});return s}
 
   /* ---------- engine hand-off: open / create reports ---------- */
-  var pendingZone=null,pendingTask=null,lastFormId=null,backTo='#/';
+  var pendingZone=null,pendingTask=null,pendingReq=null,lastFormId=null,backTo='#/';
   function openDoc(docId,itemId,opts){
     var A=window.__qcActions;if(!A)return;
     backTo=location.hash||'#/';
@@ -472,6 +472,14 @@
   }
   /* a report for a plan task: zone, work name and category come from the task (report header shows the link) */
   function newReportFor(t){var c=t.channel_id&&chById(t.channel_id);pendingTask=taskInfo(t);newReport(c?c.id:null);pendingTask=taskInfo(t)}
+  /* item 7: "เริ่มตรวจ" on an inspection request → a new report linked to it (and to its plan task / zone when known) */
+  function reportForRequest(r){
+    var go=function(t){pendingReq=r;if(t)newReportFor(t);else{var z=chByZoneName(r.loc);newReport(z?z.id:null)}pendingReq=r};
+    if(r.task_id&&planOn())planData().then(function(D){go(D.ts.filter(function(t){return t.id===r.task_id})[0]||null)},function(){go(null)});
+    else go(null);
+  }
+  function chByZoneName(loc){loc=(loc||'').trim();if(!loc)return null;
+    return (M.channels||[]).filter(function(c){return c.kind==='zone'&&!c.virtual&&(loc===c.name||loc.indexOf(c.name+' ')===0||loc.indexOf(c.name+'·')===0)})[0]||null}
   function newReport(chId){
     stSet('report');
     var c=chId&&chById(chId);pendingZone=c&&c.kind==='zone'&&!c.virtual?c.name:null;backTo=location.hash||'#/';
@@ -481,11 +489,12 @@
   }
   /* after a new report opens from a channel: its first location starts with the channel's zone */
   function fillZone(){
-    if(!pendingZone&&!pendingTask)return;
+    if(!pendingZone&&!pendingTask&&!pendingReq)return;
     var id=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();if(!id||id===lastFormId)return;
-    var z=pendingZone,pt=pendingTask;pendingZone=null;pendingTask=null;
+    var z=pendingZone,pt=pendingTask,rq=pendingReq;pendingZone=null;pendingTask=null;pendingReq=null;
     setTimeout(function(){
       if(pt&&window.__qcForm&&window.__qcForm.setTask){window.__qcForm.setTask(pt);z=null}
+      if(rq&&window.__qcForm&&window.__qcForm.setReq){window.__qcForm.setReq(rq);if(rq.loc)z=null}
       var proj=M.projects.filter(function(x){return x.id===M.project})[0],pf=/** @type {HTMLInputElement} */(document.getElementById('m-project'));
       if(proj&&pf&&!pf.value){pf.value=proj.name;pf.dispatchEvent(new Event('input',{bubbles:true}))}
       var t=/** @type {HTMLTextAreaElement} */(document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'));
@@ -529,7 +538,7 @@
     var sl=el('a',{href:'#/data',style:'min-height:48px;padding:0 12px;border-radius:8px;background:rgba(255,255,255,.1);color:#fff;text-decoration:none;display:flex;align-items:center;gap:10px'},el('span',{style:'width:10px;height:10px;border-radius:5px;background:#7BE0B0'}),el('span',{style:'flex:1;font-size:14px'},syncLine()),ic('chev',18));
     hd.appendChild(sl);mainEl.appendChild(hd);
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','ปฏิทินนัดตรวจ',ONLINE?'ใบขอตรวจและวันครบกำหนด':'วันครบกำหนดแก้งาน'),
+    pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?'ใบขอตรวจ (H/W) และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
       row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
       row(null,'doc','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง',function(){if(window.__qcForms)window.__qcForms.library()}),
       row(null,'zip','รับไฟล์ ZIP','งานที่เพื่อนส่งมา',function(){if(window.__qcHome&&window.__qcHome.importZip)window.__qcHome.importZip()})]));
@@ -582,7 +591,7 @@
   VIEWS.cal=function(dayArg){
     var base=new Date();base.setHours(0,0,0,0);var dow=(base.getDay()+6)%7;var mon=new Date(base.getTime()-dow*864e5);
     var sel=dayArg||QCU.today();
-    mainEl.appendChild(header('ปฏิทินนัดตรวจ',mon.toLocaleDateString('th-TH',{month:'long',year:'numeric'}),{back:'#/me',right:[ONLINE?(function(){var b=el('button',{type:'button',class:'qa-ib','aria-label':'ขอตรวจ / นัดตรวจใหม่'},ic('plus'));b.addEventListener('click',function(){window.__qcOnline.requestForm({})});return b})():null]}));
+    mainEl.appendChild(header('นัดตรวจงาน',mon.toLocaleDateString('th-TH',{month:'long',year:'numeric'}),{back:'#/me',right:[ONLINE?(function(){var b=el('button',{type:'button',class:'qa-ib','aria-label':'ขอตรวจ / นัดตรวจใหม่'},ic('plus'));b.addEventListener('click',function(){window.__qcOnline.requestForm({})});return b})():null]}));
     var ev={};
     function add(day,o){(ev[day]=ev[day]||[]).push(o)}
     if(ONLINE&&window.__qcOnline.requests)(window.__qcOnline.requests()||[]).forEach(function(r){if(r.status==='cancelled')return;var d=QCU.today.call?String(r.scheduled_at).slice(0,10):'';
@@ -679,7 +688,7 @@
     sheet('ไปที่…',function(box,close){
       box.parentNode.classList.add('qa-pal');
       var q=el('input',{type:'search',placeholder:'ชั้น/โซน จุดตรวจ หรือเมนู','aria-label':'ค้นหาเพื่อไปที่'}),list=el('div',{class:'qa-card',role:'listbox'});box.append(q,list);
-      var pages=[['งานของฉัน','#/tasks'],['แจ้งเตือน','#/noti']].concat(planOn()?[['แผนงาน','#/plan']]:[]).concat([['ภาพรวม','#/overview'],['ปฏิทิน','#/cal'],['สมาชิก','#/members'],['ยศและสิทธิ์','#/roles'],['ข้อมูลและการส่งให้ทีม','#/data'],['บริษัท','#/company'],['แบบล่าสุด','#/drawings']]);
+      var pages=[['งานของฉัน','#/tasks'],['แจ้งเตือน','#/noti']].concat(planOn()?[['แผนงาน','#/plan']]:[]).concat([['ภาพรวม','#/overview'],['นัดตรวจงาน','#/cal'],['สมาชิก','#/members'],['ยศและสิทธิ์','#/roles'],['ข้อมูลและการส่งให้ทีม','#/data'],['บริษัท','#/company'],['แบบล่าสุด','#/drawings']]);
       var sel=0,opts=[];
       function draw(){list.textContent='';var v=q.value.trim().toLowerCase();opts=[];
         M.channels.forEach(function(c){if(!v||c.name.toLowerCase().indexOf(v)>=0)opts.push(['#'+c.name,'#/c/'+encodeURIComponent(c.id)])});
@@ -782,7 +791,7 @@
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
       sig:function(){rebuild();return modelSig()},
       planAuto:function(){return planAuto()},
-      previewAs:function(name,perms){M.preview=perms?{name:name,perms:perms}:null;render()},can:function(p){return can(p)},buildOn:function(){return buildOn()},render:render,go:go,reload:reloadAll,model:function(){return M},ws:function(){return W},open:openDoc,palette:palette,preview:function(p){M.preview=p||null;render()}};
+      previewAs:function(name,perms){M.preview=perms?{name:name,perms:perms}:null;render()},can:function(p){return can(p)},buildOn:function(){return buildOn()},render:render,go:go,reload:reloadAll,model:function(){return M},ws:function(){return W},open:openDoc,palette:palette,preview:function(p){M.preview=p||null;render()},reportForRequest:reportForRequest};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

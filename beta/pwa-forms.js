@@ -152,6 +152,7 @@
     '#qcf .qf-bar{position:sticky;top:0;z-index:3;background:var(--bg);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}',
     '#qcf .qf-bar h1{flex:1 1 12rem;min-width:0;font-size:1.15rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '#qcf .qf-st{font-size:.8rem;color:var(--muted);flex:1 1 100%}',
+    '#qcf .qf-recordonly{margin:8px 0 4px;font-size:.85rem;font-weight:600;color:#93370d;background:#fffaeb;border:1px solid #fedf89;border-radius:10px;padding:8px 10px}',
     '#qcf .qg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}',
     '#qcf .qseg{display:flex;flex-wrap:wrap;gap:6px}#qcf .qseg button{min-height:38px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit}',
     '#qcf .qseg button[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--accent-fg);font-weight:600}',
@@ -357,7 +358,8 @@
     var pdf=btn('พิมพ์ PDF',function(){exportPdf(d)},'primary',{id:'qcf-pdf-btn'});
     var lib=btn('ฉบับอื่น',function(){flush();library()});
     var inner=el('div',{class:'qf-in'},bar(t.name+(t.no?' · '+t.no:''),[lib,pdf]),
-      el('h1',{style:'margin:4px 0 0;font-size:1.5rem'},d.form.name));
+      el('h1',{style:'margin:4px 0 0;font-size:1.5rem'},d.form.name),
+      el('div',{class:'qf-recordonly noprint',role:'note'},'บันทึกอย่างเดียว · ไม่ส่งมอบหมายงาน ไม่มีตรวจซ้ำ'+(d.form.widgets.some(function(w){return w.type==='checklist'})?' · ข้อที่ไม่ผ่านกด “ส่ง … ไปตามแก้” เพื่อสร้างรายงานตรวจงาน':'')));
     d.form.widgets.forEach(function(w){
       if(d.values[w.id]===undefined)d.values[w.id]=blankValue(w);
       inner.appendChild(renderWidget(w,d.values[w.id]));
