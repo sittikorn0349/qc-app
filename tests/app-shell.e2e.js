@@ -22,8 +22,15 @@ const ONLINE = MODE !== 'offline';
   page.on('pageerror', e => errs.push(e.message)); page.on('dialog', d => { if (d.type() === 'prompt') d.accept('ของยังไม่มา'); else { errs.push('native dialog: ' + d.message()); d.dismiss(); } });
   await page.goto(BASE + 'index.html' + (ONLINE ? '?mode=online' : ''), { waitUntil: 'networkidle' }); await page.waitForTimeout(1500);
   const S = (f, a) => page.evaluate(f, a);
+  /* task window: fields live in tabs (A12) and the predecessor code field is behind “พิมพ์รหัสแบบ MS Project” (A11) */
+  const showField = sel => page.evaluate(s => { const e = document.querySelector(s); if (!e) return; const p = e.closest('.qp-tpanel');
+    if (p && p.hidden) { const b = document.querySelector('.qa-sheet .qp-ttab[data-tab="' + p.dataset.tab + '"]'); if (b) b.click(); }
+    const f = e.closest('label'); if (f && f.hidden) { const cb = [...document.querySelectorAll('.qa-sheet button')].find(b => /พิมพ์รหัสแบบ MS Project/.test(b.textContent)); if (cb) cb.click(); } }, sel);
+  const sf = async (sel, v) => { await showField(sel); await page.fill(sel, v); };
+  const so = async (sel, v) => { await showField(sel); await page.selectOption(sel, v); };
   async function until(fn, arg, ms = 8000) { const t = Date.now(); while (Date.now() - t < ms) { if (await page.evaluate(fn, arg)) return true; await page.waitForTimeout(150); } return false; }
   const hash = h => S(x => { location.hash = x }, h).then(() => page.waitForTimeout(450));
+  const heldText = () => S(() => [...document.querySelectorAll('[data-flt="held"]')].map(b => b.title).join('\n'));
   const mainText = () => S(() => document.querySelector('#qa-main').innerText);
   const chHref = name => S(n => { const a = [...document.querySelectorAll('.qa-ch')].find(x => x.textContent.replace(/^[#!]/, '').trim().startsWith(n)); return a && a.getAttribute('href') }, name);
 
@@ -130,24 +137,24 @@ const ONLINE = MODE !== 'offline';
     ok(await S(() => [...document.querySelectorAll('.qa-ch')].some(a => /ชั้น 2/.test(a.textContent) && a.querySelector('.qa-tag.H'))), 'channel shows H tag');
     await hash('#/plan');
     await page.click('#qa-main button[aria-label^="เพิ่มงาน"]');
-    await page.fill('.qa-sheet input[aria-label="ชื่องาน"]', 'เทพื้นชั้น 3');
-    await page.selectOption('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"]', { index: 1 });
+    await sf('.qa-sheet input[aria-label="ชื่องาน"]', 'เทพื้นชั้น 3');
+    await so('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"]', { index: 1 });
     await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(700);
     ok((await mainText()).includes('เทพื้นชั้น 3'), 'task in the master plan');
-    ok((await mainText()).includes('รอจุดหยุดตรวจ #ชั้น 2'), 'task held by the open hold point');
-    await page.click('#qa-main button:has-text("อนุมัติแผนฐาน")'); await page.click('#qa-main button:has-text("อนุมัติแผนฐาน"), #qa-main button:has-text("กดอีกครั้ง")'); await page.waitForTimeout(700);
-    ok(/เทียบแผนฐาน: ตรงแผน/.test(await mainText()), 'baseline approved');
+    ok((await heldText()).includes('รอจุดหยุดตรวจ #ชั้น 2'), 'task held by the open hold point (chip “รอจุดหยุดตรวจ”)');
+    await page.click('#qa-main summary:has-text("จัดการแผน")'); await page.click('#qa-main button:has-text("ล็อกแผนไว้เทียบ")'); await page.click('#qa-main button:has-text("อนุมัติแผนฐาน"), #qa-main button:has-text("กดอีกครั้ง")'); await page.waitForTimeout(700);
+    ok(await S(() => /ตามแผนถึงวันนี้ \(แผนฐาน\)/.test(document.querySelector('[data-k="plan"]').textContent) && !document.querySelector('[data-k="finish"] small')), 'baseline approved (cards compare with it, on schedule)');
     /* MS Project-style scheduling */
     const addTask = async (name, dur, preds) => {
       await page.click('#qa-main button[aria-label^="เพิ่มงาน"]');
-      await page.fill('.qa-sheet input[aria-label="ชื่องาน"]', name);
-      await page.fill('.qa-sheet input[aria-label="ระยะเวลา (วันทำงาน)"]', String(dur));
-      if (preds) await page.fill('.qa-sheet input[aria-label="งานก่อนหน้า"]', preds);
+      await sf('.qa-sheet input[aria-label="ชื่องาน"]', name);
+      await sf('.qa-sheet input[aria-label="ระยะเวลา (วันทำงาน)"]', String(dur));
+      if (preds) await sf('.qa-sheet input[aria-label="งานก่อนหน้า"]', preds);
       await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(600);
     };
     const row = (name) => S(n => { const r = [...document.querySelectorAll('.qp-body .qp-row')].find(x => x.querySelector('.qp-c-name').textContent.includes(n)); return r && [...r.querySelectorAll('.qp-c')].map(c => c.textContent.trim()); }, name);
-    await page.click('#qa-main button:has-text("วันทำงาน")');
-    await page.fill('.qa-sheet input[aria-label="วันเริ่มโครงการ"]', '2027-03-01');
+    await page.click('#qa-main summary:has-text("จัดการแผน")'); await page.click('#qa-main button:has-text("วันทำงานและวันหยุด")');
+    await sf('.qa-sheet input[aria-label="วันเริ่มโครงการ"]', '2027-03-01');
     await page.click('.qa-sheet button:has-text("บันทึกวันทำงาน")'); await page.waitForTimeout(700);
     await addTask('ตั้งแบบหล่อ', 5);
     const r1 = await row('ตั้งแบบหล่อ');
@@ -161,13 +168,13 @@ const ONLINE = MODE !== 'offline';
     ok(await S(() => document.querySelectorAll('.qp-links path').length >= 2), 'link arrows drawn');
     // indent rows 2–3 under a new summary row
     await page.click('.qp-body .qp-row:has-text("ตั้งแบบหล่อ")');
-    await page.click('#qa-main button[aria-label^="ย่อหน้า"]'); await page.waitForTimeout(700);
+    await page.click('#qa-main button[aria-label^="ทำเป็นงานย่อย"]'); await page.waitForTimeout(700);
     const rs = await row('ตั้งแบบหล่อ');
     ok(rs && rs[0] === '1.1', 'indent makes it a sub-task (outline 1.1): ' + (rs || []).join(' | '));
     ok(await S(() => !!document.querySelector('.qp-body .qp-row.sum')), 'row above became a summary task');
     // a holiday moves dates
-    await page.click('#qa-main button:has-text("วันทำงาน")');
-    await page.fill('.qa-sheet input[aria-label="วันหยุดเพิ่ม"]', '2027-03-03');
+    await page.click('#qa-main summary:has-text("จัดการแผน")'); await page.click('#qa-main button:has-text("วันทำงานและวันหยุด")');
+    await sf('.qa-sheet input[aria-label="วันหยุดเพิ่ม"]', '2027-03-03');
     await page.click('.qa-sheet button:has-text("เพิ่มวันหยุด")');
     await page.click('.qa-sheet button:has-text("บันทึกวันทำงาน")'); await page.waitForTimeout(700);
     const r4 = await row('ตั้งแบบหล่อ');
@@ -177,9 +184,9 @@ const ONLINE = MODE !== 'offline';
     await page.dblclick('.qp-body .qp-row.sum'); await page.waitForTimeout(400);
     const holdOpt = await S(() => [...document.querySelectorAll('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"] option')].map(o => o.value).filter(Boolean)[0]);
     if (holdOpt) {
-      await page.selectOption('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"]', holdOpt);
+      await so('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"]', holdOpt);
       await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(700);
-      ok(/ตามงานหลัก/.test(await mainText()), 'sub-task held by the summary task\'s hold point');
+      ok(/ตามงานหลัก/.test(await heldText()), 'sub-task held by the summary task\'s hold point');
     } else ok(false, 'no hold zone to pick');
     await hash('#/plan/week'); ok(/การมอบงานและรับปากใช้ได้ในโหมดออนไลน์/.test(await mainText()), 'week view explains online-only commitments');
   } else {
@@ -237,7 +244,7 @@ const ONLINE = MODE !== 'offline';
     await page.click('button:has-text("ส่งใบขอตรวจ")'); await page.waitForTimeout(400);
     ok(await until(() => Object.values(window.__fake.S.reqs || {}).some(r => r.task_id === 'tk1' && r.hold), null, 8000), 'request reached the server linked to the task');
     await S(() => { const o = document.querySelector('.qo-ov'); if (o) o.remove(); }); await hash('#/'); await hash('#/plan'); await page.waitForTimeout(800);
-    ok(/รอจุดหยุดตรวจ ใบขอตรวจ “ตรวจเหล็กพื้นชั้น 5”/.test(await mainText()), 'the task is locked by the request');
+    ok(/รอจุดหยุดตรวจ ใบขอตรวจ “ตรวจเหล็กพื้นชั้น 5”/.test(await heldText()), 'the task is locked by the request');
     console.log('\n[offline-mode reports copied into the project (item 6)]');
     const PH = 'a' + 'b'.repeat(24);
     await S(PH => new Promise(res => { const r = indexedDB.open('qc-offline', 1); r.onupgradeneeded = () => { r.result.createObjectStore('docs', { keyPath: 'path' }); r.result.createObjectStore('blobs'); };
@@ -371,7 +378,7 @@ const ONLINE = MODE !== 'offline';
     ok(await S(() => window.__fake.S.w.signedBack[0].applied === true), 'and is marked applied (not applied twice)');
     await page.click('#qa-back-bar button'); await page.waitForTimeout(700);
     await S(() => { Object.values(window.__fake.S.reqs).forEach(r => { if (r.task_id === 'tk1') r.status = 'passed'; }); window.__fake.fire && window.__fake.fire(); window.__qcOnline.sync(); });
-    ok(await until(() => !/ใบขอตรวจ “ตรวจเหล็กพื้นชั้น 5”/.test(document.querySelector('#qa-main').innerText), null, 10000), 'pass → the task unlocks by itself');
+    ok(await until(() => !/ใบขอตรวจ “ตรวจเหล็กพื้นชั้น 5”/.test([...document.querySelectorAll('[data-flt="held"]')].map(b => b.title).join(' ')+document.querySelector('#qa-main').innerText), null, 10000), 'pass → the task unlocks by itself');
   }
   if (ONLINE && MODE !== 'no006') {
     console.log('\n[online: message sync, announce permission, unread, assigned fix]');
@@ -419,7 +426,7 @@ const ONLINE = MODE !== 'offline';
     ok(await until(() => /คาน B1|PM-1/.test(document.querySelector('#qa-main').innerText)), 'assigned item under ฉันต้องแก้');
     await page.locator('#qa-main .qa-task').first().click(); await page.waitForTimeout(700);
     await page.click('#qa-main button:has-text("แจ้งแก้แล้ว")');
-    await page.fill('.qa-sheet textarea', 'ต่อทาบเพิ่มแล้ว'); await page.click('.qa-sheet button:has-text("ส่งให้ผู้ตรวจตรวจซ้ำ")');
+    await sf('.qa-sheet textarea', 'ต่อทาบเพิ่มแล้ว'); await page.click('.qa-sheet button:has-text("ส่งให้ผู้ตรวจตรวจซ้ำ")');
     ok(await until(() => window.__fake.S.items['ish.x1'].status === 'fixed'), 'แจ้งแก้แล้ว reaches the server');
   }
 
@@ -488,15 +495,15 @@ const ONLINE = MODE !== 'offline';
     await S(() => { try { const k = Object.keys(localStorage).find(k => k.indexOf('qa-qp:') === 0); if (k) { const v = JSON.parse(localStorage.getItem(k)); v.roGantt = false; localStorage.setItem(k, JSON.stringify(v)); } } catch (e) {} });
     await hash('#/plan'); await page.waitForTimeout(900);
     ok(/ความคืบหน้ารวม/.test(await mainText()) && !(await S(() => !!document.querySelector('#qa-main button[aria-label^="เพิ่มงาน"]'))), 'phone: plan opens as a read-only progress summary');
-    await page.click('#qa-main button:has-text("ดูแกนต์")'); await page.waitForTimeout(700);
-    ok(await S(() => !!document.querySelector('.qp') && !document.querySelector('#qa-main button[aria-label^="ย่อหน้า"]')), 'phone: Gantt is view-only');
-    const row1 = page.locator('.qp .qp-row:not(.qp-h)').first();
+    await page.click('#qa-main button:has-text("ดูทุกงาน")'); await page.waitForTimeout(700);
+    ok(await S(() => !!document.querySelector('.qp-list') && !document.querySelector('.qp') && !document.querySelector('#qa-main button[aria-label^="ทำเป็นงานย่อย"]')), 'phone: every task as a list (A14), no structure tools');
+    const row1 = page.locator('.qp-list .qp-li:not(.sum)').first();
     if (await row1.count()) {
       await row1.click(); await page.waitForTimeout(500);
       ok(await S(() => { const sh = document.querySelector('.qa-sheet'); return !!sh && /แก้โครงสร้างแผนทำบนจอกว้าง/.test(sh.textContent) && !sh.querySelector('input:disabled,select:disabled') && !!sh.querySelector('.qp-rov'); }), 'phone: task opens read-only as text (no greyed boxes), says where to edit');
       await page.keyboard.press('Escape'); await S(() => { const sh = document.querySelector('.qa-sheet'); if (sh) sh.remove(); });
     }
-    ok(/แก้โครงสร้างแผน.*ทำบนจอกว้าง/.test(await mainText()), 'phone Gantt says what can be changed here and what needs a wide screen');
+    ok(/แก้โครงสร้างแผน.*ทำบนจอกว้าง/.test(await mainText()), 'phone list says what can be changed here and what needs a wide screen');
     await page.click('#qa-main button:has-text("← สรุป")'); await page.waitForTimeout(400);
     /* review 2.3: library from “ฉัน” opens on top of the app */
     await hash('#/me'); await page.click('button.qa-row:has-text("คลังเอกสาร")'); await page.waitForTimeout(400);
