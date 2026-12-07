@@ -32,6 +32,8 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower P'); await page.fill('input[aria-label="จำนวนชั้น"]', '3');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(800);
 
+  ok(await S(() => { const c = document.getElementById('qa-start'); return !!c && c.classList.contains('min') && !c.querySelector('.qa-start-r'); }), 'overview: first steps folded to a chip (nothing over the S-curve)');
+  await page.click('#qa-start .qa-start-chip'); await page.waitForTimeout(300);
   ok(await S(() => { const c = document.getElementById('qa-start'); return !!c && /ส่งรายงานตรวจฉบับแรก/.test(c.innerText) && !c.querySelector('.qa-start-r.ok'); }), 'first steps card on a new project');
   console.log('\n[plan task with details and a zone]');
   await hash('#/plan'); await page.waitForTimeout(600);

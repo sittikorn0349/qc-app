@@ -127,7 +127,7 @@ window.QAplan=function(A){
     hit.addEventListener('pointermove',show);hit.addEventListener('pointerdown',show);hit.addEventListener('pointerleave',hide);
     var g=acNow-plNow,started=td>=s;
     var head=el('div',{class:'qp-sc-hd'},el('b',null,'ความคืบหน้าสะสม (S-curve)'),
-      started?el('div',{class:'qp-sc-now'},'วันนี้: ',el('span',null,'แผน '+plNow.toFixed(0)+'%'),' · ',el('span',{class:'act'},'จริง '+acNow.toFixed(0)+'%'),' · ',el('span',{class:g<0?'bad':'good'},(g<0?'ช้า ':'เร็ว ')+Math.abs(g).toFixed(0)+'%')):null);
+      started?el('div',{class:'qp-sc-now'},'วันนี้: ',el('span',null,'แผน '+plNow.toFixed(1)+'%'),' · ',el('span',{class:'act'},'จริง '+acNow.toFixed(1)+'%'),' · ',el('span',{class:g<0?'bad':'good'},(g<0?'ช้า ':'เร็ว ')+Math.abs(g).toFixed(1)+'%')):null);
     var key=el('div',{class:'qp-sc-key'});
     if(D.BS)key.appendChild(el('span',null,el('i',{style:'background:#2F5D9A'}),'แผนฐาน'+(D.base&&D.base.approved_at?' ('+fmtDate(D.base.approved_at)+')':'')));
     key.appendChild(el('span',null,el('i',{class:D.BS?'dot':'',style:D.BS?'':'background:#2F5D9A'}),D.BS?'แผนปัจจุบัน':'แผน (ยังไม่ล็อกแผนฐาน)'));

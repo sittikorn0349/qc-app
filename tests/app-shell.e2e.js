@@ -215,6 +215,7 @@ const ONLINE = MODE !== 'offline';
     console.log('\n[first steps (online)]');
     await S(() => Object.keys(localStorage).filter(k => k.startsWith('qa-start:')).forEach(k => localStorage.removeItem(k)));
     await hash('#/tasks/req'); await hash('#/'); await page.waitForTimeout(400);
+    if (await S(() => !!document.querySelector('#qa-start .qa-start-chip'))) { await page.click('#qa-start .qa-start-chip'); await page.waitForTimeout(300); }
     const stc = await S(() => { const c = document.getElementById('qa-start'); return c ? c.innerText : ''; });
     ok(/คุยกับทีมในจุดตรวจ/.test(stc) && /ส่งรายงานตรวจฉบับแรก|ดูงานที่มอบให้คุณ/.test(stc), 'online card lists the role’s steps');
     await page.click('#qa-start button[aria-label="ซ่อนคำแนะนำเริ่มใช้งาน"]'); await hash('#/tasks'); await hash('#/');
@@ -332,7 +333,7 @@ const ONLINE = MODE !== 'offline';
     console.log('\n[daily progress record (item 19)]');
     await S(() => { window.__qcOnline._schema(16); const d = k => { const x = new Date(); x.setDate(x.getDate() - k); return x.toISOString().slice(0, 10); }; window.__fake.S.w.progress = [{ day: d(3), pct: 5 }, { day: d(1), pct: 12 }, { day: d(0), pct: 15 }]; });
     const ac = await S(async () => { const D = await window.__qcPlanTest.data(); const d = k => { const x = new Date(); x.setDate(x.getDate() - k); return x.toISOString().slice(0, 10); };
-      D.S.start = d(10); if (D.S.finish < d(-5)) D.S.finish = d(-30); const c = window.__qcPlanTest.curve(D, 'boq'); const e = c && c.querySelector('[data-actual]'); return e && [e.getAttribute('data-actual'), e.textContent, D.snaps.length]; });
+      D.S.start = d(10); if (D.S.finish < d(-5)) D.S.finish = d(-30); D.ts.forEach(t => { t.weight = 1; }); /* the daily record is BOQ-weighted: used only when the plan has values */ const c = window.__qcPlanTest.curve(D, 'boq'); const e = c && c.querySelector('[data-actual]'); return e && [e.getAttribute('data-actual'), e.textContent, D.snaps.length]; });
     ok(ac && ac[0] === 'record' && /บันทึกรายวัน \(3 วัน\)/.test(ac[1]), 'S-curve actual line comes from the daily record: ' + (ac && ac[1]));
     await S(() => { window.__fake.S.w.progress = []; }); await hash('#/');
     console.log('\n[request → report → result closes the request (item 7)]');
