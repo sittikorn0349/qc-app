@@ -690,5 +690,69 @@ if ((await one(null, `select qc_schema() v`)).v >= 18) { // 018: originals behin
   ok((await one(U.headman, `select photo_visible('p1/x/orig.jpg') v`)).v === true, '…until the item is assigned to them');
   await as(U.pm, () => q(`select set_member_contractor('p1',$1,'')`, [U.headman]));
 }
+if ((await one(null, `select qc_schema() v`)).v >= 19) { // 019: submittals and RFIs
+  console.log('\n[019 submittals + RFI]');
+  const crew2 = '00000000-0000-0000-0000-0000000000b8';   // joined in 017 as a plain headman (no sm_submit)
+  // the [roles] block above overwrote the sub role's perms by hand; put back what 019 grants it
+  await q(`update roles set perms = perms || array['sm_submit','rfi_ask'] where id='sub' and not ('sm_submit' = any(perms))`);
+  const notes = (kind, ref) => rows(null, `select user_id, title, body from notifications where kind=$1 and item_id=$2`, [kind, ref]);
+  ok((await one(U.headman, `select has_perm('p1','sm_submit') a, has_perm('p1','sm_review') b`)).a === true, 'subcontractor role may submit');
+  const sm = await one(U.headman, `insert into submittals(project_id, title, category, spec_ref, attachments, status, decided_by) values ('p1','เหล็กเสริม SD40 ยี่ห้อ ก','material','หมวด 03200', array['${U.headman}/sm/mill-cert.pdf'],'approved',$1) returning id, doc_no, status, decided_by`, [U.pm]);
+  ok(sm.status === 'draft' && sm.decided_by === null && sm.doc_no === 'SUB-0001', 'new submittal is a numbered draft (cannot be created approved): ' + sm.doc_no);
+  await fails(crew2, `insert into submittals(project_id, title) values ('p1','x')`, [], 'a member without sm_submit cannot submit');
+  await fails(U.outsider, `insert into submittals(project_id, title) values ('p1','x')`, [], 'outsider cannot submit');
+  ok((await rows(U.headman, `update submittals set title='เหล็กเสริม SD40 ยี่ห้อ ก (แก้)' where id=$1 returning id`, [sm.id])).length === 1, 'submitter edits the draft');
+  await fails(U.headman, `update submittals set status='approved' where id=$1`, [sm.id], 'status cannot be written directly');
+  ok((await one(U.headman, `select submittal_act($1,'submit') s`, [sm.id])).s === 'submitted', 'submitter submits');
+  const n1 = await notes('submittal', sm.id);
+  ok(n1.some(r => r.user_id === U.pm) && !n1.some(r => r.user_id === U.headman), 'reviewers (sm_review) are told; not the submitter');
+  ok((await rows(U.headman, `update submittals set title='x' where id=$1 returning id`, [sm.id])).length === 0, 'no direct edits once submitted');
+  await fails(U.foreman, `select submittal_act($1,'approve')`, [sm.id], 'QC without sm_review cannot approve');
+  await fails(U.headman, `select submittal_act($1,'approve')`, [sm.id], 'submitter cannot approve');
+  await fails(U.pm, `select submittal_act($1,'revise')`, [sm.id], 'revise needs a comment');
+  ok((await one(U.pm, `select submittal_act($1,'revise','ขอ mill cert ล็อตจริง') s`, [sm.id])).s === 'revise_resubmit', 'PM: revise & resubmit');
+  ok((await notes('submittal_decision', sm.id)).some(r => r.user_id === U.headman && /แก้ไขแล้วส่งใหม่/.test(r.title)), 'submitter is told the decision');
+  const re = await one(U.headman, `select submittal_act($1,'resubmit','แนบใบรับรองล็อตจริง', array['${U.headman}/sm/mill-cert-r1.pdf']) s`, [sm.id]);
+  const s1 = await one(null, `select rev, status, attachments from submittals where id=$1`, [sm.id]);
+  ok(re.s === 'submitted' && s1.rev === 1 && s1.attachments[0].endsWith('r1.pdf'), 'resubmit → rev.1 with new files');
+  ok((await one(U.viewer, `select submittal_act($1,'approve_noted','ใช้ได้ ตรวจ tag ทุกมัด') s`, [sm.id])).s === 'approved_as_noted', 'another reviewer approves with conditions');
+  await fails(U.pm, `select submittal_act($1,'reject','x')`, [sm.id], 'a decided submittal cannot be decided again');
+  const ev = await rows(U.foreman, `select action, rev, from_status, to_status from doc_events where doc_type='submittal' and doc_id=$1 order by id`, [sm.id]);
+  ok(ev.map(e => e.action).join(',') === 'created,submit,revise,resubmit,approve_noted' && ev[3].rev === 1, 'history: ' + ev.map(e => e.action).join(','));
+  ok((await rows(U.outsider, `select * from doc_events where doc_id=$1`, [sm.id])).length === 0, 'outsiders see no history');
+  ok((await one(U.foreman, `select photo_visible($1) v`, [`${U.headman}/sm/mill-cert.pdf`])).v === true, 'members open the first revision’s file (kept in the history)');
+  ok((await one(U.outsider, `select photo_visible($1) v`, [`${U.headman}/sm/mill-cert-r1.pdf`])).v === false, 'outsiders cannot');
+  const own = (await one(U.pm, `insert into submittals(project_id, title, status) values ('p1','แบบ shop drawing บันได','submitted') returning id`)).id;
+  await fails(U.pm, `select submittal_act($1,'approve')`, [own], 'a reviewer cannot approve their own submittal');
+  ok((await one(U.viewer, `select submittal_act($1,'approve') s`, [own])).s === 'approved', 'another reviewer can');
+  await fails(U.pm, `select next_doc_no('p1','SUB')`, [], 'numbers cannot be taken by hand');
+  // contractor scope
+  const cid = (await one(U.pm, `select set_member_contractor('p1',$1,'บริษัท ง') c`, [U.headman])).c;
+  const sm2 = await one(U.headman, `insert into submittals(project_id, title, contractor_id) values ('p1','สีกันสนิม',null) returning contractor_id`);
+  ok(sm2.contractor_id === cid, 'a scoped member submits as their firm');
+  const seen = (await rows(U.headman, `select id from submittals`)).map(r => r.id);
+  ok(!seen.includes(own) && seen.length === 2, 'scoped member sees only their firm’s and their own submittals, not the PM’s');
+  ok((await rows(U.foreman, `select id from submittals`)).length === 3, 'members without a firm see all');
+  await as(U.pm, () => q(`select set_member_contractor('p1',$1,'')`, [U.headman]));
+
+  // RFI
+  await fails(U.foreman, `insert into rfis(project_id, subject, question, item_id) values ('p1','x','y','nope')`, [], 'RFI must link a real item');
+  const rf = await one(U.foreman, `insert into rfis(project_id, subject, question, sheet, pin, item_id, status, answer) values ('p1','ระยะหุ้มคาน B2','แบบ S-201 ระบุ 25 มม. แต่รายการประกอบแบบ 40 มม.','S-201','S-201@0.42,0.61','a','closed','hack') returning id, doc_no, status, answer`);
+  ok(rf.status === 'open' && rf.answer === '' && rf.doc_no === 'RFI-0001', 'new RFI is open, numbered, answer not pre-filled');
+  ok((await notes('rfi', rf.id)).some(r => r.user_id === U.pm), 'rfi_answer holders are told');
+  await fails(U.headman, `select rfi_act($1,'assign',null,null,$2)`, [rf.id, U.foreman2], 'a subcontractor cannot route RFIs');
+  ok((await one(U.pm, `select rfi_act($1,'assign','',null,$2, current_date + 3) s`, [rf.id, U.foreman2])).s === 'assigned', 'PM assigns an answerer with a due date');
+  ok((await notes('rfi', rf.id)).some(r => r.user_id === U.foreman2 && /ขอให้ตอบ/.test(r.title)), 'answerer is told');
+  await fails(U.foreman, `select rfi_act($1,'answer','ใช้ 40')`, [rf.id], 'the asker cannot answer it');
+  await fails(U.foreman2, `select rfi_act($1,'answer','')`, [rf.id], 'an answer is required');
+  ok((await one(U.foreman2, `select rfi_act($1,'answer','ใช้ 40 มม. ตามรายการประกอบแบบ', null, null, null, false, true) s`, [rf.id])).s === 'answered', 'assignee answers (time impact)');
+  ok((await notes('rfi_answer', rf.id)).some(r => r.user_id === U.foreman && /เวลา/.test(r.body)), 'asker is told, impact shown');
+  ok((await one(U.foreman, `select rfi_act($1,'reopen','ต้องเปลี่ยนเหล็กปลอกด้วยไหม') s`, [rf.id])).s === 'assigned', 'asker asks again → back to the answerer');
+  await as(U.foreman2, () => q(`select rfi_act($1,'answer','ไม่ต้องเปลี่ยน')`, [rf.id]));
+  ok((await one(U.foreman, `select rfi_act($1,'close') s`, [rf.id])).s === 'closed', 'asker closes');
+  await fails(U.foreman, `select rfi_act($1,'cancel')`, [rf.id], 'a closed RFI cannot be cancelled');
+  ok((await rows(U.outsider, `select id from rfis`)).length === 0, 'outsider sees no RFIs');
+  ok((await rows(U.headman, `select id from rfis`)).length === 1, 'members see RFIs');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
