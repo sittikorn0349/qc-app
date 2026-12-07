@@ -409,6 +409,7 @@
     if(sameView){mainEl.scrollTop=keep;putScroll(scrolls)}
     sticky={name:route.name,args:route.args.join('/')};
     startCard();
+    try{tplPending()}catch(e){}
   }
   /* review 3.2: first steps, by role. A small card in the corner until each step is done or it is hidden.
      Steps are remembered on this device per account (and per project for the team step). */
@@ -683,7 +684,7 @@
       pad.insertBefore(box,hero.nextSibling);
       /* the other number: how far the work itself has got, from the plan (separate from the inspection pass rate in the ring) */
       var mode=planMode(),ac=actualPct(tz,D.S,mode),pl=D.BS?plannedPct(tz.filter(function(t){return D.BS.R[t.id]}),D.BS,mode,td):plannedPct(tz,D.S,mode,td);
-      hero.appendChild(el('div',{class:'zb-prog'},el('span',{class:'zb-prog-l'},'ความคืบหน้าตามแผนงาน'),el('div',{class:'zb-task-bar'},el('i',{style:'width:'+Math.round(ac)+'%'})),
+      hero.appendChild(el('div',{class:'zb-planprog'},el('span',{class:'zb-planprog-l'},'ความคืบหน้าตามแผนงาน'),el('div',{class:'zb-task-bar'},el('i',{style:'width:'+Math.round(ac)+'%'})),
         el('span',null,el('b',null,ac.toFixed(0)+'%'),' · '+refName(D)+' ณ วันนี้ '+pl.toFixed(0)+'%')))}).catch(function(){});
     zonePanel(chId,null);
   }
@@ -1018,7 +1019,7 @@
     var dev=[row('#/data','cloud','ข้อมูลในเครื่องและการส่งให้ทีม',ONLINE?'ข้อมูลอยู่ที่ไหน · สำรอง · ถังขยะ':'สำรองเป็นไฟล์ · ถังขยะ'),prefSwitch('qa-sun','โหมดกลางแดด','สีเข้มขึ้น อ่านง่ายกลางแจ้ง'),prefSwitch('qa-big','ตัวอักษรใหญ่','ทั้งแอป')];
     pad.appendChild(group('เครื่องนี้',dev));
     var acc=[row('#/profile','bell','การแจ้งเตือน · LINE · ตั้งค่า','ชื่อผู้ตรวจ ลายเซ็น และโหมดการใช้งาน'),row('#/company','building','บริษัทและรหัสเข้า',(M.company&&M.company.name)||''),
-      row('#/members','people','สมาชิกโครงการ','เพิ่มคนและให้ยศ'),(can('*')||!ONLINE)?row('#/roles','shield','ยศและสิทธิ์','ใครทำอะไรได้บ้าง'):null,row('#/welcome','help','ช่วยเหลือและเริ่มใช้งาน','ติดตั้งแอป · อนุญาตกล้อง/แจ้งเตือน')];
+      row('#/members','people','สมาชิกโครงการ','เพิ่มคนและให้ยศ'),(can('*')||!ONLINE)?row('#/roles','shield','ยศและสิทธิ์','ใครทำอะไรได้บ้าง'):null,row('#/help','help','ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · ติดตั้งแอป · อนุญาตกล้อง/แจ้งเตือน')];
     pad.appendChild(group('บัญชี',acc));
     pad.appendChild(el('p',{style:'text-align:center;font-size:12px;color:var(--qa-mu)'},'QC App · '+(ONLINE?'โหมดออนไลน์':'โหมดออฟไลน์ (เครื่องนี้)')));
   };
@@ -1316,6 +1317,77 @@
   };
 
   /* ---------- view: new project (M6 / D-NewProject): channels from floors, forms by work category ---------- */
+  /* review 3.3: ready-made starting points. Zones as before; the plan gets one group per zone with the usual
+     sequence, categories and hold points (concrete waits for the rebar inspection of that zone). Durations are
+     working days to adjust; the PM edits everything afterwards. */
+  var TEMPLATES=[
+    {id:'bldg',name:'อาคาร คสล. หลายชั้น',floors:5,base:true,roof:true,note:'ฐานราก · ต่อชั้น: เสา คาน-พื้น (รอตรวจเหล็กก่อนเท) ก่อฉาบ งานระบบ · หลังคา'},
+    {id:'house',name:'บ้านพักอาศัย 1–2 ชั้น',floors:2,base:true,roof:true,note:'ฐานราก · โครงสร้างต่อชั้น · ก่อฉาบ · หลังคา · งานระบบและสถาปัตย์'},
+    {id:'shed',name:'โรงงาน / โกดัง ชั้นเดียว',floors:1,base:true,roof:true,note:'ฐานราก · พื้นและเสา · โครงหลังคาเหล็ก · มุงหลังคาและผนัง · งานระบบ'},
+    {id:'none',name:'ว่าง (สร้างแผนเอง)',floors:null,note:'มีแค่ชั้นและโซน ไม่สร้างแผนงานให้'}];
+  function tplTasks(id,zones){var out=[];
+    function g(zone,list){out.push({zone:zone,list:list})}
+    zones.forEach(function(z){
+      if(z==='ฐานราก')g(z,[['งานดิน / เสาเข็ม','งานดิน / ฐานราก',8],['ตรวจเหล็กฐานราก / คานคอดิน','เหล็กเสริม',2,'insp'],['เทคอนกรีตฐานราก / คานคอดิน','คอนกรีต',4,'hold']]);
+      else if(z==='หลังคา')g(z,id==='shed'?[['โครงหลังคาเหล็ก','งานโครงสร้างเหล็ก',10],['ตรวจรอยเชื่อม / สลักเกลียว','งานโครงสร้างเหล็ก',2,'insp'],['มุงหลังคาและผนัง','งานหลังคา',8,'hold']]:
+        [['โครงหลังคา','งานหลังคา',6],['ตรวจโครงหลังคา','งานหลังคา',1,'insp'],['มุงหลังคา','งานหลังคา',5,'hold']]);
+      else if(id==='shed')g(z,[['เสาและผนังรับแรง','คอนกรีต',8],['ตรวจเหล็กพื้น','เหล็กเสริม',2,'insp'],['เทพื้นโรงงาน','คอนกรีต',5,'hold'],['งานระบบไฟฟ้า / ประปา','งานไฟฟ้า',10]]);
+      else g(z,[['แบบหล่อและเหล็กเสา','เหล็กเสริม',3],['เทคอนกรีตเสา','คอนกรีต',1],['แบบหล่อ / นั่งร้าน คาน-พื้น','แบบหล่อ / นั่งร้าน',4],['ตรวจเหล็กคาน-พื้น','เหล็กเสริม',2,'insp'],
+        ['เทคอนกรีตคาน-พื้น','คอนกรีต',1,'hold'],['ก่ออิฐ / ฉาบ','งานก่ออิฐ / ฉาบ',id==='house'?8:10],['งานระบบไฟฟ้า / สุขาภิบาล','งานไฟฟ้า',id==='house'?6:8]]);
+    });
+    if(id==='house')out.push({zone:null,group:'งานสถาปัตย์และส่งมอบ',list:[['ฝ้า / พื้น / สี','งานสถาปัตย์ / อื่นๆ',12],['ตรวจรับงานก่อนส่งมอบ','งานสถาปัตย์ / อื่นๆ',2,'insp']]});
+    return out}
+  /* turn a template into plan rows: one summary per zone, tasks linked finish-to-start, each zone after the previous one's structure */
+  function tplRows(id,zones,chOf){var rows=[],pos=10,prevStruct=null,groups=tplTasks(id,zones);
+    function nid(){return uid('pt_')}
+    groups.forEach(function(gp){var c=gp.zone?chOf(gp.zone):null;rows.push({id:nid(),name:gp.group||gp.zone,lvl:0,dur:1,position:pos,preds:[],pct:0,weight:0,cons:{type:'ASAP'},channel_id:c?c.id:null});pos+=10;
+      var prev=null,struct=null;
+      gp.list.forEach(function(t){var r={id:nid(),name:t[0],lvl:1,dur:t[2],position:pos,pct:0,weight:0,cons:{type:'ASAP'},channel_id:c?c.id:null,hold_channel_id:t[3]==='hold'&&c?c.id:null,
+          preds:[],det:{cat:t[1],auto:t[3]==='insp'?'insp':''}};pos+=10;
+        var p=prev||(struct===null&&prevStruct?prevStruct:null);if(p)r.preds.push({id:p,type:'FS',lag:0});
+        r.preds=r.preds.concat(detOf(r)?[{$d:detOf(r)}]:[]);delete r.det;
+        if(/เท|มุง/.test(t[0])&&struct===null)struct=r.id;prev=r.id;rows.push(r)});
+      if(struct)prevStruct=struct});
+    return rows}
+  /* after the project is created: when its zones exist, add the starter plan once (by someone who may edit the plan) */
+  function tplPending(){var p=lsJ('qa-newproj-plan',null);if(!p||p.id!==M.project||M.chProject!==M.project||!can('pl_edit'))return;
+    var zs=M.channels.filter(function(c){return c.kind==='zone'});if(!zs.length)return;
+    try{localStorage.removeItem('qa-newproj-plan')}catch(e){}
+    var chOf=function(n){return zs.filter(function(c){return c.name===n})[0]||null};
+    W.plan().then(function(ex){if((ex||[]).filter(function(t){return String(t.id).indexOf('pcal_')!==0}).length)return;
+      saveRows(tplRows(p.tpl,p.zones,chOf)).then(function(){flash('สร้างแผนงานเริ่มต้นจากแม่แบบแล้ว · ปรับวันและระยะเวลาได้ที่ “แผนงาน”');if(route.name==='plan'||route.name==='overview')render()},function(e){flash('สร้างแผนจากแม่แบบไม่สำเร็จ: '+e.message)})}).catch(function(){})}
+  /* review 3.4: help by role — short, step by step, for PM / QC engineer / contractor; opens on the reader's own role */
+  var HELP={
+    pm:{name:'PM / ผู้จัดการโครงการ',steps:[
+      ['ตั้งโครงการ','สร้างโครงการจากแม่แบบ แล้วตรวจชั้น/โซนและแผนงานเริ่มต้น ปรับวันและระยะเวลาให้ตรงงานจริง'],
+      ['เชิญทีม','“ฉัน” → สมาชิกโครงการ → เพิ่มคนด้วยอีเมล เลือกยศ (วิศวกร QC, หัวหน้างาน, ผู้รับเหมา)'],
+      ['ล็อกแผนฐาน','เมื่อแผนพร้อม กด “อนุมัติแผนฐาน” · กราฟ S-curve และ “เร็ว/ช้ากว่าแผน” จะวัดกับแผนที่ล็อกไว้'],
+      ['ติดตามทุกเช้า','“ภาพรวมโครงการ” ดูจุดค้าง เลยกำหนด และความคืบหน้าเทียบแผนฐาน · แตะโซนเพื่อดูรายละเอียด'],
+      ['จุดหยุดตรวจ','งานที่ต้องตรวจก่อนทำต่อ ตั้ง “ต้องรอจุดหยุดตรวจ” ในงานของแผน หรือให้ทีมส่งใบขอตรวจแบบ H ผูกกับงาน · ตรวจผ่านแล้วงานปลดล็อกเอง']]},
+    qc:{name:'วิศวกร QC / ผู้ตรวจ',steps:[
+      ['ส่งรายงานตรวจ','เปิดโซน → “ส่งรายงานในโซนนี้” หรือเลือก “งานจากแผนงาน” ที่หัวรายงาน · หมวดและโซนใส่ให้เอง'],
+      ['บันทึกผล','แตะ ผ่าน / ต้องแก้ / ไม่ผ่าน · ใส่ค่าที่วัดและเกณฑ์ ระบบตัดสินผลให้ · ถ่ายรูปก่อนแก้'],
+      ['มอบงานแก้','รายการที่ไม่ผ่าน มอบให้ผู้รับเหมาพร้อมกำหนดวัน · คุยกันในจุดตรวจนั้นได้เลย'],
+      ['ตรวจซ้ำ','“งานของฉัน” → รอตรวจซ้ำ · ผู้แก้ปิดงานเองไม่ได้ ต้องให้ผู้ตรวจยืนยัน'],
+      ['ลงนาม','ตั้งชื่อและเลขใบอนุญาตไว้ใน “ตั้งค่า” ครั้งเดียว ใส่ในช่องผู้ตรวจของทุกฉบับให้เอง']]},
+    ct:{name:'ผู้รับเหมา / หัวหน้างาน',steps:[
+      ['ดูงานที่ต้องแก้','“งานของฉัน” → ฉันต้องแก้ · แตะรายการเพื่อดูรูป ตำแหน่ง และกำหนดวัน'],
+      ['แก้แล้วส่งตรวจ','ถ่ายรูปหลังแก้ แล้วกด “แจ้งแก้แล้ว” · ผู้ตรวจจะได้รับแจ้งให้ตรวจซ้ำ'],
+      ['ขอตรวจก่อนทำต่อ','งานที่เป็นจุดหยุดตรวจ ส่ง “ใบขอตรวจ” นัดวันเวลา · ผ่านแล้วเริ่มงานถัดไปได้'],
+      ['อัปเดตความคืบหน้า','ถ้ามีสิทธิ์ แตะงานในแผนเพื่อใส่ % เสร็จและวันจริงได้จากมือถือ'],
+      ['ไม่มีสัญญาณ','บันทึกได้ตามปกติ แอปส่งให้เองเมื่อมีสัญญาณ · ดูสถานะที่แถบบนสุด']]}};
+  function myHelpRole(){return can('mem_manage')||can('pl_baseline')?'pm':can('ins_create')||can('ins_recheck')?'qc':'ct'}
+  VIEWS.help=function(r){
+    r=HELP[r]?r:myHelpRole();
+    mainEl.appendChild(header('ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อ่านจบใน 2 นาที',{back:'#/me'}));
+    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
+    var tl=el('div',{class:'qa-chips',role:'tablist','aria-label':'บทบาท',style:'flex-wrap:wrap;overflow:visible;margin-bottom:10px'});Object.keys(HELP).forEach(function(k){tl.appendChild(el('a',{role:'tab',class:'qa-chip',href:'#/help/'+k,'aria-selected':k===r?'true':'false'},HELP[k].name))});pad.appendChild(tl);
+    var ol=el('ol',{class:'qa-help'});HELP[r].steps.forEach(function(x){ol.appendChild(el('li',null,el('b',null,x[0]),el('span',null,x[1])))});
+    pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 16px'},ol));
+    pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 16px;display:flex;flex-direction:column;gap:8px'},el('b',null,'ติดตั้งและอนุญาต'),
+      el('span',{style:'font-size:14px;color:var(--qa-mu)'},'ติดตั้งแอปลงหน้าจอ อนุญาตกล้องและการแจ้งเตือน'),el('a',{href:'#/welcome',class:'qa-btn'},'เปิดหน้าตั้งค่าเริ่มต้น')));
+    try{localStorage.removeItem(startKey('hide'))}catch(e){}
+  };
   VIEWS.newproject=function(){
     mainEl.appendChild(header('สร้างโครงการ','ใส่จำนวนชั้น แล้วแอปแบ่งชั้นให้',{back:'#/'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
@@ -1323,17 +1395,22 @@
     var name=el('input',{'aria-label':'ชื่อโครงการ',placeholder:'เช่น อาคารพักอาศัย 8 ชั้น'}),site=el('input',{'aria-label':'สถานที่',placeholder:'เช่น บางนา'});
     var floors=el('input',{type:'number',min:'0',max:'80',value:'5','aria-label':'จำนวนชั้น'}),base=el('input',{type:'checkbox',checked:true,id:'qa-np-b'}),roof=el('input',{type:'checkbox',checked:true,id:'qa-np-r'});
     var prev=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});
+    var tpl=el('select',{'aria-label':'แม่แบบแผนงาน'});TEMPLATES.forEach(function(t){tpl.appendChild(el('option',{value:t.id},t.name))});tpl.value='bldg';
+    var tplHelp=el('span',{style:'font-size:13px;color:var(--qa-mu)'});function tplNote(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];tplHelp.textContent=t.note}
+    tpl.addEventListener('change',function(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];if(t.floors!=null){floors.value=t.floors;base.checked=t.base;roof.checked=t.roof}tplNote();draw()});tplNote();
     function zones(){var z=[];if(base.checked)z.push('ฐานราก');for(var i=1;i<=Math.min(80,+floors.value||0);i++)z.push('ชั้น '+i);if(roof.checked)z.push('หลังคา');return z}
     function draw(){prev.textContent='';zones().forEach(function(z){prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'#'+z))});prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'! ประกาศ'))}
     [floors,base,roof].forEach(function(i){i.addEventListener('input',draw);i.addEventListener('change',draw)});draw();
     pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('label',{class:'qa-field'},el('span',null,'ชื่อโครงการ'),name),el('label',{class:'qa-field'},el('span',null,'สถานที่'),site),
       el('label',{class:'qa-field'},el('span',null,'จำนวนชั้น'),floors),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},base,txt('มีฐานราก')),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},roof,txt('มีหลังคา')),
+      el('label',{class:'qa-field'},el('span',null,'เริ่มจากแม่แบบ'),tpl,tplHelp),
       el('div',{class:'qa-field'},el('span',null,'ชั้นและโซนที่จะมี'),prev)));
     pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'เพิ่มหรือแก้ชั้นและโซนภายหลังได้ · แบบฟอร์มตรวจงานทุกแบบใช้ได้ทุกโครงการ'));
     var go_=el('button',{type:'button',class:'qa-btn pri big'},'สร้างโครงการ');
     go_.addEventListener('click',function(){var n=name.value.trim();if(!n){name.focus();return}go_.disabled=true;var z=zones();
       try{localStorage.setItem('qc-zones:'+n,JSON.stringify(z))}catch(e){}
       W.createProject(n,site.value.trim()).then(function(r){
+        if(tpl.value!=='none'&&r&&r.id)lsSJ('qa-newproj-plan',{id:r.id,tpl:tpl.value,zones:z});   /* starter plan is made once the project's zones exist */
         if(!ONLINE){W.switchProject(r.id);flash('สร้างโครงการแล้ว');go('#/');return}
         /* online: zones on the project, then the PM opens it (channels are made on first visit) */
         var api=window.__qcOnline;var pid=r&&r.id;
@@ -1955,7 +2032,7 @@
   }
   function reloadChannels(soft){
     if(legacyMode()){M.legacy=true;M.channels=legacyChannels();render(soft);return Promise.resolve()}
-    return Promise.resolve(M.project?W.channels(M.project):[]).then(function(cs){M.channels=(cs||[]).slice().sort(function(a,b){return (a.kind==='announce'?-1:0)-(b.kind==='announce'?-1:0)||(a.position||0)-(b.position||0)});if(ONLINE)zonesToForm();render(soft);if(M.perms&&M.perms.length)ensureRoom()}).catch(function(){});
+    var forP=M.project;return Promise.resolve(M.project?W.channels(M.project):[]).then(function(cs){M.chProject=forP;M.channels=(cs||[]).slice().sort(function(a,b){return (a.kind==='announce'?-1:0)-(b.kind==='announce'?-1:0)||(a.position||0)-(b.position||0)});if(ONLINE)zonesToForm();render(soft);if(M.perms&&M.perms.length)ensureRoom()}).catch(function(){});
   }
   function reloadAll(){
     return Promise.all([

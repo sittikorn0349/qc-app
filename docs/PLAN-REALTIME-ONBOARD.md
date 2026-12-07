@@ -8,7 +8,7 @@
 - [x] 1.4 App-level connection indicator (ออนไลน์ / กำลังซิงก์ / ขาดการเชื่อมต่อ / สดไม่ทำงาน)
 - [x] 3.1 Menu by permission: hide แผนงาน and custom-form builder for accounts without pl_edit / form rights
 - [x] 3.2 First-use checklist (ส่งรายงานแรก / คุยในจุดตรวจ / เชิญทีม), dismissable
-- [ ] 3.3 Project templates on new project (zones + starter plan)
-- [ ] 3.4 Help by role (PM / วิศวกร QC / ผู้รับเหมา) — short pages in-app
-- [ ] Tests, SW bump, beta mirror (qc-build), report
+- [x] 3.3 Project templates on new project (zones + starter plan)
+- [x] 3.4 Help by role (PM / วิศวกร QC / ผู้รับเหมา) — short pages in-app
+- [x] Tests, SW bump, beta mirror (qc-build), report
 - 1.5 and เฟส 4 = real-device / pilot tests by the user (not code)

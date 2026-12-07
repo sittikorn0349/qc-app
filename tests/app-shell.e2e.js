@@ -36,7 +36,7 @@ const ONLINE = MODE !== 'offline';
   if (!ONLINE) {
     console.log('\n[new project: channels from floors]');
     await hash('#/newproject');
-    await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower B'); await page.fill('input[aria-label="จำนวนชั้น"]', '3');
+    await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'none'); await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower B'); await page.fill('input[aria-label="จำนวนชั้น"]', '3');
     ok((await mainText()).includes('#ชั้น 3') && (await mainText()).includes('#หลังคา'), 'preview lists ฐานราก, ชั้น 1–3, หลังคา');
     await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(800);
     const names = await S(() => [...document.querySelectorAll('.qa-ch')].map(a => a.textContent.trim()));
