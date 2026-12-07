@@ -14,4 +14,4 @@
    - [x] pwa-app-zones.js (บอร์ดโซน, วงแหวน, การ์ดรายงาน, zone panel)
    - [x] pwa-app-notify.js (แจ้งเตือน, งานของฉัน, ปฏิทิน, ค้นหา)
 4. [x] คอมเมนต์ contract ของฟังก์ชันตัดสินใจ: msVerdict, statusOf, heldBy/reqHolds, planAuto, QCPlan.schedule, hand-off, refPct
-5. [ ] ทดสอบครบ, SW bump, beta mirror, push, รายงาน
+5. [x] ทดสอบครบ, SW bump, beta mirror, push, รายงาน
