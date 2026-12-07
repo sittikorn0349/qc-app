@@ -321,6 +321,93 @@ window.QAadmin=function(A){
     mac:['Mac',['Safari (macOS 14 ขึ้นไป): เมนู ไฟล์ → “เพิ่มไปยัง Dock”','Chrome / Edge: กดไอคอนติดตั้ง (จอมีลูกศร) ท้ายช่องที่อยู่ หรือเมนู ⋮ → “ติดตั้ง…”','แอปจะอยู่ใน Dock และ Launchpad']],
     win:['Windows (Chrome / Edge)',['กดไอคอนติดตั้ง (จอมีลูกศร) ท้ายช่องที่อยู่','หรือเมนู ⋮ / … → “แอป” → “ติดตั้งไซต์นี้เป็นแอป”','แอปจะอยู่ในเมนู Start และปักไว้ที่แถบงานได้']],
     other:['คอมพิวเตอร์อื่น (Chrome / Edge)',['กดไอคอนติดตั้งท้ายช่องที่อยู่ หรือเมนู → “ติดตั้ง…”']]};
+  /* item 18 contract — contractor score from the work itself (no extra data entry).
+   *  in: M.items (fix/bad items with an assignee). Grouped by firm when firms exist (online 015), else by person.
+   *  out per group: assigned, closed, onTime% (closed with recheck date ≤ due, of closed items that had a due date),
+   *  firstPass% (closed on the first recheck round, of closed items), late (open and past due), score = mean of the two %.
+   *  The PM sees the numbers; a contractor sees only their own summary badge (on their own page), never the list. */
+  function scoreRows(F){
+    var by={},nm=function(u){return (A.W.nameOf&&A.W.nameOf(u))||'ไม่ทราบชื่อ'};
+    A.M.items.forEach(function(x){var it=x.it;if(!(it.res==='fix'||it.res==='bad')||!it.asg||x.st.k==='carried')return;
+      var fid=(F&&(it.ct||F.member[it.asg]))||'',key=fid?'f:'+fid:'u:'+it.asg;
+      var g=by[key]||(by[key]={key:key,name:fid?(((F.firms.filter(function(f){return f.id===fid})[0])||{}).name||'บริษัท'):nm(it.asg),firm:!!fid,users:{},n:0,closed:0,dueClosed:0,onTime:0,first:0,late:0});
+      g.users[it.asg]=1;g.n++;
+      if(x.st.k==='closed'){g.closed++;if((+it.rnd||1)<=1)g.first++;if(it.due){g.dueClosed++;if(it.rdate&&it.rdate<=it.due)g.onTime++}}
+      else if(x.st.open&&x.st.late)g.late++;
+    });
+    return Object.keys(by).map(function(k){var g=by[k];g.onTimeP=g.dueClosed?Math.round(g.onTime/g.dueClosed*100):null;g.firstP=g.closed?Math.round(g.first/g.closed*100):null;
+      var ps=[g.onTimeP,g.firstP].filter(function(v){return v!=null});g.score=ps.length?Math.round(ps.reduce(function(a,b){return a+b},0)/ps.length):null;
+      g.grade=g.score==null?'–':g.score>=85?'A':g.score>=70?'B':g.score>=50?'C':'D';return g})
+      .sort(function(a,b){return (b.score==null?-1:b.score)-(a.score==null?-1:a.score)||b.n-a.n});
+  }
+  VIEWS.scores=function(){
+    A.mainEl.appendChild(header('คะแนนผู้รับเหมา','จากงานแก้จริงในโครงการนี้'));
+    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
+    if(!(can('ins_assign')||can('mem_manage'))){pad.appendChild(el('div',{class:'qa-note info'},'หน้านี้สำหรับ PM · คุณดูสรุปของตัวเองได้ที่หน้า “ฉัน”'));return}
+    Promise.resolve(A.W.firms?A.W.firms().catch(function(){return null}):null).then(function(F){
+      var rows=scoreRows(F);
+      pad.appendChild(el('div',{class:'qa-note info'},'ทันกำหนด = แก้แล้วตรวจซ้ำผ่านภายในวันครบกำหนด · ผ่านรอบแรก = ตรวจซ้ำครั้งแรกก็ผ่าน · คะแนน = ค่าเฉลี่ยของสองค่านี้ · ผู้รับเหมาเห็นเฉพาะสรุปของตัวเอง ไม่เห็นรายการนี้'));
+      if(!rows.length){pad.appendChild(el('div',{class:'zb-empty'},el('b',null,'ยังไม่มีงานที่มอบหมาย'),el('span',null,'คะแนนจะคำนวณเมื่อมอบหมายจุดแก้ให้ผู้รับเหมา')));return}
+      var tb=el('table',{class:'qa-score',id:'qa-scores'},el('thead',null,el('tr',null,['ผู้รับเหมา','มอบหมาย','ปิดแล้ว','ทันกำหนด','ผ่านรอบแรก','เลยกำหนดค้าง','คะแนน'].map(function(h){return el('th',null,h)}))));
+      var bd=el('tbody');rows.forEach(function(g){bd.appendChild(el('tr',{'data-score':g.name},el('td',null,g.name+(g.firm?'':' (บุคคล)')),el('td',null,String(g.n)),el('td',null,String(g.closed)),
+        el('td',null,g.onTimeP==null?'–':g.onTimeP+'%'),el('td',null,g.firstP==null?'–':g.firstP+'%'),el('td',{class:g.late?'bad':''},String(g.late)),el('td',null,el('b',{class:'qa-grade g'+g.grade},g.grade),g.score==null?'':' '+g.score)))});
+      tb.appendChild(bd);pad.appendChild(el('div',{style:'overflow-x:auto'},tb));
+      var xb=el('button',{type:'button',class:'qa-btn sm'},'ส่งออก Excel');xb.addEventListener('click',function(){
+        var dl=window.__qc&&window.__qc.downloads;var blob=window.QCU.xlsx([['ผู้รับเหมา','มอบหมาย','ปิดแล้ว','ทันกำหนด %','ผ่านรอบแรก %','เลยกำหนดค้าง','คะแนน','เกรด']].concat(rows.map(function(g){return [g.name,g.n,g.closed,g.onTimeP==null?'':g.onTimeP,g.firstP==null?'':g.firstP,g.late,g.score==null?'':g.score,g.grade]})),'คะแนนผู้รับเหมา');
+        if(dl&&dl.save)dl.save({filename:'คะแนนผู้รับเหมา.xlsx',data:blob});else{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='คะแนนผู้รับเหมา.xlsx';a.click()}});
+      pad.appendChild(xb);
+    });
+  };
+  /* item 17 contract — weekly summary for executives who do not open the app. The page is the preview the PM checks
+   *  before it goes out (print → PDF, share, or copy text for LINE / e-mail); it carries the company's name, not the app's.
+   *  in: the last 7 days of M.items (report date / recheck date), plan numbers (planData), requests (if online).
+   *  out: progress vs plan, new / closed defects, critical and overdue open items (top 10), request results, delayed tasks. */
+  VIEWS.weekly=function(){
+    var M=A.M,td=A.today(),from=A.dAdd(td,-6),inWk=function(d){d=String(d||'').slice(0,10);return d>=from&&d<=td};
+    var co=(M.company&&M.company.name)||'',pj=(M.projects.filter(function(p){return p.id===M.project})[0]||{}).name||'';
+    A.mainEl.appendChild(header('สรุปประจำสัปดาห์',fmtDay(from)+' – '+fmtDay(td)));
+    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
+    if(!(can('ins_assign')||can('mem_manage')||can('pl_edit'))){pad.appendChild(el('div',{class:'qa-note info'},'หน้านี้สำหรับ PM'));return}
+    var doc=el('article',{class:'qa-weekly',id:'qa-weekly'});
+    doc.appendChild(el('header',{class:'wk-hd'},el('div',{class:'wk-co'},co||'บริษัท'),el('h2',null,'สรุปงานประจำสัปดาห์ · '+pj),el('div',{class:'wk-per'},fmtDay(from)+' – '+fmtDay(td))));
+    var its=M.items,isFail=function(x){return x.it.res==='fix'||x.it.res==='bad'};
+    var nNew=its.filter(function(x){return isFail(x)&&inWk((x.doc.data.meta||{}).date)}).length,
+        nClosed=its.filter(function(x){return x.st.k==='closed'&&inWk(x.it.rdate)}).length,
+        open=its.filter(function(x){return x.st.open}),crit=open.filter(function(x){return x.it.sev==='critical'}),late=open.filter(function(x){return x.st.late});
+    var kpi=el('div',{class:'wk-kpi'});
+    function k(n,l,cls){kpi.appendChild(el('div',{class:'wk-k '+(cls||'')},el('b',null,String(n)),el('span',null,l)))}
+    k(nNew,'จุดบกพร่องใหม่');k(nClosed,'ปิดงานแล้ว');k(open.length,'ค้างแก้ทั้งหมด');k(late.length,'เลยกำหนด',late.length?'bad':'');k(crit.length,'วิกฤต · หยุดงาน',crit.length?'bad':'');
+    doc.appendChild(kpi);
+    var prog=el('section',null,el('h3',null,'ความคืบหน้า'),el('p',{class:'wk-mu'},'กำลังคำนวณ…'));doc.appendChild(prog);
+    var top=crit.concat(late.filter(function(x){return crit.indexOf(x)<0})).slice(0,10);
+    var sec=el('section',null,el('h3',null,'จุดค้างสำคัญ'+(top.length?' ('+top.length+')':'')));
+    if(!top.length)sec.appendChild(el('p',{class:'wk-mu'},'ไม่มีจุดวิกฤตหรือเลยกำหนด'));
+    else{var ul=el('ul',{class:'wk-list'});top.forEach(function(x){ul.appendChild(el('li',null,(x.it.sev==='critical'?'[วิกฤต] ':'')+(x.it.loc||'')+' · '+(x.it.chk||x.it.note||'')+(x.it.due?' · กำหนด '+fmtDay(x.it.due):'')+(x.it.asg&&A.W.nameOf?' · '+A.W.nameOf(x.it.asg):'')))});sec.appendChild(ul)}
+    doc.appendChild(sec);
+    var req=el('section',null,el('h3',null,'ใบขอตรวจ (H/W)'),el('p',{class:'wk-mu'},'–'));doc.appendChild(req);
+    var dl=el('section',null,el('h3',null,'งานที่ล่าช้ากว่าแผน'),el('p',{class:'wk-mu'},'–'));doc.appendChild(dl);
+    doc.appendChild(el('footer',{class:'wk-ft'},'จัดทำโดย '+(co||'บริษัท')+' · '+fmtDay(td)));
+    pad.appendChild(el('div',{class:'qa-note info noprint'},'ตรวจข้อมูลในหน้านี้ก่อนส่ง แล้วเลือก “พิมพ์ / บันทึก PDF” หรือ “คัดลอกข้อความ” เพื่อส่งทาง LINE / อีเมล · ทุกเช้าวันจันทร์ PM จะได้รับแจ้งทาง LINE ว่าสรุปพร้อมแล้ว'));
+    var acts=el('div',{class:'noprint',style:'display:flex;gap:8px;flex-wrap:wrap'});
+    var pr=el('button',{type:'button',class:'qa-btn pri'},'พิมพ์ / บันทึก PDF');pr.addEventListener('click',function(){document.body.classList.add('qa-printing-weekly');window.print();setTimeout(function(){document.body.classList.remove('qa-printing-weekly')},500)});
+    var cp=el('button',{type:'button',class:'qa-btn',id:'qa-weekly-copy'},'คัดลอกข้อความ');cp.addEventListener('click',function(){var t=doc.innerText;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){flash('คัดลอกแล้ว')},function(){flash('คัดลอกไม่ได้ ลองพิมพ์แทน')})});
+    acts.append(pr,cp);if(navigator.share){var sh=el('button',{type:'button',class:'qa-btn'},'แชร์');sh.addEventListener('click',function(){navigator.share({title:'สรุปงานประจำสัปดาห์ · '+pj,text:doc.innerText}).catch(function(){})});acts.appendChild(sh)}
+    pad.append(acts,doc);
+    A.planData().then(function(D){if(!D.ts.length){prog.lastChild.textContent='ยังไม่มีแผนงาน';return}
+      var mode=A.planMode(),pl=A.refPct(D,mode,td),ac=A.actualPct(D.ts,D.S,mode),g=ac-pl;
+      prog.lastChild.textContent=A.refName(D)+' '+pl.toFixed(1)+'% · ทำได้จริง '+ac.toFixed(1)+'% · '+(g>=0?'เร็วกว่า':'ช้ากว่า')+'แผน '+Math.abs(g).toFixed(1)+'% · คาดว่าเสร็จ '+fmtDay(D.S.finish);
+      var behind=D.ts.filter(function(t){var r=D.S.R&&D.S.R[t.id];return r&&r.ef&&r.ef<td&&(+t.pct||0)<100}).slice(0,8);
+      dl.lastChild.textContent=behind.length?behind.map(function(t){return t.name+' ('+(+t.pct||0)+'%)'}).join(' · '):'ไม่มีงานที่เลยวันเสร็จตามแผน';
+    }).catch(function(){prog.lastChild.textContent='–'});
+    if(A.W.requests)Promise.resolve(A.W.requests()).then(function(rs){rs=(rs||[]).filter(function(r){return inWk(r.answered_at||r.updated_at||r.at)});
+      var p=rs.filter(function(r){return r.status==='passed'}).length,f=rs.filter(function(r){return r.status==='failed'}).length;
+      req.lastChild.textContent=rs.length?'ตรวจแล้ว '+(p+f)+' ใบ · ผ่าน '+p+' · ไม่ผ่าน '+f:'ไม่มีการตรวจในสัปดาห์นี้'}).catch(function(){});
+  };
+  /* the contractor's own summary (badge only) */
+  function myScoreBadge(){
+    var me=myId();var rows=scoreRows(null).filter(function(g){return g.users[me]});if(!rows.length||rows[0].score==null)return null;var g=rows[0];
+    return el('div',{class:'qa-note info',id:'qa-myscore'},el('b',{class:'qa-grade g'+g.grade},g.grade),' ผลงานแก้ของคุณ: ทันกำหนด '+(g.onTimeP==null?'–':g.onTimeP+'%')+' · ผ่านรอบแรก '+(g.firstP==null?'–':g.firstP+'%'));
+  }
   VIEWS.install=function(){
     stSet('install');
     var I=window.__qcInstall,beta=/\/beta\//.test(location.pathname);
@@ -381,5 +468,5 @@ window.QAadmin=function(A){
     pad.appendChild(go_);
   };
 
-  return {addPeople:addPeople,myHelpRole:myHelpRole,platform:platform,rolePicker:rolePicker,tplPending:tplPending,tplRows:tplRows,tplTasks:tplTasks};
+  return {myScoreBadge:myScoreBadge,addPeople:addPeople,myHelpRole:myHelpRole,platform:platform,rolePicker:rolePicker,tplPending:tplPending,tplRows:tplRows,tplTasks:tplTasks};
 };

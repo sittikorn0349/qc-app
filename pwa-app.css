@@ -461,3 +461,14 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 /* item 21: announcement acknowledgement bar */
 .qa-ack{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .qa-ack .qa-btn.done{background:#ecfdf3;border-color:#75e0a7;color:#067647}
+
+/* item 18: contractor scores */
+.qa-score{border-collapse:collapse;width:100%;font-size:14px}.qa-score th,.qa-score td{padding:8px 10px;border-bottom:1px solid var(--qa-ln);text-align:left;white-space:nowrap}.qa-score td.bad{color:var(--qa-red);font-weight:700}
+.qa-grade{display:inline-block;min-width:24px;text-align:center;border-radius:6px;padding:0 6px;color:#fff}.qa-grade.gA{background:#067647}.qa-grade.gB{background:#2F5D9A}.qa-grade.gC{background:#b54708}.qa-grade.gD{background:#b42318}.qa-grade.g–{background:#98a2b3}
+
+/* item 17: weekly summary */
+.qa-weekly{background:#fff;color:#101828;border:1px solid var(--qa-ln);border-radius:12px;padding:20px;margin-top:10px;max-width:760px}
+.qa-weekly h2{margin:4px 0}.qa-weekly h3{margin:16px 0 6px;font-size:15px}.wk-co{font-weight:700;color:#2F5D9A}.wk-per,.wk-mu{color:#667085;font-size:13px}
+.wk-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:12px}.wk-k{border:1px solid #eaecf0;border-radius:10px;padding:10px}.wk-k b{display:block;font-size:22px}.wk-k span{font-size:12px;color:#475467}.wk-k.bad b{color:#b42318}
+.wk-list{margin:0;padding-left:18px;font-size:14px}.wk-ft{margin-top:16px;font-size:11px;color:#98a2b3}
+@media print{body.qa-printing-weekly *{visibility:hidden}body.qa-printing-weekly #qa-weekly,body.qa-printing-weekly #qa-weekly *{visibility:visible}body.qa-printing-weekly #qa-weekly{position:absolute;left:0;top:0;border:0;max-width:none}}
