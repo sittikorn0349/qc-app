@@ -859,5 +859,50 @@ if ((await one(null, `select qc_schema() v`)).v >= 21) { // 021: meeting minutes
   ok((await rows(U.headman, `select id from delay_events`)).length === 0, 'firm-scoped members do not see the EOT file');
   await as(U.pm, () => q(`select set_member_contractor('p1',$1,'')`, [U.headman]));
 }
+if ((await one(null, `select qc_schema() v`)).v >= 22) { // 022: pour permits, cylinder tests, daily logs
+  console.log('\n[022 concrete + daily logs]');
+  const notes = (kind, ref) => rows(null, `select user_id, title, body from notifications where kind=$1 and item_id=$2`, [kind, ref]);
+  const tk = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, position) values ('p1','เทพื้นชั้น 6',1,9100) returning id`)).id;
+  const rq = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, task_id) values ('p1','ตรวจเหล็กพื้นชั้น 6',$1, now() + interval '1 day', true, $2) returning id`, [U.pm, tk])).id;
+  await fails(U.headman, `insert into pour_permits(project_id, location, planned_at, fc) values ('p1','x', now(), 240)`, [], 'without cc_pour no pour request');
+  const pp = await one(U.foreman, `insert into pour_permits(project_id, location, element, task_id, request_id, planned_at, volume_m3, fc, fc_unit, status) values ('p1','พื้นชั้น 6 โซน A','slab',$1,$2, now() + interval '2 days', 45, 280, 'ksc', 'approved') returning id, doc_no, status`, [tk, rq]);
+  ok(pp.status === 'requested' && pp.doc_no === 'POUR-0001', 'pour request numbered, cannot be created approved');
+  ok((await notes('pour', pp.id)).some(r => r.user_id === U.pm && /45/.test(r.body)), 'approvers (cc_approve) are told');
+  await fails(U.foreman, `select pour_act($1,'approve')`, [pp.id], 'QC/foreman without cc_approve cannot approve');
+  await fails(U.pm, `select pour_act($1,'approve')`, [pp.id], 'not before the hold-point inspection passes');
+  await as(U.pm, () => q(`select answer_inspection_request($1,'pass','เหล็กถูกต้อง')`, [rq]));
+  ok((await one(U.pm, `select pour_act($1,'approve','เทได้') s`, [pp.id])).s === 'approved', 'after it passes the PM approves');
+  ok((await notes('pour_decision', pp.id)).some(r => r.user_id === U.foreman), 'requester is told');
+  await fails(U.headman, `select cast_cylinders($1, current_date)`, [pp.id], 'without cc_test no specimen sets');
+  const today = (await one(null, `select (now() at time zone 'Asia/Bangkok')::date::text d`)).d;
+  ok((await one(U.foreman, `select cast_cylinders($1, ($2::date - 6), 'รถ 1-3') n`, [pp.id, today])).n === 2, 'cast: 7- and 28-day sets made');
+  const sets = await rows(U.foreman, `select id, age_days, due_on::text due, target from concrete_samples where permit_id=$1 order by age_days`, [pp.id]);
+  ok(Number(sets[0].target) === 182 && Number(sets[1].target) === 280, "targets: 0.65·fc' at 7 days, fc' at 28 days");
+  const n1 = (await one(null, `select queue_cylinder_reminders() n`)).n;
+  const cd = await rows(null, `select user_id, body from notifications where kind='cylinder_due' and project_id='p1'`);
+  ok(n1 >= 1 && cd.some(r => r.user_id === U.foreman && /7 วัน/.test(r.body)) && !cd.some(r => /28 วัน/.test(r.body)), 'the 7-day set due tomorrow is reminded (the 28-day one is not yet)');
+  ok((await one(null, `select queue_cylinder_reminders() n`)).n === 0, 'each set is reminded once');
+  ok((await rows(U.headman, `update concrete_samples set strengths='{999,999,999}' where id=$1 returning id`, [sets[0].id])).length === 0, 'without cc_test no results');
+  const r7 = await one(U.foreman, `update concrete_samples set strengths='{190,185,200}', report_path=$2 where id=$1 returning avg_strength, pass, tested_by, tested_on`, [sets[0].id, `${U.foreman}/lab/7d.pdf`]);
+  ok(Number(r7.avg_strength) === 191.7 && r7.pass === true && r7.tested_by === U.foreman && r7.tested_on, '7 days: average 191.7 ≥ 182 → pass');
+  const r28 = await one(U.foreman, `update concrete_samples set strengths='{260,270,265}' where id=$1 returning avg_strength, pass`, [sets[1].id]);
+  ok(r28.pass === false && Number(r28.avg_strength) === 265, '28 days: 265 < 280 → not passed');
+  ok((await notes('concrete_fail', pp.id)).some(r => r.user_id === U.pm && /265/.test(r.body)), 'a failed set alerts the approvers at once');
+  ok((await one(U.pm, `select photo_visible($1) v`, [`${U.foreman}/lab/7d.pdf`])).v === true && (await one(U.outsider, `select photo_visible($1) v`, [`${U.foreman}/lab/7d.pdf`])).v === false, 'lab report opens for members only');
+  ok((await one(U.foreman, `select pour_act($1,'poured','',47.5) s`, [pp.id])).s === 'poured', 'marked poured with the actual volume');
+  ok((await rows(U.outsider, `select id from pour_permits`)).length === 0 && (await rows(U.outsider, `select id from concrete_samples`)).length === 0, 'outsiders see no pours or tests');
+  // daily logs
+  await fails(U.headman, `insert into daily_logs(project_id, day) values ('p1', current_date)`, [], 'without dr_edit no daily log');
+  const dl = await one(U.foreman, `insert into daily_logs(project_id, day, weather, rain_hours, manpower, equipment, status) values ('p1', $1::date, 'แดด / ฝนบ่าย', 1.5, '[{"firm":"บริษัท ก","trade":"ช่างไม้","count":12},{"firm":"บริษัท ข","trade":"ช่างเหล็ก","count":5}]', '[{"name":"ทาวเวอร์เครน","count":1}]', 'approved') returning id, manpower_total, status`, [today]);
+  ok(dl.manpower_total === 17 && dl.status === 'draft', 'daily log: manpower totalled (17), starts as draft');
+  await fails(U.foreman2, `insert into daily_logs(project_id, day) values ('p1', $1::date)`, [today], 'one log per project per day');
+  await fails(U.foreman, `update daily_logs set manpower='[{"count":"สิบ"}]' where id=$1`, [dl.id], 'counts must be whole numbers');
+  await fails(U.foreman, `select daily_log_act($1,'approve')`, [dl.id], 'QC cannot approve the day');
+  ok((await one(U.pm, `select daily_log_act($1,'approve') s`, [dl.id])).s === 'approved', 'PM approves');
+  ok((await rows(U.foreman, `update daily_logs set notes='แก้' where id=$1 returning id`, [dl.id])).length === 0, 'approved day is frozen');
+  await as(U.pm, () => q(`select daily_log_act($1,'reopen')`, [dl.id]));
+  ok((await rows(U.foreman, `update daily_logs set notes='เพิ่มเติม' where id=$1 returning id`, [dl.id])).length === 1, 'reopened day can be edited');
+  ok((await rows(U.outsider, `select id from daily_logs`)).length === 0, 'outsiders see no daily logs');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
