@@ -102,6 +102,22 @@ window.QAadmin=function(A){
         }
         pad.appendChild(fl);
       }
+      /* item 22: invite by link / QR. PM: any role (not PM), optionally into a firm; a contractor: their own crew only */
+      var myFirm=F&&F.member[myId()],O=window.__qcOnline;
+      if(O&&O.inviteLink&&(mng||myFirm)&&(A.W.schema?A.W.schema()>=17:true)){
+        var ib=el('button',{type:'button',class:'qa-btn pri',id:'qa-invite'},mng?'เชิญด้วยลิงก์ / QR':'เชิญลูกทีมของบริษัทคุณ');
+        ib.addEventListener('click',function(){sheet(mng?'เชิญเข้าโครงการ':'เชิญลูกทีม',function(box){
+          var role=el('select',{'aria-label':'เข้าในฐานะ'},el('option',{value:'headman'},'หัวหน้าช่าง / ผู้รับเหมา'),el('option',{value:'foreman'},'ทีมควบคุมงาน (โฟร์แมน / QC)'),el('option',{value:'viewer'},'ผู้ดูอย่างเดียว (เจ้าของ / ที่ปรึกษา)'));
+          var firm=el('select',{'aria-label':'บริษัทผู้รับเหมา'},el('option',{value:''},'ไม่ระบุบริษัท (เห็นทุกงาน)'));(F&&F.firms||[]).forEach(function(f){firm.appendChild(el('option',{value:f.id},'บริษัท '+f.name+' (เห็นเฉพาะงานบริษัทนี้)'))});
+          var out=el('div'),go=el('button',{type:'button',class:'qa-btn pri big'},'สร้างลิงก์เชิญ');
+          if(mng)box.append(el('label',{class:'qa-field'},el('span',null,'เข้าในฐานะ'),role),F&&F.firms.length?el('label',{class:'qa-field'},el('span',null,'บริษัท'),firm):el('span'));
+          else box.appendChild(el('p',{style:'margin:0;font-size:13px'},'ลูกทีมที่เข้าทางลิงก์นี้จะอยู่ในบริษัทของคุณ และเห็นเฉพาะงานของบริษัทคุณ'));
+          box.append(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'ลิงก์ใช้ได้ 14 วัน (สูงสุด 50 คน) · ผู้รับเปิดแล้วเห็นคำอธิบายแอป จากนั้นเข้าด้วยบัญชี Google'),go,out);
+          go.addEventListener('click',function(){go.disabled=true;O.inviteLink(mng?role.value:'headman',mng?(firm.value||null):null,14).then(function(url){out.textContent='';out.appendChild(window.QCU.linkBox(url,'เชิญเข้าโครงการ'));go.textContent='สร้างลิงก์ใหม่';go.disabled=false},
+            function(e){go.disabled=false;flash('สร้างลิงก์ไม่ได้: '+((e&&e.message)||''))})});
+        })});
+        pad.appendChild(ib);
+      }
       var firmName=function(u){var id=F&&F.member[u];var f=id&&F.firms.filter(function(x){return x.id===id})[0];return f?f.name:''};
       people.forEach(function(u){
         var rr=(u.roles||[]).map(function(id){return roles.filter(function(x){return x.id===id})[0]}).filter(Boolean);

@@ -635,5 +635,45 @@ if ((await one(null, `select qc_schema() v`)).v >= 16) { // 016: daily progress 
   ok(st.some(r => r.user_id === U.headman && r.ack_at), 'status: headman acknowledged');
   ok((await rows(U.outsider, `select * from announce_status($1)`, [m])).length === 0, 'outsiders see no status');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 17) { // 017: invite links; signing without an account
+  console.log('\n[017 invites + remote signing]');
+  const anon = async (sql, p) => { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role anon;`); try { return (await q(sql, p)).rows; } finally { await db.exec('reset role;'); } };
+  const anonFails = async (sql, p, msg) => { let e = null; try { await anon(sql, p); } catch (x) { e = x; } ok(!!e, msg + (e ? ' → ' + e.message.split('\n')[0] : ' (did NOT fail)')); };
+  const tok = (await one(U.pm, `select create_invite('p1','foreman') t`)).t;
+  ok(/^[0-9a-f]{64}$/.test(tok), 'PM creates an invite link (64 hex)');
+  await fails(U.pm, `select create_invite('p1','pm')`, [], 'an invite never makes a PM');
+  await fails(U.foreman2, `select create_invite('p1','foreman')`, [], 'members without mem_manage or a firm cannot invite');
+  const info = await anon(`select * from invite_info($1)`, [tok]);
+  ok(info.length === 1 && info[0].valid === true && info[0].role === 'foreman' && !!info[0].project, 'invite page info readable without signing in');
+  await anonFails(`select * from project_invites`, [], 'the invite table itself is not readable anonymously');
+  const nu = '00000000-0000-0000-0000-0000000000b7';
+  await q(`insert into auth.users(id, email) values ($1,'crew@x.com')`, [nu]);
+  ok((await one(nu, `select accept_invite($1) p`, [tok])).p === 'p1', 'signed-in person accepts → member of the project');
+  ok((await one(null, `select role from project_members where project_id='p1' and user_id=$1`, [nu])).role === 'foreman', '…with the invite’s role');
+  const cid = (await one(U.pm, `select set_member_contractor('p1',$1,'บริษัท ข') c`, [U.headman])).c;
+  const ct = (await one(U.headman, `select create_invite('p1','viewer') t`)).t;
+  const ci = await one(null, `select base_role, contractor_id from project_invites where token=$1`, [ct]);
+  ok(ci.base_role === 'headman' && ci.contractor_id === cid, 'a contractor invites own crew: role headman, own firm (whatever they asked)');
+  const nu2 = '00000000-0000-0000-0000-0000000000b8';
+  await q(`insert into auth.users(id, email) values ($1,'crew2@x.com')`, [nu2]);
+  await one(nu2, `select accept_invite($1)`, [ct]);
+  ok((await one(null, `select contractor_id from project_members where user_id=$1 and project_id='p1'`, [nu2])).contractor_id === cid, 'crew joins scoped to the firm');
+  await as(U.pm, () => q(`update project_invites set revoked_at=now() where token=$1`, [tok]));
+  await fails('00000000-0000-0000-0000-0000000000a1', `select accept_invite($1)`, [tok], 'revoked invite refused');
+  await as(U.pm, () => q(`select set_member_contractor('p1',$1,'')`, [U.headman]));
+  // remote signing
+  await fails(U.foreman, `insert into sign_requests(project_id, doc_id, signer_role) values ('p1','i13f','contractor')`, [], 'only the report owner asks for a signature');
+  const st = (await one(U.foreman2, `insert into sign_requests(project_id, doc_id, signer_role, signer_hint, summary) values ('p1','i13f','contractor','ผู้รับเหมา','{"docno":"SEV-F","items":1}') returning token`)).token;
+  const si = await anon(`select * from sign_request_info($1)`, [st]);
+  ok(si.length === 1 && si[0].valid && si[0].summary.docno === 'SEV-F', 'signer sees the summary without an account');
+  await anonFails(`select submit_signature($1,'นาย ก','javascript:alert(1)')`, [st], 'only PNG signatures accepted');
+  await anonFails(`select submit_signature($1,'','data:image/png;base64,AAAA')`, [st], 'name required');
+  ok((await anon(`select submit_signature($1,'นาย ก ผู้รับเหมา','data:image/png;base64,iVBORw0KGgo=') r`, [st]))[0].r === true, 'signs once');
+  await anonFails(`select submit_signature($1,'คนอื่น','data:image/png;base64,iVBORw0KGgo=')`, [st], 'the link cannot sign twice');
+  const got = await one(U.foreman2, `select signer_name, sig_img from sign_requests where token=$1`, [st]);
+  ok(got && got.signer_name === 'นาย ก ผู้รับเหมา' && /^data:image\/png/.test(got.sig_img), 'the owner receives the signature');
+  ok((await rows(U.outsider, `select * from sign_requests`)).length === 0, 'others cannot read sign requests');
+  await anonFails(`select * from sign_requests`, [], 'nor anonymously');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

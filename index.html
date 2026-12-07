@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-v47">
+<meta name="qc-ver" content="qc-v48">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -1507,8 +1507,24 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
         line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){signPad(k)}},'เซ็นใหม่'));
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){delete state.sign[k].img;save();renderSignPads()}},'ลบลายเซ็น'));
-      }else line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'));
+      }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&!signedLock())line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
     });
+  }
+  /* item 22: ask the supervisor / contractor to sign through a one-time link (no account needed). They see a summary of
+     this report only; their signature comes back into this box by itself when it syncs. */
+  function remoteSign(k){
+    var its=state.items.filter(function(it){return !isBlankItem(it)}),m=state.meta||{};
+    var summary={docno:m.docno||'',date:m.date||'',project:m.project||'',work:m.work||'',site:m.site||'',role:SIGNL[k],n:its.length,
+      ok:its.filter(function(it){return it.res==='ok'}).length,fix:its.filter(function(it){return it.res==='fix'}).length,bad:its.filter(function(it){return it.res==='bad'}).length,
+      failed:its.filter(function(it){return it.res==='fix'||it.res==='bad'}).slice(0,15).map(function(it){return [it.loc||'',it.chk||'',it.note||'',it.res].map(function(x){return String(x).slice(0,140)})})};
+    var hint=(state.sign[k]&&state.sign[k].name)||'';
+    setStatus('กำลังสร้างลิงก์ลงนาม…');
+    flush().then(function(){return window.__qcOnline.askSign(state.id,k,hint,summary)}).then(function(url){
+      var back=el('div',{class:'dlg-back',role:'dialog','aria-modal':'true','aria-label':'ลิงก์ลงนาม'}),box=el('div',{class:'dlg'});
+      var close=el('button',{type:'button',class:'btn'},'ปิด');close.addEventListener('click',function(){back.remove()});
+      box.append(el('h3',{style:'margin:0 0 6px'},'ขอลายเซ็น'+SIGNL[k]+'ทางลิงก์'),el('p',{style:'margin:0 0 8px;font-size:.9rem'},'ส่งลิงก์นี้ (หรือให้สแกน QR) · ใช้ได้ครั้งเดียว ภายใน 7 วัน · ผู้รับเห็นเฉพาะสรุปรายงานนี้ ไม่ต้องมีบัญชี · ลายเซ็นจะเข้าช่องนี้เองเมื่อซิงก์'),QCU.linkBox(url,'ลงนามรายงาน '+(m.docno||'')),close);
+      back.appendChild(box);document.body.appendChild(back);setStatus('สร้างลิงก์ลงนามแล้ว');
+    },function(e){setStatus('สร้างลิงก์ไม่ได้: '+((e&&e.message)||'')+' (ต้องออนไลน์ และรายงานต้องส่งขึ้นเซิร์ฟเวอร์แล้ว)')});
   }
   function signPad(k){
     var cv=el('canvas',{width:'600',height:'240','aria-label':'ช่องเซ็นชื่อ ลากนิ้วเพื่อเซ็น'}),cx=cv.getContext('2d'),drawn=false,down=false,last=null;
@@ -3024,7 +3040,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})}
   };
 
-  window.__qcForm={setTask:function(t){setTask(t)},setReq:function(r){setReq(r)},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
+  window.__qcForm={currentId:function(){return state&&state.id},applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t){setTask(t)},setReq:function(r){setReq(r)},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
     openDoc:function(id,iid){
       var own=records.filter(function(x){return x.id===id})[0],p;
       if(own)p=(viewing?(viewing=null,lockForm(false),Promise.resolve()):Promise.resolve()).then(function(){return openRecord(id)});
