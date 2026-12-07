@@ -54,6 +54,17 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   await page.setInputFiles('#qcf [data-type=photos] input[type=file]', { name: 'a.png', mimeType: 'image/png', buffer: PNG });
   await page.waitForTimeout(500);
   ok((await page.$$('#qcf [data-type=photos] img')).length === 1, 'photo attached and shown');
+  /* photo markup spec: custom forms use the same editor; original kept, marks removable */
+  const src0 = await page.evaluate(() => document.querySelector('#qcf [data-type=photos] img').src);
+  await page.click('#qcf [data-type=photos] button:has-text("✎ ขีดเขียน")'); await page.waitForTimeout(400);
+  ok(await page.isVisible('.an-back'), 'custom form photo opens the markup editor');
+  await page.click('.an-bar button:has-text("กรอบ")'); const fb = await page.locator('.an-back canvas').boundingBox();
+  await page.mouse.move(fb.x + 10, fb.y + 10); await page.mouse.down(); await page.mouse.move(fb.x + 60, fb.y + 50, { steps: 4 }); await page.mouse.up();
+  await page.click('.an-head .done'); await page.waitForTimeout(500);
+  ok(await page.evaluate(s => { const i = document.querySelector('#qcf [data-type=photos] img'); return i.src !== s; }, src0) && await page.isVisible('#qcf [data-type=photos] button:has-text("แก้ที่ขีดเขียน")'), 'marked photo shown, can be edited again');
+  await page.click('#qcf [data-type=photos] button:has-text("แก้ที่ขีดเขียน")'); await page.waitForTimeout(400);
+  await page.click('.an-bar button:has-text("ล้างทั้งหมด")'); await page.click('.an-head .done'); await page.waitForTimeout(500);
+  ok(await page.evaluate(s => document.querySelector('#qcf [data-type=photos] img').src === s, src0), 'clearing the marks gives back the original exactly');
   await page.locator('#qcf [data-type=signatures] input[type=text]').first().fill('สมชาย ผู้รับเหมา');
   await page.waitForTimeout(700);
   ok(/บันทึกในเครื่องแล้ว/.test(await page.textContent('#qcf-status')), 'autosaved on this device');

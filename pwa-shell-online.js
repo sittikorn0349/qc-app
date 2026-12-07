@@ -207,6 +207,9 @@
     if(d.bin&&d.bin.length)x.bin=binMap(d.bin,idToPath);
     if(d.cf&&Object.keys(d.cf).length)x.cf=d.cf;
     var ms={};(d.items||[]).forEach(function(it){if(it.ms&&(it.ms.v||it.ms.lo||it.ms.hi))ms[it.id]=it.ms});if(Object.keys(ms).length)x.ms=ms;   /* review 11.2: measurements, no schema change */
+    /* photo markup layers: shown photo path → {o: original photo path, s: shapes} (018 lets teammates see the originals) */
+    var mk={};(d.items||[]).forEach(function(it){if(!it.mk)return;var m={};Object.keys(it.mk).forEach(function(k){var a=idToPath(k),o=it.mk[k]&&idToPath(it.mk[k].o);if(a&&o)m[a]={o:o,s:it.mk[k].s||[]}});if(Object.keys(m).length)mk[it.id]=m});
+    if(Object.keys(mk).length)x.mk=mk;
     return x;
   }
   function binMap(bin,f){
@@ -245,6 +248,7 @@
         sev:r.severity||'',ct:r.contractor_id||'',zid:r.zone_id||'',did:r.defect_id||'',rnd:r.round||1,cfrom:r.carried_from||'',cto:r.carried_to||''};
     });
     if(ex.ms)its.forEach(function(it){if(ex.ms[it.id])it.ms=ex.ms[it.id]});
+    if(ex.mk)its.forEach(function(it){var m=ex.mk[it.id];if(!m)return;it.mk={};Object.keys(m).forEach(function(pth){var k=pathToId(pth),o=m[pth]&&pathToId(m[pth].o);if(k&&o)it.mk[k]={o:o,s:m[pth].s||[]}})});
     return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:h.sign||{},summary:h.summary||'',remarks:h.remarks||'',
       items:its,createdAt:h.created_at||'',updatedAt:h.updated_at||'',rev:0,folder:h.folder_id||'',deletedAt:h.deleted_at||'',
       rx:ex.rx||null,plan:planFromRow(ex.plan),_project:h.project_id,_owner:h.owner_id,

@@ -675,5 +675,20 @@ if ((await one(null, `select qc_schema() v`)).v >= 17) { // 017: invite links; s
   ok((await rows(U.outsider, `select * from sign_requests`)).length === 0, 'others cannot read sign requests');
   await anonFails(`select * from sign_requests`, [], 'nor anonymously');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 18) { // 018: originals behind marked-up photos follow the item's visibility
+  console.log('\n[018 markup originals]');
+  await as(U.foreman2, async () => {
+    await q(`insert into inspections(id, project_id, docno, extra) values ('i18','p1','MK-1', $1)`, [JSON.stringify({ mk: { m1: { 'p1/x/shown.jpg': { o: 'p1/x/orig.jpg', s: [{ t: 'rect' }] } } } })]);
+    await q(`insert into inspection_items(id, inspection_id, res, before) values ('m1','i18','fix', array['p1/x/shown.jpg'])`);
+  });
+  ok((await one(U.foreman, `select photo_visible('p1/x/orig.jpg') v`)).v === true, 'a teammate sees the original behind a marked photo');
+  ok((await one(U.outsider, `select photo_visible('p1/x/orig.jpg') v`)).v === false, 'an outsider does not');
+  ok((await one(U.foreman, `select photo_visible('p1/x/other.jpg') v`)).v === false, 'unrelated paths stay hidden');
+  const cid = (await one(U.pm, `select set_member_contractor('p1',$1,'บริษัท ค') c`, [U.headman])).c;
+  ok((await one(U.headman, `select photo_visible('p1/x/orig.jpg') v`)).v === false, 'a contractor scoped to another firm does not see it (015 rule)');
+  await q(`update inspection_items set assignee_id=$1 where id='m1'`, [U.headman]);
+  ok((await one(U.headman, `select photo_visible('p1/x/orig.jpg') v`)).v === true, '…until the item is assigned to them');
+  await as(U.pm, () => q(`select set_member_contractor('p1',$1,'')`, [U.headman]));
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
