@@ -226,7 +226,7 @@ window.QAplan=function(A){
     zs.addEventListener('change',function(){st.zoom=zs.value;qpSave(st);drawPlan(wrap,D,tab,st,o)});bar.appendChild(zs);
     if(!phone){var cs=el('select',{'aria-label':'คอลัมน์',class:'qp-sel'},el('option',{value:'full'},'ตารางเต็ม'),el('option',{value:'short'},'ตารางย่อ'));cs.value=st.cols||'short';
       cs.addEventListener('change',function(){st.cols=cs.value;qpSave(st);drawPlan(wrap,D,tab,st,o)});bar.appendChild(cs)}
-    tb('ปฏิทิน','cal',function(){calendarSheet(D,redraw)},{title:'วันทำงาน วันหยุด และวันเริ่มโครงการ'});
+    tb('วันทำงาน','cal',function(){calendarSheet(D,redraw)},{title:'วันทำงาน วันหยุด และวันเริ่มโครงการของแผนงาน (ไม่ใช่นัดตรวจ)'});
     var wt=el('select',{'aria-label':'ถ่วงน้ำหนักความคืบหน้า',class:'qp-sel'},el('option',{value:'boq'},'ถ่วงด้วย BOQ'),el('option',{value:'days'},'ถ่วงด้วยวันทำงาน'));
     wt.value=mode;wt.addEventListener('change',function(){lsSJ('qa-wt:'+A.M.project,wt.value);if(edit)A.W.setProject({weighting:wt.value}).catch(function(){});redraw()});if(edit||!phone)bar.appendChild(wt);
     if(can('pl_baseline')&&ts.length){var ap=tb('อนุมัติแผนฐาน','lock',function(){},{});
@@ -375,7 +375,7 @@ window.QAplan=function(A){
   /* working calendar */
   function calendarSheet(D,done){
     var c=calConf(D.conf),edit=can('pl_edit');
-    sheet('ปฏิทินโครงการ',function(box,close){
+    sheet('วันทำงานของแผนงาน',function(box,close){
       box.appendChild(el('p',{style:'margin:0;font-size:14px;color:var(--qa-mu)'},'แผนนับเฉพาะวันทำงาน งาน 5 วันที่เริ่มวันจันทร์จะเสร็จวันศุกร์ วันหยุดจะถูกข้าม'));
       var wd=el('div',{class:'qp-days',role:'group','aria-label':'วันทำงาน'});
       [1,2,3,4,5,6,0].forEach(function(d){var cb=el('input',{type:'checkbox',checked:c.work.indexOf(d)>=0?true:null,disabled:edit?null:true});cb.addEventListener('change',function(){c.work=c.work.filter(function(x){return x!==d});if(cb.checked)c.work.push(d)});
@@ -399,9 +399,9 @@ window.QAplan=function(A){
       if(edit){var nd=el('input',{type:'date','aria-label':'วันหยุดเพิ่ม'}),nn=el('input',{type:'text','aria-label':'ชื่อวันหยุด',placeholder:'เช่น หยุดเทคอนกรีตไม่ได้'}),ab=el('button',{type:'button',class:'qa-btn sm'},'เพิ่มวันหยุด');
         ab.addEventListener('click',function(){if(!nd.value)return;c.off=c.off.filter(function(x){return x.d!==nd.value}).concat([{d:nd.value,n:nn.value.trim()||'วันหยุดโครงการ'}]);c.on=c.on.filter(function(x){return x!==nd.value});nd.value='';nn.value='';draw()});
         box.appendChild(el('div',{style:'display:flex;gap:6px;flex-wrap:wrap;align-items:center'},nd,nn,ab));
-        var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึกปฏิทิน');
+        var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึกวันทำงาน');
         sv.addEventListener('click',function(){if(!c.work.length){flash('เลือกวันทำงานอย่างน้อย 1 วัน');return}sv.disabled=true;
-          Promise.resolve(A.W.setCalendar(c)).then(function(){close();flash('บันทึกปฏิทินแล้ว · วันในแผนคำนวณใหม่');done()},function(e){sv.disabled=false;flash(e.message)})});
+          Promise.resolve(A.W.setCalendar(c)).then(function(){close();flash('บันทึกวันทำงานแล้ว · วันในแผนคำนวณใหม่');done()},function(e){sv.disabled=false;flash(e.message)})});
         box.appendChild(sv)}
     });
   }

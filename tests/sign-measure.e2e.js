@@ -62,6 +62,28 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(/วัดได้ 20 มม\. \(เกณฑ์ 25–40 มม\.\) · นอกเกณฑ์/.test(sheet), 'PDF: measured value, spec and verdict');
   ok(/สามัญวิศวกร เลขทะเบียน สย\.12345/.test(sheet) && /วุฒิวิศวกร เลขทะเบียน วย\.999/.test(sheet), 'PDF: licence under each name');
 
+  /* item 9: all three signed → content locked, recheck still open; Rev.1 is a new unsigned copy */
+  await page.keyboard.press('Escape').catch(() => {}); await S(() => { document.querySelectorAll('#pdfroot,.pv-back,.dlg-back').forEach(n => { if (n.id !== 'pdfroot') n.remove(); }); window.__qcHome.go('form'); }); await page.waitForTimeout(300);
+  ok(await S(() => document.getElementById('signlock').hidden), 'not locked before signing');
+  for (let i = 0; i < 3; i++) {
+    await page.locator('.sign .box').nth(i).locator('.line button').first().click(); await page.waitForTimeout(200);
+    const b = await page.locator('.sp-back canvas').boundingBox();
+    await page.mouse.move(b.x + 40, b.y + 60); await page.mouse.down(); await page.mouse.move(b.x + 160, b.y + 120, { steps: 5 }); await page.mouse.up();
+    await page.click('.sp-back button:has-text("บันทึกลายเซ็น")'); await page.waitForTimeout(250);
+  }
+  ok(await S(() => !document.getElementById('signlock').hidden && document.body.classList.contains('signed')), 'all three signed → lock banner shows');
+  ok(await S(() => { const t = document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'); return t.disabled && getComputedStyle(t).backgroundColor === 'rgb(244, 243, 255)'; }), 'signed fields are disabled and visibly different');
+  ok(await S(() => [...document.querySelectorAll('#items .item .irow .seg button')].every(b => b.disabled)), 'results cannot be changed');
+  ok(await S(() => document.getElementById('m-docno').disabled), 'header locked');
+  ok(await S(() => [...document.querySelectorAll('#items .item .act-re button, #items .item .act-re input, #items .item .act-re textarea')].some(n => !n.disabled)), 'recheck area stays usable');
+  await page.click('#btn-rev'); await page.click('#btn-rev'); await page.waitForTimeout(1200);
+  ok(await S(() => document.getElementById('m-docno').value === 'M-001 Rev.1' && !document.getElementById('m-docno').disabled), 'Rev.1 opens editable with its own number');
+  ok(await S(() => !document.body.classList.contains('signed') && !document.querySelector('.sign .box .line img')), 'Rev.1 starts unsigned');
+  ok(await S(() => /ฉบับแก้ไข Rev\.1/.test(document.getElementById('signlock').textContent)), 'Rev.1 says what it is');
+  const orig = await S(() => window.__qcDocs().find(x => x.data.meta.docno === 'M-001'));
+  ok(orig && orig.data.meta.revByNo === 1 && orig.data.sign.contractor.img, 'signed original kept, pointing to Rev.1');
+  ok(await S(() => { const ds = window.__qcDocs(); const a = ds.find(x => x.data.meta.docno === 'M-001'), b = ds.find(x => x.data.meta.docno === 'M-001 Rev.1'); return a && b && !a.data.items.some(i => b.data.items.some(j => j.id === i.id)); }), 'Rev.1 items have their own ids');
+
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await browser.close();

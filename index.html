@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-v43">
+<meta name="qc-ver" content="qc-v44">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -77,6 +77,12 @@ button{font:inherit;cursor:pointer}
 .badge.draft{background:var(--warn-bg);color:var(--fg);border-color:var(--line)}
 .ro .wrap .card:not(.rb) :is(.plink,.sp-btn,.mic,.zsel,.tb,.addphoto,.addbar,.del,.re-toggle,.rb-actions):not(.act *){display:none!important}
 .ro .wrap .card:not(.rb) :is(input,textarea,select,button):not(.act *){pointer-events:none}
+/* item 9: signed-off content looks read-only, not merely faded — tinted, no box, a lock line on the left */
+.signlock{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#f4f3ff;border:1px solid #d9d6fe;color:#3e1c96;font-size:.9rem}
+.signlock[hidden]{display:none}.signlock .sl-ic{font-size:1.1rem}.signlock>span:nth-child(2){flex:1 1 14rem}
+.signed .wrap .card:not(.rb) :is(input,textarea,select):not(.act *){background:#f4f3ff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #9e77ed;color:var(--fg);opacity:1}
+.signed .wrap .card:not(.rb) .seg button:not(.act *):not([aria-pressed="true"]):not(.on){opacity:.35}
+.ro .wrap .sign canvas,.ro .wrap .sign .sp-btn{pointer-events:none}
 /* online: status, assignment and actions on items */
 .wf{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .carried{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;padding:8px 10px;border-radius:8px;background:#eef4fb;border:1px solid #c9d6e6;font-size:.9rem}.carried .btn{min-height:40px}
@@ -387,6 +393,8 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
 .sheet .msr{font-size:10px;color:#344054;margin-top:2px}.sheet .msr.bad{color:#b42318}
 .m-link{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding-top:6px;border-top:1px dashed var(--line)}
 .m-link .fhelp{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.m-link .m-req{grid-column:1/-1;color:#1849a9;background:#eff8ff;border:1px solid #b2ddff;border-radius:8px;padding:6px 8px;font-weight:600}
+.m-link .m-req[hidden]{display:none}
 .tp-list{display:flex;flex-direction:column;gap:4px;max-height:55vh;overflow:auto;margin-top:8px}
 .tp-g{font-weight:700;font-size:13px;color:var(--muted);margin:8px 0 2px}
 .tp-row{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font:inherit;min-height:48px;cursor:pointer}
@@ -476,6 +484,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
         <button class="btn" id="reset" type="button">ลบฉบับนี้</button>
       </div>
     </div>
+    <div class="signlock" id="signlock" role="status" hidden></div>
     <div class="notice" id="viewbar" hidden>
       <span id="viewmsg"></span>
       <span class="rb-actions" style="flex:0 0 auto">
@@ -507,6 +516,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       <div class="m-link" id="m-link">
         <div><label class="fl" for="m-zone">โซนของรายงาน</label><select id="m-zone" aria-describedby="m-zone-h"><option value="">— ไม่ระบุโซน —</option></select><span class="fhelp" id="m-zone-h">ใส่ให้ทุกรายการที่ยังไม่มีโซน</span></div>
         <div id="m-task-w"><span class="fl">งานจากแผนงาน</span><button type="button" class="btn" id="m-task">เลือกงานจากแผนงาน…</button><span class="fhelp" id="m-task-h"></span></div>
+        <div class="fhelp m-req" id="m-req" role="note" hidden></div>
       </div>
     </div>
   </section>
@@ -1491,7 +1501,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       if(!drawn){msg.textContent='ยังไม่ได้เซ็น';return}
       state.sign[k]=Object.assign({},state.sign[k]||{name:'',date:''},{img:cv.toDataURL('image/png')});
       if(!state.sign[k].date){var t=new Date();state.sign[k].date=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');bindValues()}
-      save();close();renderSignPads();setStatus('บันทึกลายเซ็น'+SIGNL[k]+'แล้ว');
+      save();close();renderSignPads();renderLock();setStatus('บันทึกลายเซ็น'+SIGNL[k]+'แล้ว');
     });
     back.appendChild(el('div',{class:'sp-card'},el('h2',{style:'margin:0;font-size:1.1rem'},'เซ็นชื่อ '+SIGNL[k]+(nm?' · '+nm:'')),cv,msg,
       el('div',{class:'row'},el('button',{type:'button',class:'btn',onclick:function(){cx.clearRect(0,0,cv.width,cv.height);drawn=false}},'ล้าง'),el('button',{type:'button',class:'btn',onclick:close},'ยกเลิก'),ok)));
@@ -2099,7 +2109,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
         el('span',null,'ระบบจึงยังไม่ลบ เพื่อไม่ให้งานที่แก้ไว้หายเงียบ ๆ · ตรวจดูแล้วเลือก'),el('div',{class:'cf-acts'},keep,again)));
     }
     art.appendChild(main);
-    art.appendChild(recheck(it,i));
+    art.appendChild(el('div',{class:'act act-re'},recheck(it,i)));
     return art;
   }
   /* ---------- soft delete: bin, undo, restore ---------- */
@@ -2179,7 +2189,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     if(old)old.replaceWith(n);else list.appendChild(n);
     n.querySelectorAll('textarea').forEach(autosize);
     updateCounts();
-    if(viewing)lockForm(true);
+    if(viewing||signedLock())lockForm(true);
     return n;
   }
   function renderItems(){
@@ -2662,6 +2672,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     zs.textContent='';zs.appendChild(el('option',{value:''},list.length?'— ไม่ระบุโซน —':'ยังไม่มีรายชื่อโซน'));list.forEach(function(z){zs.appendChild(el('option',{value:z},z))});
     if(m.zone&&list.indexOf(m.zone)<0)zs.appendChild(el('option',{value:m.zone},m.zone));zs.value=m.zone||'';
     var tw=$('#m-task-w'),ok=!!(window.__qcApp&&window.__qcApp.planTasks);tw.hidden=!ok;
+    var rq=$('#m-req');if(rq){rq.hidden=!m.req;rq.textContent=m.req?'ตามใบขอตรวจ “'+(m.reqTitle||'')+'” · เมื่อทุกรายการมีผลแล้ว ใบขอตรวจจะปิดตามผลรายงานนี้ (ผ่าน/ไม่ผ่าน)':''}
     $('#m-task').textContent=m.task?'เปลี่ยนงาน…':'เลือกงานจากแผนงาน…';
     $('#m-task-h').textContent=m.task?'ผูกกับงาน “'+(m.taskName||m.work||'')+'” ในแผนงาน':'รายงานจะผูกกับงานในแผน ใช้ปลดล็อก/อัปเดตแผนให้เอง';
   }
@@ -2675,6 +2686,15 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     m.taskCat=t.cat&&catsFor(state).indexOf(t.cat)>=0?t.cat:'';if(m.taskCat)state.items.forEach(function(it){if(!it.cat&&!isBlankItem(it))it.cat=m.taskCat});
     if(t.zone)applyZone(t.zone);else{save();renderItems()}
     bindValues();renderBar();renderLink();setStatus('ผูกรายงานกับงาน “'+t.name+'” ในแผนงานแล้ว');
+  }
+  /* item 7: a report opened from "เริ่มตรวจ" on an inspection request. meta.req is the request id; once every item has a
+     result the online layer closes the request with this report's result, so the result is entered once (here). */
+  function setReq(r){
+    if(!r||!r.id)return;var m=state.meta;m.req=r.id;m.reqTitle=r.title||'';
+    if(r.cat&&!m.taskCat&&catsFor(state).indexOf(r.cat)>=0)m.taskCat=r.cat;
+    var it=state.items[0];if(it&&r.loc&&!(it.loc||'').trim())it.loc=r.loc;
+    if(it&&r.title&&!(it.chk||'').trim()&&'chk' in it)it.chk=r.title;
+    save();renderItems();renderLink();setStatus('รายงานนี้ตามใบขอตรวจ “'+(r.title||'')+'” · ผลของรายงานจะปิดใบขอตรวจเอง');
   }
   function taskPicker(){
     var bk=$('#phsheet'),b=$('#phsheet-b');b.textContent='';$('#phsheet-t').textContent='เลือกงานจากแผนงาน';bk.hidden=false;
@@ -2697,7 +2717,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   }
   $('#m-zone').addEventListener('change',function(){applyZone($('#m-zone').value)});
   $('#m-task').addEventListener('click',taskPicker);
-  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();renderLink();if(viewing)lockForm(true);metaFold()}
+  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();renderLink();renderLock();metaFold()}
   /* on a phone the report header folds to one line once project, number and date are filled, so the checklist
      is on the first screen (review #4); tap the line to edit */
   var metaOpen={};
@@ -2890,7 +2910,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})}
   };
 
-  window.__qcForm={setTask:function(t){setTask(t)},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
+  window.__qcForm={setTask:function(t){setTask(t)},setReq:function(r){setReq(r)},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
     openDoc:function(id,iid){
       var own=records.filter(function(x){return x.id===id})[0],p;
       if(own)p=(viewing?(viewing=null,lockForm(false),Promise.resolve()):Promise.resolve()).then(function(){return openRecord(id)});
@@ -3006,6 +3026,45 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       need.forEach(function(u){var p=ps&&ps[u];NAMES[u]=(p&&p.name)||'เพื่อนร่วมทีม'});
       renderList();renderSubUi();
     }).catch(function(){need.forEach(function(u){NAMES[u]='เพื่อนร่วมทีม'})});
+  }
+  /* item 9 contract — a report signed by all three (inspector, supervisor, contractor) is evidence: the inspection itself
+   *  (header, items, results, notes, photos before, signatures) becomes read-only. Rechecks, fixes and assignments
+   *  (.act-re) stay open because they are later events, not edits of what was signed. To change the signed content,
+   *  issue a revision (Rev.N): a new copy with signatures cleared; the signed original stays as it is and points to it. */
+  function signedOff(s){var g=(s||state).sign||{};return SIGNK.every(function(k){return g[k]&&g[k].img})}
+  function signedLock(){return !viewing&&signedOff()}
+  function renderLock(){
+    var on=signedLock(),bar=$('#signlock');
+    document.body.classList.toggle('signed',on);
+    if(viewing||on)lockForm(true);else lockForm(false);
+    if(!bar)return;bar.hidden=!on&&!state.meta.revOf;bar.textContent='';
+    if(on){
+      var n=(+state.meta.revNo||0)+1;
+      bar.appendChild(el('span',{class:'sl-ic','aria-hidden':'true'},'🔒'));
+      bar.appendChild(el('span',null,el('b',null,'ลงนามครบแล้ว · ล็อกเนื้อหา'),' ผลตรวจที่ลงนามแก้ไม่ได้ (ตรวจซ้ำ/แจ้งแก้ยังบันทึกได้)'+(state.meta.revBy?' · มีฉบับแก้ไข Rev.'+state.meta.revByNo+' แล้ว':'')));
+      if(state.meta.revBy)bar.appendChild(el('button',{type:'button',class:'btn',onclick:function(){if(window.__qcActions)window.__qcActions.openRecord(state.meta.revBy)}},'เปิด Rev.'+state.meta.revByNo));
+      else if(mode==='store'){var b=el('button',{type:'button',class:'btn',id:'btn-rev'},'ออกฉบับแก้ไข (Rev.'+n+')');bar.appendChild(b);armBtn(b,'กดอีกครั้งเพื่อออก Rev.'+n,issueRev)}
+    }else if(state.meta.revOf){
+      bar.appendChild(el('span',null,el('b',null,'ฉบับแก้ไข Rev.'+state.meta.revNo),' ของฉบับที่ลงนามแล้ว · ลงนามใหม่ครบแล้วจะล็อกเหมือนฉบับเดิม'));
+      bar.appendChild(el('button',{type:'button',class:'btn',onclick:function(){if(window.__qcActions)window.__qcActions.openRecord(state.meta.revOf)}},'เปิดฉบับเดิม'));
+    }
+  }
+  function issueRev(){
+    return drain().then(function(ok){
+      if(ok===false){setStatus('บันทึกฉบับที่เปิดอยู่ไม่สำเร็จ ยังไม่ออกฉบับแก้ไข');return false}
+      var oid=state.id,n=(+state.meta.revNo||0)+1;
+      var copy=norm(ser(true),newId());
+      copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
+      copy.items.forEach(function(it){it.id=uid()});
+      var m=copy.meta,base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
+      m.docno=(base?base+' ':'')+'Rev.'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.req;
+      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date=''}});
+      state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true;
+      return flush().then(function(){
+        state=copy;touched=true;renderAll();save();closeList();window.scrollTo({top:0});
+        setStatus('ออกฉบับแก้ไข Rev.'+n+' แล้ว · แก้เนื้อหาแล้วลงนามใหม่ ฉบับเดิมเก็บไว้เป็นหลักฐาน');return true;
+      });
+    });
   }
   function lockForm(on){
     document.body.classList.toggle('ro',!!on);
