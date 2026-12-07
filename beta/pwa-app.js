@@ -477,7 +477,8 @@
     steps.forEach(function(x){var ok=done(x[0]),r=el('button',{type:'button',class:'qa-start-r'+(ok?' ok':''),disabled:ok?true:null},el('span',{class:'qa-start-c','aria-hidden':'true'},ok?'✓':''),el('span',null,el('b',null,x[1]),ok?null:el('span',null,x[2])));
       if(!ok)r.addEventListener('click',x[3]);card.appendChild(r)});
     /* phones: a small chip that opens the list, so it never sits on top of the page */
-    if(window.innerWidth<900&&!startOpen){card.classList.add('min');var chip=el('button',{type:'button',class:'qa-start-chip','aria-label':'เริ่มใช้งาน เหลือ '+left.length+' ขั้น'},'เริ่มใช้งาน '+(steps.length-left.length)+'/'+steps.length);
+    if(route.name==='plan'&&window.innerWidth<700&&!startOpen)return;
+    if((window.innerWidth<900||route.name==='plan'||route.name==='overview')&&!startOpen){card.classList.add('min');var chip=el('button',{type:'button',class:'qa-start-chip','aria-label':'เริ่มใช้งาน เหลือ '+left.length+' ขั้น'},'เริ่มใช้งาน '+(steps.length-left.length)+'/'+steps.length);
       chip.addEventListener('click',function(){startOpen=true;startCard()});card.textContent='';card.appendChild(chip)}
     root.appendChild(card);
   }
