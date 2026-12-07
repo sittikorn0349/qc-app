@@ -417,6 +417,25 @@
     sticky={name:route.name,args:route.args.join('/')};
     startCard();
     try{tplPending()}catch(e){}
+    if(route.name==='home'||route.name==='overview')offlineCard();
+  }
+  /* item 6: reports made in offline mode on this device → offer to copy them into this project (once per report) */
+  var offShown='';
+  function offlineCard(){
+    var O=window.__qcOnline;if(!ONLINE||!O||!O.offlineDrafts||!M.project||!(O.role&&(O.role()==='pm'||O.role()==='foreman')))return;
+    var at=mainEl;O.offlineDrafts().then(function(list){
+      if(!list.length||mainEl!==at||!(route.name==='home'||route.name==='overview')||document.getElementById('qa-offcard'))return;
+      var card=el('div',{class:'qa-note',id:'qa-offcard',role:'region','aria-label':'รายงานจากโหมดออฟไลน์',style:'margin:8px;display:flex;flex-direction:column;gap:8px'});
+      card.appendChild(el('b',null,'มีรายงานที่ทำไว้ในโหมดออฟไลน์ของเครื่องนี้ '+list.length+' ฉบับ'));
+      card.appendChild(el('span',null,list.slice(0,4).map(function(x){return x.title+(x.date?' ('+x.date+')':'')+' · '+x.n+' รายการ'}).join(' / ')+(list.length>4?' …':'')));
+      card.appendChild(el('span',{class:'qa-sm'},'คัดลอกเข้าโครงการนี้แล้วจะส่งขึ้นเซิร์ฟเวอร์พร้อมรูป · ฉบับในโหมดออฟไลน์ยังอยู่เหมือนเดิม'));
+      var go=el('button',{type:'button',class:'qa-btn pri',id:'qa-adopt'},'คัดลอกเข้าโครงการ “'+((M.projects.filter(function(p){return p.id===M.project})[0]||{}).name||'')+'”');
+      go.addEventListener('click',function(){go.disabled=true;go.textContent='กำลังคัดลอก…';
+        O.adoptOffline().then(function(n){card.remove();flash('คัดลอกรายงานจากโหมดออฟไลน์ '+n+' ฉบับเข้าโครงการแล้ว');refresh()},function(e){go.disabled=false;go.textContent='ลองอีกครั้ง';flash((e&&e.message)||'คัดลอกไม่สำเร็จ')})});
+      card.appendChild(go);
+      if(offShown!==M.project)offShown=M.project;
+      mainEl.insertBefore(card,mainEl.firstChild);
+    },function(){});
   }
   /* review 3.2: first steps, by role. A small card in the corner until each step is done or it is hidden.
      Steps are remembered on this device per account (and per project for the team step). */
