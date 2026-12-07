@@ -71,7 +71,7 @@ window.QAadmin=function(A){
 
   /* ---------- permissions catalogue (D-Roles) ---------- */
   var PERMS=[
-    ['รายงานตรวจงาน',[['ins_view','ดูรายงานและรายการตรวจ','ทุกโซนที่เห็น'],['ins_create','สร้างรายงาน','ตรวจงานและออก PDF'],['ins_recheck','ตรวจซ้ำ','ลงผลผ่าน / ยังไม่ผ่าน'],
+    ['รายงานตรวจงาน',[['ins_view','ดูรายงานและรายการตรวจ','ทุกโซนที่เห็น'],['ins_create','สร้างรายงาน','ตรวจงานและออก PDF'],['ins_recheck','ตรวจซ้ำ','ลงผลผ่าน / ยังไม่ผ่าน'],['ins_critical','ตั้งความรุนแรง “วิกฤต · หยุดงาน”','แจ้ง PM ทันที · ค่าเริ่มต้นเฉพาะ PM'],
       ['ins_assign','มอบหมายงานแก้','เลือกผู้แก้และวันครบกำหนด'],['ins_fix','รับงานแก้','แจ้งแก้แล้วพร้อมรูปหลังแก้'],['ins_approve','อนุมัติและลงนาม','ใบขอเท แบบฟอร์มที่ต้องอนุมัติ']]],
     ['โซนและการคุย',[['ch_post','ส่งข้อความ','ในโซนที่เห็น'],['ch_manage','จัดการชั้น/โซน','เพิ่ม แก้ ตั้งว่าใครเห็น และประกาศ']]],
     ['คนและโครงการ',[['mem_manage','เพิ่มคนและให้ยศ','ได้เฉพาะยศที่ต่ำกว่าตัวเอง'],['dw_upload','อัปโหลดแบบ','แบบแปลนและรุ่นแบบ'],['req_create','ขอตรวจงาน','ใบขอตรวจ'],['req_answer','รับนัด / ตอบใบขอตรวจ','']]],
@@ -85,8 +85,24 @@ window.QAadmin=function(A){
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(!A.ONLINE){pad.appendChild(el('div',{class:'qa-note info'},'โหมดออฟไลน์ใช้คนเดียว · เพิ่มคนเข้าโครงการและให้ยศได้ในโหมดออนไลน์'));return}
     var mng=can('mem_manage');
-    Promise.all([A.W.projectPeople(),A.W.roles()]).then(function(r){
-      var people=r[0]||[],roles=(r[1]||[]).filter(function(x){return x.id!=='everyone'});
+    Promise.all([A.W.projectPeople(),A.W.roles(),A.W.firms?A.W.firms().catch(function(){return null}):null]).then(function(r){
+      var people=r[0]||[],roles=(r[1]||[]).filter(function(x){return x.id!=='everyone'}),F=r[2];
+      /* item 13: contractor firms. A member in a firm sees only that firm's work; the PM can preview that view. */
+      if(F&&mng){
+        var fl=el('div',{class:'qa-note info',style:'display:flex;flex-direction:column;gap:8px'},
+          el('b',null,'บริษัทผู้รับเหมา'),el('span',null,'สมาชิกที่ระบุบริษัทจะเห็นเฉพาะงานที่มอบให้บริษัทตัวเองและรายงานของตัวเอง · คนที่ไม่ระบุบริษัท (PM, QC, ทีมหน้างาน) เห็นทั้งหมดเหมือนเดิม'));
+        if(F.firms.length){
+          var ps=el('select',{'aria-label':'ดูแอปแบบผู้รับเหมา',id:'qa-firm-preview'},el('option',{value:''},'ดูแอปแบบผู้รับเหมาบริษัท…'));
+          F.firms.forEach(function(f){ps.appendChild(el('option',{value:f.id},f.name))});
+          ps.addEventListener('change',function(){var f=F.firms.filter(function(x){return x.id===ps.value})[0];if(!f)return;
+            var users=Object.keys(F.member).filter(function(u){return F.member[u]===f.id});
+            var sub=(r[1]||[]).filter(function(x){return x.id==='sub'})[0];
+            window.__qcApp.previewAs('ผู้รับเหมา '+f.name,(sub&&sub.perms)||['ins_view','ins_fix','ch_post'],{id:f.id,users:users});A.go('#/')});
+          fl.appendChild(ps);
+        }
+        pad.appendChild(fl);
+      }
+      var firmName=function(u){var id=F&&F.member[u];var f=id&&F.firms.filter(function(x){return x.id===id})[0];return f?f.name:''};
       people.forEach(function(u){
         var rr=(u.roles||[]).map(function(id){return roles.filter(function(x){return x.id===id})[0]}).filter(Boolean);
         var line=el('div',{class:'qa-card',style:'padding:10px 12px;display:flex;flex-direction:column;gap:8px'});
@@ -94,13 +110,30 @@ window.QAadmin=function(A){
         var chips=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});
         rr.forEach(function(x){chips.appendChild(el('span',{class:'qa-pill qa-p-mu',style:'display:inline-flex;align-items:center;gap:6px;color:var(--qa-tx)'},el('span',{class:'qa-dotc',style:'width:10px;height:10px;flex:0 0 10px;background:'+x.color}),txt(x.name)))});
         if(!rr.length)chips.appendChild(el('span',{class:'qa-pill qa-p-mu'},BASE_TH[u.base]||u.base));
+        if(F&&firmName(u.id))chips.appendChild(el('span',{class:'qa-pill qa-p-fix','data-firm':firmName(u.id)},'บริษัท '+firmName(u.id)));
         line.appendChild(chips);
-        if(mng&&u.id!==myId()){var e=el('button',{type:'button',class:'qa-btn sm'},'แก้ยศ');e.addEventListener('click',function(){rolePicker(u,roles)});line.appendChild(e)}
+        if(mng&&u.id!==myId()){var e=el('button',{type:'button',class:'qa-btn sm'},'แก้ยศ');e.addEventListener('click',function(){rolePicker(u,roles)});
+          var acts=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},e);
+          if(F){var fb=el('button',{type:'button',class:'qa-btn sm','data-firm-edit':u.id},firmName(u.id)?'เปลี่ยนบริษัท':'ระบุบริษัทผู้รับเหมา');fb.addEventListener('click',function(){firmSheet(u,F)});acts.appendChild(fb)}
+          line.appendChild(acts)}
         pad.appendChild(line);
       });
       if(mng){var add=el('button',{type:'button',class:'qa-btn pri'},ic('plus',18),'เพิ่มคนในบริษัทเข้าโครงการ');add.addEventListener('click',function(){addPeople(people,roles)});pad.insertBefore(add,pad.firstChild)}
     }).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},'โหลดรายชื่อไม่สำเร็จ: '+e.message))});
   };
+  function firmSheet(u,F){
+    sheet('บริษัทของ '+(u.name||u.email),function(box,close){
+      var cur=F.member[u.id],curName=(F.firms.filter(function(x){return x.id===cur})[0]||{}).name||'';
+      var dl=el('datalist',{id:'qa-firms'});F.firms.forEach(function(f){dl.appendChild(el('option',{value:f.name}))});
+      var inp=el('input',{type:'text',list:'qa-firms','aria-label':'ชื่อบริษัทผู้รับเหมา',placeholder:'เช่น บริษัท ก ก่อสร้าง (เว้นว่าง = ไม่จำกัด)',class:'qa-in'});inp.value=curName;
+      box.appendChild(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'ระบุแล้วคนนี้จะเห็นเฉพาะงานที่มอบให้บริษัทนี้ (และรายงานของตัวเอง) · งานที่มอบให้เขาอยู่แล้วจะผูกกับบริษัทให้อัตโนมัติ'));
+      box.appendChild(inp);box.appendChild(dl);
+      var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึก');
+      sv.addEventListener('click',function(){sv.disabled=true;
+        Promise.resolve(A.W.setFirm(u.id,inp.value.trim())).then(function(){close();flash(inp.value.trim()?'ระบุบริษัทแล้ว':'ยกเลิกการจำกัดแล้ว');A.render()},function(e){sv.disabled=false;flash('บันทึกไม่สำเร็จ: '+((e&&e.message)||''))})});
+      box.appendChild(sv);
+    });
+  }
   function rolePicker(u,roles){
     sheet('ยศของ '+(u.name||u.email),function(box,close){
       var sel={};(u.roles||[]).forEach(function(id){sel[id]=1});

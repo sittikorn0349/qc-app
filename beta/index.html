@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-beta-v33">
-<meta name="qc-build" content="2026-12-07 · c566898"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="qc-ver" content="qc-beta-v34">
+<meta name="qc-build" content="2026-12-07 · 4eea566"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน β"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -78,6 +78,8 @@ button{font:inherit;cursor:pointer}
 .ro .wrap .card:not(.rb) :is(.plink,.sp-btn,.mic,.zsel,.tb,.addphoto,.addbar,.del,.re-toggle,.rb-actions):not(.act *){display:none!important}
 .ro .wrap .card:not(.rb) :is(input,textarea,select,button):not(.act *){pointer-events:none}
 /* item 9: signed-off content looks read-only, not merely faded — tinted, no box, a lock line on the left */
+.sev{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}.sev button{min-height:36px;padding:0 10px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:.82rem;font-weight:600;cursor:pointer}
+.sev button[disabled]{opacity:.45;cursor:not-allowed}.sev .sev-minor.on{background:#f2f4f7;border-color:#667085}.sev .sev-major.on{background:#fffaeb;border-color:#dc6803;color:#93370d}.sev .sev-critical.on{background:#b42318;border-color:#b42318;color:#fff}
 .signlock{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#f4f3ff;border:1px solid #d9d6fe;color:#3e1c96;font-size:.9rem}
 .signlock[hidden]{display:none}.signlock .sl-ic{font-size:1.1rem}.signlock>span:nth-child(2){flex:1 1 14rem}
 .signed .wrap .card:not(.rb) :is(input,textarea,select):not(.act *){background:#f4f3ff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #9e77ed;color:var(--fg);opacity:1}
@@ -907,7 +909,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       before:normPh(r.before||r.photos),after:normPh(r.after),rres:r.rres||'',rdate:r.rdate||'',rnote:r.rnote||'',
       asg:r.asg||'',due:r.due||'',st:r.st||'',rat:r.rat||'',pend:r.pend||'',fnote:r.fnote||'',
       /* defect identity (007): kept across follow-up reports */
-      did:r.did||'',rnd:+r.rnd||1,cfrom:r.cfrom||'',cto:r.cto||'',zid:r.zid||'',ms:normMs(r.ms)};
+      sev:['minor','major','critical'].indexOf(r.sev)>=0?r.sev:'',did:r.did||'',rnd:+r.rnd||1,cfrom:r.cfrom||'',cto:r.cto||'',zid:r.zid||'',ms:normMs(r.ms)};
   }
   function norm(raw,id){
     raw=raw||{};
@@ -1037,6 +1039,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       var o={id:it.id,loc:(it.loc||'').replace(/ · $/,''),chk:it.chk,res:it.res,note:it.note,cat:it.cat,ref:it.ref,rres:it.rres,rdate:it.rdate,rnote:it.rnote,before:ph(it.before),after:ph(it.after)};
       if(window.__ONLINE){o.asg=it.asg||'';o.due=it.due||'';o.st=it.st||'';o.rat=it.rat||'';o.fnote=it.fnote||''}
       /* the same defect across follow-up reports (007): kept offline too */
+      if(it.sev)o.sev=it.sev;
       if(it.ms&&normMs(it.ms))o.ms=normMs(it.ms);if(it.did)o.did=it.did;if(+it.rnd>1)o.rnd=+it.rnd;if(it.cfrom)o.cfrom=it.cfrom;if(it.cto)o.cto=it.cto;if(it.zid)o.zid=it.zid;
       return o;
     }
@@ -2052,6 +2055,31 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
       el('span',{class:'meas-l'},'อ้างอิง'),f('s','มาตรฐานหรือข้อกำหนดอ้างอิง','เช่น ตามแบบ / มยผ.','14rem'));
     show();return box;
   }
+  /* item 12 contract — severity of a failed check: '' | 'minor' | 'major' | 'critical' (หยุดงาน).
+   *  'critical' only for people allowed to (online: permission ins_critical, PM by default; the server refuses others).
+   *  Choosing a severity on an item with no due date sets one: minor +7 days, major +3, critical +1 (editable). */
+  var SEV=[['minor','เล็กน้อย','งานเก็บรายละเอียด ไม่กระทบงานถัดไป'],['major','สำคัญ','ต้องแก้ก่อนงานถัดไปในจุดนั้น'],['critical','วิกฤต · หยุดงาน','อันตราย หรือกระทบโครงสร้าง แจ้ง PM ทันที']],SEV_DAYS={minor:7,major:3,critical:1};
+  function mayCritical(){
+    if(!window.__ONLINE)return true;
+    var A=window.__qcApp&&window.__qcApp.model&&window.__qcApp.model(),P=A&&A.perms;
+    return !!P&&(P.indexOf('*')>=0||P.indexOf('ins_critical')>=0);
+  }
+  function sevPicker(it,i){
+    var box=el('div',{class:'sev',role:'radiogroup','aria-label':'ความรุนแรงรายการที่ '+(i+1)}),crit=mayCritical();
+    SEV.forEach(function(s){
+      var lock=s[0]==='critical'&&!crit&&it.sev!=='critical';
+      var b=el('button',{type:'button',class:'sev-'+s[0]+(it.sev===s[0]?' on':''),role:'radio','aria-checked':it.sev===s[0]?'true':'false','data-sev':s[0],
+        title:lock?'เฉพาะ PM (หรือผู้ที่ได้รับสิทธิ์) เลือก “วิกฤต” ได้ · แจ้ง PM ให้ยกระดับ':s[2],disabled:lock?true:null},s[1]);
+      b.addEventListener('click',function(){
+        it.sev=it.sev===s[0]?'':s[0];
+        if(it.sev&&!it.due){var d=new Date();d.setDate(d.getDate()+SEV_DAYS[it.sev]);it.due=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+        save();var n=refreshRow(it);var nb=n&&n.querySelector('.sev button[data-sev="'+s[0]+'"]');if(nb)nb.focus();
+        setStatus(it.sev?'ความรุนแรง: '+s[1]+(it.due?' · กำหนดแก้ '+it.due:''):'ไม่ระบุความรุนแรง');
+      });
+      box.appendChild(b);
+    });
+    return box;
+  }
   function row(it,i){
     var art=el('article',{class:'item','data-id':it.id});
     art.dataset.res=(it.rres==='ok'&&(it.res==='fix'||it.res==='bad'))?'ok':it.res;
@@ -2091,7 +2119,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     rf.addEventListener('input',function(){it.ref=rf.value;save()});
     main.appendChild(locCell);
     main.appendChild(el('div',{class:'chkcell'},textField('รายการตรวจ','chk','chk',it,'เช่น ระยะหุ้มเหล็กเสริม ระยะเหล็กปลอก'),el('div',{class:'tagrow'},cs,rf)));
-    main.appendChild(el('div',{class:'f res'},el('span',{class:'lbl'},'ผลตรวจ'),seg));
+    main.appendChild(el('div',{class:'f res'},el('span',{class:'lbl'},'ผลตรวจ'),seg,(it.res==='fix'||it.res==='bad')?sevPicker(it,i):null));
     main.appendChild(textField('หมายเหตุ','note','note',it,'สิ่งที่พบ และข้อแก้ไข'));
     main.appendChild(del);
     (function(){var cc=main.querySelector('.chkcell');if(cc)cc.appendChild(measBox(it,i))})();
@@ -2702,7 +2730,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     zs.textContent='';zs.appendChild(el('option',{value:''},list.length?'— ไม่ระบุโซน —':'ยังไม่มีรายชื่อโซน'));list.forEach(function(z){zs.appendChild(el('option',{value:z},z))});
     if(m.zone&&list.indexOf(m.zone)<0)zs.appendChild(el('option',{value:m.zone},m.zone));zs.value=m.zone||'';
     var tw=$('#m-task-w'),ok=!!(window.__qcApp&&window.__qcApp.planTasks);tw.hidden=!ok;
-    var rq=$('#m-req');if(rq){rq.hidden=!m.req;rq.textContent=m.req?'ตามใบขอตรวจ “'+(m.reqTitle||'')+'” · เมื่อทุกรายการมีผลแล้ว ใบขอตรวจจะปิดตามผลรายงานนี้ (ผ่าน/ไม่ผ่าน)':''}
+    var rq=$('#m-req');if(rq){rq.hidden=!m.req;rq.textContent=m.req?'ตามใบขอตรวจ “'+(m.reqTitle||'')+'” · เมื่อทุกรายการมีผลและผู้ตรวจลงนาม ใบขอตรวจจะปิดตามผลรายงานนี้ (ผ่าน/ไม่ผ่าน)':''}
     $('#m-task').textContent=m.task?'เปลี่ยนงาน…':'เลือกงานจากแผนงาน…';
     $('#m-task-h').textContent=m.task?'ผูกกับงาน “'+(m.taskName||m.work||'')+'” ในแผนงาน':'รายงานจะผูกกับงานในแผน ใช้ปลดล็อก/อัปเดตแผนให้เอง';
   }
