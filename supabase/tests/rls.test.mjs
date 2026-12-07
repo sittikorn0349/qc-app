@@ -754,5 +754,62 @@ if ((await one(null, `select qc_schema() v`)).v >= 19) { // 019: submittals and 
   ok((await rows(U.outsider, `select id from rfis`)).length === 0, 'outsider sees no RFIs');
   ok((await rows(U.headman, `select id from rfis`)).length === 1, 'members see RFIs');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 20) { // 020: variation orders and payment claims
+  console.log('\n[020 variations + payment claims]');
+  await q(`update roles set perms = perms || array['vo_request'] where id='sub' and not ('vo_request' = any(perms))`);   // see 019 note
+  const notes = (kind, ref) => rows(null, `select user_id, title, body from notifications where kind=$1 and item_id=$2`, [kind, ref]);
+  const tk = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, position, weight) values ('p1','งานรั้วเพิ่ม',5,9000,0) returning id`)).id;
+  await fails(U.headman, `insert into variations(project_id, title, task_ids) values ('p1','x', array['g2'])`, [], 'plan tasks of another project refused');
+  const vo = await one(U.headman, `insert into variations(project_id, title, reason, task_ids, status, amount) values ('p1','ขยายรั้วด้านทิศเหนือ 12 ม.','owner_request',array[$1],'approved',99) returning id, doc_no, status, amount`, [tk]);
+  ok(vo.status === 'requested' && vo.amount === null && vo.doc_no === 'VO-0001', 'new VO is requested, not pre-priced: ' + vo.doc_no);
+  ok((await notes('vo', vo.id)).some(r => r.user_id === U.pm), 'vo_price holders are told');
+  await fails(U.pm, `select vo_act($1,'approve')`, [vo.id], 'cannot approve before it is priced');
+  await fails(U.foreman, `select vo_act($1,'price','',1000,2)`, [vo.id], 'QC (no vo_price, not requester) cannot price');
+  ok((await one(U.headman, `select vo_act($1,'price','ราคาตาม BOQ',48500,3) s`, [vo.id])).s === 'priced', 'requester prices it');
+  ok((await notes('vo', vo.id)).some(r => r.user_id === U.viewer && /48,500/.test(r.body)), 'approvers are told the price');
+  await fails(U.headman, `select vo_act($1,'approve')`, [vo.id], 'requester cannot approve');
+  await fails(U.foreman, `select vo_act($1,'approve')`, [vo.id], 'QC cannot approve');
+  await fails(U.pm, `select vo_act($1,'reject')`, [vo.id], 'reject needs a reason');
+  ok((await one(U.pm, `select vo_act($1,'approve','ตกลง') s`, [vo.id])).s === 'approved', 'PM (vo_approve) approves');
+  ok((await notes('vo_decision', vo.id)).some(r => r.user_id === U.headman), 'requester is told');
+  const vh = await rows(U.foreman, `select action, data from doc_events where doc_type='vo' and doc_id=$1 order by id`, [vo.id]);
+  ok(vh.map(e => e.action).join(',') === 'created,price,approve' && Number(vh[1].data.amount) === 48500, 'VO history with the price');
+  ok((await rows(U.outsider, `select id from variations`)).length === 0, 'outsiders see no VOs');
+  const own = (await one(U.pm, `insert into variations(project_id, title) values ('p1','ลดงานฝ้า') returning id`)).id;
+  await as(U.pm, () => q(`select vo_act($1,'price','',-12000,0)`, [own]));
+  await fails(U.pm, `select vo_act($1,'approve')`, [own], 'nobody approves their own VO');
+  ok((await one(U.viewer, `select vo_act($1,'approve') s`, [own])).s === 'approved', 'an omission (−) approved by another approver');
+  // claims, on project p16 (summary g1 + g2 value 100 at 100% + g3 value 300 at 50%)
+  await q(`insert into project_members(project_id, user_id, role) values ('p16',$1,'pm'),('p16',$2,'viewer'),('p16',$3,'foreman') on conflict do nothing`, [U.pm, U.foreman2, U.foreman]);
+  await q(`insert into member_roles(project_id, user_id, role_id) values ('p16',$1,'owner_rep') on conflict do nothing`, [U.foreman2]);
+  await q(`insert into plan_tasks(id, project_id, name, dur, position, weight, pct) values ('pcal_p16','p16','ปฏิทิน',0,-1,999,100) on conflict do nothing`);
+  await fails(U.foreman, `select claim_snapshot('p16', current_date)`, [], 'without pay_claim no claim');
+  const c1 = (await one(U.pm, `select claim_snapshot('p16', current_date - 30) c`)).c;
+  const l1 = await rows(U.pm, `select task_id, amount from pay_claim_lines where claim_id=$1 order by position`, [c1]);
+  const k1 = await one(U.pm, `select claim_no, gross, previous, status from pay_claims where id=$1`, [c1]);
+  ok(l1.map(l => l.task_id).join(',') === 'g2,g3' && Number(l1[0].amount) === 100 && Number(l1[1].amount) === 150, 'lines = value × % for work tasks only (no summary, no pcal row)');
+  ok(k1.claim_no === 1 && Number(k1.gross) === 250 && Number(k1.previous) === 0 && k1.status === 'draft', 'งวด 1 draft: gross 250');
+  ok((await one(U.pm, `select claim_snapshot('p16', current_date - 29) c`)).c === c1, 'snapshot again refreshes the same draft');
+  ok((await rows(U.foreman, `select id from pay_claims`)).length === 0, 'members without claim permissions do not see claims');
+  await as(U.pm, () => q(`update pay_claim_lines set pct=40 where claim_id=$1 and task_id='g3'`, [c1]));
+  ok(Number((await one(U.pm, `select gross from pay_claims where id=$1`, [c1])).gross) === 220, 'adjusting a line % in the draft recalculates the total');
+  ok((await one(U.pm, `select claim_act($1,'submit') s`, [c1])).s === 'submitted', 'PM submits');
+  ok((await rows(U.pm, `update pay_claim_lines set pct=100 where claim_id=$1 returning task_id`, [c1])).length === 0, 'submitted lines are frozen');
+  ok((await notes('claim', c1)).some(r => r.user_id === U.foreman2), 'certifier (owner_rep) is told');
+  await fails(U.pm, `select claim_snapshot('p16', current_date)`, [], 'no new claim while one waits for certification');
+  await fails(U.pm, `select claim_act($1,'certify')`, [c1], 'PM cannot certify');
+  ok((await one(U.foreman2, `select claim_act($1,'certify','หักงานไม่เรียบร้อย',200) s`, [c1])).s === 'certified', 'owner rep certifies a different amount');
+  await q(`update plan_tasks set pct=100 where id='g3'`);
+  await fails(U.pm, `select claim_snapshot('p16', current_date - 40)`, [], 'a period must end after the last certified one');
+  const c2 = (await one(U.pm, `select claim_snapshot('p16', current_date) c`)).c;
+  const k2 = await one(U.pm, `select claim_no, gross, previous from pay_claims where id=$1`, [c2]);
+  const g3 = await one(U.pm, `select pct, prev_pct from pay_claim_lines where claim_id=$1 and task_id='g3'`, [c2]);
+  ok(k2.claim_no === 2 && Number(k2.gross) === 400 && Number(k2.previous) === 200, 'งวด 2: gross 400, previous = certified 200 → this period 200');
+  ok(Number(g3.pct) === 100 && Number(g3.prev_pct) === 40, 'line keeps the % of the last certified claim');
+  await as(U.pm, () => q(`select claim_act($1,'submit')`, [c2]));
+  await fails(U.foreman2, `select claim_act($1,'return')`, [c2], 'returning needs a reason');
+  ok((await one(U.foreman2, `select claim_act($1,'return','แนบรูปถ่ายงาน') s`, [c2])).s === 'draft', 'certifier returns it to draft');
+  ok((await notes('claim_decision', c2)).some(r => r.user_id === U.pm && /ส่งคืน/.test(r.title)), 'PM is told it came back');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
