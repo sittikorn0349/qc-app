@@ -483,7 +483,8 @@
   function boot(){
     if(!$('.wrap')||!$('#status')){setTimeout(boot,50);return}
     build();
-    window.__qcHome={go:function(v){v==='form'?goForm():goHome()},view:function(){return view},picker:openPicker,settings:openSettings,backup:openBackup,importZip:openFile,dash:openDash,send:function(){click('#btn-send')}};
+    /* item 25: start a report with the form used last, skipping the picker (one tap) */
+    window.__qcHome={lastForm:function(){var id=ls(FORM_K);return FORMS.filter(function(f){return f.id===id})[0]||null},quick:function(){if(!ls(FORM_K))return false;run('newRecord');return true},go:function(v){v==='form'?goForm():goHome()},view:function(){return view},picker:openPicker,settings:openSettings,backup:openBackup,importZip:openFile,dash:openDash,send:function(){click('#btn-send')}};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

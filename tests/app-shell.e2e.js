@@ -62,6 +62,34 @@ const ONLINE = MODE !== 'offline';
   ok((await mainText()).includes('SH-1'), 'report card in the channel feed');
   ok(await until(() => [...document.querySelectorAll('.qa-aside .qa-post')].some(b => /เสา C-3/.test(b.textContent))), 'open item listed in the side panel');
 
+  console.log('\n[one tap to start a report with the last form (item 25)]');
+  await hash('#/'); await hash(ch2); await page.waitForTimeout(500);
+  ok(await S(() => { const b = document.querySelector('.zb-cta'); return b && b.getAttribute('data-quick') === 'qc-inspection' && /ตรวจงานก่อสร้าง/.test(b.textContent); }), 'zone button names the last form');
+  await page.click('.zb-cta'); await page.waitForTimeout(900);
+  ok(await S(() => !document.querySelector('#qh-sheet') && window.__qcHome.view() === 'form' && document.getElementById('m-docno').value !== 'SH-1'), 'one tap → a new report, no picker');
+  ok(await S(() => /ชั้น 2/.test(document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]').value || document.querySelector('#m-zone') && document.querySelector('#m-zone').textContent || '')), 'zone still prefilled');
+  await page.click('#qa-back-bar button'); await page.waitForTimeout(600);
+  await page.click('.zb-other'); await page.waitForTimeout(400);
+  ok(await S(() => !!document.querySelector('#qh-sheet button[data-form]')), '“ใช้แบบฟอร์มอื่น…” still opens the picker');
+  await S(() => document.querySelectorAll('#qh-sheet').forEach(n => n.remove()));
+  await hash('#/new'); await page.waitForTimeout(900);
+  ok(await S(() => window.__qcHome.view() === 'form'), 'home-screen shortcut #/new starts the last form');
+  await page.click('#qa-back-bar button'); await page.waitForTimeout(500);
+  await hash(ch2); await page.waitForTimeout(500);
+
+  console.log('\n[UX audit leftovers (item 26)]');
+  await hash('#/search'); await page.waitForTimeout(400);
+  ok(await S(() => !!document.querySelector('#qa-main .qa-hd .qa-help-btn')), 'help is one tap away in the page header');
+  await hash('#/tasks'); await page.waitForTimeout(400);
+  ok(await S(() => { const p = document.querySelector('#qa-main .qa-task .qa-pill'); return !p || (p.title && p.title.length > 10); }), 'status pills explain themselves (tooltip)');
+  await hash('#/help'); await page.waitForTimeout(400);
+  ok(await S(() => { const l = document.getElementById('qa-status-help'); return l && /รอตรวจซ้ำ/.test(l.textContent) && /ผู้แก้ปิดงานเองไม่ได้/.test(l.textContent); }), 'help explains every status in the same words');
+  await hash('#/me'); await page.waitForTimeout(300);
+  ok(await S(() => { const d = document.getElementById('qa-discover'); return d && d.querySelector('a[href="#/search"]') && d.querySelector('a[href="#/drawings"]'); }), '“ฟีเจอร์ที่อาจยังไม่รู้” links the hidden features');
+  await page.click('#qa-discover button'); await hash('#/'); await hash('#/me');
+  ok(await S(() => !document.getElementById('qa-discover')), 'and can be dismissed');
+  await hash(ch2); await page.waitForTimeout(400);
+
   console.log('\n[item thread: chat on one check item]');
   await page.locator('#qa-main .qa-it', { hasText: 'เสา C-3' }).first().click(); await page.waitForTimeout(600);
   ok(await S(() => location.hash.startsWith('#/t/')), 'item opens its thread');

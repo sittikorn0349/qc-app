@@ -144,6 +144,13 @@
    *       'closed' (rechecked ok) | open states ('late', 'recheck', 'fix'...) with open=true
    *  rule: only fix/bad items can be open; an open item closes only by a recheck = ok (the fixer cannot close it)
    *  pure (reads TODAY for 'late') */
+  /* item 26: what each status means and what happens next, the same words everywhere (pill tooltips + help page) */
+  var STATUS_HELP={late:['เลยกำหนด','เลยวันครบกำหนดแก้แล้ว · ผู้แก้ควรแก้และกด “แจ้งแก้แล้ว” · PM ได้รับแจ้งเมื่อเลยเกิน 3 วัน'],
+    asg:['ค้างแก้','มอบให้ผู้แก้แล้ว · รอแก้และถ่ายรูปหลังแก้'],fix:['ต้องแก้ไข','ยังไม่ได้มอบหมาย · PM / ผู้ตรวจ มอบให้ผู้แก้และตั้งวันครบกำหนด'],
+    bad:['ไม่ผ่าน','ผิดมาตรฐาน · ต้องมอบหมายแก้เหมือน “ต้องแก้ไข”'],re:['รอตรวจซ้ำ','ผู้แก้แจ้งว่าแก้แล้ว · ผู้ตรวจต้องตรวจซ้ำ (ผู้แก้ปิดงานเองไม่ได้)'],
+    again:['ตรวจซ้ำไม่ผ่าน','ตรวจซ้ำแล้วยังไม่ผ่าน · กลับไปแก้อีกรอบ'],closed:['ปิดงาน','ตรวจซ้ำผ่านแล้ว · จบ'],ok:['ผ่าน','ผ่านตั้งแต่ตรวจครั้งแรก'],
+    none:['ยังไม่ลงผล','ยังไม่ได้เลือก ผ่าน / ต้องแก้ / ไม่ผ่าน'],carried:['ตามต่อในฉบับใหม่','ย้ายไปติดตามในรายงานฉบับใหม่แล้ว']};
+  window.__qcStatusHelp=STATUS_HELP;
   function statusOf(it){
     var res=it.res||'';
     if(it.cto||it.st==='carried')return {k:'carried',label:'ตามต่อในฉบับใหม่',cls:'qa-p-mu',open:false};
@@ -474,6 +481,7 @@
     if(opts.navy)back.style.color='#fff';
     hd.append(back,el('div',{class:'qa-tt'},el('h2',null,title),sub?el('div',{class:'qa-sub'},sub):null));
     (opts.right||[]).forEach(function(r){if(r)hd.appendChild(r)});
+    if(route.name!=='help')hd.appendChild(el('a',{class:'qa-ib qa-help-btn',href:'#/help','aria-label':'ช่วยเหลือ',title:'ช่วยเหลือ · ความหมายสถานะ'},'?'));   /* item 26 */
     return hd;
   }
   function scroller(){var s=el('div',{class:'qa-scroll'});return s}
@@ -503,13 +511,16 @@
   }
   function chByZoneName(loc){loc=(loc||'').trim();if(!loc)return null;
     return (M.channels||[]).filter(function(c){return c.kind==='zone'&&!c.virtual&&(loc===c.name||loc.indexOf(c.name+' ')===0||loc.indexOf(c.name+'·')===0)})[0]||null}
-  function newReport(chId){
+  function newReport(chId,quick){
     stSet('report');
     var c=chId&&chById(chId);pendingZone=c&&c.kind==='zone'&&!c.virtual?c.name:null;backTo=location.hash||'#/';
     lastFormId=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();
     setBackLabel();
+    if(quick&&window.__qcHome&&window.__qcHome.quick&&window.__qcHome.quick())return;
     if(window.__qcHome&&window.__qcHome.picker)window.__qcHome.picker();
   }
+  /* the home-screen shortcut “รายงานใหม่” (manifest) lands here: the last form, straight away */
+  VIEWS['new']=function(){try{history.replaceState(null,'','#/')}catch(e){}route={name:'home',args:[]};VIEWS.home();setTimeout(function(){newReport(null,true)},0)};
   /* after a new report opens from a channel: its first location starts with the channel's zone */
   function fillZone(){
     if(!pendingZone&&!pendingTask&&!pendingReq)return;
@@ -562,6 +573,12 @@
     hd.appendChild(sl);mainEl.appendChild(hd);
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
     if(!(can('ins_assign')||can('mem_manage'))){var msb=MODX.myScoreBadge&&MODX.myScoreBadge();if(msb)pad.appendChild(msb)}
+    /* item 26: features people miss — one card, each a link, hidden once dismissed */
+    if(!lsJ('qa-discover-off',false)){var dz=el('div',{class:'qa-card',id:'qa-discover',style:'padding:12px 16px;display:flex;flex-direction:column;gap:6px'},el('b',null,'ฟีเจอร์ที่อาจยังไม่รู้'));
+      [['#/search','ค้นหา + ตัวกรองหลายแบบ → ส่งออก Excel เฉพาะที่เลือก'],['#/drawings','แผนผังจุดค้างบนแบบ (รวมทุกรายงาน)'],planOn()&&can('pl_edit')?['#/plan','นำเข้าแผนจาก MS Project / Excel (ปุ่ม “นำเข้า”)']:null,
+        (can('ins_assign')||can('mem_manage'))?['#/weekly','สรุปประจำสัปดาห์สำหรับผู้บริหาร']:null,can('mem_manage')?['#/members','เชิญด้วยลิงก์ / QR · ดูแอปแบบผู้รับเหมา']:null,['#/help','ความหมายสถานะและวิธีใช้ตามบทบาท']]
+        .forEach(function(x){if(x)dz.appendChild(el('a',{href:x[0],class:'qa-sm',style:'color:var(--qa-link,#2F5D9A)'},'→ '+x[1]))});
+      var hx=el('button',{type:'button',class:'qa-btn sm ghost',style:'align-self:flex-start'},'ซ่อนการ์ดนี้');hx.addEventListener('click',function(){lsSJ('qa-discover-off',true);dz.remove()});dz.appendChild(hx);pad.appendChild(dz)}
     pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?'ใบขอตรวจ (H/W) และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
       row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
       row(null,'doc','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง',function(){if(window.__qcForms)window.__qcForms.library()}),
