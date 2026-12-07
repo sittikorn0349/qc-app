@@ -55,7 +55,7 @@ const KNOBS = `(function(){var A=window.__qcOnlineApi,f=function(k){try{return s
   ok(await until(A.page, () => !document.querySelector('.item .thumb.upq') && window.__qcSync().pending === 0 && Object.values(window.__fake.S.insp).some(h => h.docno === 'QC-SET-1'), null, 12000), 'online again: uploaded, mark removed');
 
   console.log('\n[5.2 restart offline with no reachable session: opens from cache]');
-  await A.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 15000 }).catch(() => {});   /* offline reload needs the worker in control */
+  await A.page.waitForFunction(async () => !!(navigator.serviceWorker && navigator.serviceWorker.controller && window.caches && (await caches.match(location.pathname.replace(/[^/]*$/, '') + 'index.html'))), null, { timeout: 20000, polling: 300 }).catch(() => {});   /* offline reload needs the worker in control and the page cached */
   await A.S(() => sessionStorage.setItem('fk-netfail', '1'));
   await A.ctx.setOffline(true);
   await A.page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await A.page.waitForTimeout(1500);

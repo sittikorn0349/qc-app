@@ -88,6 +88,18 @@ const ONLINE = MODE !== 'offline';
   ok(await S(() => { const d = document.getElementById('qa-discover'); return d && d.querySelector('a[href="#/search"]') && d.querySelector('a[href="#/drawings"]'); }), '“ฟีเจอร์ที่อาจยังไม่รู้” links the hidden features');
   await page.click('#qa-discover button'); await hash('#/'); await hash('#/me');
   ok(await S(() => !document.getElementById('qa-discover')), 'and can be dismissed');
+  console.log('\n[delighters: greeting, my week, theme, sound off by default, friendly empty states]');
+  await hash('#/overview'); await page.waitForTimeout(400);
+  ok(await S(() => { const g = document.getElementById('qa-greet'); return g && /^สวัสดีตอน(เช้า|บ่าย|เย็น)/.test(g.textContent); }), 'greets with a short summary');
+  await hash('#/me'); await page.waitForTimeout(300);
+  ok(await S(() => { const w = document.getElementById('qa-myweek'); return !w || /ตรวจ \d+ จุด/.test(w.textContent); }), 'my own week in numbers (no comparison)');
+  ok(await S(() => !document.getElementById('qa-sound').checked), 'completion sound is off by default');
+  await page.click('#qa-theme'); await page.waitForTimeout(150);
+  ok(await S(() => document.getElementById('qa').classList.contains('th-dark') && document.documentElement.getAttribute('data-theme') === 'dark' && getComputedStyle(document.getElementById('qa')).getPropertyValue('--qa-bg').trim().toLowerCase() === '#161c24'), 'dark theme by choice, also on a phone-size screen');
+  for (let k = 0; k < 3; k++) await page.click('#qa-theme');
+  ok(await S(() => !document.getElementById('qa').classList.contains('th-dark') && /เริ่มต้น/.test(document.getElementById('qa-theme').textContent)), 'cycles back to the default');
+  await hash('#/tasks/re'); await page.waitForTimeout(300);
+  ok(await S(() => { const h = document.querySelector('#qa-main .qa-happy'); return !h || (/🎉|📋/.test(h.textContent)); }), 'empty lists are friendly, not blank');
   await hash(ch2); await page.waitForTimeout(400);
 
   console.log('\n[item thread: chat on one check item]');

@@ -87,6 +87,12 @@ button{font:inherit;cursor:pointer}
 .th-360{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.65);color:#fff;font-size:.68rem;font-weight:700;border-radius:6px;padding:1px 5px;pointer-events:none}
 .lb-orig{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);min-height:44px;border-radius:99px;border:0;padding:0 16px;background:rgba(255,255,255,.92);color:#111;font-weight:600}.lb-orig[hidden]{display:none}
 .th-mk{position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;font-size:.7rem;border-radius:6px;padding:0 4px;pointer-events:none}
+.qc-cele{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(.8);z-index:90;background:rgba(6,118,71,.95);color:#fff;border-radius:20px;padding:18px 26px;text-align:center;font-weight:700;animation:qcPop .35s ease-out forwards;transition:opacity .4s}
+.qc-cele-ic{font-size:44px;line-height:1}.qc-cele.out{opacity:0}@keyframes qcPop{to{transform:translate(-50%,-50%) scale(1)}}
+@media (prefers-reduced-motion:reduce){.qc-cele{animation:none;transform:translate(-50%,-50%)}}
+.qc-saved{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:85;background:rgba(16,24,40,.88);color:#fff;border-radius:99px;padding:8px 16px;font-size:.88rem;transition:opacity .5s;pointer-events:none}.qc-saved.out{opacity:0}
+.qc-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.qc-chips[hidden]{display:none}.qc-chip{min-height:36px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:99px;padding:0 12px;font-size:.85rem}
+.irow .rep{min-height:40px;border:1px dashed var(--line);background:transparent;color:var(--muted);border-radius:10px;padding:0 10px;font-size:.85rem}
 .signlock{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#f4f3ff;border:1px solid #d9d6fe;color:#3e1c96;font-size:.9rem}
 .signlock[hidden]{display:none}.signlock .sl-ic{font-size:1.1rem}.signlock>span:nth-child(2){flex:1 1 14rem}
 .signed .wrap .card:not(.rb) :is(input,textarea,select):not(.act *){background:#f4f3ff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #9e77ed;color:var(--fg);opacity:1}
@@ -1115,7 +1121,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     var id=state.id,rec=ser(true);
     writing=col.doc(id).set(rec).then(function(){
       lastErr=null;retried=false;lsSet(LAST,id);
-      var t=new Date();setStatus('บันทึกในเครื่องแล้ว '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'));
+      var t=new Date();setStatus('บันทึกในเครื่องแล้ว '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'));savedToast();
     }).catch(writeErr).then(function(){
       writing=null;
       if(dirty&&!lastErr){saveTimer=setTimeout(flush,200)}
@@ -1977,11 +1983,42 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     if(CSS&&CSS.supports&&CSS.supports('field-sizing','content'))return;
     ta.style.height='auto';ta.style.height=ta.scrollHeight+4+'px';
   }
+  /* delighters (7 Dec doc) ------------------------------------------------------------------------------------------ */
+  /* every check in the report passed: a short check-mark (and a soft tone only if turned on in settings, off by default) */
+  /* a soft “saved” note: reassures that nothing is lost, at most once every 30 s so it never nags */
+  var savedAt=0;
+  function savedToast(){if(viewing||Date.now()-savedAt<30000)return;savedAt=Date.now();var t=document.querySelector('.qc-saved');if(t)t.remove();
+    t=el('div',{class:'qc-saved',role:'status'},'✓ บันทึกอัตโนมัติแล้ว');document.body.appendChild(t);setTimeout(function(){t.classList.add('out')},1800);setTimeout(function(){t.remove()},2400)}
+  /* come back to the same place in a long report after an interruption (call, lost signal, app closed) */
+  var scrollMap=(function(){try{return JSON.parse(localStorage.getItem('qc-scroll')||'{}')||{}}catch(e){return {}}})(),scrollT=null,restoredFor='';
+  window.addEventListener('scroll',function(){if(!state||!state.id||document.body.classList.contains('qc-home-on'))return;clearTimeout(scrollT);scrollT=setTimeout(function(){
+    scrollMap[state.id]=Math.round(window.scrollY);var ks=Object.keys(scrollMap);if(ks.length>40)delete scrollMap[ks[0]];try{localStorage.setItem('qc-scroll',JSON.stringify(scrollMap))}catch(e){}},400)},{passive:true});
+  function restoreScroll(){if(!state||!state.id||restoredFor===state.id)return;restoredFor=state.id;var y=scrollMap[state.id];if(y>200)setTimeout(function(){window.scrollTo({top:y});setStatus('กลับมาที่ตำแหน่งเดิมที่ทำค้างไว้')},60)}
+  var celebratedFor='';
+  function maybeCelebrate(){
+    var its=state.items.filter(function(it){return !isBlankItem(it)});
+    if(its.length<2||!its.every(function(it){return it.res==='ok'||it.res==='na'})||celebratedFor===state.id)return;
+    celebratedFor=state.id;
+    var c=el('div',{class:'qc-cele',role:'status','aria-live':'polite'},el('div',{class:'qc-cele-ic'},'✓'),el('div',null,'ผ่านครบทุกรายการ'));document.body.appendChild(c);
+    setTimeout(function(){c.classList.add('out')},1300);setTimeout(function(){c.remove()},1800);
+    try{if(localStorage.getItem('qc-sound')==='on'){var A=new (window.AudioContext||window.webkitAudioContext)(),o=A.createOscillator(),g=A.createGain();o.frequency.value=880;g.gain.setValueAtTime(.08,A.currentTime);g.gain.exponentialRampToValueAtTime(.0001,A.currentTime+.35);o.connect(g);g.connect(A.destination);o.start();o.stop(A.currentTime+.36)}}catch(e){}
+  }
+  window.__qcCelebrate=maybeCelebrate;
+  /* notes typed often come back as one-tap chips (this device only) */
+  function noteHist(){try{return JSON.parse(localStorage.getItem('qc-note-hist')||'{}')||{}}catch(e){return {}}}
+  function noteRemember(v){v=String(v||'').trim();if(v.length<4||v.length>160)return;var h=noteHist();h[v]=(h[v]||0)+1;
+    var ks=Object.keys(h).sort(function(a,b){return h[b]-h[a]}).slice(0,40),o={};ks.forEach(function(k){o[k]=h[k]});try{localStorage.setItem('qc-note-hist',JSON.stringify(o))}catch(e){}}
+  function noteChips(ta,it,key){var h=noteHist(),ks=Object.keys(h).filter(function(k){return h[k]>=2}).sort(function(a,b){return h[b]-h[a]}).slice(0,5);if(!ks.length)return null;
+    var box=el('div',{class:'qc-chips',hidden:true});ks.forEach(function(k){var b=el('button',{type:'button',class:'qc-chip'},k.length>36?k.slice(0,34)+'…':k);
+      b.addEventListener('mousedown',function(e){e.preventDefault()});b.addEventListener('click',function(){ta.value=(ta.value.trim()?ta.value.trim()+' ':'')+k;it[key]=ta.value;autosize(ta);save();box.hidden=true});box.appendChild(b)});
+    ta.addEventListener('focus',function(){box.hidden=false});ta.addEventListener('blur',function(){setTimeout(function(){box.hidden=true},150);noteRemember(ta.value)});
+    return box}
   function textField(label,cls,key,it,ph){
     var ta=el('textarea',{rows:2,placeholder:ph,'aria-label':label});
     ta.value=it[key];
     ta.addEventListener('input',function(){it[key]=ta.value;autosize(ta);save()});
     var lab=el('label',{class:'f '+cls},el('span',{class:'lbl'},label),ta);
+    if(key==='note'){var nc=noteChips(ta,it,key);if(nc)lab.appendChild(nc)}
     if(key==='note'&&SR)lab.appendChild(micBtn(ta,label));
     return lab;
   }
@@ -2206,6 +2243,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
         it.res=it.res===r[0]?'':r[0];
         if(it.res==='fix'||it.res==='bad')it._exp=true;          /* needs a photo / note: open the details */
         save();var n=refreshRow(it);var nb=n&&n.querySelector('.irow .seg button[data-k="'+r[0]+'"]');if(nb)nb.focus();
+        if(it.res==='ok'&&was!=='ok')maybeCelebrate();
         if(FAST&&!was&&it.res==='ok')goNext(it);
         else if(FAST&&!was&&it.res&&n){var ta=n.querySelector('.note textarea');if(ta){ta.focus({preventScroll:true});n.scrollIntoView({block:'center',behavior:'smooth'})}}
       });
@@ -2234,6 +2272,14 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
     main.appendChild(el('div',{class:'f res'},el('span',{class:'lbl'},'ผลตรวจ'),seg,(it.res==='fix'||it.res==='bad')?sevPicker(it,i):null));
     main.appendChild(textField('หมายเหตุ','note','note',it,'สิ่งที่พบ และข้อแก้ไข'));
     main.appendChild(del);
+    var rep=el('button',{type:'button',class:'rep','aria-label':'ทำซ้ำรายการที่ '+(i+1)+' สำหรับจุดถัดไป',title:'ทำซ้ำ: รายการตรวจ หมวด และเกณฑ์เดิม สำหรับจุดถัดไป'},'↻ จุดถัดไป');
+    rep.addEventListener('click',function(){
+      var n=normItem({chk:it.chk,cat:it.cat,ref:it.ref,loc:String(it.loc||'').replace(/[^\s·]+$/,'').trim(),ms:it.ms?{v:'',u:it.ms.u,lo:it.ms.lo,hi:it.ms.hi,s:it.ms.s}:null});
+      var at=state.items.indexOf(it);state.items.splice(at+1,0,n);save();renderItems();
+      var r=document.querySelector('#items .item[data-id="'+n.id+'"] textarea[aria-label="ตำแหน่ง"]');if(r){r.focus();r.scrollIntoView({block:'center',behavior:'smooth'})}
+      setStatus('เพิ่มรายการเดิมสำหรับจุดถัดไปแล้ว · ใส่ตำแหน่ง');
+    });
+    main.appendChild(rep);
     (function(){var cc=main.querySelector('.chkcell');if(cc)cc.appendChild(measBox(it,i))})();
     /* compact rows: number + check + result; tap to show photos, location, note */
     var sumTxt=[it.loc,(it.before.length?it.before.length+' รูป':''),it.note?'มีหมายเหตุ':''].filter(Boolean).join(' · ');
@@ -2893,7 +2939,7 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   }
   $('#m-zone').addEventListener('change',function(){applyZone($('#m-zone').value)});
   $('#m-task').addEventListener('click',taskPicker);
-  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();renderLink();renderLock();metaFold()}
+  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();renderLink();renderLock();metaFold();restoreScroll()}
   /* on a phone the report header folds to one line once project, number and date are filled, so the checklist
      is on the first screen (review #4); tap the line to edit */
   var metaOpen={};

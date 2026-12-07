@@ -99,6 +99,26 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await page.waitForTimeout(1200);
   ok(await S(() => { const d = window.__qcDocs().find(x => x.data.meta.docno === 'M-001 Rev.1'); return d && d.data.items.some(i => i.ms && i.ms.v === '20' && i.ms.lo === '25' && /วสท\. 1008-38/.test(i.ms.s || '')); }), 'reference saved with the measurement');
 
+  console.log('\n[delighters in the report form]');
+  await S(() => window.__qcActions.newRecord()); await page.waitForTimeout(800);
+  const rws = page.locator('#items .item');
+  await rws.nth(0).locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-1'); await rws.nth(0).locator('textarea[aria-label="รายการตรวจ"]').fill('ระยะเหล็กปลอก');
+  await rws.nth(0).locator('button.rep').click(); await page.waitForTimeout(300);
+  ok(await S(() => { const its = [...document.querySelectorAll('#items .item')]; return its.length >= 2 && its[1].querySelector('textarea[aria-label="รายการตรวจ"]').value === 'ระยะเหล็กปลอก' && document.activeElement === its[1].querySelector('textarea[aria-label="ตำแหน่ง"]'); }), '“↻ จุดถัดไป” repeats the check and jumps to the location');
+  await rws.nth(1).locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-2');
+  await rws.nth(0).locator('.irow .seg button[data-k="ok"]').click(); await page.waitForTimeout(150);
+  ok(await S(() => !document.querySelector('.qc-cele')), 'no celebration while checks are left');
+  await rws.nth(1).locator('.irow .seg button[data-k="ok"]').click(); await page.waitForTimeout(200);
+  ok(await S(() => { const c = document.querySelector('.qc-cele'); return c && /ผ่านครบทุกรายการ/.test(c.textContent); }), 'every check passed → a short check-mark');
+  await page.waitForTimeout(1500);
+  ok(await S(() => !!document.querySelector('.qc-saved') || /บันทึกในเครื่องแล้ว/.test(document.getElementById('status').textContent)), 'soft “บันทึกอัตโนมัติแล้ว” reassurance');
+  for (const n of [0, 1]) { const ta = rws.nth(n).locator('textarea[aria-label="หมายเหตุ"]'); if (await ta.count()) { await ta.fill('ตรวจตามแบบ S-03 เรียบร้อย'); await ta.evaluate(t => t.blur()); } }
+  await S(() => { const h = JSON.parse(localStorage.getItem('qc-note-hist') || '{}'); h['ตรวจตามแบบ S-03 เรียบร้อย'] = Math.max(2, h['ตรวจตามแบบ S-03 เรียบร้อย'] || 0); localStorage.setItem('qc-note-hist', JSON.stringify(h)); });
+  await S(() => window.__qcActions.newRecord()); await page.waitForTimeout(800);
+  await page.locator('#items .item').nth(0).locator('.irow .seg button[data-k="fix"]').click(); await page.waitForTimeout(300);
+  await page.locator('#items .item').nth(0).locator('textarea[aria-label="หมายเหตุ"]').focus(); await page.waitForTimeout(150);
+  ok(await S(() => [...document.querySelectorAll('#items .item .qc-chip')].some(c => /ตรวจตามแบบ S-03/.test(c.textContent))), 'notes typed often come back as one-tap chips');
+
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await browser.close();

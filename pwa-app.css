@@ -11,7 +11,7 @@
   position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:var(--qa-bg);color:var(--qa-tx);
   font-family:'Noto Sans Thai','Sarabun',system-ui,sans-serif;font-size:16px;line-height:1.45}
 @media (min-width:900px){
-  #qa:not(.sun){--qa-bg:#161C24;--qa-card:#222B37;--qa-tx:#E8EDF3;--qa-mu:#9AA7B6;--qa-bd:#2F3B4C;
+  #qa:not(.sun):not(.th-light){--qa-bg:#161C24;--qa-card:#222B37;--qa-tx:#E8EDF3;--qa-mu:#9AA7B6;--qa-bd:#2F3B4C;
     --qa-red:#FF9C94;--qa-ora:#FFC870;--qa-blu:#9CCBFF;--qa-grn:#7FE3B5;--qa-pur:#C9B8FF;
     --qa-rail:#0B0F14;--qa-side:#151B23;--qa-aside:#1B222C;--qa-soft:#2A3442;--qa-hover:#253041;--qa-sel:#2A3442;--qa-ink:#C9D3DE;--qa-link:#9CCBFF;
     --qa-inbg:#11161D;--qa-inbd:#3A475A;--qa-on-bg:#E8EDF3;--qa-on-tx:#11161D;--qa-head:#1B222C;--qa-head-tx:#E8EDF3;--qa-head-mu:#9AA7B6;
@@ -489,3 +489,27 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 /* item 26: help button, status legend */
 .qa-help-btn{margin-left:auto;font-weight:700;font-size:18px;text-decoration:none;color:inherit;border:1px solid var(--qa-bd);border-radius:50%;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center}
 .qa-sh-row{display:flex;gap:8px;align-items:baseline;font-size:14px}.qa-sh-row .qa-pill{flex:none}
+
+/* delighters: dark theme by choice at any screen size (night pours, dim interiors); ตามระบบ uses the phone setting */
+  #qa.th-dark:not(.sun){--qa-bg:#161C24;--qa-card:#222B37;--qa-tx:#E8EDF3;--qa-mu:#9AA7B6;--qa-bd:#2F3B4C;
+    --qa-red:#FF9C94;--qa-ora:#FFC870;--qa-blu:#9CCBFF;--qa-grn:#7FE3B5;--qa-pur:#C9B8FF;
+    --qa-rail:#0B0F14;--qa-side:#151B23;--qa-aside:#1B222C;--qa-soft:#2A3442;--qa-hover:#253041;--qa-sel:#2A3442;--qa-ink:#C9D3DE;--qa-link:#9CCBFF;
+    --qa-inbg:#11161D;--qa-inbd:#3A475A;--qa-on-bg:#E8EDF3;--qa-on-tx:#11161D;--qa-head:#1B222C;--qa-head-tx:#E8EDF3;--qa-head-mu:#9AA7B6;
+    --qa-me:#253B57;--qa-me-bd:#34507A;--qa-day:#222B37;--qa-dis:#1F2733;--qa-sheet:#1B222C;--qa-chtx:#C9D3DE;--qa-chh:#6B7A8C;
+    --qa-p-ok:rgba(63,207,142,.16);--qa-p-fix:rgba(245,165,36,.16);--qa-p-bad:rgba(240,103,94,.18);--qa-p-re:rgba(90,169,255,.16);--qa-p-mu:#2A3442;--qa-p-pur:rgba(150,120,255,.18);
+    --qa-n-warn:rgba(245,165,36,.12);--qa-n-warn-bd:#6B5320;--qa-n-info:rgba(90,169,255,.10);--qa-n-info-bd:#2E4A6B;--qa-n-bad:rgba(240,103,94,.12);--qa-n-bad-bd:#7A3A35;--qa-n-ok:rgba(63,207,142,.10);--qa-n-ok-bd:#2E6B50;
+    color-scheme:dark}
+@media (prefers-color-scheme:dark){
+  #qa.th-auto:not(.sun){--qa-bg:#161C24;--qa-card:#222B37;--qa-tx:#E8EDF3;--qa-mu:#9AA7B6;--qa-bd:#2F3B4C;
+    --qa-red:#FF9C94;--qa-ora:#FFC870;--qa-blu:#9CCBFF;--qa-grn:#7FE3B5;--qa-pur:#C9B8FF;
+    --qa-rail:#0B0F14;--qa-side:#151B23;--qa-aside:#1B222C;--qa-soft:#2A3442;--qa-hover:#253041;--qa-sel:#2A3442;--qa-ink:#C9D3DE;--qa-link:#9CCBFF;
+    --qa-inbg:#11161D;--qa-inbd:#3A475A;--qa-on-bg:#E8EDF3;--qa-on-tx:#11161D;--qa-head:#1B222C;--qa-head-tx:#E8EDF3;--qa-head-mu:#9AA7B6;
+    --qa-me:#253B57;--qa-me-bd:#34507A;--qa-day:#222B37;--qa-dis:#1F2733;--qa-sheet:#1B222C;--qa-chtx:#C9D3DE;--qa-chh:#6B7A8C;
+    --qa-p-ok:rgba(63,207,142,.16);--qa-p-fix:rgba(245,165,36,.16);--qa-p-bad:rgba(240,103,94,.18);--qa-p-re:rgba(90,169,255,.16);--qa-p-mu:#2A3442;--qa-p-pur:rgba(150,120,255,.18);
+    --qa-n-warn:rgba(245,165,36,.12);--qa-n-warn-bd:#6B5320;--qa-n-info:rgba(90,169,255,.10);--qa-n-info-bd:#2E4A6B;--qa-n-bad:rgba(240,103,94,.12);--qa-n-bad-bd:#7A3A35;--qa-n-ok:rgba(63,207,142,.10);--qa-n-ok-bd:#2E6B50;
+    color-scheme:dark}
+}
+
+/* delighters: greeting, friendly empty state */
+.qa-greet{display:flex;flex-direction:column;gap:2px;padding:12px 14px;margin:8px 0;border-radius:12px;background:var(--qa-card);border:1px solid var(--qa-bd)}.qa-greet b{font-size:17px}.qa-greet span{font-size:14px;color:var(--qa-mu)}
+.qa-happy{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;color:var(--qa-mu);text-align:center}.qa-happy .ic{font-size:40px}

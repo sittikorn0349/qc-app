@@ -34,7 +34,7 @@ window.QAnotify=function(A){
     }
     var list=/** @type {any[]} */((TABS.filter(function(x){return x[0]===tab})[0]||[])[2]||[]);
     list.forEach(function(x){pad.appendChild(taskCard(x))});
-    if(!list.length)pad.appendChild(el('p',{class:'qa-empty'},{fix:'ไม่มีงานแก้ที่มอบให้คุณ',re:'ไม่มีรายการรอตรวจซ้ำ',mine:'ยังไม่ได้มอบงานแก้ให้ใคร',late:'ไม่มีงานเลยกำหนด',none:'ทุกรายการที่ต้องแก้มีผู้รับผิดชอบแล้ว'}[tab]||''));
+    if(!list.length){var em={fix:'ไม่มีงานแก้ที่มอบให้คุณ',re:'ไม่มีรายการรอตรวจซ้ำ',mine:'ยังไม่ได้มอบงานแก้ให้ใคร',late:'ไม่มีงานเลยกำหนด',none:'ทุกรายการที่ต้องแก้มีผู้รับผิดชอบแล้ว'}[tab]||'';pad.appendChild(el('div',{class:'qa-happy',role:'status'},el('span',{class:'ic','aria-hidden':'true'},/^ไม่มี/.test(em)?'🎉':'📋'),el('b',null,em),/^ไม่มี/.test(em)?el('span',null,'เรียบร้อยดี · ไม่มีอะไรค้างในหมวดนี้'):null))}
   };
 
   /* ---------- view: notifications (M19) ---------- */

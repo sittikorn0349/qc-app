@@ -439,7 +439,7 @@
     if(!navigator.onLine){status();return}
     if(authErr){status();return}            /* waiting for a new sign-in; local writes still go to the outbox */
     syncing=true;status();
-    uploadAll().then(pushAll).then(pull).then(applySigned).then(formSync).then(flushMsgs).then(function(){lastErr='';netOk()},function(e){
+    uploadAll().then(pushAll).then(pull).then(applySigned).then(formSync).then(flushMsgs).then(function(){lastErr='';lastOkAt=Date.now();netOk()},function(e){
       if(isAuth(e)){authErr=true;lastErr='';}
       else{lastErr=isNet(e)?'':(e&&(e.message||e.code))||'error';if(isNet(e))netFail()}
       try{console.warn('[qc-online] sync',e)}catch(x){}
@@ -1261,11 +1261,12 @@
 
   /* ---------- status (badge + floating pill) ---------- */
   var pill=null;
+  var lastOkAt=0;
   function syncState(){
     var n=outbox.size+uploads.size+(FS.ready===true?FS.pending:0);
     return {online:navigator.onLine,pending:n,syncing:syncing,error:lastErr,conflicts:conflicts,project:CUR,role:ROLE,
       setup:!!setupInfo(),auth:authErr,forms:{ready:FS.ready===true,pending:FS.pending,why:FS.why||(FS.ready===null?'ยังไม่ได้ตรวจกับเซิร์ฟเวอร์':'')},
-      state:!navigator.onLine?'offline':authErr?'auth':lastErr?'error':(n||syncing)?'pending':'ok'};
+      lastOk:lastOkAt,state:!navigator.onLine?'offline':authErr?'auth':lastErr?'error':(n||syncing)?'pending':'ok'};
   }
   window.__qcSync=syncState;
   window.__qcPendingUpload=function(id){return uploads.has(id)};
