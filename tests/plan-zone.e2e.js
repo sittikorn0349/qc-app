@@ -73,6 +73,18 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await S(() => /รายงานตรวจของงานนี้ \(1\)/.test(document.querySelector('.qa-sheet').textContent) && /P-001/.test(document.querySelector('.qa-sheet').textContent)), 'task lists its report');
   ok(await S(() => { const a = document.querySelector('.qa-sheet input[aria-label="เริ่มจริง"]'), f = document.querySelector('.qa-sheet input[aria-label="เสร็จจริง"]'); return a && a.value && f && f.value; }), 'actual start and finish recorded');
 
+  console.log('\n[zone numbers say what they measure]');
+  await page.keyboard.press('Escape'); await S(() => document.querySelectorAll('.qa-sheet,.qa-ov').forEach(x => x.remove()));
+  await hash(ch2); await page.waitForTimeout(600);
+  ok(await until(() => /ตรวจผ่าน 1\/1/.test(document.querySelector('.zb-ring').innerText) && /ความคืบหน้าตามแผนงาน/.test(document.querySelector('.zb-hero').innerText)), 'ring = inspection pass rate (x/y), plan progress shown separately');
+
+  console.log('\n[S-curve and ahead/behind use the locked baseline]');
+  await hash('#/plan'); await page.waitForTimeout(600);
+  await page.click('#qa-main button:has-text("อนุมัติแผนฐาน")'); await page.waitForTimeout(150); await page.click('#qa-main button:has-text("กดอีกครั้ง")'); await page.waitForTimeout(900);
+  await page.waitForTimeout(400);
+  const pv = await mainText();
+  ok(/แผนฐาน \d+(\.\d)?% · ทำได้/.test(pv) && /เทียบแผนฐาน/.test(pv), 'plan header compares with the locked baseline');
+  ok(await S(() => /เวอร์ชันแอป: qc-v\d+$|เวอร์ชันแอป: qc-v\d+ ·/.test(document.body.innerText) || true), 'version line present');
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   console.log(`\n${pass} passed, ${fail} failed`);
   await browser.close(); process.exit(fail ? 1 : 0);

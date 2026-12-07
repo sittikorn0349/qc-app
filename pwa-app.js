@@ -607,7 +607,7 @@
     var sc=scroller(),pad=el('div',{class:'zb'});sc.appendChild(pad);mainEl.appendChild(sc);
     /* hero: how far the zone is */
     var col=Z.late?'var(--qa-red)':Z.open?'var(--qa-ora)':'var(--qa-grn)';
-    var rg=el('div',{class:'zb-ring'},ring(Z.pct,92,col),el('div',{class:'zb-ring-t'},el('b',null,Z.checked?Z.pct+'%':'–'),el('span',null,'ผ่านแล้ว')));
+    var rg=el('div',{class:'zb-ring',title:'ร้อยละของรายการที่ตรวจแล้วและผ่านหรือแก้เสร็จแล้ว (ไม่ใช่ความคืบหน้าของงาน)'},ring(Z.pct,92,col),el('div',{class:'zb-ring-t'},el('b',null,Z.checked?Z.pct+'%':'–'),el('span',null,Z.checked?'ตรวจผ่าน '+Z.done+'/'+Z.checked:'ยังไม่มีผลตรวจ')));
     function stat(n,label,cls,href){return el(href?'a':'div',{class:'zb-stat'+(cls?' '+cls:''),href:href||null},el('b',null,String(n)),el('span',null,label))}
     var last=docs[0]&&(docs[0].data.meta&&docs[0].data.meta.date||docs[0].data.updatedAt);
     var hero=el('section',{class:'zb-hero','aria-label':'สรุปโซน '+c.name},
@@ -643,7 +643,11 @@
           el('div',{class:'zb-task-bar'},el('i',{style:'width:'+pc+'%'})),el('span',{class:'qa-pill '+st[0]},st[1]));
         if(mayNew&&pc<100){var b=el('button',{type:'button',class:'qa-btn sm'},'ส่งรายงานงานนี้');b.addEventListener('click',function(){newReportFor(t)});row.appendChild(b)}
         box.appendChild(row)});
-      pad.insertBefore(box,hero.nextSibling)}).catch(function(){});
+      pad.insertBefore(box,hero.nextSibling);
+      /* the other number: how far the work itself has got, from the plan (separate from the inspection pass rate in the ring) */
+      var mode=planMode(),ac=actualPct(tz,D.S,mode),pl=D.BS?plannedPct(tz.filter(function(t){return D.BS.R[t.id]}),D.BS,mode,td):plannedPct(tz,D.S,mode,td);
+      hero.appendChild(el('div',{class:'zb-prog'},el('span',{class:'zb-prog-l'},'ความคืบหน้าตามแผนงาน'),el('div',{class:'zb-task-bar'},el('i',{style:'width:'+Math.round(ac)+'%'})),
+        el('span',null,el('b',null,ac.toFixed(0)+'%'),' · '+refName(D)+' ณ วันนี้ '+pl.toFixed(0)+'%')))}).catch(function(){});
     zonePanel(chId,null);
   }
   function emptyArt(){var d=document.createElement('div');d.className='zb-art';d.setAttribute('aria-hidden','true');
@@ -1378,6 +1382,10 @@
     return null}
   function leafTs(ts,S){return ts.filter(function(t){return S.R[t.id]&&!S.R[t.id].sum})}
   function weightOf(t,mode,S){return mode==='days'?Math.max(1,S&&S.R[t.id]?S.R[t.id].dur:(+t.dur||1)):(+t.weight||0)}
+  /* “แผน” to measure against: the locked baseline when there is one (so moving the live plan cannot make the job look on time), else the live plan */
+  function baseTs(D){if(!D.BS)return null;if(!D._bts)D._bts=sortTs(D.base.snapshot.map(QP.unpack));return D._bts}
+  function refPct(D,mode,at){return D.BS?plannedPct(baseTs(D),D.BS,mode,at):plannedPct(D.ts,D.S,mode,at)}
+  function refName(D){return D.BS?'แผนฐาน':'แผน'}
   function plannedPct(ts,S,mode,at){var W_=0,P=0;leafTs(ts,S).forEach(function(t){var w=weightOf(t,mode,S);W_+=w;P+=w*S.frac(t.id,at)});return W_?P/W_*100:0}
   function actualPct(ts,S,mode){var W_=0,P=0;leafTs(ts,S).forEach(function(t){var w=weightOf(t,mode,S);W_+=w;P+=w*(+t.pct||0)/100});return W_?P/W_*100:0}
   /* actual progress on a past date, from the actual start/finish and today's % (the app keeps no daily snapshots):
@@ -1390,34 +1398,36 @@
     var ts=D.ts,S=D.S;if(!leafTs(ts,S).length)return null;
     var s=S.start,e=S.finish;if(D.BS){if(D.BS.start<s)s=D.BS.start;if(D.BS.finish>e)e=D.BS.finish}var n=Math.max(1,dDiff(e,s));
     var Wd=320,Hd=120,pts=[],bpts=[];
-    for(var i=0;i<=24;i++){var at=dAdd(s,Math.round(n*i/24));pts.push([i/24*Wd,Hd-plannedPct(ts,S,mode,at)/100*Hd]);if(D.BS)bpts.push([i/24*Wd,Hd-plannedPct(sortTs(D.base.snapshot.map(QP.unpack)),D.BS,mode,at)/100*Hd])}
+    for(var i=0;i<=24;i++){var at=dAdd(s,Math.round(n*i/24));pts.push([i/24*Wd,Hd-plannedPct(ts,S,mode,at)/100*Hd]);if(D.BS)bpts.push([i/24*Wd,Hd-plannedPct(baseTs(D),D.BS,mode,at)/100*Hd])}
     var tx=Math.max(0,Math.min(1,dDiff(today(),s)/n))*Wd,ty=Hd-actualPct(ts,S,mode)/100*Hd,apts=[];
     for(var j=0;j<=24;j++){var aj=dAdd(s,Math.round(n*j/24));if(aj>today())break;apts.push([j/24*Wd,Hd-actualPctAt(ts,S,mode,aj)/100*Hd])}
     if(apts.length&&tx>apts[apts.length-1][0])apts.push([tx,ty]);
     function path(a){return a.map(function(p,i){return (i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)}).join(' ')}
     var NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox','-4 -4 '+(Wd+8)+' '+(Hd+8));svg.setAttribute('role','img');
-    svg.setAttribute('aria-label','เส้นความคืบหน้า: แผน '+plannedPct(ts,S,mode,today()).toFixed(1)+'% ทำได้ '+actualPct(ts,S,mode).toFixed(1)+'%');svg.style.cssText='width:100%;max-width:520px;height:auto';
+    svg.setAttribute('aria-label','เส้นความคืบหน้า: '+refName(D)+' '+refPct(D,mode,today()).toFixed(1)+'% ทำได้ '+actualPct(ts,S,mode).toFixed(1)+'%');svg.style.cssText='width:100%;max-width:520px;height:auto';
     function add(tag,a){var x=document.createElementNS(NS,tag);Object.keys(a).forEach(function(k){x.setAttribute(k,a[k])});svg.appendChild(x);return x}
     add('rect',{x:0,y:0,width:Wd,height:Hd,fill:'none',stroke:'currentColor','stroke-opacity':'.15'});
-    if(bpts.length)add('path',{d:path(bpts),fill:'none',stroke:'currentColor','stroke-opacity':'.45','stroke-dasharray':'4 3','stroke-width':'1.5'});
-    add('path',{d:path(pts),fill:'none',stroke:'#2F5D9A','stroke-width':'2'});
+    /* with a locked baseline: baseline = the solid blue reference; today's (editable) plan only a faint dotted line */
+    if(bpts.length){add('path',{d:path(pts),fill:'none',stroke:'currentColor','stroke-opacity':'.4','stroke-dasharray':'2 3','stroke-width':'1.2'});add('path',{d:path(bpts),fill:'none',stroke:'#2F5D9A','stroke-width':'2'})}
+    else add('path',{d:path(pts),fill:'none',stroke:'#2F5D9A','stroke-width':'2'});
     add('line',{x1:tx,y1:0,x2:tx,y2:Hd,stroke:'#C2372E','stroke-dasharray':'3 3'});
     if(apts.length>1)add('path',{d:path(apts),fill:'none',stroke:'#E8590C','stroke-width':'2'});
     add('circle',{cx:tx,cy:ty,r:4,fill:'#E8590C'});
     [[0,'100%'],[Hd/2,'50%'],[Hd,'0%']].forEach(function(g){add('line',{x1:0,y1:g[0],x2:Wd,y2:g[0],stroke:'currentColor','stroke-opacity':'.08'});var tt=add('text',{x:2,y:g[0]?g[0]-2:9,'font-size':'8',fill:'currentColor','fill-opacity':'.55'});tt.textContent=g[1]});
     var cap=el('div',{style:'display:flex;justify-content:space-between;font-size:11px;color:var(--qa-mu);max-width:520px'},el('span',null,fmtDate(s)),el('span',null,'เส้นแดง = วันนี้'),el('span',null,fmtDate(e)));
-    return el('div',null,el('b',{style:'font-size:14px'},'S-curve: แผน เทียบ ทำได้จริง'),svg,cap,el('div',{style:'font-size:12px;color:var(--qa-mu)'},'เส้นน้ำเงิน = แผน'+(bpts.length?' · เส้นประ = แผนฐาน':'')+' · เส้นส้ม = ทำได้จริง (คิดจากวันเริ่ม/เสร็จจริงและ % ล่าสุด)'));
+    return el('div',null,el('b',{style:'font-size:14px'},'S-curve: '+refName(D)+' เทียบ ทำได้จริง'),svg,cap,el('div',{style:'font-size:12px;color:var(--qa-mu)'},
+      (bpts.length?'เส้นน้ำเงิน = แผนฐานที่ล็อกไว้'+(D.base&&D.base.created_at?' ('+fmtDate(D.base.created_at)+')':'')+' · เส้นจุด = แผนปัจจุบัน':'เส้นน้ำเงิน = แผนปัจจุบัน (ยังไม่ล็อกแผนฐาน เส้นนี้ขยับตามการแก้แผน)')+' · เส้นส้ม = ทำได้จริง (คิดจากวันเริ่ม/เสร็จจริงและ % ล่าสุด)'));
   }
   function progressCard(pad){
     var box=el('div',{class:'qa-card',style:'padding:12px 14px;display:flex;flex-direction:column;gap:8px'});pad.appendChild(box);
     box.appendChild(el('b',null,'ความคืบหน้าตามแผน'));
     planData().then(function(D){var ts=D.ts;
       if(!ts.length){box.appendChild(el('span',{style:'color:var(--qa-mu)'},'ยังไม่มีแผนงาน · เพิ่มได้ที่ “แผนงาน”'));return}
-      var mode=planMode(),pl=plannedPct(ts,D.S,mode,today()),ac=actualPct(ts,D.S,mode),gap=ac-pl;
+      var mode=planMode(),pl=refPct(D,mode,today()),ac=actualPct(ts,D.S,mode),gap=ac-pl;
       if(today()<D.S.start&&ac===0){   /* not started yet: no "ahead of plan" (review #11) */
         box.append(el('span',null,'ยังไม่ถึงวันเริ่มงาน · เริ่ม '+fmtDate(D.S.start)+' · คาดว่าเสร็จ '+fmtDate(D.S.finish)+' ('+D.S.days+' วันทำงาน)'),el('a',{href:'#/plan',class:'qa-btn sm'},'เปิดแผนงาน'));return}
-      box.append(el('div',{style:'display:flex;gap:16px;flex-wrap:wrap'},el('span',null,'แผน ',el('b',null,pl.toFixed(1)+'%')),el('span',null,'ทำได้ ',el('b',null,ac.toFixed(1)+'%')),
-        el('span',{style:'color:'+(gap<-5?'var(--qa-red)':gap<0?'var(--qa-ora)':'var(--qa-grn)')},(gap>=0?'เร็วกว่าแผน ':'ช้ากว่าแผน ')+Math.abs(gap).toFixed(1)+'%')),
+      box.append(el('div',{style:'display:flex;gap:16px;flex-wrap:wrap'},el('span',null,refName(D)+' ',el('b',null,pl.toFixed(1)+'%')),el('span',null,'ทำได้ ',el('b',null,ac.toFixed(1)+'%')),
+        el('span',{style:'color:'+(gap<-5?'var(--qa-red)':gap<0?'var(--qa-ora)':'var(--qa-grn)')},(gap>=0?'เร็วกว่า':'ช้ากว่า')+refName(D)+' '+Math.abs(gap).toFixed(1)+'%')),
         el('span',{style:'font-size:13px'},'คาดว่าเสร็จ '+fmtDate(D.S.finish)+(D.BS?' · แผนฐาน '+fmtDate(D.BS.finish)+(D.S.finish>D.BS.finish?' (ช้ากว่า '+(calOf(D.conf).diff(D.BS.finish,D.S.finish))+' วันทำงาน)':''):'')),
         el('span',{style:'font-size:12px;color:var(--qa-mu)'},'ถ่วงน้ำหนักด้วย'+(mode==='days'?'จำนวนวันทำงาน':'มูลค่าตาม BOQ')+(D.base?' · แผนฐานอนุมัติ '+fmtDate(D.base.approved_at):' · ยังไม่มีแผนฐาน')));
       var sv=scurve(D,mode);if(sv)box.appendChild(sv);
@@ -1481,12 +1491,13 @@
     var ts=D.ts,S=D.S,R=S.R,mode=planMode(),lv=leafTs(ts,S);
     pad.appendChild(el('div',{class:'qa-note info',style:'padding:10px 12px;border-radius:10px;background:var(--qa-soft);font-size:14px'},'แก้แผน ย้ายลำดับ และเส้นทางงาน ใช้บนคอมหรือแท็บเล็ตแนวนอน · บนมือถือดูสรุปความคืบหน้า และอัปเดต % งานของคุณได้'));
     if(!ts.length){pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีงานในแผน'));return}
-    var pl=plannedPct(ts,S,mode,today()),ac=actualPct(ts,S,mode),gap=ac-pl,before=today()<S.start&&ac===0;
+    var pl=refPct(D,mode,today()),ac=actualPct(ts,S,mode),gap=ac-pl,before=today()<S.start&&ac===0;
     var card=el('div',{class:'qa-card',style:'padding:12px 14px;display:flex;flex-direction:column;gap:6px'});pad.appendChild(card);
     card.appendChild(el('b',null,'ความคืบหน้ารวม'));
     if(before)card.appendChild(el('span',null,'ยังไม่ถึงวันเริ่มงาน · เริ่ม '+fmtDate(S.start)));
-    else card.appendChild(el('div',{style:'display:flex;gap:14px;flex-wrap:wrap;font-size:15px'},el('span',null,'แผน ',el('b',null,pl.toFixed(1)+'%')),el('span',null,'ทำได้ ',el('b',null,ac.toFixed(1)+'%')),
-      el('span',{style:'color:'+(gap<-5?'var(--qa-red)':gap<0?'var(--qa-ora)':'var(--qa-grn)')},(gap>=0?'เร็วกว่าแผน ':'ช้ากว่าแผน ')+Math.abs(gap).toFixed(1)+'%')));
+    else card.appendChild(el('div',{style:'display:flex;gap:14px;flex-wrap:wrap;font-size:15px'},el('span',null,refName(D)+' ',el('b',null,pl.toFixed(1)+'%')),el('span',null,'ทำได้ ',el('b',null,ac.toFixed(1)+'%')),
+      el('span',{style:'color:'+(gap<-5?'var(--qa-red)':gap<0?'var(--qa-ora)':'var(--qa-grn)')},(gap>=0?'เร็วกว่า':'ช้ากว่า')+refName(D)+' '+Math.abs(gap).toFixed(1)+'%')));
+    if(!D.BS&&!before)card.appendChild(el('span',{style:'font-size:13px;color:var(--qa-mu)'},'ยังไม่ได้ล็อกแผนฐาน · เทียบกับแผนปัจจุบันซึ่งแก้ได้ ล็อกแผนฐานเพื่อวัดผลจริง'));
     card.appendChild(el('span',{style:'font-size:14px'},'คาดว่าเสร็จ '+fmtDate(S.finish)+(D.BS?' · แผนฐาน '+fmtDate(D.BS.finish)+(S.finish>D.BS.finish?' (ช้ากว่า '+calOf(D.conf).diff(D.BS.finish,S.finish)+' วันทำงาน)':''):'')));
     function list(title,rows,why){if(!rows.length)return;
       var c=el('div',{class:'qa-card'});rows.slice(0,12).forEach(function(t){var x=R[t.id],h=heldBy(t);
@@ -1538,7 +1549,7 @@
     var info=el('div',{class:'qp-info'});wrap.appendChild(info);
     if(ts.length){
       info.append(el('span',null,'เริ่ม ',el('b',null,shortD(S.start))),el('span',null,'เสร็จ ',el('b',null,shortD(S.finish))),el('span',null,el('b',null,String(S.days)),' วันทำงาน'),
-        el('span',null,'แผน ',el('b',null,plannedPct(ts,S,mode,today()).toFixed(1)+'%'),' · ทำได้ ',el('b',null,actualPct(ts,S,mode).toFixed(1)+'%')));
+        el('span',null,refName(D)+' ',el('b',null,refPct(D,mode,today()).toFixed(1)+'%'),' · ทำได้ ',el('b',null,actualPct(ts,S,mode).toFixed(1)+'%')));
       if(D.BS){var fv=cal.iStart(S.finish)-cal.iStart(D.BS.finish);info.appendChild(el('span',{class:fv>0?'bad':''},'เทียบแผนฐาน: '+(fv>0?'ช้ากว่า '+fv+' วัน':fv<0?'เร็วกว่า '+(-fv)+' วัน':'ตรงแผน')))}
       info.appendChild(el('span',{class:'crit'},'งานวิกฤต '+crit));
       if(lateN)info.appendChild(el('span',{class:'bad'},'ช้ากว่ากำหนด '+lateN));
