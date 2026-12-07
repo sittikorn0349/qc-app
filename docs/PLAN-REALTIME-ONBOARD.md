@@ -12,3 +12,10 @@
 - [x] 3.4 Help by role (PM / วิศวกร QC / ผู้รับเหมา) — short pages in-app
 - [x] Tests, SW bump, beta mirror (qc-build), report
 - 1.5 and เฟส 4 = real-device / pilot tests by the user (not code)
+
+## รอบต่อไป (คำขอ 7 ธ.ค. 09:54)
+- [x] Publish beta v29 (beta suite, push)
+- [x] A. Beta installable as an app on phones / PCs / Mac: own manifest (name "QC (ทดสอบ)", scope /qc-app/beta/), install button + per-platform steps (Android, iPhone/iPad, Mac Safari, Chrome/Edge desktop)
+- [x] B1. Lint gate: ESLint (no-redeclare, no-func-assign, no-dupe-keys, no-undef with globals, no-shadow of functions) on all app files; fix findings; run in runall
+- [x] B2. (8 ของ 9 ไฟล์ผ่าน tsc · pwa-app.js ยังเหลือ) JSDoc + `tsc --checkJs --noEmit` file by file: start pwa-util.js, pwa-plan.js
+- [ ] C. Split pwa-app.js into modules (shared context object), one module at a time, full suite after each

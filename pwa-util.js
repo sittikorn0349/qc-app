@@ -81,7 +81,7 @@
       '.qc-ask-a{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.qc-ask-a button{min-height:48px;min-width:96px}'+
       '.qc-ask .btn.danger{background:var(--bad,#b42318);border-color:var(--bad,#b42318);color:#fff}'));}
     return new Promise(function(resolve){
-      var prev=document.activeElement;
+      var prev=/** @type {HTMLElement} */(document.activeElement);
       var okB=el('button',{type:'button',class:'btn '+(o.danger===false?'primary':'danger'),id:'qc-ask-ok'},o.ok||'ยืนยัน');
       var noB=el('button',{type:'button',class:'btn',id:'qc-ask-no'},o.cancel||'ยกเลิก');
       var box=el('div',{class:'qc-ask-b',role:'alertdialog','aria-modal':'true','aria-labelledby':'qc-ask-t','aria-describedby':'qc-ask-p'},
@@ -129,7 +129,7 @@
      instead of a button that silently does nothing (stability) */
   var lastNote=0;
   function logErr(msg,src){
-    try{var a=JSON.parse(localStorage.getItem('qa-errlog')||'[]');a.push({t:new Date().toISOString(),m:String(msg||'').slice(0,300),s:String(src||'').slice(0,200),v:(document.querySelector('meta[name=qc-ver]')||{}).content||''});localStorage.setItem('qa-errlog',JSON.stringify(a.slice(-30)))}catch(e){}
+    try{var a=JSON.parse(localStorage.getItem('qa-errlog')||'[]');a.push({t:new Date().toISOString(),m:String(msg||'').slice(0,300),s:String(src||'').slice(0,200),v:(/** @type {HTMLMetaElement} */(document.querySelector('meta[name=qc-ver]'))||{content:''}).content||''});localStorage.setItem('qa-errlog',JSON.stringify(a.slice(-30)))}catch(e){}
     if(Date.now()-lastNote<15000||!document.body)return;lastNote=Date.now();
     try{var n=document.createElement('div');n.setAttribute('role','status');n.className='qc-errnote';n.textContent='มีบางอย่างทำงานไม่สำเร็จ ลองอีกครั้ง · ถ้ายังเป็นอยู่ ส่ง “บันทึกปัญหา” ในหน้า ข้อมูลและสำรอง';
       document.body.appendChild(n);setTimeout(function(){n.remove()},6000)}catch(e){}

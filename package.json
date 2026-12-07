@@ -1,0 +1,16 @@
+{
+  "name": "qc-app",
+  "private": true,
+  "description": "Construction QC PWA — dev tooling only (the app itself has no build step)",
+  "scripts": {
+    "lint": "eslint -c eslint.config.mjs *.js index.html",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run lint && npm run typecheck"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.0",
+    "eslint-plugin-html": "^8.1.0",
+    "globals": "^16.0.0",
+    "typescript": "^5.7.0"
+  }
+}

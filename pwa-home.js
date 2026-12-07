@@ -221,7 +221,7 @@
     /* mirror status text; a document opened/created from the library list (opened from home) moves to the form */
     var NAVT={open:1,'new':1,dup:1,followup:1},navSeen=false;
     document.addEventListener('qc-action',function(e){
-      var d=(e&&e.detail)||{};
+      var d=(e&&/** @type {CustomEvent} */(e).detail)||{};
       if(d.type==='list-close'){setTimeout(function(){libFromHome=false},0);return}   /* open/new fire right after the list closes */
       if(view==='home'&&libFromHome&&NAVT[d.type]){libFromHome=false;navSeen=true;closeSheet();goForm();setMsg('')}
     });
@@ -454,7 +454,7 @@
     }
     persist.addEventListener('click',function(){try{navigator.storage.persist().then(renderStore,renderStore)}catch(e){}});
     (function(){   /* review 2.3: the page's own version (beta caches are named qc-beta-v…, so the old cache filter showed “-”) */
-      var mv=document.querySelector('meta[name="qc-ver"]'),mb=document.querySelector('meta[name="qc-build"]'),pg=mv?mv.content:'',bd=mb&&mb.content!=='dev'?mb.content:'';
+      var mv=/** @type {HTMLMetaElement} */(document.querySelector('meta[name="qc-ver"]')),mb=/** @type {HTMLMetaElement} */(document.querySelector('meta[name="qc-build"]')),pg=mv?mv.content:'',bd=mb&&mb.content!=='dev'?mb.content:'';
       function put(c){ver.textContent='เวอร์ชันแอป: '+(pg||c||'-')+(bd?' · '+bd:'')+(c&&pg&&c!==pg?' (ในเครื่อง '+c+' · ปิดแล้วเปิดใหม่เพื่ออัปเดต)':'')+(navigator.onLine?'':' · ออฟไลน์')}
       put('');try{caches.keys().then(function(k){put(k.filter(function(x){return /^qc-(beta-)?v\d/.test(x)}).sort().pop()||'')}).catch(function(){})}catch(e){}})();
     renderStore();

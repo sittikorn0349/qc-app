@@ -29,7 +29,7 @@
   /* ---------- server API (one place for every Supabase call; tests can swap it) ---------- */
   function makeApi(){
     var sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce',storageKey:'qc-online-auth'}});
-    function chk(r){if(r.error){var e=new Error(r.error.message||'error');e.code=r.error.code||r.error.statusCode||'error';throw e}return r.data}
+    function chk(r){if(r.error){var e=/** @type {any} */(new Error(r.error.message||'error'));e.code=r.error.code||r.error.statusCode||'error';throw e}return r.data}
     var IH='id,project_id,owner_id,docno,insp_date,site,work,weather,meta,sign,summary,remarks,rev,created_at,updated_at,deleted_at,folder_id,extra';
     var II='*';   /* every column: newer servers add defect / zone columns (007), older ones simply do not have them */
     function chunks(a,n){var o=[];for(var i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o}
@@ -500,7 +500,7 @@
     });
   }
   window.addEventListener('qc-form-deleted',function(e){
-    var id=e&&e.detail&&e.detail.id;if(!id||!UID)return;
+    var dt=e&&/** @type {CustomEvent} */(e).detail,id=dt&&dt.id;if(!id||!UID)return;
     var t=fsGet(TOMB(),{});t[id]=new Date().toISOString();lsSet(TOMB(),JSON.stringify(t));schedule(500);
   });
   window.addEventListener('qc-change',function(){if(UID&&CUR)formPending().then(function(n){if(n!==FS.pending){FS.pending=n;status();schedule(2000)}})});
@@ -571,7 +571,7 @@
             if(changed)ins.push(Object.assign({id:k,inspection_id:id},li));
             return;
           }
-          var ref=bi||si,p={};
+          var ref=bi||si,p=/** @type {any} */({});
           IF.forEach(function(f){if(!eq(li[f],ref[f]))p[f]=li[f]});
           if('rres' in p&&(li.rres==='ok'||li.rres==='bad')){
             var added=li.after.filter(function(x){return (ref.after||[]).indexOf(x)<0});
@@ -871,7 +871,7 @@
     var key='ra:'+id+':'+action,ob={type:'ra',id:id,action:action,note:note||'',photos:[],at:at||null};
     return queue(key,ob);
   }
-  function fmtAt(iso){var d=new Date(iso);if(isNaN(d))return '';function p(n){return (n<10?'0':'')+n}return d.getDate()+'/'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+' น.'}
+  function fmtAt(iso){var d=new Date(iso);if(isNaN(+d))return '';function p(n){return (n<10?'0':'')+n}return d.getDate()+'/'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+' น.'}
   function localInput(d){function p(n){return (n<10?'0':'')+n}return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
   var reqDraft={};
   function drawRequests(body,RL,v){
@@ -904,7 +904,7 @@
       if(open&&(meReq||meIns||ROLE==='pm')){
         var dt=el('input',{type:'datetime-local','aria-label':'เวลานัดใหม่ '+r.title,class:'qo-dt'});dt.value=localInput(new Date(r.scheduled_at));
         acts.appendChild(el('span',{class:'qo-move'},dt,el('button',{class:'btn',type:'button',onclick:function(){
-          var d=new Date(dt.value);if(isNaN(d)){dt.focus();return}requestAnswer(r.id,'reschedule','',d.toISOString());
+          var d=new Date(dt.value);if(isNaN(+d)){dt.focus();return}requestAnswer(r.id,'reschedule','',d.toISOString());
         }},'เลื่อนนัด')));
       }
       if(open&&(meReq||ROLE==='pm'))acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){QCU.ask({title:'ยกเลิกใบขอตรวจ',text:'“'+r.title+'” จะถูกยกเลิก และแจ้งผู้เกี่ยวข้อง',ok:'ยกเลิกใบขอตรวจ',cancel:'ไม่ยกเลิก'}).then(function(y){if(y)requestAnswer(r.id,'cancel')})}},'ยกเลิก'));
@@ -946,7 +946,7 @@
       err.textContent='';
       if(!title.value.trim()){title.focus();err.textContent='ระบุงานที่ขอตรวจ';return}
       if(!ins.value){ins.focus();err.textContent='เลือกผู้ตรวจ';return}
-      var d=new Date(at.value);if(isNaN(d)){at.focus();err.textContent='ระบุวันเวลานัด';return}
+      var d=new Date(at.value);if(isNaN(+d)){at.focus();err.textContent='ระบุวันเวลานัด';return}
       send.disabled=true;
       requestCreate({title:title.value.trim(),loc:loc.value.trim(),cat:cat.value,hold:hold.checked,next:next.value.trim(),note:note.value.trim(),
         inspector:ins.value,at:d.toISOString(),task:hold.checked&&tsel.value||null,doc:link.checked?(pre.doc||(canLink?curId:null)):null}).then(function(){
@@ -1474,7 +1474,7 @@
   var urlCache={},BLOBRE=/(?:^|\/)_blob\/([^\/?#]+)(?:[?#].*)?$/;
   var nativeFetch=window.fetch.bind(window);
   window.fetch=function(input,init){
-    var u=typeof input==='string'?input:(input&&input.url)||'',m=BLOBRE.exec(u);
+    var u=typeof input==='string'?input:(input&&/** @type {Request} */(input).url)||'',m=BLOBRE.exec(u);
     if(!m)return nativeFetch(input,init);
     return getBlob(decodeURIComponent(m[1])).then(function(b){
       return b?new Response(b,{status:200,headers:{'Content-Type':b.type||'image/jpeg'}}):new Response('',{status:404});
