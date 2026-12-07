@@ -539,5 +539,16 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
   await as(U.pm, () => q(`delete from plan_tasks where id=$1`, [tk]));
   ok((await one(null, `select task_id from inspection_requests where id=$1`, [rq2])).task_id === null, 'deleting the task keeps the request');
 }
+{ // 012: task details in real columns; old devices' {"$d":..} in preds is copied across; schema number
+  ok((await one(null, `select qc_schema() v`)).v === 12, 'qc_schema() says 12');
+  const r = await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position, preds) values ('p1','ผูกเหล็ก',3,0,5000,'[{"id":"x1","type":"FS","lag":0},{"$d":{"cat":"เหล็กเสริม","resp":"ช่างสม","qty":"12","unit":"ตัน","note":"ระวังระยะหุ้ม","auto":"insp"}}]') returning id, cat, resp, qty, unit, note, auto_mode, preds`);
+  ok(r.cat === 'เหล็กเสริม' && r.resp === 'ช่างสม' && Number(r.qty) === 12 && r.unit === 'ตัน' && r.note === 'ระวังระยะหุ้ม' && r.auto_mode === 'insp', 'old-style $d lands in the columns');
+  ok(Array.isArray(r.preds) ? r.preds.length === 1 && r.preds[0].id === 'x1' : JSON.parse(r.preds).length === 1, 'preds keeps only predecessors');
+  const r2 = await one(U.pm, `update plan_tasks set preds='[{"$d":{"qty":"ประมาณ 40","note":""}}]' where id=$1 returning qty, note`, [r.id]);
+  ok(r2.qty === null && r2.note === 'ปริมาณ: ประมาณ 40', 'a quantity that is not a number is kept in the note');
+  const r3 = await one(U.pm, `update plan_tasks set cat='คอนกรีต', preds='[]' where id=$1 returning cat`, [r.id]);
+  ok(r3.cat === 'คอนกรีต', 'new devices write the columns directly');
+  await as(U.pm, () => q(`delete from plan_tasks where id=$1`, [r.id]));
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

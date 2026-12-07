@@ -27,6 +27,9 @@
     "pwa-send.js",
     "pwa-app-plan.js",
     "pwa-app-admin.js",
+    "pwa-app-chat.js",
+    "pwa-app-zones.js",
+    "pwa-app-notify.js",
     "pwa-app.js"
   ]
 }

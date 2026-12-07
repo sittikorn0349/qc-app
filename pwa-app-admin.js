@@ -348,5 +348,5 @@ window.QAadmin=function(A){
     pad.appendChild(go_);
   };
 
-  return {tplPending:tplPending};
+  return {addPeople:addPeople,myHelpRole:myHelpRole,platform:platform,rolePicker:rolePicker,tplPending:tplPending,tplRows:tplRows,tplTasks:tplTasks};
 };

@@ -280,7 +280,10 @@
           sec.appendChild(r);
         });
         /* this form only records; items that failed go on to an inspection report for fixing and rechecking */
-        /* hand-off (decision B): only failed rows not sent before (review 10.1); first tap arms, second sends (10.2) */
+        /* hand-off (decision B): checklist rows marked with the "fail" option → a new inspection report to follow up.
+           in: rows v[i] with r === options[1] and no `sent` mark.  effect: marks those rows sent (timestamp), saves the
+           form, opens a report with one item per row (check text + note). first tap arms, second sends; nothing is
+           sent twice (review 10.1, 10.2) */
         var bad=(w.options||[])[1],armT=0,hand=btn('',function(){
           var pick=[];(w.items||[]).forEach(function(t,i){var rw=v[i]||{};if(rw.r===bad&&!rw.sent)pick.push({i:i,chk:t,note:rw.n||''})});
           if(!pick.length)return;var A=window.__qcActions;if(!A||!A.fromChecks){status('เปิดรายงานตรวจงานไม่ได้');return}

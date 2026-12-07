@@ -172,6 +172,17 @@ const ONLINE = MODE !== 'offline';
     ok(/คุยกับทีมในจุดตรวจ/.test(stc) && /ส่งรายงานตรวจฉบับแรก|ดูงานที่มอบให้คุณ/.test(stc), 'online card lists the role’s steps');
     await page.click('#qa-start button[aria-label="ซ่อนคำแนะนำเริ่มใช้งาน"]'); await hash('#/tasks'); await hash('#/');
     ok(await S(() => !document.getElementById('qa-start')), 'hidden stays hidden');
+    console.log('\n[012: task details in real columns]');
+    const d12 = await S(() => {
+      const X = window.__qcOnline._det;
+      const row = { id: 'tkd', name: 'ก', preds: [{ id: 'x', type: 'FS', lag: 0 }, { $d: { cat: 'เหล็กเสริม', qty: '12', unit: 'ตัน', auto: 'insp', note: 'n' } }] };
+      const c = X.toCols(row), c2 = X.toCols({ id: 't2', preds: [{ $d: { qty: 'ประมาณ 40' } }] });
+      const back = window.QCPlan.unpack(X.fromCols(c));
+      return { c, c2, back };
+    });
+    ok(d12.c.cat === 'เหล็กเสริม' && d12.c.qty === 12 && d12.c.unit === 'ตัน' && d12.c.auto_mode === 'insp' && d12.c.preds.length === 1 && d12.c.preds[0].id === 'x', 'write: details go to columns, preds keeps predecessors');
+    ok(d12.c2.qty === null && d12.c2.note === 'ปริมาณ: ประมาณ 40', 'write: a quantity that is not a number goes to the note');
+    ok(d12.back.det && d12.back.det.cat === 'เหล็กเสริม' && d12.back.det.qty === '12' && d12.back.det.auto === 'insp' && d12.back.preds.length === 1, 'read: columns come back as the same details');
     console.log('\n[hold point ↔ plan, both ways (011)]');
     await S(() => { const w = window.__fake.S.w; w.plan.tk1 = { id: 'tk1', project_id: 'p1', name: 'เทพื้นชั้น 5', dur: 2, lvl: 0, position: 10, pct: 0, preds: [], weight: 0 }; });
     await page.setViewportSize({ width: 1280, height: 900 });

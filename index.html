@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="qc-ver" content="qc-v41">
+<meta name="qc-ver" content="qc-v43">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1d5f7c"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -884,6 +884,10 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   /* review 11.2: optional measurement per item {v value, u unit, lo/hi spec}; verdict is computed, never stored */
   function normMs(m){if(!m||typeof m!=='object')return null;var o={v:String(m.v==null?'':m.v),u:String(m.u||''),lo:String(m.lo==null?'':m.lo),hi:String(m.hi==null?'':m.hi)};return (o.v||o.lo||o.hi||o.u)?o:null}
   function num(x){x=String(x==null?'':x).replace(/,/g,'').trim();return x===''||isNaN(+x)?null:+x}
+  /** Measured value vs spec → result.
+   *  in:  m = {v, u, lo, hi} (strings as typed; commas allowed; lo and/or hi may be empty) or null
+   *  out: 'ok' (v within lo..hi, bounds inclusive) | 'bad' (outside) | '' (no value, or no bound to compare with)
+   *  pure; the caller sets it.res from 'ok'/'bad' (the inspector can still override by hand) */
   function msVerdict(m){if(!m)return '';var v=num(m.v),lo=num(m.lo),hi=num(m.hi);if(v==null||(lo==null&&hi==null))return '';return ((lo==null||v>=lo)&&(hi==null||v<=hi))?'ok':'bad'}
   function msText(m){if(!m||!m.v)return '';var lo=m.lo,hi=m.hi,u=m.u?' '+m.u:'';
     return 'วัดได้ '+m.v+u+((lo||hi)?' (เกณฑ์ '+(lo&&hi?lo+'–'+hi:(lo?'≥ '+lo:'≤ '+hi))+u+')':'')}
@@ -3550,6 +3554,9 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
 <script src="./pwa-forms.js"></script>
 <link rel="stylesheet" href="./pwa-app.css">
 <script src="./pwa-plan.js"></script>
+<script src="./pwa-app-chat.js"></script>
+<script src="./pwa-app-zones.js"></script>
+<script src="./pwa-app-notify.js"></script>
 <script src="./pwa-app-plan.js"></script>
 <script src="./pwa-app-admin.js"></script>
 <script src="./pwa-app.js"></script>
