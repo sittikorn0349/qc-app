@@ -2,7 +2,7 @@
 
 1. Migration ไปพร้อมโค้ดเสมอ
    - [x] 009/010/011 รันบน production แล้ว (7 ธ.ค.)
-   - [x] migration 012 เขียนแล้ว+ทดสอบ DB แล้ว — **ยังไม่รันบน production (รออนุญาต)**
+   - [x] migration 012 รันบน production แล้ว (7 ธ.ค. 13:20) · qc_schema()=12 · ทดสอบบันทึก/อ่านรายละเอียดงานผ่านแอปจริงแล้ว
    - [x] scripts/deploy.sh: (1) เช็กว่า DB ตาม migration ล่าสุดหรือยัง (ผ่าน qc_schema ด้วย publishable key) (2) lint+tsc (3) ทดสอบ DB (PGlite) + e2e (4) mirror beta / push — หยุดทันทีถ้าข้อใดไม่ผ่าน · ไม่มีรหัสผ่าน DB ในสคริปต์
    - [x] frontend: อ่าน qc_schema() ครั้งเดียว ซ่อนฟีเจอร์ที่ backend ยังไม่รองรับ (011 ใช้ probe อยู่แล้ว)
 2. ฟิลด์ใน `preds`
