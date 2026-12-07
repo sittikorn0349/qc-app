@@ -904,5 +904,105 @@ if ((await one(null, `select qc_schema() v`)).v >= 22) { // 022: pour permits, c
   ok((await rows(U.foreman, `update daily_logs set notes='เพิ่มเติม' where id=$1 returning id`, [dl.id])).length === 1, 'reopened day can be edited');
   ok((await rows(U.outsider, `select id from daily_logs`)).length === 0, 'outsiders see no daily logs');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 23) { // 023: safety, transmittals, warranty via link
+  console.log('\n[023 safety + transmittals + warranty]');
+  await q(`update roles set perms = perms || array['sf_report'] where id='sub' and not ('sf_report' = any(perms))`);   // see 019 note
+  const crew2 = '00000000-0000-0000-0000-0000000000b8';   // headman role, scoped to firm บริษัท ข (017)
+  const notes = (kind, ref) => rows(null, `select user_id, title, body from notifications where kind=$1 and item_id=$2`, [kind, ref]);
+  const anon = async (sql, p) => { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role anon;`); try { return (await q(sql, p)).rows; } finally { await db.exec('reset role;'); } };
+  const anonFails = async (sql, p, msg) => { let e = null; try { await anon(sql, p); } catch (x) { e = x; } ok(!!e, msg + (e ? ' → ' + e.message.split('\n')[0] : ' (did NOT fail)')); };
+  // incidents
+  const i1 = await one(U.headman, `insert into safety_incidents(project_id, kind, occurred_at, location, description, status) values ('p1','near_miss', now(), 'ชั้น 6','ไม้แบบหล่นจากชั้น 6 ไม่โดนคน','closed') returning id, doc_no, status`);
+  ok(i1.status === 'open' && i1.doc_no === 'INC-0001', 'a worker reports a near miss (open, numbered)');
+  ok((await notes('incident', i1.id)).some(r => r.user_id === U.pm) && !(await notes('incident', i1.id)).some(r => /ด่วน/.test(r.title)), 'safety managers told; not urgent');
+  const i2 = (await one(crew2, `insert into safety_incidents(project_id, kind, severity, occurred_at, description, persons) values ('p1','injury','high', now(), 'ตะปูตำเท้า', '[{"name":"นาย ข","injury":"แผลที่เท้า"}]') returning id`)).id;
+  ok((await notes('incident', i2)).some(r => r.user_id === U.pm && /\[ด่วน\]/.test(r.title)), 'an injury reaches the PMs as urgent');
+  await fails(U.outsider, `insert into safety_incidents(project_id, occurred_at, description) values ('p1', now(), 'x')`, [], 'outsiders cannot report');
+  ok((await rows(crew2, `select id from safety_incidents`)).map(r => r.id).join() === i2, 'a firm-scoped worker sees only their firm’s incidents');
+  await fails(U.foreman, `select incident_act($1,'investigate')`, [i1.id], 'without sf_manage no investigation');
+  await fails(U.pm, `select incident_act($1,'close')`, [i1.id], 'cannot close without a corrective action');
+  await as(U.pm, () => q(`update safety_incidents set root_cause='ไม่มีแผงกันตก', corrective_action='ติดตั้งแผงกันตกขอบอาคารชั้น 6' where id=$1`, [i1.id]));
+  ok((await one(U.pm, `select incident_act($1,'close') s`, [i1.id])).s === 'closed', 'closed with a corrective action');
+  ok((await rows(U.headman, `update safety_incidents set description='x' where id=$1 returning id`, [i1.id])).length === 0, 'a closed incident is frozen');
+  // work permits
+  await fails(U.headman, `insert into work_permits(project_id, permit_type, location, valid_from, valid_to) values ('p1','height','x', now(), now() + interval '8 days')`, [], 'a permit lasts 7 days at most');
+  const wp = await one(U.headman, `insert into work_permits(project_id, permit_type, location, workers, valid_from, valid_to, status) values ('p1','height','ขอบอาคารชั้น 6','[{"name":"นาย ก"}]', now(), now() + interval '8 hours','approved') returning id, doc_no, status`);
+  ok(wp.status === 'requested' && wp.doc_no === 'PTW-0001', 'permit requested (cannot be created approved)');
+  ok((await notes('permit', wp.id)).some(r => r.user_id === U.pm && /ที่สูง/.test(r.title)), 'safety managers told');
+  await fails(U.headman, `select permit_act($1,'approve')`, [wp.id], 'the requester cannot approve');
+  ok((await one(U.pm, `select permit_act($1,'approve','ใช้ full body harness') s`, [wp.id])).s === 'approved', 'PM (sf_manage) approves');
+  ok((await notes('permit_decision', wp.id)).some(r => r.user_id === U.headman), 'requester told');
+  ok((await rows(U.foreman, `select id from active_work_permits('p1')`)).some(r => r.id === wp.id), 'listed as in force now');
+  const old = (await one(U.headman, `insert into work_permits(project_id, permit_type, location, valid_from, valid_to) values ('p1','hot_work','x', now() - interval '2 days', now() - interval '1 day') returning id`)).id;
+  await fails(U.pm, `select permit_act($1,'approve')`, [old], 'a permit whose period is over cannot be approved');
+  const own = (await one(U.pm, `insert into work_permits(project_id, permit_type, location, valid_from, valid_to) values ('p1','confined_space','บ่อพัก', now(), now() + interval '4 hours') returning id`)).id;
+  await fails(U.pm, `select permit_act($1,'approve')`, [own], 'nobody approves their own permit');
+  ok((await one(U.headman, `select permit_act($1,'close','เสร็จงาน') s`, [wp.id])).s === 'closed', 'requester closes the permit at the end of work');
+  // toolbox talks
+  const tb = await one(U.headman, `insert into toolbox_talks(project_id, topic, attendees) values ('p1','การใช้เข็มขัดนิรภัย','[{"name":"ก"},{"name":"ข"},{"name":"ค"}]') returning attendee_count`);
+  ok(tb.attendee_count === 3, 'toolbox talk with 3 attendees');
+  ok((await rows(U.outsider, `select id from toolbox_talks`)).length === 0, 'outsiders see no talks');
+  // equipment
+  await fails(U.headman, `insert into equipment(project_id, name) values ('p1','x')`, [], 'without sf_manage no equipment register');
+  const eq1 = (await one(U.pm, `insert into equipment(project_id, name, kind, reg_no, cert_expires) values ('p1','ทาวเวอร์เครน TC1','tower crane','TC-01', (now() at time zone 'Asia/Bangkok')::date + 10) returning id`)).id;
+  await as(U.pm, () => q(`insert into equipment(project_id, name, cert_expires) values ('p1','ลิฟต์ขนของ', (now() at time zone 'Asia/Bangkok')::date - 1), ('p1','รถขุด', (now() at time zone 'Asia/Bangkok')::date + 60)`));
+  ok((await one(null, `select queue_equipment_reminders() n`)).n >= 1, 'daily expiry job queues messages');
+  const ee = await rows(null, `select user_id, title, body from notifications where kind='equipment_expiry' and project_id='p1'`);
+  const pmMsg = ee.find(r => r.user_id === U.pm);
+  ok(pmMsg && /TC-01/.test(pmMsg.body) && /ลิฟต์ขนของ.*หมดแล้ว/.test(pmMsg.body) && !/รถขุด/.test(pmMsg.body) && /หมดอายุ/.test(pmMsg.title), 'PM gets one message: crane soon, hoist expired, excavator not yet');
+  ok((await one(null, `select queue_equipment_reminders() n`)).n === 0, 'each stage is told once');
+  await as(U.pm, () => q(`update equipment set cert_expires = cert_expires + 365 where id=$1`, [eq1]));
+  ok((await one(null, `select reminded_stage s from equipment where id=$1`, [eq1])).s === 0, 'a renewed certificate starts over');
+  // transmittals
+  await fails(U.headman, `insert into transmittals(project_id, subject) values ('p1','x')`, [], 'without tr_send no outgoing documents');
+  const tr = await one(U.foreman, `insert into transmittals(project_id, kind, subject, to_party, to_user, items, doc_no, status) values ('p1','transmittal','ส่งแบบ shop drawing ชุดที่ 3','ผู้รับเหมาช่วง',$1,'[{"title":"SD-301","rev":"B","copies":2}]','TR-9999','issued') returning id, doc_no, status`, [U.headman]);
+  ok(tr.doc_no === '' && tr.status === 'draft', 'a draft has no number yet');
+  ok((await one(U.foreman, `select transmittal_act($1,'issue') n`, [tr.id])).n === 'TR-0001', 'issued → TR-0001');
+  const lt = (await one(U.foreman, `insert into transmittals(project_id, kind, subject) values ('p1','letter_out','ขอขยายเวลา') returning id`)).id;
+  ok((await one(U.foreman, `select transmittal_act($1,'issue') n`, [lt])).n === 'LT-0001', 'letters have their own series');
+  const tr2 = (await one(U.pm, `insert into transmittals(project_id, subject) values ('p1','ส่งผลทดสอบคอนกรีต') returning id`)).id;
+  ok((await one(U.pm, `select transmittal_act($1,'issue') n`, [tr2])).n === 'TR-0002', 'next transmittal → TR-0002');
+  await fails(U.pm, `select transmittal_act($1,'issue')`, [tr2], 'cannot issue twice');
+  ok((await notes('transmittal', tr.id)).some(r => r.user_id === U.headman), 'the named recipient is told');
+  ok((await one(U.headman, `select transmittal_act($1,'acknowledge') n`, [tr.id])).n === 'TR-0001' && (await one(null, `select status from transmittals where id=$1`, [tr.id])).status === 'acknowledged', 'recipient acknowledges receipt');
+  await fails(U.pm, `select transmittal_act($1,'void')`, [tr2], 'voiding needs a reason');
+  await as(U.pm, () => q(`select transmittal_act($1,'void','ส่งผิดฉบับ')`, [tr2]));
+  ok((await one(null, `select doc_no, status from transmittals where id=$1`, [tr2])).doc_no === 'TR-0002', 'a void document keeps its number');
+  ok((await one(null, `select last_no from doc_counters where project_id='p1' and series='TR'`)).last_no === 2, 'counter row: TR at 2 (one locked upsert per number)');
+  // warranty
+  await fails(U.foreman, `insert into warranty_links(project_id, unit_label) values ('p1','บ้านเลขที่ 9')`, [], 'without wt_manage no warranty links');
+  const wt = (await one(U.pm, `insert into warranty_links(project_id, unit_label, owner_hint) values ('p1','บ้านเลขที่ 99/1','คุณสมชาย') returning token`)).token;
+  ok(/^[0-9a-f]{64}$/.test(wt), 'PM makes a link for one unit');
+  const wi = (await anon(`select * from warranty_info($1)`, [wt]))[0];
+  ok(wi && wi.valid === true && wi.unit === 'บ้านเลขที่ 99/1' && wi.reports.length === 0, 'owner opens the page without an account');
+  await anonFails(`select * from warranty_links`, [], 'the link table is not readable anonymously');
+  await anonFails(`select * from warranty_defects`, [], 'nor the reports');
+  await anonFails(`insert into warranty_defects(project_id, description) values ('p1','x')`, [], 'nor writable directly');
+  await anonFails(`select report_warranty_defect($1,'สมชาย','081','ห้องน้ำ','', '{}')`, [wt], 'a description is required');
+  await anonFails(`select report_warranty_defect($1,'สมชาย','081','ห้องน้ำ','รั่ว', array['javascript:alert(1)'])`, [wt], 'only image data accepted as photos');
+  await anonFails(`select report_warranty_defect('nope','สมชาย','081','ห้องน้ำ','รั่ว')`, [], 'an unknown token is refused');
+  const no1 = (await anon(`select report_warranty_defect($1,'สมชาย','081-234-5678','ห้องน้ำชั้น 2','ฝ้าห้องน้ำมีน้ำซึม', array['data:image/jpeg;base64,/9j/4AAQ']) n`, [wt]))[0].n;
+  ok(no1 === 'WTY-0001', 'owner reports → WTY-0001');
+  const wd = (await one(null, `select id from warranty_defects where doc_no='WTY-0001' and project_id='p1'`)).id;
+  ok((await notes('warranty', wd)).some(r => r.user_id === U.pm && /99\/1/.test(r.title)), 'warranty managers told');
+  const wi2 = (await anon(`select reports from warranty_info($1)`, [wt]))[0].reports;
+  ok(wi2.length === 1 && wi2[0].status === 'new' && !('reporter_phone' in wi2[0]) && !('assignee_id' in wi2[0]), 'owner sees status of their own report, no internal fields');
+  await fails(U.headman, `select warranty_act($1,'close')`, [wd], 'without wt_manage no handling');
+  await as(U.pm, () => q(`select warranty_act($1,'assign','รับเรื่องแล้ว จะเข้าตรวจ',$2)`, [wd, U.headman]));
+  ok((await notes('warranty', wd)).some(r => r.user_id === U.headman), 'assignee told');
+  await as(U.pm, () => q(`select warranty_act($1,'schedule','นัดเข้าซ่อม',null,current_date + 2)`, [wd]));
+  ok((await one(U.headman, `select warranty_act($1,'fixed','เปลี่ยนท่อน้ำทิ้ง') s`, [wd])).s === 'fixed', 'the assignee marks it fixed');
+  await fails(U.headman, `select warranty_act($1,'close')`, [wd], 'but cannot close it');
+  await as(U.pm, () => q(`select warranty_act($1,'close','ซ่อมเรียบร้อย เจ้าของบ้านรับทราบ')`, [wd]));
+  const wi3 = (await anon(`select reports from warranty_info($1)`, [wt]))[0].reports[0];
+  ok(wi3.status === 'closed' && /เรียบร้อย/.test(wi3.reply), 'owner sees it closed with the reply');
+  for (let k = 0; k < 9; k++) await anon(`select report_warranty_defect($1,'สมชาย','','','เรื่อง ' || $2)`, [wt, String(k)]);
+  await anonFails(`select report_warranty_defect($1,'สมชาย','','','อีกเรื่อง')`, [wt], 'more than 10 reports a day from one link refused');
+  ok((await rows(U.outsider, `select id from warranty_defects`)).length === 0, 'outsiders see no warranty reports');
+  await as(U.pm, () => q(`update warranty_links set revoked_at=now() where token=$1`, [wt]));
+  ok((await anon(`select valid from warranty_info($1)`, [wt]))[0].valid === false, 'a revoked link shows as not valid');
+  await anonFails(`select report_warranty_defect($1,'สมชาย','','','x')`, [wt], 'and takes no reports');
+  ok((await one(U.foreman, `select count(*)::int n from doc_events where doc_type in ('incident','permit','transmittal','warranty')`)).n >= 10, 'history kept for safety, documents and warranty');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
