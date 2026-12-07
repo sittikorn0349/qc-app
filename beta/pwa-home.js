@@ -300,15 +300,15 @@
       F.builtins.forEach(function(f){var b=big('plus',f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);nodes.push(b)});
       var cs=F.customs();
       nodes.push(grp('แบบฟอร์มที่สร้างเอง'));
-      if(!cs.length)nodes.push(el('div',{class:'qh-kv'},'ยังไม่มี · สร้างจากวิเจ็ตสำเร็จรูป แล้วออกเป็น PDF ได้เหมือนแบบฟอร์มหลัก'));
+      if(!cs.length)nodes.push(el('div',{class:'qh-kv'},mayBuild()?'ยังไม่มี · สร้างจากวิเจ็ตสำเร็จรูป แล้วออกเป็น PDF ได้เหมือนแบบฟอร์มหลัก':'ยังไม่มี · ผู้ดูแลโครงการสร้างให้ได้'));
       cs.forEach(function(f){
         var b=big('plus',f.name,(f.sub||'')+' · '+f.widgets.length+' ส่วน',function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);b.style.flex='1';
-        var ed=el('button',{type:'button',class:'btn','aria-label':'แก้แบบฟอร์ม '+f.name},'แก้');ed.addEventListener('click',function(){closeSheet();F.builder(f.id)});
+        var ed=mayBuild()?el('button',{type:'button',class:'btn','aria-label':'แก้แบบฟอร์ม '+f.name},'แก้'):null;if(ed)ed.addEventListener('click',function(){closeSheet();F.builder(f.id)});
         nodes.push(el('div',{style:'display:flex;gap:8px;align-items:stretch'},b,ed));
       });
-      var mk=el('button',{type:'button',class:'btn primary',id:'qh-build'},'+ สร้างแบบฟอร์มเอง');
+      if(mayBuild()){var mk=el('button',{type:'button',class:'btn primary',id:'qh-build'},'+ สร้างแบบฟอร์มเอง');
       mk.addEventListener('click',function(){closeSheet();F.builder(null)});
-      nodes.push(mk);
+      nodes.push(mk)}
     }
     openSheet(opts.formsFirst?'รายงานแบบอื่น · เลือกแบบฟอร์ม':'สร้างรายงาน · เลือกแบบฟอร์ม',nodes);
     var first=sheet&&sheet.querySelector('.qh-big');if(first)first.focus();
@@ -318,6 +318,8 @@
   /* review (PLAN-MODAL-BACK): an open sheet has its own history step, so the phone's back button closes it */
   var sheetPushed=false,popWait=false,afterPop=null;
   function dropSheet(){if(sheet){sheet.remove();sheet=null}}
+  /* review 3.1: building/editing forms only for people who run the project (offline: the phone's owner) */
+  function mayBuild(){var A=window.__qcApp;return !A||!A.buildOn||A.buildOn()}
   function openSheet(title,nodes){
     dropSheet();
     if(!sheetPushed&&!popWait){try{history.pushState(Object.assign({},history.state||{},{qcSheet:1}),'');sheetPushed=true}catch(e){}}
