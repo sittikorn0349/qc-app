@@ -854,6 +854,12 @@
   }
   /* 011: a hold-point request can name the plan task it unlocks. Older servers: the column is not there, the form hides the choice */
   var REQTASK=null,LIVE=[],rtLast='';
+  /* live 1.5 test (7 Dec): the app asked for live chat updates before the project was known, so it listened to no project at all
+     (messages from others showed only on the 15 s re-read). Listeners are now kept here and (re)attached whenever the
+     project is set; one live channel per project for all of them. */
+  var wsSubs=[],wsStop=null,wsFor=null;
+  function wsResub(){if(wsStop&&wsFor===CUR)return;if(wsStop){try{wsStop()}catch(e){}wsStop=null}wsFor=null;
+    if(!WS||wsNo||!CUR||!wsSubs.length)return;wsFor=CUR;wsStop=WS.subscribe(CUR,function(p){wsSubs.forEach(function(f){try{f(p)}catch(e){}})})}
   window.addEventListener('online',function(){try{schedule(0);sendNow()}catch(e){}});
   /* 1.4: one connection state for the app: offline / live updates down / connecting / live */
   function rtState(){if(!navigator.onLine)return 'offline';if(!LIVE.length)return 'live';var a=LIVE.map(function(h){return h.state()});
@@ -1383,6 +1389,7 @@
     setTimeout(dueCheck,4000);
     setTimeout(function(){if(authErr||!navigator.onLine)return;reqTask().then(function(v){if(v)notify()}).catch(function(){})},1500);   /* does the server link requests to plan tasks (011)? */
     try{stopRealtime=api.subscribe(CUR,function(){schedule(1500)})}catch(e){}
+    try{wsResub()}catch(e){}
     schedule(0);
   }
   var ready=whenBody().then(function(){
@@ -1604,7 +1611,7 @@
     share:function(docId,blob,days){var path=UID+'/'+docId+'-'+Date.now()+'.pdf';
       return WS.share(path,blob,days,{project_id:CUR,doc_id:docId,path:path,expires_at:new Date(Date.now()+days*864e5).toISOString()})},
     photoUrl:function(id){return window.__qcUrl?window.__qcUrl(id):null},
-    subscribe:function(cb){return WS&&!wsNo?WS.subscribe(CUR,cb):function(){}},
+    subscribe:function(cb){wsSubs.push(cb);wsResub();return function(){wsSubs=wsSubs.filter(function(x){return x!==cb});wsResub()}},
     nameOf:nameOf,
     members:function(){return MEMBERS.slice()},
     /* the person who creates a project becomes its PM — without this the project was made but nobody could see it */

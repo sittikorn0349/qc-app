@@ -205,6 +205,10 @@ const ONLINE = MODE !== 'offline';
     await S(() => { const w = window.__fake.S.w; w.msgs.push({ id: 98, client_id: 'x0', project_id: 'p1', channel_id: 'ch_room', author: window.__fake.OTHER, body: 'รับทราบครับ', created_at: new Date(Date.now() + 3000).toISOString() }); window.__fake.fire && window.__fake.fire(); });
     ok(await until(() => /รับทราบครับ/.test(document.querySelector('#qa-main').textContent), null, 8000) && await S(() => document.activeElement && document.activeElement.value === 'กำลังพิมพ์'), 'a teammate’s message appears while typing, text kept');
     await page.fill('#qa-main textarea', '');
+    /* live test 1.5 (7 Dec): chat listened to no project, so others' messages waited for the 15 s re-read */
+    ok(await S(() => (window.__wsSubP || []).indexOf('p1') >= 0 && (window.__wsSubP || []).indexOf(null) < 0), 'live chat listens to the open project');
+    await S(() => { document.activeElement && document.activeElement.blur(); const w = window.__fake.S.w; w.msgs.push({ id: 97, client_id: 'x9', project_id: 'p1', channel_id: 'ch_room', author: window.__fake.OTHER, body: 'ข้อความสดจากอีกเครื่อง', created_at: new Date(Date.now() + 5000).toISOString() }); window.__fake.fire(); });
+    ok(await until(() => /ข้อความสดจากอีกเครื่อง/.test(document.querySelector('#qa-main').innerText), null, 3000), 'a teammate’s message shows within 3 s (no reload)');
     /* review 1.3: a message stuck on “รอส่ง” gets a send-again button after 5 s */
     await S(() => { window.__fakeHang = 99; });
     await page.fill('#qa-main textarea', 'ค้างส่ง'); await page.keyboard.press('Enter');

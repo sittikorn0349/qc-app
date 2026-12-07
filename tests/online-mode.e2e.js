@@ -140,7 +140,7 @@ const FAKE = `
           x.state=st;x.blocker=st==='blocked'?why:'';if(pct!=null&&task)task.pct=pct;return Promise.resolve('ok')},
         setProject:function(){return Promise.resolve(null)},
         share:function(path,blob,days,row){S.blobs['share/'+path]=blob;return Promise.resolve('https://example.test/s/'+encodeURIComponent(path)+'?d='+days)},
-        subscribe:function(p,cb){S.rt.push(cb);return function(){}}
+        subscribe:function(p,cb){S.rt.push(cb);(window.__wsSubP=window.__wsSubP||[]).push(p);return function(){}}
       };
     })()
   };
