@@ -37,7 +37,7 @@ window.QAadmin=function(A){
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     pad.appendChild(el('div',{class:'qa-note info'},'รายการประกอบแบบของโครงการเป็นเอกสารตามสัญญา จึงมาก่อน · ถ้าไม่ได้ระบุไว้ ใช้ มยผ. สำหรับงานโครงสร้างและสถาปัตย์ และ วสท. สำหรับงานไฟฟ้าและระบบ'));
     var box=el('div',{class:'qa-card'});pad.appendChild(box);
-    function draw(){box.textContent='';list.forEach(function(s,i){var up=el('button',{type:'button',class:'qa-ib','aria-label':'เลื่อน '+s+' ขึ้น',disabled:i===0?true:null},'↑');
+    function draw(){box.textContent='';list.forEach(function(s,i){var up=el('button',{type:'button',class:'qa-ib','aria-label':'เลื่อน '+s+' ขึ้น',disabled:i===0?true:null},QCU.ic('arrow-up',16));
       up.addEventListener('click',function(){var t=list[i-1];list[i-1]=list[i];list[i]=t;draw()});box.appendChild(el('div',{class:'qa-row',style:'cursor:default'},el('b',{style:'width:24px'},String(i+1)),el('span',{class:'qa-rt'},el('b',null,s)),up))})}
     draw();
     var editable=!A.ONLINE||co.is_admin;
@@ -466,7 +466,7 @@ window.QAadmin=function(A){
     var tplHelp=el('span',{style:'font-size:13px;color:var(--qa-mu)'});function tplNote(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];tplHelp.textContent=t.note}
     tpl.addEventListener('change',function(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];if(t.floors!=null){floors.value=t.floors;base.checked=t.base;roof.checked=t.roof}tplNote();draw()});tplNote();
     function zones(){var z=[];if(base.checked)z.push('ฐานราก');for(var i=1;i<=Math.min(80,+floors.value||0);i++)z.push('ชั้น '+i);if(roof.checked)z.push('หลังคา');return z}
-    function draw(){prev.textContent='';zones().forEach(function(z){prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'#'+z))});prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'! ประกาศ'))}
+    function draw(){prev.textContent='';zones().forEach(function(z){prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},z))});prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'ประกาศ'))}
     [floors,base,roof].forEach(function(i){i.addEventListener('input',draw);i.addEventListener('change',draw)});draw();
     pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('label',{class:'qa-field'},el('span',null,'ชื่อโครงการ'),name),el('label',{class:'qa-field'},el('span',null,'สถานที่'),site),
       el('label',{class:'qa-field'},el('span',null,'จำนวนชั้น'),floors),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},base,txt('มีฐานราก')),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},roof,txt('มีหลังคา')),

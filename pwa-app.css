@@ -196,6 +196,9 @@
 /* form view back bar */
 #qa-back-bar{position:sticky;top:0;z-index:30;display:none;align-items:center;gap:8px;padding:6px 10px;background:#0B1F3A;color:#fff;font-family:'Noto Sans Thai',system-ui,sans-serif}
 body.qa-on:not(.qc-home-on) #qa-back-bar{display:flex}
+/* I1: the report's own bar (ส่งเอกสาร, ⋯) sticks just below this bar, not under it */
+body.qa-on:not(.qc-home-on) #qc-formbar{top:52px}
+#qa-back-bar{min-height:52px;box-sizing:border-box}
 #qa-back-bar button{min-height:40px;padding:0 12px;border-radius:6px;border:1px solid #4E6A92;background:transparent;color:#fff;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 #qa-back-bar span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;color:#C9D6E6}
 body.qa-on #qc-home{display:none!important}
@@ -454,7 +457,9 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 .qa-start-r.ok{opacity:.6;cursor:default}.qa-start-r.ok b{text-decoration:line-through}
 .qa-start-c{flex:none;width:22px;height:22px;border-radius:11px;border:2px solid var(--qa-pri);display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff}
 .qa-start-r.ok .qa-start-c{background:var(--qa-pri)}
-@media (max-width:899px){.qa-start{bottom:76px;right:8px;left:8px;width:auto}}
+@media (max-width:899px){.qa-start{bottom:76px;right:8px;left:8px;width:auto}
+  /* I2: with the project menu open the card would cover the settings gear */
+  #qa.qa-home .qa-start{display:none}}
 .qa-start.min{left:auto;width:auto;padding:0;border-radius:20px}.qa-start-chip{min-height:40px;padding:0 14px;border:0;background:var(--qa-pri);color:#fff;border-radius:20px;font:inherit;font-weight:600}
 .qa-help{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:12px}.qa-help li{display:flex;flex-direction:column;gap:2px}.qa-help li span{font-size:14px;color:var(--qa-mu)}
 
@@ -512,7 +517,7 @@ body.qa-on.qc-home-on .qo-pill,body.qa-on.qc-home-on .qo-tb{display:none!importa
 
 /* delighters: greeting, friendly empty state */
 .qa-greet{display:flex;flex-direction:column;gap:2px;padding:12px 14px;margin:8px 0;border-radius:12px;background:var(--qa-card);border:1px solid var(--qa-bd)}.qa-greet b{font-size:17px}.qa-greet span{font-size:14px;color:var(--qa-mu)}
-.qa-happy{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;color:var(--qa-mu);text-align:center}.qa-happy .ic{font-size:40px}
+.qa-happy{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 12px;color:var(--qa-mu);text-align:center}.qa-happy .ic{width:56px;height:56px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--qa-soft)}.qa-happy .ic.ok{background:#DCFAE6;color:#067647}   /* I9 */
 
 /* plan page (IT handoff A2, A3, A9) */
 .qp-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 12px 4px}

@@ -44,10 +44,10 @@ const ONLINE = MODE !== 'offline';
     console.log('\n[new project: channels from floors]');
     await hash('#/newproject');
     await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'none'); await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower B'); await page.fill('input[aria-label="จำนวนชั้น"]', '3');
-    ok((await mainText()).includes('#ชั้น 3') && (await mainText()).includes('#หลังคา'), 'preview lists ฐานราก, ชั้น 1–3, หลังคา');
+    ok((await mainText()).includes('ชั้น 3') && (await mainText()).includes('หลังคา'), 'preview lists ฐานราก, ชั้น 1–3, หลังคา');
     await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(800);
     const names = await S(() => [...document.querySelectorAll('.qa-ch')].map(a => a.textContent.trim()));
-    ok(names.some(n => n.startsWith('!ประกาศ')) && ['ฐานราก', 'ชั้น 1', 'ชั้น 2', 'ชั้น 3', 'หลังคา'].every(z => names.some(n => n.startsWith('#' + z))), 'channels: ประกาศ + every floor (' + names.join(', ') + ')');
+    ok(names.some(n => n.startsWith('ประกาศ')) && ['ฐานราก', 'ชั้น 1', 'ชั้น 2', 'ชั้น 3', 'หลังคา'].every(z => names.some(n => n.startsWith(z))), 'channels: ประกาศ + every floor (' + names.join(', ') + ')');
     ok(await S(() => document.querySelector('.qa-pj.on') && document.querySelector('.qa-pj.on').getAttribute('aria-label').includes('Tower B')), 'project icon on the rail is current');
   }
 
@@ -60,7 +60,7 @@ const ONLINE = MODE !== 'offline';
   ok(await S(() => document.getElementById('qa').hidden && getComputedStyle(document.getElementById('qa-back-bar')).display !== 'none'), 'form engine shown with the back bar');
   ok(await until(() => { const t = document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'); return t && t.value.startsWith('ชั้น 2 · ') }), 'location starts with the channel zone');
   ok(await S(() => /Tower/.test(document.getElementById('m-project').value)), 'project field filled');
-  ok(await S(() => /#ชั้น 2/.test(document.querySelector('#qa-back-bar button').textContent)), 'back bar says “กลับไป #ชั้น 2”');
+  ok(await S(() => /กลับไป ชั้น 2/.test(document.querySelector('#qa-back-bar button').textContent)), 'back bar says “กลับไป #ชั้น 2”');
   const r0 = page.locator('#items .item').first();
   await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('ชั้น 2 · เสา C-3'); await r0.locator('.irow .seg button[data-k="fix"]').click();
   await page.fill('#m-docno', 'SH-1'); await page.waitForTimeout(900);
@@ -106,7 +106,7 @@ const ONLINE = MODE !== 'offline';
   for (let k = 0; k < 3; k++) await page.click('#qa-theme');
   ok(await S(() => !document.getElementById('qa').classList.contains('th-dark') && /เริ่มต้น/.test(document.getElementById('qa-theme').textContent)), 'cycles back to the default');
   await hash('#/tasks/re'); await page.waitForTimeout(300);
-  ok(await S(() => { const h = document.querySelector('#qa-main .qa-happy'); return !h || (/🎉|📋/.test(h.textContent)); }), 'empty lists are friendly, not blank');
+  ok(await S(() => { const h = document.querySelector('#qa-main .qa-happy'); return !h || !!h.querySelector('.ic svg'); }), 'empty lists are friendly, not blank (an icon, no emoji)');
   await hash(ch2); await page.waitForTimeout(400);
 
   console.log('\n[item thread: chat on one check item]');
@@ -141,7 +141,7 @@ const ONLINE = MODE !== 'offline';
     await so('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"]', { index: 1 });
     await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(700);
     ok((await mainText()).includes('เทพื้นชั้น 3'), 'task in the master plan');
-    ok((await heldText()).includes('รอจุดหยุดตรวจ #ชั้น 2'), 'task held by the open hold point (chip “รอจุดหยุดตรวจ”)');
+    ok((await heldText()).includes('รอจุดหยุดตรวจ ชั้น 2'), 'task held by the open hold point (chip “รอจุดหยุดตรวจ”)');
     await page.click('#qa-main summary:has-text("จัดการแผน")'); await page.click('#qa-main button:has-text("ล็อกแผนไว้เทียบ")'); await page.click('#qa-main button:has-text("อนุมัติแผนฐาน"), #qa-main button:has-text("กดอีกครั้ง")'); await page.waitForTimeout(700);
     ok(await S(() => /ตามแผนถึงวันนี้ \(แผนฐาน\)/.test(document.querySelector('[data-k="plan"]').textContent) && !document.querySelector('[data-k="finish"] small')), 'baseline approved (cards compare with it, on schedule)');
     /* MS Project-style scheduling */
@@ -164,7 +164,7 @@ const ONLINE = MODE !== 'offline';
     ok(r2 && /6 มี.ค. 70/.test(r2[3]) && /9 มี.ค. 70/.test(r2[4]), 'FS successor starts Saturday (Mon–Sat), skips Sunday: ' + (r2 || []).join(' | '));
     await addTask('ตรวจก่อนเท', 0, '3');
     const r3 = await row('ตรวจก่อนเท');
-    ok(r3 && /◆/.test(r3[1]) && /9 มี.ค. 70/.test(r3[4]), 'milestone sits on the finish day of its predecessor');
+    ok(r3 && await S(() => [...document.querySelectorAll('.qp-body .qp-row')].some(x => x.querySelector('.qp-c-name').textContent.includes('ตรวจก่อนเท') && !!x.querySelector('.qp-tx svg'))) && /9 มี.ค. 70/.test(r3[4]), 'milestone sits on the finish day of its predecessor');
     ok(await S(() => document.querySelectorAll('.qp-links path').length >= 2), 'link arrows drawn');
     // indent rows 2–3 under a new summary row
     await page.click('.qp-body .qp-row:has-text("ตั้งแบบหล่อ")');
@@ -532,7 +532,7 @@ const ONLINE = MODE !== 'offline';
       await page.keyboard.press('Escape'); await S(() => { const sh = document.querySelector('.qa-sheet'); if (sh) sh.remove(); });
     }
     ok(/แก้โครงสร้างแผน.*ทำบนจอกว้าง/.test(await mainText()), 'phone list says what can be changed here and what needs a wide screen');
-    await page.click('#qa-main button:has-text("← สรุป")'); await page.waitForTimeout(400);
+    await page.click('#qa-main button:has-text("สรุป")'); await page.waitForTimeout(400);
     /* review 2.3: library from “ฉัน” opens on top of the app */
     await hash('#/me'); await page.click('button.qa-row:has-text("คลังเอกสาร")'); await page.waitForTimeout(400);
     ok(await S(() => { const d = document.querySelector('#docdlg'); const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return !d.hidden && d.contains(e); }), 'library from ฉัน is on top');

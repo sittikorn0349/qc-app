@@ -39,7 +39,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await hash('#/plan'); await page.waitForTimeout(600);
   await page.click('#qa-main button[aria-label^="เพิ่มงาน"]');
   await sf('.qa-sheet input[aria-label="ชื่องาน"]', 'ผูกเหล็กพื้นชั้น 2');
-  await so('.qa-sheet select[aria-label="ชั้น / โซน"]', { label: '#ชั้น 2' });
+  await so('.qa-sheet select[aria-label="ชั้น / โซน"]', { label: 'ชั้น 2' });
   await sf('.qa-sheet input[aria-label="หมวดงาน"]', 'เหล็กเสริม');
   await sf('.qa-sheet input[aria-label="ผู้รับผิดชอบ"]', 'ช่างสมศักดิ์');
   await sf('.qa-sheet input[aria-label="ปริมาณงาน"]', '12'); await sf('.qa-sheet input[aria-label="หน่วย"]', 'ตัน');

@@ -57,6 +57,8 @@ SEDS=(-e "s/qc-v[0-9]+/$V/" -e "s/<meta name=\"qc-build\" content=\"[^\"]*\">/<m
 [[ "$TARGET" == beta ]] && SEDS+=(-e "s#<title>แบบฟอร์มตรวจงานก่อสร้าง</title>#<title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>#" -e "s/apple-mobile-web-app-title\" content=\"ตรวจงาน\"/apple-mobile-web-app-title\" content=\"ตรวจงาน β\"/")
 sed -E "${SEDS[@]}" index.html > "$DST/index.html"
 cp manifest.webmanifest sign.html "$DST/"
+mkdir -p "$DST/icons"; cp icons/favicon-32.png "$DST/icons/"
+if [[ "$TARGET" == beta ]]; then cp icons/beta/*.png "$DST/icons/"; python3 -c "import json;p='$DST/manifest.webmanifest';m=json.load(open(p));m['name']+=' (ทดสอบ)';m['short_name']='ตรวจงาน β';open(p,'w').write(json.dumps(m,ensure_ascii=False))"; else cp icons/icon-*.png icons/apple-touch-icon.png "$DST/icons/"; fi   # I4: BETA band on the test version
 sed -E "s/qc-v[0-9]+/$V/" sw.js > "$DST/sw.js"
 (cd "$MAIN_WT" && git add -A && git commit -qm "$TARGET: $V ($D · $H)" && git push -q origin main)
 echo "   published $V ($D · $H)"

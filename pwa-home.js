@@ -24,7 +24,10 @@
     print:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>'
   };
   function icon(n){var s=document.createElement('span');s.className='qh-ic';s.setAttribute('aria-hidden','true');
-    s.innerHTML='<svg viewBox="0 0 24 24" focusable="false">'+P[n]+'</svg>';return s}
+    s.innerHTML='<svg viewBox="0 0 24 24" focusable="false">'+(P[n]||(window.QCU&&QCU.IP[n])||P.plus)+'</svg>';return s}
+  /* I11: each form its own icon (custom forms: f.icon, chosen in the builder; default = document) */
+  var FICON={'qc-inspection':'clipboard-check',safety:'hard-hat',daily:'calendar-days',pour:'truck',material:'package',waterproof:'droplet',scaffold:'construction',pressure:'gauge',elec:'zap',handover:'door-open'};
+  function formIcon(f){return (f&&(f.icon||FICON[f.id]))||'doc'}
 
   var CSS=[
     '#qc-home{position:fixed;inset:0;z-index:30;background:var(--bg);color:var(--fg);overflow-y:auto;-webkit-overflow-scrolling:touch;',
@@ -93,7 +96,7 @@
   function A(){return window.__qcActions}
   function run(name,arg){
     var a=A();if(!a)return Promise.resolve(false);
-    return a[name](arg).then(function(ok){if(ok){closeSheet();goForm();if(name==='newRecord'){var f=$('#m-docno');if(f)f.focus({preventScroll:true})}}return ok});
+    return a[name](arg).then(function(ok){if(ok){closeSheet();goForm();if(name==='newRecord'){var f=$('#m-docno');if(f&&!(window.matchMedia&&matchMedia('(pointer:coarse)').matches))f.focus({preventScroll:true})}   /* I1 */}return ok});
   }
   function openList(){libFromHome=true;var a=A();if(a)a.openList();else click('#btn-list')}
   function setMsg(t){if(msgEl)msgEl.textContent=t||''}
@@ -287,7 +290,7 @@
     var F=window.__qcForms,nodes=[];
     function grp(t){return el('div',{class:'qh-lbl',style:'margin:4px 0 -4px'},t)}
     function original(f){
-      return big('plus',f.name,f.sub||'',function(){lsSet(FORM_K,f.id);closeSheet();run('newRecord')});
+      return big(formIcon(f),f.name,f.sub||'',function(){lsSet(FORM_K,f.id);closeSheet();run('newRecord')});
     }
     if(F&&opts.formsFirst){
       var lib=el('button',{type:'button',class:'btn',id:'qh-forms-lib',style:'min-height:48px'},'ดูรายงานแบบอื่นที่ทำไว้'+(opts.count?' ('+opts.count+' ฉบับ)':''));
@@ -299,12 +302,12 @@
       nodes.push(grp('แบบฟอร์มสำเร็จรูป'));
       nodes.push(el('div',{class:'qh-record-only',role:'note'},'บันทึกอย่างเดียว · ไม่ส่งมอบหมายงาน ไม่มีตรวจซ้ำ (ถ้าต้องตามแก้ ใช้ “ตรวจงานก่อสร้าง” หรือส่งข้อที่ไม่ผ่านไปที่นั่น)'));
       nodes.push(el('div',{class:'qh-kv',style:'font-size:13px'},'ใช้บันทึกและพิมพ์ PDF · ข้อที่ไม่ผ่านส่งต่อไป “ตรวจงาน” เพื่อมอบหมายผู้แก้และตรวจซ้ำได้'));
-      F.builtins.forEach(function(f){var b=big('plus',f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);nodes.push(b)});
+      F.builtins.forEach(function(f){var b=big(formIcon(f),f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);nodes.push(b)});
       var cs=F.customs();
       nodes.push(grp('แบบฟอร์มที่สร้างเอง'));
       if(!cs.length)nodes.push(el('div',{class:'qh-kv'},mayBuild()?'ยังไม่มี · สร้างจากวิเจ็ตสำเร็จรูป แล้วออกเป็น PDF ได้เหมือนแบบฟอร์มหลัก':'ยังไม่มี · ผู้ดูแลโครงการสร้างให้ได้'));
       cs.forEach(function(f){
-        var b=big('plus',f.name,(f.sub||'')+' · '+f.widgets.length+' ส่วน',function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);b.style.flex='1';
+        var b=big(formIcon(f),f.name,(f.sub||'')+' · '+f.widgets.length+' ส่วน',function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);b.style.flex='1';
         var ed=mayBuild()?el('button',{type:'button',class:'btn','aria-label':'แก้แบบฟอร์ม '+f.name},'แก้'):null;if(ed)ed.addEventListener('click',function(){closeSheet();F.builder(f.id)});
         nodes.push(el('div',{style:'display:flex;gap:8px;align-items:stretch'},b,ed));
       });

@@ -56,7 +56,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   ok((await page.$$('#qcf [data-type=photos] img')).length === 1, 'photo attached and shown');
   /* photo markup spec: custom forms use the same editor; original kept, marks removable */
   const src0 = await page.evaluate(() => document.querySelector('#qcf [data-type=photos] img').src);
-  await page.click('#qcf [data-type=photos] button:has-text("✎ ขีดเขียน")'); await page.waitForTimeout(400);
+  await page.click('#qcf [data-type=photos] button:has-text("ขีดเขียน")'); await page.waitForTimeout(400);
   ok(await page.isVisible('.an-back'), 'custom form photo opens the markup editor');
   await page.click('.an-bar button:has-text("กรอบ")'); const fb = await page.locator('.an-back canvas').boundingBox();
   await page.mouse.move(fb.x + 10, fb.y + 10); await page.mouse.down(); await page.mouse.move(fb.x + 60, fb.y + 50, { steps: 4 }); await page.mouse.up();

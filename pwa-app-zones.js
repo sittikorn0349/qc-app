@@ -23,7 +23,7 @@ window.QAzones=function(A){
     if(can('ch_manage')&&!c.virtual)right.push(el('a',{class:'qa-ib',href:'#/cs/'+encodeURIComponent(chId),'aria-label':'ตั้งค่าโซนนี้'},ic('gear')));
     var nb=el('button',{type:'button',class:'qa-btn pri sm qa-mainnew',style:'margin-left:4px'},ic('plus',18),'ส่งรายงาน');nb.addEventListener('click',function(){newReport(chId)});
     if(mayNew)right.push(nb);
-    A.mainEl.appendChild(header('#'+c.name+(c.hold?' · '+c.hold:''),docs.length+' รายงาน · ค้าง '+Z.open+(c.standard_ref?' · '+c.standard_ref:''),{right:right}));
+    A.mainEl.appendChild(header(c.name+(c.hold?' · '+c.hold:''),docs.length+' รายงาน · ค้าง '+Z.open+(c.standard_ref?' · '+c.standard_ref:''),{right:right}));
     var sc=scroller(),pad=el('div',{class:'zb'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     /* hero: how far the zone is */
     var col=Z.late?'var(--qa-red)':Z.open?'var(--qa-ora)':'var(--qa-grn)';
@@ -97,7 +97,7 @@ window.QAzones=function(A){
     var flt=A.sticky.zf&&A.sticky.zfCh===chId?A.sticky.zf:'all',q=A.sticky.zfCh===chId&&A.sticky.zq||'';
     /* header: zone, what it covers, create report */
     var hd=el('header',{class:'qa-zh'});
-    var top=el('div',{class:'qa-zh-top'},el('span',{class:'h','aria-hidden':'true'},c.kind==='announce'?'!':'#'),
+    var top=el('div',{class:'qa-zh-top'},el('span',{class:'h','aria-hidden':'true'},ic(c.kind==='announce'?'megaphone':'zone',18)),
       el('div',{class:'qa-tt'},el('h2',null,c.name),el('div',{class:'qa-sub'},[c.category&&c.category!=='โซนงาน'?c.category:'',c.standard_ref||'',its.length+' จุด'].filter(Boolean).join(' · '))));
     if(can('ins_create')&&!c.virtual&&c.kind!=='announce'){var nb=el('button',{type:'button',class:'qa-btn pri sm','aria-haspopup':'dialog'},ic('plus',18),'สร้างรายงาน');nb.addEventListener('click',function(){newReport(chId)});top.appendChild(nb)}
     hd.appendChild(top);
@@ -148,7 +148,7 @@ window.QAzones=function(A){
     var c=stColor(x.st),b=el('a',{class:'qa-task',href:'#/t/'+encodeURIComponent(x.doc.id)+'/'+encodeURIComponent(x.it.id),style:'border-left-color:'+c});
     var sh=window.__qcStatusHelp&&window.__qcStatusHelp[x.st.k];
     b.append(el('span',{class:'qa-pill qa-p-'+stKey(x.st),title:sh?sh[1]:null},x.st.label),el('b',null,itemTitle(x.it)),
-      el('span',{class:'m'},el('span',null,(x.zone?'#'+x.zone:'ไม่ระบุโซน')+(function(){var r=locRest(x.it.loc,x.zone),t=itemTitle(x.it);return r&&r!==t?' · '+r:''})()+' · '+(x.doc.data.meta&&x.doc.data.meta.docno||'')+(x.it.asg?' · '+A.W.nameOf(x.it.asg):'')+(extra?' · '+extra:'')),el('span',null,x.it.due?(x.st.late?'เลย '+fmtDate(x.it.due):'ครบ '+fmtDate(x.it.due)):'')));
+      el('span',{class:'m'},el('span',null,(x.zone||'ไม่ระบุโซน')+(function(){var r=locRest(x.it.loc,x.zone),t=itemTitle(x.it);return r&&r!==t?' · '+r:''})()+' · '+(x.doc.data.meta&&x.doc.data.meta.docno||'')+(x.it.asg?' · '+A.W.nameOf(x.it.asg):'')+(extra?' · '+extra:'')),el('span',null,x.it.due?(x.st.late?'เลย '+fmtDate(x.it.due):'ครบ '+fmtDate(x.it.due)):'')));
     return b;
   }
 

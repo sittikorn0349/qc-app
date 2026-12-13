@@ -325,7 +325,7 @@
             var f=el('figure',null,el('img',{src:p.d,alt:p.c||('รูปที่ '+(i+1))}));
             if(w.caption!==false)f.appendChild(inp('text',p.c,function(x){setV(function(){p.c=x})},{'aria-label':'คำบรรยายรูปที่ '+(i+1),placeholder:'คำบรรยาย'}));
             /* photo markup: same editor and layer rule as the inspection report — p.o original, p.d shown, p.s marks */
-            if(window.__qcAnnotate)f.appendChild(btn(p.o?'✎ แก้ที่ขีดเขียน':'✎ ขีดเขียน',function(){
+            if(window.__qcAnnotate)f.appendChild(btn(el('span',{style:'display:inline-flex;align-items:center;gap:4px'},QCU.ic('pencil',16),p.o?'แก้ที่ขีดเขียน':'ขีดเขียน'),function(){
               window.__qcAnnotate(p.o||p.d,{shapes:p.s||[]}).then(function(r){if(!r)return;
                 setV(function(){if(!r.shapes.length){if(p.o)p.d=p.o;delete p.o;delete p.s}else{if(!p.o)p.o=p.d;p.d=r.dataURL;p.s=r.shapes}});drawPh()})},'sm'));
             f.appendChild(btn('ลบรูป',function(){setV(function(){v.splice(i,1)});drawPh()},'sm'));
@@ -594,7 +594,7 @@
       f.widgets.forEach(function(w,i){
         var title=el('b',null,w.label||WIDGETS[w.type].name);
         var card=el('div',{class:'qb-w','data-w':w.id},el('header',null,el('span',{class:'tag'},WIDGETS[w.type].name),title,
-          btn('▲',function(){move(i,-1)},'sm',{'aria-label':'เลื่อนขึ้น'}),btn('▼',function(){move(i,1)},'sm',{'aria-label':'เลื่อนลง'}),
+          btn(QCU.ic('arrow-up',16),function(){move(i,-1)},'sm',{'aria-label':'เลื่อนขึ้น'}),btn(QCU.ic('arrow-down',16),function(){move(i,1)},'sm',{'aria-label':'เลื่อนลง'}),
           btn('ลบ',function(){f.widgets.splice(i,1);draw();dirty()},'sm',{'aria-label':'ลบวิเจ็ต '+(w.label||'')})));
         var c=cfg(w);card.appendChild(c);
         var lab=c.querySelector('input');if(lab)lab.addEventListener('input',function(){title.textContent=lab.value||WIDGETS[w.type].name});
@@ -621,7 +621,13 @@
     starts.onchange=function(){var s=get(starts.value);starts.value='';if(!s)return;f.widgets=f.widgets.concat(clone(s.widgets).map(function(w){w.id=uid('w');return w}));if(f.name==='แบบฟอร์มใหม่')name.value=f.name=s.name+' (ปรับเอง)';draw();dirty()};
     var delF=saved?btn('ลบแบบฟอร์มนี้',function(){if(!delF.classList.contains('armed')){delF.classList.add('armed');delF.textContent='กดอีกครั้งเพื่อลบ';return}del('forms',f.id).then(loadCustom).then(function(){close();status('')})},'',{style:'color:var(--bad)'}):null;
     r.appendChild(el('div',{class:'qf-in'},bar('ตัวสร้างแบบฟอร์ม',[pv,use,save],'ปิด'),scope,
-      el('section',{class:'card'},el('h2',null,'ชื่อแบบฟอร์ม'),el('div',{class:'qg'},el('div',null,el('label',{class:'fl','for':'qb-name'},'ชื่อ (แสดงในเมนูและหัวเอกสาร PDF)'),name),el('div',null,el('label',{class:'fl','for':'qb-sub'},'คำอธิบายสั้น'),sub))),
+      el('section',{class:'card'},el('h2',null,'ชื่อแบบฟอร์ม'),el('div',{class:'qg'},el('div',null,el('label',{class:'fl','for':'qb-name'},'ชื่อ (แสดงในเมนูและหัวเอกสาร PDF)'),name),el('div',null,el('label',{class:'fl','for':'qb-sub'},'คำอธิบายสั้น'),sub),
+        (function(){   /* I11: the form's icon in the menus */
+          var IC=[['doc','เอกสาร'],['clipboard-check','ตรวจงาน'],['hard-hat','ความปลอดภัย'],['calendar-days','ประจำวัน'],['truck','คอนกรีต / ขนส่ง'],['package','วัสดุ'],['droplet','กันซึม / น้ำ'],['construction','นั่งร้าน'],['gauge','ทดสอบ / วัด'],['zap','ไฟฟ้า'],['door-open','ห้อง / ส่งมอบ']];
+          var g=el('div',{class:'qb-icons',role:'radiogroup','aria-label':'ไอคอนของแบบฟอร์ม',style:'display:flex;flex-wrap:wrap;gap:6px'});
+          IC.forEach(function(x){var b=el('button',{type:'button',role:'radio','aria-checked':(f.icon||'doc')===x[0]?'true':'false','aria-label':x[1],title:x[1],'data-icon':x[0],style:'min-width:44px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:'+((f.icon||'doc')===x[0]?'var(--accent);color:#fff':'var(--card)')},QCU.ic(x[0],22));
+            b.onclick=function(){f.icon=x[0]==='doc'?undefined:x[0];[].forEach.call(g.children,function(c){var on=c===b;c.setAttribute('aria-checked',on?'true':'false');c.style.background=on?'var(--accent)':'var(--card)';c.style.color=on?'#fff':''});dirty()};g.appendChild(b)});
+          return el('div',{style:'grid-column:1/-1'},el('span',{class:'fl'},'ไอคอน'),g)})())),
       el('section',{class:'card'},el('h2',null,'วิเจ็ตสำเร็จรูป'),el('p',{class:'qhelp',style:'margin:0 0 8px'},'กดเพื่อเพิ่มต่อท้าย แล้วปรับรายละเอียดด้านล่าง · ลำดับในหน้านี้คือลำดับใน PDF'),pal,el('div',{style:'margin-top:10px'},starts)),
       el('h2',{style:'margin:4px 0 -6px'},'ส่วนประกอบของแบบฟอร์ม'),listEl,delF));
     draw();status(saved?'แก้แบบฟอร์มที่บันทึกไว้':'แบบฟอร์มใหม่ยังไม่บันทึก');

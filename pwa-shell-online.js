@@ -1408,7 +1408,7 @@
     function close(){clearInterval(poll);v.close()}
     function linked(){
       body.textContent='';
-      body.append(el('p',{style:'font-weight:600;color:#05603a'},'✓ เชื่อม LINE แล้ว'),
+      body.append(el('p',{style:'font-weight:600;color:#05603a'},QCU.ic('check',16),' เชื่อม LINE แล้ว'),
         el('button',{class:'btn',type:'button',onclick:function(){api.lineUnlink().then(show,function(e){err.textContent=e.message})}},'ยกเลิกการเชื่อม'));
     }
     function show(){

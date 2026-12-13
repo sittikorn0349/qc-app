@@ -11,34 +11,16 @@
   var ONLINE=!!window.__ONLINE;
 
   /* ---------- icons (stroke, aria-hidden) ---------- */
-  var IP={
-    home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
-    list:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
-    plus:'<path d="M12 5v14M5 12h14"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
-    user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',back:'<path d="M15 5l-7 7 7 7"/>',chev:'<path d="M9 5l7 7-7 7"/>',
-    search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',send:'<path d="M4 12l16-8-6 16-2-7z"/>',camera:'<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/>',
-    doc:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',cal:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
-    chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',cloud:'<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.6 1.5A3.5 3.5 0 0 0 7 18z"/>',
-    gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-    people:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c3 0 6 1.5 6 4.5"/>',
-    shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',plan:'<path d="M4 6h10M4 12h16M4 18h7"/><path d="M18 4v4M14 16v4"/>',
-    pin:'<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>',share:'<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v7h14v-7"/>',
-    building:'<path d="M4 21V5l8-2v18M12 9h8v12M8 8v.01M8 12v.01M8 16v.01M16 13v.01M16 17v.01"/>',out:'<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
-    download:'<path d="M12 4v11M7 10l5 5 5-5M4 19h16"/>',    help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17v.01"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
-    lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',check:'<path d="M5 12l5 5 9-10"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
-    warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',flag:'<path d="M5 21V4h11l-2 4 2 4H5"/>',drawing:'<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M9 9v11"/>',
-    trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',zip:'<path d="M7 3h10v18H7z"/><path d="M12 3v2M12 7v2M12 11v2"/><rect x="10.5" y="14" width="3" height="4"/>',
-    chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
-    refresh:'<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 21v-5h-5"/>',
-    key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',card:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>',hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'
-  };
-  function ic(n,s){var w=s||22,d=document.createElement('span');d.style.display='inline-flex';
-    d.innerHTML='<svg width="'+w+'" height="'+w+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(IP[n]||'')+'</svg>';return d.firstChild}
+  var IP=QCU.IP;   /* the one icon set (pwa-util.js), shared with the report form and the home page (I13) */
+  function ic(n,s){return QCU.ic(n,s)}
 
   /* ---------- small helpers ---------- */
   function txt(s){return document.createTextNode(s==null?'':String(s))}
   function today(){return QCU.today()}
-  function ini(name){name=String(name||'?').replace(/^(คุณ|นาย|นาง|น\.ส\.)\s*/,'').trim();var p=name.split(/\s+/);return (p.length>1?p[0][0]+p[1][0]:name.slice(0,2)).toUpperCase()}
+  /* I3: Thai names → the first consonant only (skipping a leading vowel เ แ โ ใ ไ), never a vowel or tone mark on its own */
+  function ini(name){name=String(name||'').replace(/^(คุณ|นาย|นางสาว|นาง|น\.ส\.)\s*/,'').trim();if(!name)return '?';
+    if(/^[\u0E00-\u0E7F]/.test(name)){var m=/[\u0E01-\u0E2E]/.exec(name);return m?m[0]:'?'}
+    var p=name.split(/\s+/);return (p.length>1?p[0][0]+p[1][0]:name.slice(0,2)).toUpperCase()}
   var COLORS=['#2B6CB0','#2F7D6B','#8A5A00','#7A2E8E','#B42318','#1F5FA8','#4A2F86','#0E7C66'];
   function colorOf(s){var h=0;s=String(s||'');for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return COLORS[Math.abs(h)%COLORS.length]}
   function fmtTime(iso){var d=new Date(iso);if(isNaN(+d))return '';return d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}
@@ -339,11 +321,11 @@
   function chRow(c){
     var n=unreadOf(c.id),on=(route.name==='c'&&route.args[0]===c.id)||(route.name==='cs'&&route.args[0]===c.id)||(route.name==='t'&&(function(){var x=findItem(route.args[0],route.args[1]);return x&&x.ch===c.id})()),cnt=itemsIn(c.id).filter(function(x){return x.st.open}).length;
     var a=el('a',{class:'qa-ch'+(n?' unread':'')+(on?' on':''),href:'#/c/'+encodeURIComponent(c.id),'aria-current':on?'page':null},
-      c.kind==='topic'?el('span',{class:'h','aria-hidden':'true'},ic('chat',16)):el('span',{class:'h','aria-hidden':'true'},c.kind==='announce'?'!':'#'),el('span',{style:'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},c.name));
-    if(c.kind==='zone'){var zs=itemsIn(c.id),lt=zs.some(function(x){return x.st.late}),op=zs.some(function(x){return x.st.open}),dn=zs.some(function(x){return x.st.k==='ok'||x.st.k==='closed'});
-      if(lt||op||dn)a.insertBefore(el('span',{class:'zdot '+(lt?'bad':op?'warn':'ok'),title:lt?'มีจุดเลยกำหนด':op?'มีจุดค้าง':'ผ่านครบ'}),a.lastChild)}
+      el('span',{class:'h','aria-hidden':'true'},ic(c.kind==='topic'?'chat':c.kind==='announce'?'megaphone':'zone',16)),   /* I8: icons, not # and ! */el('span',{style:'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},c.name));
+    /* I12: one sign per zone row — the count, red when something is overdue (no extra colour dot) */
+    var lt=c.kind==='zone'&&itemsIn(c.id).some(function(x){return x.st.open&&x.st.late});
     if(c.hold)a.appendChild(el('span',{class:'qa-tag '+c.hold,title:c.hold==='H'?'จุดหยุดตรวจ':'จุดเชิญตรวจ'},c.hold));
-    if(cnt&&!n)a.appendChild(el('span',{class:'qa-pill qa-p-fix','aria-label':'ค้าง '+cnt},String(cnt)));
+    if(cnt&&!n)a.appendChild(el('span',{class:'qa-pill '+(lt?'qa-p-bad':'qa-p-mu'),'aria-label':'ค้าง '+cnt+(lt?' มีเลยกำหนด':''),title:lt?'มีจุดเลยกำหนด':'จุดค้าง'},String(cnt)));
     if(n)a.appendChild(el('span',{class:'qa-badge','aria-label':'ยังไม่อ่าน '+n},String(n)));
     return a;
   }
@@ -476,7 +458,7 @@
     var left=steps.filter(function(x){return !done(x[0])});if(!left.length)return;
     var card=el('aside',{id:'qa-start',class:'qa-start','aria-label':'เริ่มใช้งาน'},el('div',{class:'qa-start-h'},el('b',null,'เริ่มใช้งาน · '+(steps.length-left.length)+'/'+steps.length),
       (function(){var x=el('button',{type:'button',class:'qa-ic','aria-label':'ซ่อนคำแนะนำเริ่มใช้งาน'},'×');x.addEventListener('click',function(){stSet('hide');card.remove()});return x})()));
-    steps.forEach(function(x){var ok=done(x[0]),r=el('button',{type:'button',class:'qa-start-r'+(ok?' ok':''),disabled:ok?true:null},el('span',{class:'qa-start-c','aria-hidden':'true'},ok?'✓':''),el('span',null,el('b',null,x[1]),ok?null:el('span',null,x[2])));
+    steps.forEach(function(x){var ok=done(x[0]),r=el('button',{type:'button',class:'qa-start-r'+(ok?' ok':''),disabled:ok?true:null},el('span',{class:'qa-start-c','aria-hidden':'true'},ok?ic('check',14):''),el('span',null,el('b',null,x[1]),ok?null:el('span',null,x[2])));
       if(!ok)r.addEventListener('click',x[3]);card.appendChild(r)});
     /* phones: a small chip that opens the list, so it never sits on top of the page */
     if(route.name==='plan'&&window.innerWidth<700&&!startOpen)return;
@@ -550,7 +532,7 @@
   function setBackLabel(){
     if(!backBar)return;var h=backTo,lbl='กลับ';
     var m=/^#\/c\/(.+)$/.exec(h),c=m&&chById(decodeURIComponent(m[1]));
-    if(c)lbl='กลับไป #'+c.name;else if(/^#\/t\//.test(h))lbl='กลับไปแชทจุดตรวจ';else if(/^#\/tasks/.test(h))lbl='กลับไปงานของฉัน';else lbl='กลับไปหน้าโครงการ';
+    if(c)lbl='กลับไป '+c.name;else if(/^#\/t\//.test(h))lbl='กลับไปแชทจุดตรวจ';else if(/^#\/tasks/.test(h))lbl='กลับไปงานของฉัน';else lbl='กลับไปหน้าโครงการ';
     backBar.querySelector('button').lastChild.textContent=lbl;
   }
 
@@ -603,9 +585,9 @@
     pad.appendChild(el('div',{class:'qa-card',style:'padding:10px 14px;display:flex;gap:12px;flex-wrap:wrap;align-items:center'},thb,snd));
     /* item 26: features people miss — one card, each a link, hidden once dismissed */
     if(!lsJ('qa-discover-off',false)){var dz=el('div',{class:'qa-card',id:'qa-discover',style:'padding:12px 16px;display:flex;flex-direction:column;gap:6px'},el('b',null,'ฟีเจอร์ที่อาจยังไม่รู้'));
-      [['#/search','ค้นหา + ตัวกรองหลายแบบ → ส่งออก Excel เฉพาะที่เลือก'],['#/drawings','แผนผังจุดค้างบนแบบ (รวมทุกรายงาน)'],planOn()&&can('pl_edit')?['#/plan','นำเข้าแผนจาก MS Project / Excel (ปุ่ม “นำเข้า”)']:null,
+      [['#/search','ค้นหา + ตัวกรองหลายแบบ แล้วส่งออก Excel เฉพาะที่เลือก'],['#/drawings','แผนผังจุดค้างบนแบบ (รวมทุกรายงาน)'],planOn()&&can('pl_edit')?['#/plan','นำเข้าแผนจาก MS Project / Excel (ปุ่ม “นำเข้า”)']:null,
         (can('ins_assign')||can('mem_manage'))?['#/weekly','สรุปประจำสัปดาห์สำหรับผู้บริหาร']:null,can('mem_manage')?['#/members','เชิญด้วยลิงก์ / QR · ดูแอปแบบผู้รับเหมา']:null,['#/help','ความหมายสถานะและวิธีใช้ตามบทบาท']]
-        .forEach(function(x){if(x)dz.appendChild(el('a',{href:x[0],class:'qa-sm',style:'color:var(--qa-link,#2F5D9A)'},'→ '+x[1]))});
+        .forEach(function(x){if(x)dz.appendChild(el('a',{href:x[0],class:'qa-sm',style:'color:var(--qa-link,#2F5D9A);display:inline-flex;align-items:center;gap:4px'},ic('chev',14),x[1]))});
       var hx=el('button',{type:'button',class:'qa-btn sm ghost',style:'align-self:flex-start'},'ซ่อนการ์ดนี้');hx.addEventListener('click',function(){lsSJ('qa-discover-off',true);dz.remove()});dz.appendChild(hx);pad.appendChild(dz)}
     pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?'ใบขอตรวจ (H/W) และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
       row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
@@ -745,7 +727,7 @@
     progressCard(pad);
     var zs=el('div',{class:'qa-card',style:'padding:10px 14px'});zs.appendChild(el('div',{class:'qa-sec',style:'padding-left:0'},el('span',null,'จุดค้างแก้ แยกตามชั้น/โซน')));
     var max=1,rowsZ=M.channels.filter(function(c){return c.kind==='zone'}).map(function(c){var o=itemsIn(c.id).filter(function(x){return x.st.open});max=Math.max(max,o.length);return [c,o.length,o.filter(function(x){return x.st.late}).length]});
-    rowsZ.forEach(function(r){zs.appendChild(el('a',{href:'#/c/'+encodeURIComponent(r[0].id),style:'min-height:44px;display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit'},el('span',{style:'width:96px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},'#'+r[0].name),
+    rowsZ.forEach(function(r){zs.appendChild(el('a',{href:'#/c/'+encodeURIComponent(r[0].id),style:'min-height:44px;display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit'},el('span',{style:'width:96px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},r[0].name),
       el('span',{style:'flex:1;height:10px;border-radius:5px;background:var(--qa-soft);overflow:hidden;display:flex'},el('span',{style:'height:100%;background:var(--qa-blu);width:'+((r[1]-r[2])/max*100)+'%'}),el('span',{style:'height:100%;background:#C2372E;width:'+(r[2]/max*100)+'%'})),el('b',{style:'width:28px;text-align:right'},String(r[1]))))});
     zs.appendChild(el('span',{style:'font-size:12px;color:var(--qa-mu)'},'แถบแดง = เลยกำหนด'));pad.appendChild(zs);
     /* who holds the open work: open / overdue / waiting for a recheck, per person, plus nobody yet (review 4) */
@@ -894,7 +876,7 @@
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
       sig:function(){rebuild();return modelSig()},
       planAuto:function(){return planAuto()},
-      previewAs:function(name,perms,firm){M.preview=perms?{name:name,perms:perms,firm:firm||null}:null;rebuild();render()},can:function(p){return can(p)},buildOn:function(){return buildOn()},render:render,go:go,reload:reloadAll,model:function(){return M},ws:function(){return W},open:openDoc,palette:palette,preview:function(p){M.preview=p||null;render()},reportForRequest:reportForRequest,
+      previewAs:function(name,perms,firm){M.preview=perms?{name:name,perms:perms,firm:firm||null}:null;rebuild();render()},can:function(p){return can(p)},buildOn:function(){return buildOn()},render:render,go:go,reload:reloadAll,model:function(){return M},ws:function(){return W},open:openDoc,palette:palette,preview:function(p){M.preview=p||null;render()},reportForRequest:reportForRequest,ini:ini,
       /* finding 34: the report form's zone lists come from the project's zone channels (the same list as the sidebar),
          not from a separate per-device list keyed by the typed project name */
       zones:function(name){var p=M.projects.filter(function(x){return x.id===M.project})[0];if(!p||(name&&String(name).trim()!==p.name))return null;

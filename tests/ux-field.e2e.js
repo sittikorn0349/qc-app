@@ -35,6 +35,8 @@ const SRFAKE = `window.webkitSpeechRecognition=function(){var r=this;r.start=fun
   ok(await S(() => { const a = document.activeElement, it = a && a.closest('.item'); return !!it && it === document.querySelectorAll('.item')[1]; }), 'after ผ่าน, focus moved to the next unchecked item');
   await page.locator('.item').nth(1).locator('.irow .seg button[data-k="fix"]').tap(); await page.waitForTimeout(500);
   ok(await S(() => { const a = document.activeElement; return a && a.tagName === 'TEXTAREA' && !!a.closest('.note') && a.closest('.item') === document.querySelectorAll('.item')[1]; }), 'after ต้องแก้ไข, focus goes to its note (not the next item)');
+  ok(await S(() => getComputedStyle(document.getElementById('qc-next')).display === 'none'), 'while typing the next-item button hides (I1: it covered ส่งเอกสาร / ⋯)');
+  await S(() => document.activeElement.blur()); await page.waitForTimeout(400);
   await page.tap('#qc-next'); await page.waitForTimeout(600);
   ok(await S(() => { const a = document.activeElement, it = a && a.closest('.item'); return !!it && !document.querySelectorAll('.item')[2].dataset.res && it === document.querySelectorAll('.item')[2]; }), 'floating button jumps to the next unchecked item');
   await page.tap('#qf-compact'); await page.waitForTimeout(300);
