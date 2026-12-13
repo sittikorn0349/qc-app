@@ -1745,7 +1745,8 @@
       msgQ().forEach(function(m){if(m.item_id&&m.channel_id===ch){n[m.item_id]=(n[m.item_id]||0)+1;n['~'+m.item_id]=1}});return n})},
     itemEvents:function(ids){return cached('ev:'+ids.join(',').slice(0,120),function(){return WS.itemEvents(ids)})},
     /* plan rows: new fields go to their own columns (008) or ride inside preds on an older server */
-    plan:function(p){p=p||CUR;return cached('plan:'+p,function(){return WS.plan(p)}).then(function(rows){
+    plan:function(p){p=p||CUR;if(!p)return Promise.resolve([]);   /* no project chosen yet: nothing to ask (was project_id=eq.null) */
+      return cached('plan:'+p,function(){return WS.plan(p)}).then(function(rows){
       return (rows||[]).filter(function(r){return String(r.id).indexOf('pcal_')!==0}).map(detFromCols).map(window.QCPlan?QCPlan.unpack:function(r){return r})})},
     savePlanTask:function(r){var row=Object.assign({project_id:CUR},r),Q=window.QCPlan;
       if(!Q)return WS.savePlanTask(row);
@@ -1762,7 +1763,7 @@
       return (WS.setProjectCalendar?WS.setProjectCalendar(p,c):Promise.reject(new Error('function set_project_calendar not found'))).catch(function(e){
         if(!/set_project_calendar|function|PGRST202/i.test((e&&(e.message||e.code))||''))throw e;
         return WS.savePlanTask({id:'pcal_'+p,project_id:p,name:'ปฏิทินโครงการ',position:-1,dur:0,preds:[{$cal:c}]})})},deletePlanTask:function(id){return WS.deletePlanTask(id)},
-    baselines:function(p){p=p||CUR;return cached('bl:'+p,function(){return WS.baselines(p)})},
+    baselines:function(p){p=p||CUR;if(!p)return Promise.resolve([]);return cached('bl:'+p,function(){return WS.baselines(p)})},
     /* 016: announcement acknowledgements (item 21); null when the server is older */
     acks:function(ids){ids=(ids||[]).filter(function(x){return x!=null&&!isNaN(+x)});if(!ids.length)return Promise.resolve(null);
       return schemaNow().then(function(v){if(!(v>=16)||!WS.acks)return null;return WS.acks(ids).then(function(rows){var o={};ids.forEach(function(i){o[i]={n:0,mine:false}});
