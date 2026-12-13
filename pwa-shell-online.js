@@ -1629,6 +1629,8 @@
       if(blob.size>MAXB)return Promise.reject({code:'too_large'});
       var id=newAssetId();uploads.add(id);
       return persist([['blobs',id,blob],['uploads',id,1]]).then(function(){
+        /* the page already holds this photo: show it at once, not a blank placeholder until the local read (same as offline) */
+        if(blob.type&&/^image\//.test(blob.type))try{urlCache[id]=URL.createObjectURL(blob)}catch(e){}
         schedule();return {id:id,url:'./_blob/'+id,sizeBytes:blob.size,contentType:blob.type||'image/jpeg'};
       },function(){uploads.delete(id);return Promise.reject({code:'quota_or_state'})});
     },
