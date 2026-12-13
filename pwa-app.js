@@ -289,7 +289,10 @@
     order.sort(function(a,b){return (+(b==='ทั่วไป'))-(+(a==='ทั่วไป'))});
     if(!order.filter(function(g){return g!=='ทั่วไป'}).length&&can('ch_manage')){groups['โซนงาน']=[];order.push('โซนงาน')}
     var addG=order.filter(function(g){return g!=='ทั่วไป'})[0]||order[0];
+    /* design doc 13 Dec (screen 2): the zone list can be read by area (as before) or by work category; per device */
+    var navBy=addG&&addG!=='ทั่วไป'&&lsJ('qa-nav-by','zone')==='cat'?'cat':'zone';
     order.forEach(function(g,gi){
+      if(navBy==='cat'&&g!=='ทั่วไป'&&g!==addG)return;   /* by category: one list in place of every zone group */
       var box=el('div',null);
       var sec=el('div',{class:'qa-sec'},el('span',null,g==='โซนงาน'?'โซนงาน · ส่งรายงาน':g));
       if(g===addG&&can('ch_manage')){
@@ -297,7 +300,11 @@
         ab.addEventListener('click',function(){addingCh=!addingCh;renderSide()});sec.appendChild(ab);
       }
       box.appendChild(sec);
+      if(g===addG&&g!=='ทั่วไป'){var seg=el('div',{class:'qa-navby',role:'group','aria-label':'แสดงรายการ'});
+        [['zone','ตามพื้นที่'],['cat','ตามหมวดงาน']].forEach(function(o){var b=el('button',{type:'button','data-by':o[0],'aria-pressed':navBy===o[0]?'true':'false'},o[1]);
+          b.addEventListener('click',function(){lsSJ('qa-nav-by',o[0]);renderSide()});seg.appendChild(b)});box.appendChild(seg)}
       if(g===addG&&addingCh)box.appendChild(addChannelForm(g));
+      if(navBy==='cat'&&g===addG){box.appendChild(MODX.catNav());pad.appendChild(box);return}
       groups[g].forEach(function(c){box.appendChild(chRow(c))});
       pad.appendChild(box);
     });
@@ -748,13 +755,13 @@
   /* Plan module: table + Gantt like Microsoft Project, task details, plan ↔ zone ↔ report automation, S-curve: in pwa-app-plan.js */
   /* context handed to the feature modules (pwa-app-*.js): helpers by reference, shared state through getters */
   var MODS=['QAchat','QAzones','QAnotify','QAplan','QAadmin'];
-  var A={el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf};
+  var A={el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,renderSide:function(){renderSide()}};
   Object.defineProperties(A,{W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},asideEl:{get:function(){return asideEl}},ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}},root:{get:function(){return root}},sticky:{get:function(){return sticky}},liveFeed:{get:function(){return liveFeed},set:function(v){liveFeed=v}}});
   if(MODS.some(function(m){return !window[m]})){try{console.error('app modules missing: '+MODS.filter(function(m){return !window[m]}).join(', '))}catch(e){}return}
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
      forwarders, so the order the modules start in does not matter. */
   var MODX={};function fw(n){return function(){return MODX[n].apply(this,arguments)}}
-  ["actualPct", "actualPctAt", "addPeople", "ancestorsOf", "answerRow", "assignSheet", "assignSheet_", "avatar", "baseTs", "blockOf", "calConf", "calOf", "calendarSheet", "canPost", "chatRoom", "chatRooms", "composer", "cpm", "dAdd", "dDiff", "dIso", "dObj", "detOf", "drawPlan", "emptyArt", "evRow", "fixSheet", "heldBy", "isUnread", "leafTs", "linkedReports", "loadDoc", "markSeen", "maxD", "monday", "msgView", "myHelpRole", "photoImg", "photoPicker", "photoRow", "planAuto", "planAutoSoon", "planData", "planMode", "planSummary", "planTasksMine", "planWeek", "plannedPct", "platform", "postCard", "progressCard", "qpSave", "qpState", "recheckSheet", "refName", "refPct", "renumber", "repCard", "repStats", "reqHolds", "ring", "rolePicker", "rowOf", "saveRows", "sched", "scurve", "seenMap", "shareSheet", "sheet", "shortD", "shrink", "sidOf", "sigOf", "sortTs", "stColor", "stKey", "taskCard", "taskInfo", "taskSheet", "tplPending", "tplRows", "tplTasks", "weightOf", "zoneBoard", "zonePanel", "zoneStats"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
+  ["actualPct", "actualPctAt", "catModel", "catNav", "catPlanLoad", "addPeople", "ancestorsOf", "answerRow", "assignSheet", "assignSheet_", "avatar", "baseTs", "blockOf", "calConf", "calOf", "calendarSheet", "canPost", "chatRoom", "chatRooms", "composer", "cpm", "dAdd", "dDiff", "dIso", "dObj", "detOf", "drawPlan", "emptyArt", "evRow", "fixSheet", "heldBy", "isUnread", "leafTs", "linkedReports", "loadDoc", "markSeen", "maxD", "monday", "msgView", "myHelpRole", "photoImg", "photoPicker", "photoRow", "planAuto", "planAutoSoon", "planData", "planMode", "planSummary", "planTasksMine", "planWeek", "plannedPct", "platform", "postCard", "progressCard", "qpSave", "qpState", "recheckSheet", "refName", "refPct", "renumber", "repCard", "repStats", "reqHolds", "ring", "rolePicker", "rowOf", "saveRows", "sched", "scurve", "seenMap", "shareSheet", "sheet", "shortD", "shrink", "sidOf", "sigOf", "sortTs", "stColor", "stKey", "taskCard", "taskInfo", "taskSheet", "tplPending", "tplRows", "tplTasks", "weightOf", "zoneBoard", "zonePanel", "zoneStats"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
   MODS.forEach(function(m){var x=window[m](A);Object.keys(x).forEach(function(k){MODX[k]=x[k]})});
   var avatar=MODX.avatar,chatRooms=MODX.chatRooms,composer=MODX.composer,photoImg=MODX.photoImg,planAuto=MODX.planAuto,planAutoSoon=MODX.planAutoSoon,planData=MODX.planData,progressCard=MODX.progressCard,sheet=MODX.sheet,taskInfo=MODX.taskInfo,tplPending=MODX.tplPending;
   /* ---------- welcome / first run (M33) ---------- */

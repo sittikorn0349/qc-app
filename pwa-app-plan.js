@@ -311,6 +311,30 @@ window.QAplan=function(A){
     var g=el('button',{type:'button',class:'qa-btn big',style:'margin-top:8px'},'ดูทุกงาน');
     g.addEventListener('click',function(){var q=qpState();q.roGantt=true;qpSave(q);planList(wrap,D,tab,q)});pad.appendChild(g);
   }
+  /* design doc 13 Dec 2569 (screen 3) — the plan by work category: category › floor › task, read-only rows in the
+   *  phone-list style (name, %, bar on the project's time span with today's line, dates, "ช้า n วัน"); a tap opens the
+   *  task window (progress only). The 3-week tab keeps its window. The editable table is not touched. */
+  function planByCat(D,tab,reopen){
+    var W=QCU.WORK,ts=D.ts,S=D.S,R=S.R,td=today(),by={},from=tab==='3w'?monday(td):null,to=from&&dAdd(from,20);
+    leafTs(ts,S).forEach(function(t){var x=R[t.id];if(from&&(x.ef<from||x.es>to||(+t.pct||0)>=100))return;
+      var i=taskInfo(t),c=i.cat?W.norm(i.cat):'',z=i.zone||'';(by[c]=by[c]||{})[z]=(by[c][z]||[]).concat([t])});
+    var zs=A.M.channels.filter(function(c){return c.kind==='zone'}).map(function(c){return c.name});
+    function ord(list,a,b){var i=a?list.indexOf(a):999,j=b?list.indexOf(b):999;if(i<0)i=998;if(j<0)j=998;return i-j||a.localeCompare(b,'th')}
+    var s0=S.start,n=Math.max(1,dDiff(S.finish,s0)),pos=function(d){return Math.max(0,Math.min(100,dDiff(d,s0)/n*100))};
+    var list=el('div',{class:'qp-list qp-bycat',role:'list','aria-label':'งานตามหมวดงาน'});
+    var cats=Object.keys(by).sort(function(a,b){return ord(W.cats,a,b)});
+    if(!cats.length)list.appendChild(el('p',{class:'qa-empty'},'ไม่มีงานในช่วงนี้'));
+    cats.forEach(function(c){var zk=Object.keys(by[c]).sort(function(a,b){return ord(zs,a,b)}),all=[];zk.forEach(function(z){all=all.concat(by[c][z])});
+      var avg=Math.round(all.reduce(function(s,t){return s+(+t.pct||0)},0)/all.length);
+      list.appendChild(el('div',{class:'qp-cat-h',role:'heading','aria-level':'3','data-cat':c||'-'},W.code(c)?el('span',{class:'qa-catcode'},W.code(c)):null,el('span',{class:'qp-cat-name'},c||'ไม่ระบุหมวดงาน'),el('span',{class:'qp-cat-n'},all.length+' งาน · '+avg+'%')));
+      zk.forEach(function(z){list.appendChild(el('div',{class:'qp-cat-z','data-zone':z||'-'},QCU.ic('zone',14),z||'ไม่ระบุชั้น/โซน'));
+        by[c][z].forEach(function(t){var x=R[t.id],pc=Math.round(+t.pct||0),slip=x.slip>0?x.slip:(x.lateFinish&&!x.done?Math.max(1,dDiff(td,x.ef)):0);
+          var b=el('button',{type:'button',role:'listitem',class:'qp-li'+(x.crit&&!x.done?' crit':''),'data-id':t.id});
+          b.append(el('div',{class:'qp-li-t'},el('span',{class:'qp-li-n'},x.out+' ',x.ms?QCU.ic('diamond',12):null,(x.ms?' ':'')+t.name),el('b',{class:'qp-li-p'+(!pc&&x.es<=td&&!x.done?' zero':'')},pc+'%')),
+            el('div',{class:'qp-li-bar'},el('span',{class:'qp-li-now',style:'left:'+pos(td)+'%'}),el('span',{class:'qp-li-b',style:'left:'+Math.min(98.5,pos(x.es))+'%;width:'+Math.max(1.5,pos(dAdd(x.ef,1))-Math.min(98.5,pos(x.es)))+'%'},el('i',{style:'width:'+pc+'%'}))),
+            el('div',{class:'qp-li-m'},shortD(x.es)+' – '+shortD(x.ef),slip?el('span',{class:'bad'},' · ช้า '+slip+' วัน'):null,heldBy(t)?' · รอตรวจ':null));
+          b.addEventListener('click',function(){taskSheet(t,D,reopen,{ro:true})});list.appendChild(b)})})});
+    return list}
   /* A14 contract — phones: every task as a row (name, %, an 8px bar placed on the whole project's time span with today's
    *  line, dates and "ช้า n วัน"); summary rows fold; chips ทั้งหมด / สัปดาห์นี้ / ช้า / วิกฤต; tapping a row opens the task
    *  window on its progress tab (anyone with pl_progress can update %; structure is edited on a wide screen). */
@@ -318,6 +342,9 @@ window.QAplan=function(A){
     wrap.textContent='';var ts=D.ts,S=D.S,R=S.R,td=today(),wk0=monday(td),wk1=dAdd(wk0,6),f=st.listF||'all',fold=st.lfold||{};
     var bar=el('div',{class:'qp-bar qp-lbar',role:'toolbar','aria-label':'เครื่องมือรายการงาน'});wrap.appendChild(bar);
     var bk=el('button',{type:'button',class:'qa-btn sm'},QCU.ic('back',16),'สรุป');bk.addEventListener('click',function(){var q=qpState();q.roGantt=false;qpSave(q);planSummary(wrap,D,tab,q)});bar.appendChild(bk);
+    var gb=el('button',{type:'button',class:'qa-btn sm qp-grp','aria-pressed':st.grp==='cat'?'true':'false',title:'จัดกลุ่มตามหมวดงาน'},QCU.ic('list',16),'ตามหมวดงาน');
+    gb.addEventListener('click',function(){st.grp=st.grp==='cat'?'':'cat';qpSave(st);planList(wrap,D,tab,st)});bar.appendChild(gb);
+    if(st.grp==='cat'){var gsc=el('div',{class:'qa-scroll'});gsc.appendChild(planByCat(D,tab,function(){planData().then(function(D2){planList(wrap,D2,tab,qpState())})}));wrap.appendChild(gsc);return}
     var chips=el('div',{class:'qp-chips',role:'group','aria-label':'ตัวกรอง'});bar.appendChild(chips);
     var isLate=function(x){return x.late||x.lateFinish||x.slip>0},FL={all:function(){return true},week:function(x){return !x.done&&x.es<=wk1&&x.ef>=wk0},late:isLate,crit:function(x){return x.crit&&!x.done}};
     [['all','ทั้งหมด'],['week','สัปดาห์นี้'],['late','ช้า'],['crit','วิกฤต']].forEach(function(c){var b=el('button',{type:'button',class:'qp-chip'+(f===c[0]?' on':''),'aria-pressed':f===c[0]?'true':'false','data-lf':c[0]},c[1]);
@@ -376,6 +403,9 @@ window.QAplan=function(A){
     wt.value=mode;wt.addEventListener('change',function(){lsSJ('qa-wt:'+A.M.project,wt.value);if(edit)A.W.setProject({weighting:wt.value}).catch(function(){});redraw()});row_(vw,'คิด % จาก',wt);
     var co=el('input',{type:'checkbox','aria-label':'แสดงเฉพาะงานวิกฤต',checked:st.critOnly?true:null});co.addEventListener('change',function(){st.critOnly=co.checked;qpSave(st);drawPlan(wrap,D,tab,st,o)});
     vw.appendChild(el('label',{class:'qp-mrow chk'},co,el('span',null,'แสดงเฉพาะงานวิกฤต')));
+    /* design doc 13 Dec (screen 3): group by area (the editable table, as before) or by work category (a read-only list) */
+    var gs=el('select',{'aria-label':'จัดกลุ่ม',class:'qp-sel'},el('option',{value:''},'ตามพื้นที่ (ปกติ)'),el('option',{value:'cat'},'ตามหมวดงาน'));gs.value=st.grp==='cat'?'cat':'';
+    gs.addEventListener('change',function(){st.grp=gs.value;qpSave(st);drawPlan(wrap,D,tab,st,o)});row_(vw,'จัดกลุ่ม',gs);
     var canImp=can('pl_edit')&&window.QCPlanImport,canBl=can('pl_baseline')&&ts.length;
     if(canImp||edit||canBl){var mg=menu('จัดการแผน','manage');
       function mb(lab,fn,title){var b=el('button',{type:'button',class:'qp-mitem',title:title||lab},lab);b.addEventListener('click',fn);mg.appendChild(b);return b}
@@ -422,6 +452,7 @@ window.QAplan=function(A){
       var mb=el('button',{type:'button',class:'qa-btn sm','aria-expanded':'false'},'สรุปเพิ่ม '+more.length);
       mb.addEventListener('click',function(){var o=mb.getAttribute('aria-expanded')!=='true';more.forEach(function(n){n.hidden=!o});mb.setAttribute('aria-expanded',o?'true':'false');mb.textContent=o?'ซ่อน':'สรุปเพิ่ม '+more.length});info.appendChild(mb)}
     if(!ts.length){wrap.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีงานในแผน'+(edit?' · กด “งาน” เพื่อเริ่ม':'')));return}
+    if(st.grp==='cat'){var csc=el('div',{class:'qa-scroll'});csc.appendChild(planByCat(D,tab,redraw));wrap.appendChild(csc);return}
     /* visible rows: folding + the 3-week window */
     var fold=st.fold||{},vis=[],hideLv=null,from=tab==='3w'?monday(today()):today(),to=dAdd(from,20);
     ts.forEach(function(t){var lv=+t.lvl||0;if(hideLv!=null&&lv>hideLv)return;hideLv=null;
