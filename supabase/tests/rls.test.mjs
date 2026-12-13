@@ -1028,5 +1028,130 @@ if ((await one(null, `select qc_schema() v`)).v >= 24) { // 024: an item moved t
   await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · โถง ฝั่งทิศใต้' where id='r24.b'`));
   ok((await item('r24.b')).zone_id === zA, 'a renamed zone still keeps items written with its old name');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, checklist templates, project criteria, QC matrix
+  console.log('\n[025 work types × checklists × criteria × matrix]');
+  const root = join(migDir, '..', '..');
+  const f025 = readdirSync(migDir).find(f => f.startsWith('20261214000025'));
+  const NJ = '00000000-0000-0000-0000-00000000025a';   // signed up, never joined the company
+  await q(`insert into auth.users(id, email) values ($1, 'nj25@example.com') on conflict do nothing`, [NJ]);
+  // the client's lists (pwa-util.js QCU.WORK, index.html TPL / TPL_STAGE / ITP_SPEC) — the seed must match them
+  const grab = (src, start, open = '{') => { const i = src.indexOf(start), s0 = src.indexOf(open, i), close = open === '{' ? '}' : ']'; let d = 0, j = s0;
+    for (; j < src.length; j++) { if (src[j] === open) d++; else if (src[j] === close && --d === 0) break; } return Function('return ' + src.slice(s0, j + 1))(); };
+  const html = readFileSync(join(root, 'index.html'), 'utf8'), util = readFileSync(join(root, 'pwa-util.js'), 'utf8');
+  const TPL = grab(html, 'var TPL={'), STG = grab(html, 'var TPL_STAGE={'), SPEC = grab(html, 'var ITP_SPEC={'), G = grab(util, 'var G=[', '[');
+  const run = async (tag) => {
+    console.log(`  — pass ${tag}`);
+    // seed = the client's list
+    const cats = await rows(U.foreman, `select id, code, name, parent_id from work_types where company_id is null and not is_group order by sort`);
+    const want = G.flatMap(g => g.cats.map(c => ({ code: c[0], name: c[1], grp: g.code })));
+    ok(cats.length >= 17 && cats.length === want.length, `${cats.length} built-in categories, same count as QCU.WORK`);
+    ok(want.every((w, k) => cats[k].code === w.code && cats[k].name === w.name && cats[k].parent_id === 'wt_' + w.grp + '_grp'), 'same codes, names, groups and order as QCU.WORK');
+    ok(cats.find(c => c.code === 'S4').name === 'เหล็กเสริม' && cats.find(c => c.code === 'S5').name === 'คอนกรีต', 'S4 = เหล็กเสริม, S5 = คอนกรีต');
+    ok((await rows(U.foreman, `select code from work_types where company_id is null and is_group order by sort`)).map(r => r.code).join() === 'S,A,M,X', 'groups S / A / M / X');
+    const its = await rows(U.foreman, `select w.name, t.stage, t.stage_no, t.point_type, i.sort, i.text, i.kind, i.unit, i.ref
+      from checklist_template_items i join checklist_templates t on t.id = i.template_id join work_types w on w.id = t.work_type_id
+      where t.company_id is null order by w.sort, t.stage_no, i.sort`);
+    let same = true;
+    for (const [cat, list] of Object.entries(TPL)) {
+      const stages = STG[cat] || [['all', list.map((_, k) => k)]];
+      const exp = stages.flatMap(([st, idx]) => idx.map(n => st + '|' + list[n])).join('\n');
+      if (its.filter(r => r.name === cat).map(r => r.stage + '|' + r.text).join('\n') !== exp) { same = false; console.log('    differs:', cat); }
+    }
+    ok(same && Object.keys(TPL).length === cats.length, 'every category has TPL\'s checks, split by TPL_STAGE, in the client\'s order');
+    const ms = its.filter(r => r.kind === 'measure');
+    ok(ms.length === Object.keys(SPEC).length && ms.every(r => SPEC[r.text] && SPEC[r.text].u === r.unit && SPEC[r.text].s === r.ref), 'measured checks = ITP_SPEC with unit and reference');
+    const conc = await rows(U.foreman, `select stage, point_type from checklist_templates where work_type_id='wt_S5' and company_id is null order by stage_no`);
+    ok(conc.map(r => r.stage).join() === 'ก่อนเท,ระหว่างเท,หลังเท' && conc[0].point_type === 'H', 'คอนกรีต has stages ก่อนเท (hold point) / ระหว่างเท / หลังเท');
+    ok((await rows(U.foreman, `select stage from checklist_templates where work_type_id='wt_S4' and company_id is null`)).map(r => r.stage).join() === 'all', 'a category without stages has one "all" template');
+    ok((await rows(NJ, `select id from work_types where company_id is null`)).length === 21, 'built-ins readable by anyone signed in');
+    // company rows
+    const code = 'S9' + tag;
+    await fails(U.pm, `insert into work_types(company_id, parent_id, code, name) values (1,'wt_S_grp',$1,'งานพิเศษ')`, [code], 'a PM (not org admin) cannot add company categories');
+    const cw = (await one(U.admin, `insert into work_types(company_id, parent_id, code, name, boq_code) values (1,'wt_S_grp',$1,'งานผนังสำเร็จรูป','03.9') returning id`, [code])).id;
+    ok(!!cw, 'org admin adds a company category');
+    await fails(U.admin, `insert into work_types(company_id, code, name) values (1,$1,'ซ้ำ')`, [code], 'code unique within the company');
+    ok((await rows(U.pm, `select id from work_types where id=$1`, [cw])).length === 1, 'company members read company rows');
+    ok((await rows(NJ, `select id from work_types where id=$1`, [cw])).length === 0, 'someone outside the company does not');
+    ok((await rows(U.admin, `update work_types set name='x' where id='wt_S4' returning id`)).length === 0, 'built-ins cannot be edited, not even by an admin');
+    await fails(U.admin, `insert into work_types(code, name) values ('Z1','x')`, [], 'nobody adds built-in rows');
+    // template versions
+    await fails(U.pm, `select copy_template_version('tpl_S5_1')`, [], 'only an org admin copies a template');
+    const v0 = (await one(null, `select coalesce(max(version), 1) v from checklist_templates where work_type_id='wt_S5' and stage='ก่อนเท'`)).v;
+    const c1 = (await one(U.admin, `select copy_template_version('tpl_S5_1') id`)).id;
+    const t1 = await one(null, `select company_id, version, active, copied_from from checklist_templates where id=$1`, [c1]);
+    ok(t1.company_id === 1 && t1.version === v0 + 1 && t1.active && t1.copied_from === 'tpl_S5_1', `copy = company version ${v0 + 1}`);
+    const ci = await rows(null, `select id, text, source_id from checklist_template_items where template_id=$1 order by sort`, [c1]);
+    ok(ci.length === 2 && ci[0].source_id === 'tpi_S5_1_01' && ci[1].text === TPL['คอนกรีต'][0], 'items copied in order, each remembers its built-in item');
+    await as(U.admin, () => q(`update checklist_template_items set text='แบบหล่อ เหล็กเสริม และงานระบบฝังตรวจผ่านแล้ว' where id=$1`, [ci[0].id]));
+    await as(U.admin, () => q(`insert into checklist_template_items(template_id, sort, text, kind, photo_required) values ($1, 3, 'รูปถ่ายก่อนเท', 'doc', true)`, [c1]));
+    ok((await rows(null, `select 1 from checklist_template_items where template_id=$1`, [c1])).length === 3, 'admin edits the new version');
+    ok((await rows(U.pm, `update checklist_template_items set text='x' where id=$1 returning id`, [ci[1].id])).length === 0, 'a PM cannot edit company checklists');
+    ok((await rows(NJ, `select id from checklist_templates where id=$1`, [c1])).length === 0 && (await rows(NJ, `select id from checklist_template_items where template_id=$1`, [c1])).length === 0, 'outside the company: company templates hidden');
+    const c2 = (await one(U.admin, `select copy_template_version($1) id`, [c1])).id;
+    const both = await rows(null, `select id, version, active from checklist_templates where id in ($1,$2) order by version`, [c1, c2]);
+    ok(both.length === 2 && both[0].active === false && both[1].active && both[1].version === v0 + 2, 'next version: the older company copy is kept but switched off');
+    ok((await rows(null, `select text from checklist_template_items where template_id=$1 order by sort`, [c2])).length === 3, 'the new version starts from the edited one');
+    await fails(U.admin, `update checklist_template_items set text='y' where id=$1`, [ci[0].id], 'an old version is frozen');
+    const bi = await one(null, `select active, (select count(*)::int from checklist_template_items where template_id='tpl_S5_1') n from checklist_templates where id='tpl_S5_1'`);
+    ok(bi.active && bi.n === 2, 'the built-in stays as it was');
+    // project with its own members
+    const P = 'p25' + tag;
+    await as(U.admin, () => q(`insert into projects(id, name) values ($1,'Site 25')`, [P]));
+    await as(U.admin, () => q(`insert into project_members(project_id, user_id, role) values ($1,$2,'pm'),($1,$3,'foreman'),($1,$4,'headman'),($1,$5,'viewer')`, [P, U.pm, U.foreman, U.headman, U.viewer]));
+    ok((await one(U.headman, `select has_perm($1,'ins_create') a, has_perm($1,'pl_edit') b`, [P])).a === false, 'headman has neither ins_create nor pl_edit');
+    // criteria
+    const up = `insert into project_criteria(project_id, template_item_id, min, max, unit, ref) values ($1,'tpi_S4_1_03',$2,$3,'มม.','ตามแบบ')
+                on conflict (project_id, template_item_id) do update set min=excluded.min, max=excluded.max returning updated_by`;
+    ok((await one(U.foreman, up, [P, 25, 40])).updated_by === U.foreman, 'a member with ins_create sets a criterion');
+    ok((await one(U.pm, up, [P, 30, 40])).updated_by === U.pm, 'a PM (pl_edit) updates it (upsert)');
+    await fails(U.headman, up, [P, 1, 2], 'a headman without the permission cannot');
+    await fails(U.foreman, up, [P, 50, 40], 'min above max refused');
+    const cr = await rows(U.viewer, `select min, max, unit from project_criteria where project_id=$1`, [P]);
+    ok(cr.length === 1 && Number(cr[0].min) === 30 && Number(cr[0].max) === 40, 'every member reads the project\'s numbers');
+    ok((await rows(U.outsider, `select * from project_criteria where project_id=$1`, [P])).length === 0, 'an outsider reads none');
+    await fails(U.outsider, `insert into project_criteria(project_id, template_item_id, min) values ($1,'tpi_S4_1_02',1)`, [P], 'nor writes');
+    ok((await rows(U.headman, `delete from project_criteria where project_id=$1 returning 1`, [P])).length === 0
+       && (await rows(U.pm, `select 1 from project_criteria where project_id=$1`, [P])).length === 1, 'nor delete them');
+    // matrix
+    const z = (await one(U.pm, `insert into channels(project_id, name, category, kind) values ($1,'ชั้น 3','โซนงาน','zone') returning id`, [P])).id;
+    const z2 = (await one(U.pm, `insert into channels(project_id, name, category, kind) values ($1,'ชั้น 4','โซนงาน','zone') returning id`, [P])).id;
+    const tk = (await one(U.pm, `insert into plan_tasks(project_id, name, channel_id, work_type_id) values ($1,'เทพื้นชั้น 3',$2,'wt_S5') returning id`, [P, z])).id;
+    await as(U.pm, () => q(`insert into plan_tasks(project_id, name, channel_id, work_type_id) values ($1,'ผูกเหล็กชั้น 4',$2,'wt_S4')`, [P, z2]));
+    await as(U.foreman, () => q(`insert into inspection_requests(project_id, title, inspector_id, scheduled_at, task_id, hold) values ($1,'ขอเทชั้น 3',$2, now(), $3, true)`, [P, U.pm, tk]));
+    const I = 'i25' + tag;
+    await as(U.foreman, async () => {
+      await q(`insert into inspections(id, project_id, docno, work_type_id, location_id, template_id, template_version) values ($1,$2,'QC-25','wt_S4',$3,'tpl_S4_1',1)`, [I, P, z]);
+      await q(`insert into inspection_items(id, inspection_id, ord, loc, chk, res, template_item_id) values
+        ($1||'.a',$1,0,'ชั้น 3 · คาน B2','ระยะหุ้มคอนกรีต (ลูกปูน) เพียงพอ','fix','tpi_S4_1_03'),
+        ($1||'.b',$1,1,'ชั้น 3 · คาน B3','ผูกเหล็กแน่นหนา','ok',null)`, [I]);
+      await q(`insert into inspections(id, project_id, docno) values ($1||'o',$2,'QC-25o')`, [I, P]);
+      await q(`insert into inspection_items(id, inspection_id, ord, loc, chk, res, cat) values ($1||'o.a',$1||'o',0,'ชั้น 3 · พื้น','ผิวเป็นรวงผึ้ง','bad','คอนกรีต'),
+        ($1||'o.b',$1||'o',1,'ทางเข้า','ผิวเป็นรวงผึ้ง','bad','คอนกรีต')`, [I]);
+      await q(`update inspection_items set assignee_id=$2, due_date=current_date - 3 where id=$1||'.a'`, [I, U.headman]);
+    });
+    const m = await rows(U.viewer, `select * from qc_matrix($1)`, [P]);
+    const cell = (zz, w) => m.find(r => r.zone_id === zz && r.work_type_id === w);
+    ok(cell(z, 'wt_S4') && cell(z, 'wt_S4').open_items === 1 && cell(z, 'wt_S4').late_items === 1 && cell(z, 'wt_S4').tasks === 0, 'ชั้น 3 × เหล็กเสริม: 1 open, 1 late (category from the report); the passed check is not counted');
+    const c5 = cell(z, 'wt_S5');
+    ok(c5 && c5.tasks === 1 && c5.open_items === 1 && c5.late_items === 0 && c5.held === true, 'ชั้น 3 × คอนกรีต: 1 task, hold point open, old report\'s item found by its category text');
+    ok(cell(z2, 'wt_S4') && cell(z2, 'wt_S4').tasks === 1 && cell(z2, 'wt_S4').open_items === 0 && !cell(z2, 'wt_S4').held, 'ชั้น 4 × เหล็กเสริม: a task, nothing open');
+    ok(cell(null, 'wt_S5') && cell(null, 'wt_S5').open_items === 1, 'an item with no zone → row with zone null');
+    await as(U.headman, () => q(`select report_fixed($1||'.a')`, [I]));
+    ok((await one(U.viewer, `select open_items n from qc_matrix($1) where zone_id=$2 and work_type_id='wt_S4'`, [P, z])).n === 1, 'reported fixed still counts as open until rechecked');
+    await as(U.pm, () => q(`select recheck_item($1||'.a','ok')`, [I]));
+    ok((await rows(U.viewer, `select * from qc_matrix($1) where zone_id=$2 and work_type_id='wt_S4'`, [P, z])).length === 0, 'rechecked ok → the cell leaves the matrix');
+    await fails(U.outsider, `select * from qc_matrix($1)`, [P], 'outsider cannot read the matrix');
+  };
+  await run('a');
+  // apply 025 again, twice: nothing lost, nothing doubled
+  const before = await one(null, `select (select count(*)::int from work_types) w, (select count(*)::int from checklist_templates) t,
+    (select count(*)::int from checklist_template_items) i, (select count(*)::int from project_criteria) c`);
+  for (let k = 0; k < 2; k++) await db.exec(readFileSync(join(migDir, f025), 'utf8'));
+  const after = await one(null, `select (select count(*)::int from work_types) w, (select count(*)::int from checklist_templates) t,
+    (select count(*)::int from checklist_template_items) i, (select count(*)::int from project_criteria) c`);
+  ok(JSON.stringify(before) === JSON.stringify(after), `025 applied twice more: same rows (${JSON.stringify(after)})`);
+  ok((await one(null, `select text from checklist_template_items where template_id=(select id from checklist_templates where company_id=1 and work_type_id='wt_S5' and stage='ก่อนเท' and version=2)`)).text.startsWith('แบบหล่อ เหล็กเสริม และ'), 'company edits survive a re-run');
+  await run('b');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
