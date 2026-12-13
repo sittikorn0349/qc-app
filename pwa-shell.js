@@ -83,6 +83,8 @@
       if(blob.size>MAXB)return Promise.reject({code:'too_large'});
       var id='a'+Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)),function(b){return ('0'+b.toString(16)).slice(-2)}).join('');
       return tx('blobs','readwrite',function(s){return s.put(blob,id)}).then(function(){
+        /* the page already holds this photo: show it at once instead of a blank placeholder until the IndexedDB read */
+        if(blob.type&&/^image\//.test(blob.type))try{urlCache[id]=URL.createObjectURL(blob)}catch(e){}
         return {id:id,url:'./_blob/'+id,sizeBytes:blob.size,contentType:blob.type||'image/jpeg'};
       },function(){return Promise.reject({code:'quota_or_state'})});
     },
