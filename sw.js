@@ -1,9 +1,11 @@
-var V='qc-v52',FONTS='qc-fonts-v1';
+var V='qc-v53',FONTS='qc-fonts-v1';
 var SHELL=['./','./index.html','./manifest.webmanifest','./pwa-util.js','./pwa-shell.js','./pwa-shell-online.js','./libs/supabase.min.js','./pwa-extras.js','./pwa-send.js','./pwa-home.js','./pwa-forms.js','./pwa-plan.js','./pwa-plan-import.js','./pwa-app-chat.js','./pwa-app-zones.js','./pwa-app-notify.js','./pwa-app-plan.js','./pwa-app-admin.js','./pwa-app.js','./pwa-app.css','./share-test.html','./libs/jspdf.umd.min.js','./libs/html2canvas.min.js','./libs/pdfjs/pdf.min.js','./libs/pdfjs/pdf.worker.min.js','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png'];
+/* main (qc-vN) and test (qc-beta-vN) share one origin: each worker removes only its own older caches,
+   so opening the test version never wipes the main app's offline copy (or the other way round) */
 /* one version = one coherent set of files: fetched past the browser's HTTP cache, so a new version never
    picks up an old copy of some file (mixed versions were a source of odd behaviour after updates) */
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(SHELL.map(function(u){return new Request(u,{cache:'reload'})}))}).then(function(){return self.skipWaiting()}))});
-self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!==V&&k!==FONTS}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}))});
+self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){var P=V.replace(/\d+$/,'');return Promise.all(ks.filter(function(k){return k!==V&&k.indexOf(P)===0&&/^\d+$/.test(k.slice(P.length))}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}))});
 function idb(){return new Promise(function(res,rej){var r=indexedDB.open('qc-offline',1);
   r.onupgradeneeded=function(){var d=r.result;if(!d.objectStoreNames.contains('docs'))d.createObjectStore('docs',{keyPath:'path'});if(!d.objectStoreNames.contains('blobs'))d.createObjectStore('blobs')};
   r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}

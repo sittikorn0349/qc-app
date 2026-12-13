@@ -56,6 +56,7 @@ for f in $(git ls-files | grep -E '^pwa-[a-z-]+\.js$|^pwa-app\.css$|^(libs|forms
 SEDS=(-e "s/qc-v[0-9]+/$V/" -e "s/<meta name=\"qc-build\" content=\"[^\"]*\">/<meta name=\"qc-build\" content=\"$D · $H\">/")
 [[ "$TARGET" == beta ]] && SEDS+=(-e "s#<title>แบบฟอร์มตรวจงานก่อสร้าง</title>#<title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>#" -e "s/apple-mobile-web-app-title\" content=\"ตรวจงาน\"/apple-mobile-web-app-title\" content=\"ตรวจงาน β\"/")
 sed -E "${SEDS[@]}" index.html > "$DST/index.html"
+cp manifest.webmanifest sign.html "$DST/"
 sed -E "s/qc-v[0-9]+/$V/" sw.js > "$DST/sw.js"
 (cd "$MAIN_WT" && git add -A && git commit -qm "$TARGET: $V ($D · $H)" && git push -q origin main)
 echo "   published $V ($D · $H)"
