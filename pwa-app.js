@@ -217,13 +217,15 @@
    *  item_visible() for a scoped member: items stamped with the firm, or assigned to one of its people. */
   function inFirm(it,d){var f=M.preview&&M.preview.firm;if(!f)return true;return it.ct===f.id||f.users.indexOf(it.asg)>=0}
   function tasks(){
-    var me=myId(),o={req:[],mine:[],re:[],late:[],none:[],fix:[]};
+    /* finding 36: the counts on the overview and these lists come from the same items. "ยังไม่มอบหมาย" holds every
+       unassigned open item for someone who may assign (not only items in their own reports); "all" = every open item */
+    var me=myId(),asgAll=can('ins_assign'),o={req:[],mine:[],re:[],late:[],none:[],fix:[],all:[]};
     M.items.forEach(function(x){
       if(!x.st.open)return;
-      var own=isMine(x.doc);
+      var own=isMine(x.doc);o.all.push(x);
       if(own&&x.st.k==='re')o.re.push(x);
       if(x.st.late&&(own||x.it.asg===me))o.late.push(x);
-      if(own&&x.st.unassigned)o.none.push(x);
+      if((own||asgAll)&&x.st.unassigned)o.none.push(x);
       if(own&&x.it.asg&&x.st.k!=='re')o.mine.push(x);
       if(x.it.asg===me&&x.st.k!=='re')o.fix.push(x);
     });
@@ -614,6 +616,9 @@
     var acc=[row('#/profile','bell','การแจ้งเตือน · LINE · ตั้งค่า','ชื่อผู้ตรวจ ลายเซ็น และโหมดการใช้งาน'),row('#/company','building','บริษัทและรหัสเข้า',(M.company&&M.company.name)||''),
       row('#/members','people','สมาชิกโครงการ','เพิ่มคนและให้ยศ'),(can('ins_assign')||can('mem_manage'))?row('#/scores','chart','คะแนนผู้รับเหมา','ทันกำหนด · ผ่านรอบแรก · เลยกำหนดค้าง'):null,(can('ins_assign')||can('mem_manage')||can('pl_edit'))?row('#/weekly','doc','สรุปประจำสัปดาห์','สำหรับผู้บริหาร · ตรวจก่อนส่ง · พิมพ์ PDF'):null,(can('*')||!ONLINE)?row('#/roles','shield','ยศและสิทธิ์','ใครทำอะไรได้บ้าง'):null,row('#/install','download','ติดตั้งเป็นแอป','มือถือ แท็บเล็ต Windows Mac'),row('#/help','help','ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อนุญาตกล้อง/แจ้งเตือน')];
     pad.appendChild(group('บัญชี',acc));
+    if(ONLINE&&window.__qcOnline&&window.__qcOnline.signOut){   /* finding 35 */
+      var so=el('button',{type:'button',class:'qa-btn ghost',style:'align-self:center;color:var(--qa-bad,#B42318)'},'ออกจากระบบ');
+      so.addEventListener('click',function(){window.__qcOnline.signOut()});pad.appendChild(so)}
     pad.appendChild(el('p',{style:'text-align:center;font-size:12px;color:var(--qa-mu)'},'QC App · '+(ONLINE?'โหมดออนไลน์':'โหมดออฟไลน์ (เครื่องนี้)')));
   };
   function libOpen(){var A=window.__qcActions;if(A){A.openList();}}
@@ -732,7 +737,7 @@
     pad.appendChild(greeting());
     var t=tasks(),openAll=M.items.filter(function(x){return x.st.open});
     var kp=el('div',{style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px'});
-    [[openAll.length,'จุดค้างแก้ทั้งหมด','var(--qa-tx)','#/tasks/mine'],[t.late.length,'เลยกำหนด','var(--qa-red)','#/tasks/late'],[openAll.filter(function(x){return x.st.k==='re'}).length,'รอตรวจซ้ำ','var(--qa-blu)','#/tasks/re'],[M.docs.length,'รายงานทั้งหมด','var(--qa-tx)',null]].forEach(function(k){
+    [[openAll.length,'จุดค้างแก้ทั้งหมด','var(--qa-tx)','#/tasks/all'],[t.late.length,'เลยกำหนด','var(--qa-red)','#/tasks/late'],[openAll.filter(function(x){return x.st.k==='re'}).length,'รอตรวจซ้ำ','var(--qa-blu)','#/tasks/re'],[M.docs.length,'รายงานทั้งหมด','var(--qa-tx)',null]].forEach(function(k){
       kp.appendChild(el(k[3]?'a':'div',{class:'qa-kpi',href:k[3]||null,style:'min-height:76px'},el('b',{style:'font-size:26px;color:'+k[2]},String(k[0])),el('span',null,k[1])))});
     pad.appendChild(kp);
     var held=M.channels.filter(function(c){return c.hold==='H'&&itemsIn(c.id).some(function(x){return x.st.open})});
@@ -750,6 +755,7 @@
       ids.forEach(function(u){var w=who[u];pc.appendChild(el('div',{class:'qa-row',style:'cursor:default'},avatar(u,W.nameOf(u)),el('span',{style:'flex:1;min-width:0'},el('b',null,W.nameOf(u)||'สมาชิก'),
         el('span',{style:'display:block;font-size:13px;color:var(--qa-mu)'},'ค้าง '+w.n+(w.re?' · แจ้งแก้แล้วรอตรวจซ้ำ '+w.re:''))),
         w.late?el('span',{class:'qa-pill qa-p-bad'},'เลยกำหนด '+w.late):null))});
+      none=t.none.length;   /* the same list #/tasks/none opens (finding 36) */
       if(none)pc.appendChild(el('a',{class:'qa-row',href:'#/tasks/none',style:'text-decoration:none;color:inherit'},el('span',{style:'flex:1'},el('b',null,'ยังไม่มอบหมาย'),el('span',{style:'display:block;font-size:13px;color:var(--qa-mu)'},'จุดค้างที่ยังไม่มีคนแก้')),el('span',{class:'qa-pill qa-p-fix'},String(none))));
       pad.append(el('div',{class:'qa-sec'},el('span',null,'งานค้างแยกตามผู้รับผิดชอบ')),pc)}
   };
@@ -888,7 +894,14 @@
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
       sig:function(){rebuild();return modelSig()},
       planAuto:function(){return planAuto()},
-      previewAs:function(name,perms,firm){M.preview=perms?{name:name,perms:perms,firm:firm||null}:null;rebuild();render()},can:function(p){return can(p)},buildOn:function(){return buildOn()},render:render,go:go,reload:reloadAll,model:function(){return M},ws:function(){return W},open:openDoc,palette:palette,preview:function(p){M.preview=p||null;render()},reportForRequest:reportForRequest};
+      previewAs:function(name,perms,firm){M.preview=perms?{name:name,perms:perms,firm:firm||null}:null;rebuild();render()},can:function(p){return can(p)},buildOn:function(){return buildOn()},render:render,go:go,reload:reloadAll,model:function(){return M},ws:function(){return W},open:openDoc,palette:palette,preview:function(p){M.preview=p||null;render()},reportForRequest:reportForRequest,
+      /* finding 34: the report form's zone lists come from the project's zone channels (the same list as the sidebar),
+         not from a separate per-device list keyed by the typed project name */
+      zones:function(name){var p=M.projects.filter(function(x){return x.id===M.project})[0];if(!p||(name&&String(name).trim()!==p.name))return null;
+        return {project:p.name,names:M.channels.filter(function(c){return c.kind==='zone'&&!c.archived_at}).map(function(c){return c.name}),canAdd:can('ch_manage')}},
+      addZone:function(name){name=String(name||'').trim();if(!name)return Promise.resolve(false);if(!can('ch_manage'))return Promise.resolve('denied');
+        if(M.channels.some(function(c){return c.kind==='zone'&&c.name===name}))return Promise.resolve(true);
+        return Promise.resolve(saveCh({project_id:M.project,name:name,category:'โซนงาน',kind:'zone',position:M.channels.length})).then(function(){return reloadAll()}).then(function(){return true})}};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

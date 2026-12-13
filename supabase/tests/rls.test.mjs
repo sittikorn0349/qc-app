@@ -1004,5 +1004,29 @@ if ((await one(null, `select qc_schema() v`)).v >= 23) { // 023: safety, transmi
   await anonFails(`select report_warranty_defect($1,'สมชาย','','','x')`, [wt], 'and takes no reports');
   ok((await one(U.foreman, `select count(*)::int n from doc_events where doc_type in ('incident','permit','transmittal','warranty')`)).n >= 10, 'history kept for safety, documents and warranty');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 24) { // 024: an item moved to another zone leaves its old zone
+  console.log('\n[024 item zone follows the location]');
+  const zA = (await one(U.pm, `insert into channels(project_id, name, category, kind) values ('p1','ชั้น 21','โซนงาน','zone') returning id`)).id;
+  await as(U.foreman, async () => {
+    await q(`insert into inspections(id, project_id, docno) values ('r24','p1','QC-R24')`);
+    await q(`insert into inspection_items(id, inspection_id, ord, loc, chk, res) values ('r24.a','r24',0,'ชั้น 21 · ห้องน้ำ 4','ฉาบกันซึม','fix'),('r24.b','r24',1,'ชั้น 21 · โถง','ระยะเสาเอ็น','bad')`);
+  });
+  ok((await item('r24.a')).zone_id === zA, 'filed under its zone room');
+  await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · ห้องน้ำ 4 ผนังทิศเหนือ' where id='r24.a'`));
+  ok((await item('r24.a')).zone_id === zA, 'changing only the detail keeps the zone');
+  await as(U.foreman, () => q(`update inspection_items set loc='ห้องน้ำ 4' where id='r24.a'`));
+  ok((await item('r24.a')).zone_id === zA, 'text that names no zone keeps the zone');
+  await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · ห้องน้ำ 4' where id='r24.a'`));
+  await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 22 · ห้องน้ำ 4' where id='r24.a'`));
+  ok((await item('r24.a')).zone_id === null, 'picking a zone that has no room yet → no zone (not left under the old one)');
+  const zB = (await one(U.pm, `insert into channels(project_id, name, category, kind) values ('p1','ชั้น 22','โซนงาน','zone') returning id`)).id;
+  ok((await item('r24.a')).zone_id === zB, 'the room made later takes the item');
+  ok((await item('r24.b')).zone_id === zA, 'other items stay where they are');
+  await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · โถง', zone_id=null where id='r24.a'`));
+  ok((await item('r24.a')).zone_id === zA, 'moved back by picking the other zone (the app clears its copy of the zone)');
+  await as(U.pm, () => q(`update channels set name='ชั้น 21 (ใหม่)' where id=$1`, [zA]));
+  await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · โถง ฝั่งทิศใต้' where id='r24.b'`));
+  ok((await item('r24.b')).zone_id === zA, 'a renamed zone still keeps items written with its old name');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

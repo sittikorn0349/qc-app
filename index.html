@@ -1516,26 +1516,51 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   }
   /* ---------- standard zones per project (7.4): pick a zone, then type the detail after it ---------- */
   function zoneKey(){return 'qc-zones:'+((state.meta&&state.meta.project)||'').trim()}
-  function zonesFor(){try{return JSON.parse(lsGet(zoneKey())||'[]')}catch(e){return []}}
+  function localZones(){try{return JSON.parse(lsGet(zoneKey())||'[]')}catch(e){return []}}
+  /* finding 34: inside the app the zones are the project's zone channels (sidebar, plan, server) — one list for
+     the header, every item and the zone rooms. The old per-device list only adds names it does not have yet,
+     shown apart as "not a zone of the project yet" so picking one never files the item under another zone. */
+  function appZones(){try{return window.__qcApp&&window.__qcApp.zones?window.__qcApp.zones((state.meta&&state.meta.project)||''):null}catch(e){return null}}
+  function zonesFor(){var a=appZones();return a?a.names.slice():localZones()}
+  function extraZones(){var a=appZones();if(!a)return [];var out=[];
+    localZones().concat((state.items||[]).map(function(it){var m=/^(.+?) · /.exec(it.loc||'');return m?m[1].trim():''})).forEach(function(z){if(z&&a.names.indexOf(z)<0&&out.indexOf(z)<0)out.push(z)});return out}
+  function useZone(z,done){var a=appZones();if(!a||!z||a.names.indexOf(z)>=0){done();return}
+    if(!a.canAdd){var w_='“'+z+'” ยังไม่ใช่โซนของโครงการ · รายการนี้จะอยู่ใน “ไม่ระบุโซน” จนกว่า PM จะเพิ่มโซนนี้';setStatus(w_);if(typeof flash==='function')flash(w_);done();return}
+    window.__qcApp.addZone(z).then(function(r){var m_=r===true?'เพิ่มโซน “'+z+'” ให้โครงการแล้ว':'เพิ่มโซนไม่สำเร็จ';setStatus(m_);if(typeof flash==='function')flash(m_);done()},function(){setStatus('เพิ่มโซนไม่สำเร็จ · ลองอีกครั้งเมื่อมีสัญญาณ');done()})}
   function zoneOf(loc,zs){loc=loc||'';var hit='';zs.forEach(function(z){if(loc===z||loc.indexOf(z+' · ')===0)if(z.length>hit.length)hit=z});return hit}
   function zonePick(it,i){
-    var zs=zonesFor(),cur=zoneOf(it.loc,zs);
-    if(!zs.length)return i===0?el('button',{type:'button',class:'zsel zadd',onclick:zoneEditor},'+ ตั้งรายชื่อโซน / ชั้นของโครงการ'):document.createTextNode('');
+    var zs=zonesFor(),ex=extraZones(),cur=zoneOf(it.loc,zs.concat(ex));
+    if(!zs.length&&!ex.length)return i===0?el('button',{type:'button',class:'zsel zadd',onclick:zoneEditor},'+ ตั้งรายชื่อโซน / ชั้นของโครงการ'):document.createTextNode('');
     var sel=el('select',{class:'zsel','aria-label':'โซน/ชั้นมาตรฐาน รายการที่ '+(i+1)},el('option',{value:''},zs.length?'เลือกโซน / ชั้น…':'+ ตั้งรายชื่อโซน / ชั้นของโครงการ'));
     zs.forEach(function(z){sel.appendChild(el('option',{value:z},z))});
-    if(zs.length)sel.appendChild(el('option',{value:'__edit'},'แก้รายชื่อโซน…'));
+    if(ex.length){var og=el('optgroup',{label:'ยังไม่ใช่โซนของโครงการ'});ex.forEach(function(z){og.appendChild(el('option',{value:z},z))});sel.appendChild(og)}
+    sel.appendChild(el('option',{value:'__edit'},appZones()?'โซนของโครงการ…':'แก้รายชื่อโซน…'));
     sel.value=cur;
     sel.addEventListener('change',function(){
       if(sel.value==='__edit'){sel.value=cur;zoneEditor();return}
       var detail=cur?it.loc.slice(cur.length).replace(/^ · /,''):it.loc;
-      it.loc=sel.value?(sel.value+' · '+detail):detail;   /* the separator stays so the detail can be typed straight after */save();var n=refreshRow(it);var ta=n&&n.querySelector('.loc textarea');if(ta){ta.focus({preventScroll:true});ta.setSelectionRange(ta.value.length,ta.value.length)}
+      it.loc=sel.value?(sel.value+' · '+detail):detail;   /* the separator stays so the detail can be typed straight after */
+      if(sel.value!==cur)it.zid='';   /* the zone follows the new text (the server sets it again from the location) */
+      save();if(sel.value&&ex.indexOf(sel.value)>=0)useZone(sel.value,function(){renderItems()});var n=refreshRow(it);var ta=n&&n.querySelector('.loc textarea');if(ta){ta.focus({preventScroll:true});ta.setSelectionRange(ta.value.length,ta.value.length)}
     });
+    if(cur&&ex.indexOf(cur)>=0){var a_=appZones(),f=document.createDocumentFragment();
+      f.append(sel,el('span',{class:'zwarn',role:'note',style:'display:block;font-size:12px;color:var(--warn,#B54708);margin-top:2px'},'“'+cur+'” ยังไม่ใช่โซนของโครงการ · '+(a_&&a_.canAdd?'เพิ่มได้ที่ “โซนของโครงการ…”':'อยู่ใน “ไม่ระบุโซน” จนกว่า PM จะเพิ่มโซนนี้')));return f}
     return sel;
   }
   function zoneEditor(){
     var bk=$('#phsheet'),b=$('#phsheet-b');b.textContent='';
     var pj=((state.meta&&state.meta.project)||'').trim();
     $('#phsheet-t').textContent='โซน / ชั้นมาตรฐาน'+(pj?' · '+pj:'');
+    var az=appZones();
+    if(az){   /* inside the app: the zones are the project's zone rooms — add one here, rename or remove them in the zone list */
+      var ul=el('ul',{class:'zlist',style:'margin:0 0 8px;padding-left:20px'});az.names.forEach(function(z){ul.appendChild(el('li',null,z))});
+      if(!az.names.length)ul.appendChild(el('li',null,'ยังไม่มีโซน'));
+      b.append(el('p',{style:'margin:0 0 6px;color:var(--muted)'},'โซนของโครงการ “'+az.project+'” ชุดเดียวกับเมนูโซนและแผนงาน ทุกคนในโครงการเห็นเหมือนกัน'),ul);
+      if(az.canAdd){var nz=el('input',{type:'text','aria-label':'ชื่อโซนใหม่',placeholder:'เช่น ชั้น 2'}),add=el('button',{type:'button',class:'btn primary'},'เพิ่มโซน');
+        add.addEventListener('click',function(){var v=nz.value.trim();if(!v)return;add.disabled=true;useZone(v,function(){bk.hidden=true;renderItems();renderLink()})});
+        b.append(el('div',{style:'display:flex;gap:8px'},nz,add));}
+      else b.append(el('p',{style:'margin:0'},'เพิ่มหรือแก้ชื่อโซนได้เฉพาะ PM (สิทธิ์จัดการโซน) · บอก PM ให้เพิ่มโซนที่ต้องการ'));
+      bk.hidden=false;$('#phsheet-x').onclick=function(){bk.hidden=true};bk.onclick=function(e){if(e.target===bk)bk.hidden=true};return}
     if(!pj){b.appendChild(el('p',null,'กรอกชื่อโครงการในส่วน “ข้อมูลโครงการ” ก่อน รายชื่อโซนผูกกับชื่อโครงการ'));bk.hidden=false;$('#phsheet-x').onclick=function(){bk.hidden=true};return}
     var ta=el('textarea',{rows:8,'aria-label':'รายชื่อโซน หนึ่งบรรทัดต่อหนึ่งโซน',placeholder:'ฐานราก\nชั้น 1\nชั้น 2\nชั้น 3\nหลังคา'});ta.value=zonesFor().join('\n');
     var ok=el('button',{type:'button',class:'btn primary'},'บันทึกรายชื่อโซน');
@@ -2885,9 +2910,11 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   }
   /* report header ↔ zone ↔ plan task (meta.zone, meta.task / taskName stay in the report's meta) */
   function renderLink(){
-    var zs=$('#m-zone'),m=state.meta||{},list=zonesFor();if(!zs)return;
+    var zs=$('#m-zone'),m=state.meta||{},list=zonesFor(),ex=extraZones();if(!zs)return;
     zs.textContent='';zs.appendChild(el('option',{value:''},list.length?'— ไม่ระบุโซน —':'ยังไม่มีรายชื่อโซน'));list.forEach(function(z){zs.appendChild(el('option',{value:z},z))});
-    if(m.zone&&list.indexOf(m.zone)<0)zs.appendChild(el('option',{value:m.zone},m.zone));zs.value=m.zone||'';
+    if(m.zone&&list.indexOf(m.zone)<0&&ex.indexOf(m.zone)<0)ex.push(m.zone);
+    if(ex.length){var og=el('optgroup',{label:'ยังไม่ใช่โซนของโครงการ'});ex.forEach(function(z){og.appendChild(el('option',{value:z},z))});zs.appendChild(og)}
+    zs.value=m.zone||'';
     var tw=$('#m-task-w'),ok=!!(window.__qcApp&&window.__qcApp.planTasks);tw.hidden=!ok;
     var rq=$('#m-req');if(rq){rq.hidden=!m.req;rq.textContent=m.req?'ตามใบขอตรวจ “'+(m.reqTitle||'')+'” · เมื่อทุกรายการมีผลและผู้ตรวจลงนาม ใบขอตรวจจะปิดตามผลรายงานนี้ (ผ่าน/ไม่ผ่าน)':''}
     $('#m-task').textContent=m.task?'เปลี่ยนงาน…':'เลือกงานจากแผนงาน…';
@@ -2895,8 +2922,8 @@ body.typing .qc-next{bottom:auto;top:max(10px,env(safe-area-inset-top));min-heig
   }
   function applyZone(z){
     state.meta.zone=z||'';
-    if(z){var zs=zonesFor().concat([z]);state.items.forEach(function(it){if(!isBlankItem(it)&&!zoneOf(it.loc,zs))it.loc=z+' · '+(it.loc||'')})}
-    save();renderItems();renderLink();
+    if(z){var zs=zonesFor().concat(extraZones(),[z]);state.items.forEach(function(it){if(!isBlankItem(it)&&!zoneOf(it.loc,zs)){it.loc=z+' · '+(it.loc||'');it.zid=''}})}
+    save();renderItems();renderLink();if(z)useZone(z,function(){renderLink()});
   }
   function setTask(t){
     if(!t)return;var m=state.meta;m.task=t.id;m.taskName=t.name;m.work=t.name+(t.group?' ('+t.group+')':'');
