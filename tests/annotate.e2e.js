@@ -34,7 +34,8 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await page.click('.an-head .done'); await page.waitForTimeout(400);
   ok(await page.isVisible('.dlg-back button:has-text("ขีดเขียนเพิ่ม")'), 'preview updated with the markup');
   await page.click('.dlg-back button:has-text("ใช้รูปนี้")');
-  await page.waitForFunction(() => document.querySelectorAll('.item .thumb img').length === 1 && !document.querySelector('.thumb.busy'));
+  /* the thumbnail first shows a 1×1 placeholder until its stored blob is read back: wait for the real picture */
+  await page.waitForFunction(() => document.querySelectorAll('.item .thumb img').length === 1 && !document.querySelector('.thumb.busy') && !/^data:image\/gif/.test(document.querySelector('.item .thumb img').src));
   const d1 = await page.evaluate(() => document.querySelector('.item .thumb img').src);
   ok(/^(data:image\/jpeg|blob:|http)/.test(d1), 'marked-up photo saved to the item');
   // the saved pixels differ from the original: red ring at the left edge of the circle
