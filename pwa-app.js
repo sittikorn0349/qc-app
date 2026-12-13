@@ -462,7 +462,7 @@
       if(!ok)r.addEventListener('click',x[3]);card.appendChild(r)});
     /* phones: a small chip that opens the list, so it never sits on top of the page */
     if(route.name==='plan'&&window.innerWidth<700&&!startOpen)return;
-    if((window.innerWidth<900||route.name==='plan'||route.name==='overview')&&!startOpen){card.classList.add('min');var chip=el('button',{type:'button',class:'qa-start-chip','aria-label':'เริ่มใช้งาน เหลือ '+left.length+' ขั้น'},'เริ่มใช้งาน '+(steps.length-left.length)+'/'+steps.length);
+    if((window.innerWidth<900||route.name==='plan'||route.name==='overview'||route.name==='matrix')&&!startOpen){card.classList.add('min');var chip=el('button',{type:'button',class:'qa-start-chip','aria-label':'เริ่มใช้งาน เหลือ '+left.length+' ขั้น'},'เริ่มใช้งาน '+(steps.length-left.length)+'/'+steps.length);
       chip.addEventListener('click',function(){startOpen=true;startCard()});card.textContent='';card.appendChild(chip)}
     root.appendChild(card);
   }
@@ -480,7 +480,7 @@
   function scroller(){var s=el('div',{class:'qa-scroll'});return s}
 
   /* ---------- engine hand-off: open / create reports ---------- */
-  var pendingZone=null,pendingTask=null,pendingReq=null,lastFormId=null,backTo='#/';
+  var pendingZone=null,pendingTask=null,pendingReq=null,pendingNew=false,lastFormId=null,backTo='#/';
   function openDoc(docId,itemId,opts){
     var A=window.__qcActions;if(!A)return;
     backTo=location.hash||'#/';
@@ -506,7 +506,7 @@
     return (M.channels||[]).filter(function(c){return c.kind==='zone'&&!c.virtual&&(loc===c.name||loc.indexOf(c.name+' ')===0||loc.indexOf(c.name+'·')===0)})[0]||null}
   function newReport(chId,quick){
     stSet('report');
-    var c=chId&&chById(chId);pendingZone=c&&c.kind==='zone'&&!c.virtual?c.name:null;backTo=location.hash||'#/';
+    var c=chId&&chById(chId);pendingZone=c&&c.kind==='zone'&&!c.virtual?c.name:null;pendingNew=true;backTo=location.hash||'#/';
     lastFormId=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();
     setBackLabel();
     if(quick&&window.__qcHome&&window.__qcHome.quick&&window.__qcHome.quick())return;
@@ -516,14 +516,16 @@
   VIEWS['new']=function(){try{history.replaceState(null,'','#/')}catch(e){}route={name:'home',args:[]};VIEWS.home();setTimeout(function(){newReport(null,true)},0)};
   /* after a new report opens from a channel: its first location starts with the channel's zone */
   function fillZone(){
-    if(!pendingZone&&!pendingTask&&!pendingReq)return;
+    if(!pendingZone&&!pendingTask&&!pendingReq&&!pendingNew)return;
     var id=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();if(!id||id===lastFormId)return;
-    var z=pendingZone,pt=pendingTask,rq=pendingReq;pendingZone=null;pendingTask=null;pendingReq=null;
+    var z=pendingZone,pt=pendingTask,rq=pendingReq;pendingZone=null;pendingTask=null;pendingReq=null;pendingNew=false;
     setTimeout(function(){
-      if(pt&&window.__qcForm&&window.__qcForm.setTask){window.__qcForm.setTask(pt);z=null}
-      if(rq&&window.__qcForm&&window.__qcForm.setReq){window.__qcForm.setReq(rq);if(rq.loc)z=null}
+      /* every new report started in a project belongs to it (a plain "+ รายงาน" too, not only one opened from a zone or task):
+         the project first, so the zones, checklist criteria and plan of that project apply to what follows */
       var proj=M.projects.filter(function(x){return x.id===M.project})[0],pf=/** @type {HTMLInputElement} */(document.getElementById('m-project'));
       if(proj&&pf&&!pf.value){pf.value=proj.name;pf.dispatchEvent(new Event('input',{bubbles:true}))}
+      if(pt&&window.__qcForm&&window.__qcForm.setTask){window.__qcForm.setTask(pt);z=null}
+      if(rq&&window.__qcForm&&window.__qcForm.setReq){window.__qcForm.setReq(rq);if(rq.loc)z=null}
       var t=/** @type {HTMLTextAreaElement} */(document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'));
       if(z&&t&&!t.value.trim()){t.value=z+' · ';t.dispatchEvent(new Event('input',{bubbles:true}))}
     },250);
@@ -590,7 +592,7 @@
         .forEach(function(x){if(x)dz.appendChild(el('a',{href:x[0],class:'qa-sm',style:'color:var(--qa-link,#2F5D9A);display:inline-flex;align-items:center;gap:4px'},ic('chev',14),x[1]))});
       var hx=el('button',{type:'button',class:'qa-btn sm ghost',style:'align-self:flex-start'},'ซ่อนการ์ดนี้');hx.addEventListener('click',function(){lsSJ('qa-discover-off',true);dz.remove()});dz.appendChild(hx);pad.appendChild(dz)}
     pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?'ใบขอตรวจ (H/W) และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
-      row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
+      row('#/matrix','zone','ตารางสถานะ QC','ชั้น/โซน × หมวดงาน · เห็นทั้งโครงการในหน้าเดียว'),row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
       row(null,'doc','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง',function(){if(window.__qcForms)window.__qcForms.library()}),
       row(null,'zip','รับไฟล์ ZIP','งานที่เพื่อนส่งมา',function(){if(window.__qcHome&&window.__qcHome.importZip)window.__qcHome.importZip()})]));
     var dev=[row('#/data','cloud','ข้อมูลในเครื่องและการส่งให้ทีม',ONLINE?'ข้อมูลอยู่ที่ไหน · สำรอง · ถังขยะ':'สำรองเป็นไฟล์ · ถังขยะ'),prefSwitch('qa-sun','โหมดกลางแดด','สีเข้มขึ้น อ่านง่ายกลางแจ้ง'),prefSwitch('qa-big','ตัวอักษรใหญ่','ทั้งแอป')];
@@ -725,6 +727,7 @@
     var held=M.channels.filter(function(c){return c.hold==='H'&&itemsIn(c.id).some(function(x){return x.st.open})});
     held.forEach(function(c){pad.appendChild(el('a',{class:'qa-note bad',href:'#/c/'+encodeURIComponent(c.id),style:'text-decoration:none;color:inherit;display:flex;gap:10px'},ic('lock',22),el('span',null,el('b',null,'จุดหยุดตรวจยังไม่ผ่าน: #'+c.name),el('br'),txt('ยังมี '+itemsIn(c.id).filter(function(x){return x.st.open}).length+' รายการต้องแก้ · งานในแผนที่ผูกไว้ยังเริ่มไม่ได้'))))});
     progressCard(pad);
+    pad.appendChild(el('a',{class:'qa-row qa-card',href:'#/matrix',style:'text-decoration:none;color:inherit'},ic('zone',20),el('span',{style:'flex:1'},el('b',null,'ตารางสถานะ QC'),el('span',{style:'display:block;font-size:13px;color:var(--qa-mu)'},'ชั้น/โซน × หมวดงาน · จุดค้าง · รอตรวจ · ผ่าน')),ic('chev',18)));
     var zs=el('div',{class:'qa-card',style:'padding:10px 14px'});zs.appendChild(el('div',{class:'qa-sec',style:'padding-left:0'},el('span',null,'จุดค้างแก้ แยกตามชั้น/โซน')));
     var max=1,rowsZ=M.channels.filter(function(c){return c.kind==='zone'}).map(function(c){var o=itemsIn(c.id).filter(function(x){return x.st.open});max=Math.max(max,o.length);return [c,o.length,o.filter(function(x){return x.st.late}).length]});
     rowsZ.forEach(function(r){zs.appendChild(el('a',{href:'#/c/'+encodeURIComponent(r[0].id),style:'min-height:44px;display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit'},el('span',{style:'width:96px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},r[0].name),

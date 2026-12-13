@@ -9,3 +9,19 @@ echo "lint: eslint $en errors, tsc $tn errors"
 [ "$en" = 0 ] || echo "$e" | head -30
 [ "$tn" = 0 ] || echo "$t" | head -30
 [ "$en" = 0 ] && [ "$tn" = 0 ]
+# inline <script> blocks of the pages: a syntax error there stops the whole app, and eslint does not read them
+ih=$(python3 - <<'PY'
+import re,subprocess,tempfile,os
+bad=0
+for page in ['index.html','sign.html']:
+    if not os.path.exists(page): continue
+    s=open(page,encoding='utf8').read()
+    for m in re.finditer(r'<script>(.*?)</script>',s,re.S):
+        f=tempfile.NamedTemporaryFile('w',suffix='.js',delete=False);f.write(m.group(1));f.close()
+        r=subprocess.run(['node','--check',f.name],capture_output=True,text=True)
+        if r.returncode: bad+=1;print(page+': '+r.stderr.split('\n')[4][:200] if len(r.stderr.split('\n'))>4 else r.stderr[:200])
+        os.unlink(f.name)
+print('inline-errors',bad)
+PY
+)
+echo "$ih" | grep -v '^inline-errors' ; echo "inline scripts: $(echo "$ih" | grep -o 'inline-errors [0-9]*' | cut -d' ' -f2) errors"

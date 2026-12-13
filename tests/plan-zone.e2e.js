@@ -65,9 +65,9 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const r0 = page.locator('#items .item').first();
   await r0.locator('textarea[aria-label="รายการตรวจ"]').fill('ระยะเรียงเหล็ก');
   ok(await until(() => document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]').value.startsWith('ชั้น 2 · ')), 'a filled row gets the report zone');
-  ok(await S(() => !document.querySelectorAll('#items .item textarea[aria-label="ตำแหน่ง"]')[2].value), 'empty rows stay empty');
+  ok(await S(() => document.querySelectorAll('#items .item').length === 6 && [...document.querySelectorAll('#items textarea')].some(t => /ระยะหุ้มคอนกรีต/.test(t.value))), 'the task\'s checklist (เหล็กเสริม, 6 checks) loaded into the empty report');
   ok(await S(() => document.querySelector('#items .item select[aria-label^="หมวดงาน"]').value === 'เหล็กเสริม'), 'category from the task');
-  await r0.locator('.irow .seg button[data-k="ok"]').click();
+  for (let k = 0; k < 6; k++) { await page.locator('#items .item').nth(k).locator('.irow .seg button[data-k="ok"]').click(); await page.waitForTimeout(120); }
   await page.fill('#m-docno', 'P-001'); await page.waitForTimeout(900);
 
   console.log('\n[task picker grouped by category, filtered by zone]');
@@ -86,7 +86,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   console.log('\n[zone numbers say what they measure]');
   await page.keyboard.press('Escape'); await S(() => document.querySelectorAll('.qa-sheet,.qa-ov').forEach(x => x.remove()));
   await hash(ch2); await page.waitForTimeout(600);
-  ok(await until(() => /ตรวจผ่าน 1\/1/.test(document.querySelector('.zb-ring').innerText) && /ความคืบหน้าตามแผนงาน/.test(document.querySelector('.zb-hero').innerText)), 'ring = inspection pass rate (x/y), plan progress shown separately');
+  ok(await until(() => /ตรวจผ่าน 6\/6/.test(document.querySelector('.zb-ring').innerText) && /ความคืบหน้าตามแผนงาน/.test(document.querySelector('.zb-hero').innerText)), 'ring = inspection pass rate (x/y), plan progress shown separately');
 
   console.log('\n[S-curve and ahead/behind use the locked baseline]');
   await hash('#/plan'); await page.waitForTimeout(600);

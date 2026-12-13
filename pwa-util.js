@@ -246,5 +246,33 @@
   /* I5: thinner lines (2 at ≤16 px, 1.75 above) · cls 'mu' for secondary icons (muted colour) */
   function ic(n,s,cls){var w=s||22,d=document.createElement('span');d.style.display='inline-flex';
     d.innerHTML='<svg width="'+w+'" height="'+w+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(w<=16?2:1.75)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'+(cls?' class="'+cls+'"':'')+'>'+(IP[n]||'')+'</svg>';return d.firstChild}
-  window.QCU={IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  
+  /* One list of work categories for the plan, the report form, filters and checklists (design doc 13 Dec 2569,
+     "หมวดงาน × พื้นที่"). Grouped like a BOQ: S structure · A architecture · M building services · X handover.
+     The names are the ones reports already carry, so old reports keep their category; other spellings map onto them. */
+  var WORK=(function(){
+    var G=[
+      {code:'S',name:'งานโครงสร้าง',cats:[['S1','งานเสาเข็ม'],['S2','งานดิน / ฐานราก'],['S3','แบบหล่อ / นั่งร้าน'],['S4','เหล็กเสริม'],['S5','คอนกรีต'],['S6','งานโครงสร้างเหล็ก']]},
+      {code:'A',name:'งานสถาปัตย์',cats:[['A1','งานก่ออิฐ / ฉาบ'],['A3','งานกันซึม'],['A4','งานพื้น / กระเบื้อง'],['A5','งานฝ้าเพดาน'],['A6','งานประตู-หน้าต่าง'],['A7','งานสี'],['A8','งานหลังคา'],['A','งานสถาปัตย์ / อื่นๆ']]},
+      {code:'M',name:'งานระบบ',cats:[['M1','งานไฟฟ้า'],['M2','งานสุขาภิบาล']]},
+      {code:'X',name:'ส่งมอบ',cats:[['X1','ตรวจรับก่อนส่งมอบ']]}];
+    var cats=[],codeOf={},groupOf={};
+    G.forEach(function(g){g.cats.forEach(function(c){cats.push(c[1]);codeOf[c[1]]=c[0];groupOf[c[1]]=g.name})});
+    var ALIAS={'งานดิน / เสาเข็ม':'งานดิน / ฐานราก','งานดิน':'งานดิน / ฐานราก','ฐานราก':'งานดิน / ฐานราก','เสาเข็ม':'งานเสาเข็ม',
+      'แบบหล่อ':'แบบหล่อ / นั่งร้าน','นั่งร้าน':'แบบหล่อ / นั่งร้าน','งานคอนกรีต':'คอนกรีต','งานเหล็กเสริม':'เหล็กเสริม',
+      'โครงสร้างเหล็ก':'งานโครงสร้างเหล็ก','งานก่ออิฐ':'งานก่ออิฐ / ฉาบ','งานฉาบ':'งานก่ออิฐ / ฉาบ','ก่ออิฐ':'งานก่ออิฐ / ฉาบ','ฉาบ':'งานก่ออิฐ / ฉาบ',
+      'กันซึม':'งานกันซึม','กระเบื้อง':'งานพื้น / กระเบื้อง','งานพื้น':'งานพื้น / กระเบื้อง','ฝ้าเพดาน':'งานฝ้าเพดาน','งานฝ้า':'งานฝ้าเพดาน',
+      'ประตู-หน้าต่าง':'งานประตู-หน้าต่าง','งานประตูหน้าต่าง':'งานประตู-หน้าต่าง','สี':'งานสี','งานทาสี':'งานสี','หลังคา':'งานหลังคา','มุงหลังคา':'งานหลังคา',
+      'ไฟฟ้า':'งานไฟฟ้า','งานระบบไฟฟ้า':'งานไฟฟ้า','สุขาภิบาล':'งานสุขาภิบาล','ประปา':'งานสุขาภิบาล','งานประปา':'งานสุขาภิบาล','งานประปา / สุขาภิบาล':'งานสุขาภิบาล',
+      'ส่งมอบ':'ตรวจรับก่อนส่งมอบ','ตรวจรับงานก่อนส่งมอบ':'ตรวจรับก่อนส่งมอบ','งานสถาปัตย์':'งานสถาปัตย์ / อื่นๆ'};
+    /* text → a category of the list; unknown text is kept as it is (nothing is dropped silently) */
+    function norm(c){c=String(c||'').trim();if(!c||cats.indexOf(c)>=0)return c;if(ALIAS[c])return ALIAS[c];
+      var k=c.replace(/\s+/g,'');for(var i=0;i<cats.length;i++)if(cats[i].replace(/\s+/g,'')===k)return cats[i];return c}
+    /* fill a <select> with the list in its groups (+ any extra values not in the list, e.g. an old report's own text) */
+    function options(sel,extra){G.forEach(function(g){var og=document.createElement('optgroup');og.label=g.code+' · '+g.name;
+        g.cats.forEach(function(c){var o=document.createElement('option');o.value=c[1];o.textContent=c[1];og.appendChild(o)});sel.appendChild(og)});
+      (extra||[]).forEach(function(x){x=String(x||'');if(x&&cats.indexOf(x)<0){var o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o)}})}
+    return {groups:G,cats:cats,norm:norm,options:options,code:function(c){return codeOf[norm(c)]||''},group:function(c){return groupOf[norm(c)]||''}};
+  })();
+  window.QCU={WORK:WORK,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 })();

@@ -891,7 +891,10 @@ body.typing .qc-next{display:none}
   function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
 
   /* ---------- data model ---------- */
-  var CATS=['เหล็กเสริม','แบบหล่อ / นั่งร้าน','คอนกรีต','งานก่ออิฐ / ฉาบ','งานไฟฟ้า','งานสุขาภิบาล','งานสถาปัตย์ / อื่นๆ'];
+  /* work categories: one shared list (pwa-util.js QCU.WORK) for the plan, this form, filters and checklists */
+  var WORK=window.QCU&&window.QCU.WORK;
+  var CATS=WORK?WORK.cats.slice():['เหล็กเสริม','แบบหล่อ / นั่งร้าน','คอนกรีต','งานก่ออิฐ / ฉาบ','งานไฟฟ้า','งานสุขาภิบาล','งานสถาปัตย์ / อื่นๆ'];
+  function normCat(c){return WORK?WORK.norm(c):String(c||'').trim()}
   /* safety inspection: same document shape, meta.form = 'safety', its own checklist and categories */
   var SAFETY_NAME='แบบตรวจความปลอดภัย',QC_NAME='แบบฟอร์มตรวจงานก่อสร้าง';
   var SCATS=['นั่งร้าน','ราวกันตก / ช่องเปิด','ประชุมความปลอดภัยก่อนเริ่มงาน','อุปกรณ์ป้องกันส่วนบุคคล','ไฟฟ้าชั่วคราว / เครื่องจักร'];
@@ -2288,7 +2291,7 @@ body.typing .qc-next{display:none}
     locCell.appendChild(textField('ตำแหน่ง','','loc',it,'เช่น เสา C-3 ชั้น 1'));
     var cs=el('select',{'aria-label':'หมวดงาน (แนะนำให้เลือก ช่วยค้นหาภายหลัง)'},el('option',{value:''},'+ เลือกหมวดงาน (แนะนำ)'));
     var cats=catsFor(state).slice();if(it.cat&&cats.indexOf(it.cat)<0)cats.push(it.cat);
-    cats.forEach(function(c){cs.appendChild(el('option',{value:c},c))});
+    if(WORK&&!isSafety(state))WORK.options(cs,it.cat?[it.cat]:[]);else cats.forEach(function(c){cs.appendChild(el('option',{value:c},c))});
     cs.value=it.cat;
     cs.classList.toggle('empty',!it.cat);
     cs.addEventListener('change',function(){it.cat=cs.value;cs.classList.toggle('empty',!it.cat);save();updateCounts()});
@@ -2464,12 +2467,49 @@ body.typing .qc-next{display:none}
   var TPL={
     'เหล็กเสริม':['ชนิด ขนาด และจำนวนเหล็กเสริมตรงตามแบบ','ระยะห่างเหล็กปลอก/เหล็กลูกตั้งตรงตามแบบ','ระยะหุ้มคอนกรีต (ลูกปูน) เพียงพอ','ระยะต่อทาบและระยะฝังตรงตามมาตรฐาน','ผูกเหล็กแน่นหนา ไม่เคลื่อนที่','เหล็กสะอาด ไม่มีสนิมขุยหรือคราบน้ำมัน'],
     'แบบหล่อ / นั่งร้าน':['ขนาดและระดับแบบหล่อตรงตามแบบ','แบบหล่อแข็งแรง ค้ำยันมั่นคง ไม่รั่วซึม','ระยะดิ่งและแนวฉากถูกต้อง','ทาน้ำมันหรือสารกันติดแบบหล่อแล้ว','นั่งร้านมั่นคง มีราวกันตกและตาข่ายกันของตก','ภายในแบบหล่อสะอาดก่อนเท'],
-    'คอนกรีต':['ใบส่งของ กำลังอัดและค่ายุบตัวตรงตามกำหนด','เก็บตัวอย่างก้อนคอนกรีต / ทดสอบค่ายุบตัว','เท และจี้เขย่าคอนกรีตถูกวิธี','ผิวคอนกรีตเรียบ ไม่เป็นรวงผึ้ง','บ่มคอนกรีตตามกำหนด','รอยต่อก่อสร้างและระดับผิวสำเร็จถูกต้อง'],
-    'งานก่ออิฐ / ฉาบ':['แนวและระดับผนังตรงตามแบบ','ระยะดิ่งและความเรียบของผนัง','เสาเอ็น/ทับหลังตามแบบ ฝังเหล็กเดือยครบ','ความชื้นของอิฐก่อนก่อ-ฉาบ','ความหนาและส่วนผสมปูนฉาบ','ผิวฉาบเรียบ ไม่แตกร้าว ไม่กลวง'],
+    'คอนกรีต':['ใบส่งของ กำลังอัดและค่ายุบตัวตรงตามกำหนด','เก็บตัวอย่างก้อนคอนกรีต / ทดสอบค่ายุบตัว','เท และจี้เขย่าคอนกรีตถูกวิธี','ผิวคอนกรีตเรียบ ไม่เป็นรวงผึ้ง','บ่มคอนกรีตตามกำหนด','รอยต่อก่อสร้างและระดับผิวสำเร็จถูกต้อง','แบบหล่อและเหล็กเสริมตรวจผ่านแล้วก่อนเท'],
+    'งานก่ออิฐ / ฉาบ':['แนวและระดับผนังตรงตามแบบ','ตำแหน่งและขนาดช่องเปิดประตู-หน้าต่างตรงตามแบบ','ระยะดิ่งและความเรียบของผนัง','เสาเอ็น/ทับหลังตามแบบ ฝังเหล็กเดือยครบ','ความชื้นของอิฐก่อนก่อ-ฉาบ','ความหนาและส่วนผสมปูนฉาบ','ผิวฉาบเรียบ ไม่แตกร้าว ไม่กลวง'],
     'งานไฟฟ้า':['ขนาดสายไฟและท่อร้อยสายตรงตามแบบ','ตำแหน่งกล่องสวิตช์ ปลั๊ก ดวงโคม','เดินท่อ ยึดท่อ และข้อต่อเรียบร้อย','ต่อลงดินและวัดค่าความต้านทานฉนวน','ตู้ควบคุม เบรกเกอร์ และป้ายระบุวงจรครบ','ทดสอบการทำงานของวงจรทั้งหมด'],
     'งานสุขาภิบาล':['ชนิดและขนาดท่อ/ข้อต่อตรงตามแบบ','ความลาดเอียงท่อน้ำทิ้งตามกำหนด','การเชื่อมต่อท่อไม่รั่วซึม','ทดสอบแรงดันท่อน้ำดี','ทดสอบการไหล/อุดตันของท่อน้ำทิ้ง','ตำแหน่งและระดับสุขภัณฑ์ ตะแกรงระบายน้ำถูกต้อง'],
-    'งานสถาปัตย์ / อื่นๆ':['ขนาดและตำแหน่งตรงตามแบบสถาปัตย์','ระดับพื้นและความลาดเอียงถูกต้อง','วัสดุและสีตรงตามที่กำหนด','ประตู-หน้าต่างใช้งานได้ ปิดสนิท','ผิวงานและรอยต่อเรียบร้อย','ความสะอาดและการป้องกันความเสียหาย']
+    'งานสถาปัตย์ / อื่นๆ':['ขนาดและตำแหน่งตรงตามแบบสถาปัตย์','ระดับพื้นและความลาดเอียงถูกต้อง','วัสดุและสีตรงตามที่กำหนด','ประตู-หน้าต่างใช้งานได้ ปิดสนิท','ผิวงานและรอยต่อเรียบร้อย','ความสะอาดและการป้องกันความเสียหาย'],
+    'งานเสาเข็ม':['ชนิด ขนาด ความยาว และใบรับรองเข็มตรงตามแบบ','ผังตำแหน่งเข็ม / หมุดอ้างอิงถูกต้อง','แนวดิ่งของเข็ม','บันทึกการตอก (จำนวนครั้ง / ระยะจม) หรือความลึกเจาะ','ระยะหนีศูนย์ของเข็มไม่เกินที่กำหนด','ระดับตัดหัวเข็มตามแบบ'],
+    'งานดิน / ฐานราก':['ผังและขนาดหลุมฐานรากตรงตามแบบ','ระดับก้นหลุมตามแบบ','ตำแหน่งหัวเข็มหนีศูนย์ไม่เกินที่กำหนด','ตัดหัวเข็มได้ระดับ หัวเข็มสะอาด','ทรายรองพื้นบดอัดแน่น','คอนกรีตหยาบความหนาตามแบบ'],
+    'งานโครงสร้างเหล็ก':['ชนิด เกรด และใบรับรองเหล็กรูปพรรณตรงตามแบบ','ขนาดหน้าตัดตรงตามแบบ','รอยเชื่อมเต็ม ไม่มีรูพรุนหรือรอยแตก','สลักเกลียว ขนาด จำนวน และการขันแน่นตามแบบ','แนว ระดับ และดิ่งของโครงสร้างเหล็ก','สีกันสนิมครบตามจำนวนชั้นที่กำหนด'],
+    'งานหลังคา':['ขนาดและระยะโครงหลังคา / จันทัน / แป ตรงตามแบบ','รอยเชื่อม / จุดยึดโครงหลังคาแข็งแรง','สีกันสนิมโครงหลังคาครบ','วัสดุมุงตรงสเปก ยึดตามคำแนะนำผู้ผลิต','ครอบ แฟลชชิ่ง และรางน้ำเรียบร้อย','ทดสอบฉีดน้ำ ไม่รั่วซึม'],
+    'งานกันซึม':['ผิวรองรับสะอาด แห้ง ไม่มีรอยร้าว','ทากันซึมขึ้นผนังตามความสูงที่กำหนด','เสริมตาข่ายที่มุมและรอบท่อ','จำนวนชั้นกันซึมตามสเปก','ทดสอบขังน้ำตามเวลาที่กำหนด ไม่รั่วซึม'],
+    'งานพื้น / กระเบื้อง':['วัสดุ รุ่น สี ล็อต ตรงตามสเปก','ระดับพื้นและความลาดเอียงลงท่อระบายตามแบบ','เคาะไม่มีเสียงโปร่ง','แนวร่องและยาแนวตรง เต็ม','ขอบ มุม และรอบท่อเรียบร้อย'],
+    'งานฝ้าเพดาน':['งานระบบเหนือฝ้าเสร็จและตรวจผ่านก่อนปิดฝ้า','ระยะโครงคร่าวและการยึดตามสเปก','ระดับฝ้าตามแบบ','ช่องเซอร์วิสตามแบบ','รอยต่อเรียบ ไม่แอ่น ไม่แตก','ตำแหน่งดวงโคม / หัวจ่ายตรงแบบ'],
+    'งานประตู-หน้าต่าง':['ขนาดและตำแหน่งตรงตามแบบ','ดิ่งและฉากของวงกบ','ซีลกันน้ำรอบวงกบ','อุปกรณ์ครบ เปิด-ปิดสนิท','ทดสอบน้ำรั่ว (บานภายนอก)'],
+    'งานสี':['ผิวแห้งตามความชื้นที่กำหนด ซ่อมรอยร้าวแล้ว','สีรองพื้นถูกชนิด','จำนวนเที่ยวตามสเปก','สีตรงรหัสที่กำหนด','ผิวสม่ำเสมอ ไม่ด่าง ไม่ไหลย้อย'],
+    'ตรวจรับก่อนส่งมอบ':['ผนัง ไม่ร้าว ไม่มีรอยเปื้อน','พื้น เรียบ ไม่โปร่ง ยาแนวเต็ม','ฝ้า เรียบ ไม่แอ่น ไม่มีคราบน้ำ','สี สม่ำเสมอ ไม่ด่าง','ประตู-หน้าต่าง เปิด-ปิดสนิท อุปกรณ์ครบ','สุขภัณฑ์ใช้งานได้ ไม่รั่ว','ไฟ ปลั๊ก สวิตช์ ใช้งานได้ครบ','ความสะอาดก่อนส่งมอบ']
   };
+  /* design doc step A3: checklists in stages — a hold point (ก่อนเท, ก่อนปิดฝ้า…) closes on its own stage's checks,
+     not on checks that can only be done days later (curing). Categories without stages load as one list. */
+  var TPL_STAGE={
+    'คอนกรีต':[['ก่อนเท',[6,0]],['ระหว่างเท',[1,2,5]],['หลังเท',[3,4]]],
+    'งานก่ออิฐ / ฉาบ':[['ก่ออิฐ (ก่อนฉาบ)',[0,1,2,3,4]],['ฉาบ',[5,6]]],
+    'งานไฟฟ้า':[['ก่อนปิดผนัง / ฝ้า',[0,1,2]],['หลังเดินสาย',[3,4,5]]],
+    'งานสุขาภิบาล':[['ก่อนฝัง / ปิด',[0,1,2,3]],['หลังติดตั้ง',[4,5]]],
+    'งานฝ้าเพดาน':[['ก่อนปิดแผ่น',[0,1,2,3]],['หลังปิดแผ่น',[4,5]]],
+    'งานเสาเข็ม':[['ก่อนทำ',[0,1]],['ระหว่างทำ',[2,3]],['หลังทำ (ก่อนทำฐานราก)',[4,5]]]};
+  function stageIndex(cat,hint){var h=String(hint||'');if(!TPL_STAGE[cat]||!h)return null;
+    if(cat==='คอนกรีต')return /บ่ม|หลังเท|ถอดแบบ|กดก้อน/.test(h)?2:/เท/.test(h)?0:null;
+    if(cat==='งานก่ออิฐ / ฉาบ')return /ฉาบ/.test(h)&&!/ก่อ/.test(h)?1:/ก่อ/.test(h)&&!/ฉาบ/.test(h)?0:null;
+    return /ก่อน/.test(h)?0:/หลัง/.test(h)?TPL_STAGE[cat].length-1:null}
+  function stageItems(cat,k){var all=TPL[cat]||[];return k==null?all.slice():TPL_STAGE[cat][k][1].map(function(n){return all[n]}).filter(Boolean)}
+  function stageList(cat,hint){return stageItems(cat,stageIndex(cat,hint))}
+  /* ask which stage when the category has stages (or take it from the task name: เทคอนกรีต → ก่อนเท) */
+  function pickStage(cat,hint,cb){var st=TPL_STAGE[cat],all=TPL[cat]||[];
+    if(!st){cb(all.slice(),'');return}
+    var k0=stageIndex(cat,hint);if(k0!=null){cb(stageItems(cat,k0),st[k0][0]);return}
+    var bk=$('#phsheet'),b=$('#phsheet-b');b.textContent='';$('#phsheet-t').textContent='รายการตรวจ “'+cat+'” · ขั้นตอนไหน';
+    b.appendChild(el('p',{class:'fhelp'},'จุดหยุดตรวจปิดได้ด้วยรายการของขั้นตอนนั้น ไม่ต้องรอรายการที่ทำได้ทีหลัง (เช่น การบ่ม)'));
+    st.forEach(function(x){var list=x[1].map(function(k){return all[k]}).filter(Boolean);
+      b.appendChild(el('button',{type:'button',class:'btn','data-stage':x[0],style:'width:100%;justify-content:flex-start;margin-bottom:6px',onclick:function(){bk.hidden=true;cb(list,x[0])}},x[0]+' · '+list.length+' รายการ'))});
+    b.appendChild(el('button',{type:'button',class:'btn','data-stage':'all',style:'width:100%;justify-content:flex-start',onclick:function(){bk.hidden=true;cb(all.slice(),'')}},'ทั้งหมด · '+all.length+' รายการ'));
+    bk.hidden=false;$('#phsheet-x').onclick=function(){bk.hidden=true};bk.onclick=function(e){if(e.target===bk)bk.hidden=true}}
+  /* empty report: every row blank, or holding only a zone prefix ("ชั้น 2 · ") from opening it in a zone */
+  function reportEmpty(){return state.items.every(function(it){return isBlankItem(it)||(!it.chk&&!it.res&&!it.note&&!(it.before||[]).length&&/^[^·]{1,40} · ?$/.test(String(it.loc||'')))})}
   /* item 8 — ITP: checks that are measured come with a unit and where the criterion comes from. The numbers depend on
      the drawings and the project specification, so they are not guessed here: the first time someone types the
      criterion for a template check, it is kept for that project on this device and filled in every later report. */
@@ -2485,10 +2525,25 @@ body.typing .qc-next{display:none}
     'ต่อลงดินและวัดค่าความต้านทานฉนวน':{u:'MΩ',s:'มาตรฐานการติดตั้งทางไฟฟ้า วสท.'},
     'ความลาดเอียงท่อน้ำทิ้งตามกำหนด':{u:'%',s:'ตามแบบ'},
     'ทดสอบแรงดันท่อน้ำดี':{u:'บาร์',s:'ข้อกำหนดโครงการ'},
-    'ระดับพื้นและความลาดเอียงถูกต้อง':{u:'มม.',s:'ตามแบบ'}
+    'ระดับพื้นและความลาดเอียงถูกต้อง':{u:'มม.',s:'ตามแบบ'},
+    'ตำแหน่งและขนาดช่องเปิดประตู-หน้าต่างตรงตามแบบ':{u:'มม.',s:'ตามแบบ'},
+    'ระดับก้นหลุมตามแบบ':{u:'มม.',s:'ตามแบบ'},
+    'ตำแหน่งหัวเข็มหนีศูนย์ไม่เกินที่กำหนด':{u:'มม.',s:'ตามแบบ / ข้อกำหนดโครงการ'},
+    'ระยะหนีศูนย์ของเข็มไม่เกินที่กำหนด':{u:'มม.',s:'ตามแบบ / ข้อกำหนดโครงการ'},
+    'ระดับตัดหัวเข็มตามแบบ':{u:'มม.',s:'ตามแบบ'},
+    'ระดับพื้นและความลาดเอียงลงท่อระบายตามแบบ':{u:'มม.',s:'ตามแบบ'},
+    'ระดับฝ้าตามแบบ':{u:'มม.',s:'ตามแบบ'}
   };
   function itpKey(){return 'qc-itp:'+String((state.meta&&state.meta.project)||'').trim()}
-  function itpGet(){try{return JSON.parse(localStorage.getItem(itpKey())||'{}')||{}}catch(e){return {}}}
+  /* criteria of this project (design doc 2.6): the newest report of the same project with a criterion for a check wins.
+     Reports sync to every member, so another phone gets the same numbers; this phone's old copy only fills gaps. */
+  function sameProject(d){var a=String((state.meta&&state.meta.project)||'').trim(),b=String((d&&d.meta&&d.meta.project)||'').trim();return !!a&&a===b}
+  function itpGet(){var out={};try{out=JSON.parse(localStorage.getItem(itpKey())||'{}')||{}}catch(e){out={}}
+    var seen={};[state].concat(records.filter(function(r){return r.id!==state.id}).map(function(r){return r.data})).forEach(function(d){
+      if(!d||d.deletedAt||!sameProject(d))return;
+      (d.items||[]).forEach(function(it){var c=String(it.chk||'').trim(),m=it.ms;
+        if(!c||seen[c]||!ITP_SPEC[c]||!m||!(String(m.lo||'')||String(m.hi||'')))return;seen[c]=1;out[c]={u:m.u||'',lo:m.lo||'',hi:m.hi||'',s:m.s||''}})});
+    return out}
   function itpRemember(it){
     var chk=(it.chk||'').trim();if(!ITP_SPEC[chk]||!it.ms)return;
     var all=itpGet();all[chk]={u:it.ms.u||'',lo:it.ms.lo||'',hi:it.ms.hi||'',s:it.ms.s||''};
@@ -2512,10 +2567,10 @@ body.typing .qc-next{display:none}
   }
   (function(){
     var t=$('#tpl'),c=$('#cpy');
-    CATS.forEach(function(k){t.appendChild(el('option',{value:k},k))});
+    if(WORK)WORK.options(t);else CATS.forEach(function(k){t.appendChild(el('option',{value:k},k))});
     t.addEventListener('change',function(){
       var k=t.value;t.value='';
-      if(TPL[k])appendItems(TPL[k].map(function(x){return itpItem(x,k)}),'เพิ่มรายการตรวจจากแม่แบบ “'+k+'” '+TPL[k].length+' รายการ (แก้ไขได้ตามต้องการ)');
+      if(TPL[k])pickStage(k,'',function(list,lab){appendItems(list.map(function(x){return itpItem(x,k)}),'เพิ่มรายการตรวจจากแม่แบบ “'+k+(lab?' · '+lab:'')+'” '+list.length+' รายการ (แก้ไขได้ตามต้องการ)')});
     });
     function fill(){
       c.textContent='';c.appendChild(el('option',{value:''},'+ คัดลอกรายการจากฉบับก่อน…'));
@@ -2929,18 +2984,24 @@ body.typing .qc-next{display:none}
   }
   function setTask(t){
     if(!t)return;var m=state.meta;m.task=t.id;m.taskName=t.name;m.work=t.name+(t.group?' ('+t.group+')':'');
-    m.taskCat=t.cat&&catsFor(state).indexOf(t.cat)>=0?t.cat:'';if(m.taskCat)state.items.forEach(function(it){if(!it.cat&&!isBlankItem(it))it.cat=m.taskCat});
-    if(t.zone)applyZone(t.zone);else{save();renderItems()}
-    bindValues();renderBar();renderLink();setStatus('ผูกรายงานกับงาน “'+t.name+'” ในแผนงานแล้ว');
+    var tc=normCat(t.cat);m.taskCat=tc&&catsFor(state).indexOf(tc)>=0?tc:'';if(m.taskCat)state.items.forEach(function(it){if(!it.cat&&!isBlankItem(it))it.cat=m.taskCat});
+    function done(n){if(t.zone)applyZone(t.zone);else{save();renderItems()}
+      bindValues();renderBar();renderLink();setStatus('ผูกรายงานกับงาน “'+t.name+'” ในแผนงานแล้ว'+(n?' · โหลดรายการตรวจ “'+m.taskCat+'” '+n+' รายการ':''))}
+    /* design doc 13 Dec, step A2: a report linked to a plan task starts from that task's checklist (as from a request) —
+       when the report is still empty (a row holding only the zone prefix counts as empty) */
+    if(m.taskCat&&TPL[m.taskCat]&&reportEmpty())pickStage(m.taskCat,t.name,function(list){state.items=list.map(function(x){return itpItem(x,m.taskCat)});done(list.length)});
+    else done(0);
   }
   /* item 7: a report opened from "เริ่มตรวจ" on an inspection request. meta.req is the request id; once every item has a
      result the online layer closes the request with this report's result, so the result is entered once (here). */
   function setReq(r){
     if(!r||!r.id)return;var m=state.meta;m.req=r.id;m.reqTitle=r.title||'';
-    if(r.cat&&!m.taskCat&&catsFor(state).indexOf(r.cat)>=0)m.taskCat=r.cat;
-    if(r.cat&&TPL[r.cat]&&state.items.every(isBlankItem)){
-      /* the request names a work category: start from that category's ITP checks, all at the request's location */
-      state.items=TPL[r.cat].map(function(x){var n=itpItem(x,r.cat);if(r.loc)n.loc=r.loc;return n});
+    var rc=normCat(r.cat);
+    if(rc&&!m.taskCat&&catsFor(state).indexOf(rc)>=0)m.taskCat=rc;
+    if(rc&&TPL[rc]&&reportEmpty()){
+      /* the request names a work category: start from that category's ITP checks, all at the request's location
+         (the checks of the stage the request is about when the category has stages, e.g. ก่อนเท) */
+      state.items=stageList(rc,r.title||'').map(function(x){var n=itpItem(x,rc);if(r.loc)n.loc=r.loc;return n});
     }else{
       var it=state.items[0];if(it&&r.loc&&!(it.loc||'').trim())it.loc=r.loc;
       if(it&&r.title&&!(it.chk||'').trim())it.chk=r.title;

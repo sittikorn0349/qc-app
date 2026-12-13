@@ -22,7 +22,7 @@ const SRFAKE = `window.webkitSpeechRecognition=function(){var r=this;r.start=fun
   await page.tap('#qh-t-new'); await page.tap('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
   await page.fill('#m-project', 'อาคาร A'); await page.fill('#m-docno', 'UX-1');
   /* five items from a template */
-  await page.selectOption('#tpl', { index: 1 }); await page.waitForTimeout(500);
+  await page.selectOption('#tpl', 'เหล็กเสริม'); await page.waitForTimeout(500);   /* a category without stages loads at once */
   const n = await S(() => document.querySelectorAll('.item').length);
   ok(n >= 4, 'template added ' + n + ' items');
 
