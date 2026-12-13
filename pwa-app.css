@@ -618,3 +618,22 @@ button.qp-k-note{background:none;border:0;padding:0;text-align:left;cursor:point
 .qa-mx-code{display:block;font-size:11px;color:var(--qa-mu)}.qa-mx-cat{display:block;font-size:12px;line-height:1.25;white-space:normal}
 .qa-mx-c{width:100%;min-width:52px;min-height:40px;border:0;border-radius:6px;font:inherit;font-weight:700;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .qa-mx-none{background:repeating-linear-gradient(45deg,transparent 0 6px,var(--qa-soft) 6px 7px)}
+
+/* work categories × floors (design doc 13 Dec 2569, screens 2–3): side-menu toggle ตามพื้นที่ / ตามหมวดงาน,
+   the #/cat/<name> view, and the plan grouped by category */
+.qa-navby{display:flex;margin:2px 4px 6px;padding:2px;border-radius:10px;background:var(--qa-soft);gap:2px}
+.qa-navby button{flex:1;min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--qa-mu);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.qa-navby button[aria-pressed="true"]{background:var(--qa-card);color:var(--qa-tx);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.qa-catg{padding:8px 12px 2px;font-size:12px;font-weight:700;color:var(--qa-mu)}
+.qa-catcode{display:inline-block;min-width:22px;margin-right:6px;font-size:11px;font-weight:700;color:var(--qa-mu);font-variant-numeric:tabular-nums}
+.qa-catv{display:flex;flex-direction:column;gap:10px;max-width:900px}
+.qa-cat-stats .zb-stat{background:var(--qa-card);border:1px solid var(--qa-bd)}
+.qa-catfl{display:flex;flex-direction:column;gap:6px}
+.qa-catfl .qa-sec{padding-left:2px}.qa-catfl .qa-sec .qa-pill{flex:0 0 auto}
+.qa-cattask{min-height:44px;width:100%;text-align:left;border:1px solid var(--qa-bd);border-radius:10px;background:var(--qa-card);color:var(--qa-tx);font:inherit;cursor:pointer}
+.qa-cattask:disabled{cursor:default}
+.qp-grp[aria-pressed="true"]{background:var(--qa-soft);border-color:var(--qa-blu);color:var(--qa-tx)}
+.qp-bycat .qp-li{min-height:44px}
+.qp-cat-h{display:flex;align-items:baseline;gap:6px;padding:12px 12px 4px;font-weight:700;border-bottom:1px solid var(--qa-bd);background:var(--qa-soft);color:var(--qa-tx)}
+.qp-cat-name{flex:1;min-width:0}.qp-cat-n{font-size:12px;font-weight:600;color:var(--qa-mu);white-space:nowrap}
+.qp-cat-z{display:flex;align-items:center;gap:6px;padding:6px 12px 2px;font-size:13px;font-weight:600;color:var(--qa-mu)}
