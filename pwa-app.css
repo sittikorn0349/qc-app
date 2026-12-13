@@ -618,3 +618,75 @@ button.qp-k-note{background:none;border:0;padding:0;text-align:left;cursor:point
 .qa-mx-code{display:block;font-size:11px;color:var(--qa-mu)}.qa-mx-cat{display:block;font-size:12px;line-height:1.25;white-space:normal}
 .qa-mx-c{width:100%;min-width:52px;min-height:40px;border:0;border-radius:6px;font:inherit;font-weight:700;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .qa-mx-none{background:repeating-linear-gradient(45deg,transparent 0 6px,var(--qa-soft) 6px 7px)}
+
+/* ===== Construction documents (Part B): pwa-app-docs.js · #/docs ===== */
+.qdc{display:flex;flex-direction:column;gap:10px;min-width:0}
+.qdc>*,.qdc-list>*,.qdc-rows>*,.qdc-bar>*{flex-shrink:0}
+.qdc-list,.qdc-rows{display:flex;flex-direction:column;gap:8px;min-width:0}
+.qdc-gate{display:flex;flex-direction:column;gap:4px}
+.qdc-off{opacity:.6;cursor:default}
+.qdc-bar{display:flex;flex-direction:column;gap:8px;min-width:0}
+.qdc-chips{min-width:0}.qdc-chips .qa-chip{min-height:44px}
+#qa input.qdc-q{width:100%;min-height:48px}
+#qa .qdc-row{text-align:left;align-items:stretch;font:inherit;width:100%;min-width:0}
+.qdc-l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
+.qdc-no{font-variant-numeric:tabular-nums}
+.qdc-t{font-weight:600;overflow-wrap:anywhere}
+.qdc-row .m{font-size:13px;color:var(--qa-mu);overflow-wrap:anywhere}
+.qdc-new{min-height:44px;white-space:nowrap}
+.qdc-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.qdc-kpis .qa-kpi b{font-size:18px;overflow-wrap:anywhere}
+.qdc-sum{padding:10px 14px;display:flex;flex-direction:column;gap:4px}
+.qdc-kv{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;font-size:14px;min-height:44px}
+.qdc-sb{max-width:640px}
+.qdc-sb h3{margin:14px 0 6px;font-size:15px}
+.qdc-acts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.qdc-acts .qa-btn{min-height:44px;flex:1 1 auto}
+.qdc-acts.sm .qa-btn{flex:0 0 auto}
+.qdc-warn{display:flex;gap:8px;align-items:flex-start;margin:8px 0}
+.qdc-dl{display:grid;grid-template-columns:minmax(90px,32%) 1fr;gap:6px 12px;margin:8px 0;font-size:14px}
+.qdc-dl dt{color:var(--qa-mu);font-weight:600}.qdc-dl dd{margin:0;white-space:pre-line;overflow-wrap:anywhere;min-width:0}
+.qdc-files{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.qdc-flab{width:100%;font-size:13px;font-weight:700;color:var(--qa-mu)}
+.qdc-file{min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--qa-bd);background:var(--qa-card);color:var(--qa-tx);display:inline-flex;gap:6px;align-items:center;font:inherit;cursor:pointer}
+.qdc-file .qdc-thumb{width:64px;height:64px}
+.qdc-thumb{width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--qa-bd)}
+.qdc-hist .qa-sm,.qdc-help{color:var(--qa-mu)}
+.qdc-ev{list-style:none;margin:0;padding:0 0 0 12px;border-left:2px solid var(--qa-bd);display:flex;flex-direction:column;gap:10px}
+.qdc-ev1{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}.qdc-ev1 time{color:var(--qa-mu);font-size:12px}
+.qdc-ev2{font-size:13px;color:var(--qa-mu)}.qdc-ev3{font-size:14px;white-space:pre-line;overflow-wrap:anywhere}
+.qdc-close{width:100%;margin-top:12px}
+.qdc-chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}
+.qdc-chk input{width:22px;height:22px;flex:none}.qdc-chk.sm{font-size:13px;min-height:44px}
+.qdc-quick{flex-wrap:wrap;margin-top:6px}.qdc-quick .qa-chip{min-height:44px}
+.qdc-checks,.qdc-rowsf{border:1px solid var(--qa-bd);border-radius:8px;padding:8px 10px;margin:0;min-width:0}
+.qdc-checks legend,.qdc-rowsf legend{font-size:13px;font-weight:700;color:var(--qa-mu);padding:0 4px}
+.qdc-rowsb{display:flex;flex-direction:column;gap:8px}
+.qdc-rowl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:8px;border-bottom:1px dashed var(--qa-bd)}
+#qa .qdc-rowl input:not([type=checkbox]),#qa .qdc-rowl select{min-width:72px;min-height:44px;width:auto}
+.qdc-rm{min-width:44px;min-height:44px}
+.qdc-tags{display:flex;flex-wrap:wrap;gap:6px}
+.qdc-attach{align-self:flex-start;cursor:pointer;min-height:44px}
+.qdc-reqwarn{font-size:13px;color:var(--qa-red)}
+.qdc-cal{padding:10px 12px}
+.qdc-calh{display:flex;align-items:center;justify-content:space-between;gap:8px}.qdc-calh .qa-ib{min-width:44px;min-height:44px}
+.qdc-calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:6px}
+.qdc-dow{text-align:center;font-size:12px;color:var(--qa-mu)}
+.qdc-day{min-height:44px;border-radius:8px;border:1px solid var(--qa-bd);background:var(--qa-soft);color:var(--qa-mu);font:inherit;cursor:pointer}
+.qdc-day.has{background:var(--qa-p-fix);color:var(--qa-ora);font-weight:700;border-color:transparent}
+.qdc-day.ok{background:var(--qa-p-ok);color:var(--qa-grn);font-weight:700;border-color:transparent}
+.qdc-day.today{outline:2px solid var(--qa-pri);outline-offset:-2px}
+.qdc-day:disabled{opacity:.45;cursor:default}
+.qdc-calf{margin-top:8px;color:var(--qa-mu)}
+.qdc-due,.qdc-mine{display:flex;flex-direction:column;gap:4px}
+.qdc-link{min-height:44px;text-align:left;background:none;border:0;padding:4px 0;color:var(--qa-link,var(--qa-pri));font:inherit;text-decoration:underline;cursor:pointer}
+.qdc-set,.qdc-item{padding:10px 12px;display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.qdc-str{display:flex;flex-wrap:wrap;gap:6px}#qa .qdc-str input{width:88px;min-height:44px}
+.qdc-inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}#qa .qdc-inline input{flex:1 1 120px;min-height:44px}
+.qdc-tblw{overflow-x:auto;max-width:100%}
+.qdc-tbl{border-collapse:collapse;width:100%;font-size:13px}.qdc-tbl th,.qdc-tbl td{padding:6px;border-bottom:1px solid var(--qa-bd);text-align:left}
+.qdc-tbl .n{text-align:right;font-variant-numeric:tabular-nums}.qdc-pct{width:72px;min-height:40px}
+.qdc-wl{padding:10px 14px}.qdc-wl summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+#qa input.qdc-url{flex:1 1 200px;min-width:0;font-size:12px}
+@media (min-width:900px){.qdc-bar{flex-direction:row;align-items:center}.qdc-chips{flex:1}#qa input.qdc-q{width:260px;flex:none}}
+/* ===== end construction documents ===== */

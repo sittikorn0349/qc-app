@@ -157,6 +157,160 @@ const FAKE = `
         subscribe:function(p,cb){S.rt.push(cb);(window.__wsSubP=window.__wsSubP||[]).push(p);return function(){}}
       };
     })()
+    /* Part B construction documents (019–023): in-memory tables and state functions with the main server rules
+       (numbering per series, start status forced, transitions, comments required, nobody approves their own work).
+       S.pbPerms = the permissions the server applies to me (default all) */
+    ,pb:(function(){
+      function B(){S.pb=S.pb||{t:{},ev:[],cnt:{},evn:0};return S.pb}
+      function has(x){var p=S.pbPerms||['*'];return p.indexOf('*')>=0||p.indexOf(x)>=0}
+      function E(m,code){return Promise.reject(Object.assign(new Error(m),{code:code||'P0001'}))}
+      function T(t){var b=B();return b.t[t]=b.t[t]||{}}
+      function no(s){var b=B();b.cnt[s]=(b.cnt[s]||0)+1;return s+'-'+('000'+b.cnt[s]).slice(-4)}
+      function ev(type,id,rev,a,f,to,note,files,data){var b=B();b.ev.push({id:++b.evn,project_id:'p1',doc_type:type,doc_id:id,rev:rev||0,action:a,from_status:f||null,to_status:to||null,note:note||'',files:files||[],data:data||{},actor:ME,at:now()})}
+      function rid(px){return px+Math.random().toString(36).slice(2,12)}
+      function blank(s){return !String(s||'').trim()}
+      var NOPERM='not allowed';
+      var INS={
+        submittals:function(r){if(!has('sm_submit'))return NOPERM;r.status=r.status==='submitted'?'submitted':'draft';r.rev=0;r.decided_by=null;r.decided_at=null;r.decision_note='';r.submitted_by=ME;r.submitted_at=r.status==='submitted'?now():null;r.doc_no=no('SUB');r.attachments=r.attachments||[];ev('submittal',r.id,0,'created',null,r.status,r.note,r.attachments)},
+        rfis:function(r){if(!has('rfi_ask'))return NOPERM;r.status=r.assignee_id?'assigned':'open';r.answer='';r.answer_files=[];r.cost_impact=false;r.time_impact=false;r.asked_by=ME;r.doc_no=no('RFI');r.attachments=r.attachments||[];ev('rfi',r.id,0,'created',null,r.status,'',r.attachments)},
+        variations:function(r){if(!has('vo_request'))return NOPERM;r.status='requested';r.amount=null;r.days=null;r.requested_by=ME;r.doc_no=no('VO');r.attachments=r.attachments||[];r.task_ids=r.task_ids||[];ev('vo',r.id,0,'created',null,r.status,r.description,r.attachments)},
+        daily_logs:function(r){if(!has('dr_edit'))return NOPERM;if(Object.values(T('daily_logs')).some(function(x){return x.day===r.day}))return 'duplicate key value violates unique constraint';
+          var m=r.manpower||[];if(m.some(function(x){return !/^[0-9]{1,5}$/.test(String(x.count==null?'0':x.count))}))return 'manpower rows need a whole-number count';
+          r.manpower=m;r.manpower_total=m.reduce(function(a,x){return a+(+x.count||0)},0);r.status='draft';r.created_by=ME;r.photos=r.photos||[];r.equipment=r.equipment||[];r.rain_hours=r.rain_hours||0},
+        pour_permits:function(r){if(!has('cc_pour'))return NOPERM;r.status='requested';r.requested_by=ME;r.doc_no=no('POUR');r.attachments=r.attachments||[];r.fc_unit=r.fc_unit||'ksc';ev('pour',r.id,0,'created',null,'requested',r.note,r.attachments)},
+        safety_incidents:function(r){if(!has('sf_report'))return NOPERM;r.status='open';r.reported_by=ME;r.doc_no=no('INC');r.photos=r.photos||[];r.persons=r.persons||[];r.lost_days=r.lost_days||0;r.corrective_action=r.corrective_action||'';ev('incident',r.id,0,'created',null,'open',r.description,r.photos)},
+        work_permits:function(r){if(!has('sf_report'))return NOPERM;var a=new Date(r.valid_from),z=new Date(r.valid_to);if(!(z>a)||z-a>7*864e5)return 'new row violates check constraint "work_permits_check"';
+          r.status='requested';r.requested_by=ME;r.doc_no=no('PTW');r.attachments=r.attachments||[];r.workers=r.workers||[];r.checklist=r.checklist||{};ev('permit',r.id,0,'created',null,'requested',r.description,r.attachments)},
+        transmittals:function(r){if(!has('tr_send'))return NOPERM;r.status='draft';r.doc_no='';r.created_by=ME;r.items=r.items||[];r.attachments=r.attachments||[];r.ack_name='';r.void_note=''},
+        meetings:function(r){if(!has('mt_manage'))return NOPERM;var ms=Object.values(T('meetings')).filter(function(x){return x.series===r.series});r.series=r.series||'site';
+          r.meeting_no=ms.reduce(function(a,x){return Math.max(a,x.meeting_no)},0)+1;r.status='draft';r.created_by=ME;r.attendees=r.attendees||[];
+          var prev=ms.sort(function(a,b){return b.meeting_no-a.meeting_no})[0];
+          if(prev){var k=0;Object.values(T('meeting_items')).filter(function(i){return i.meeting_id===prev.id&&i.kind==='action'&&i.status==='open'}).forEach(function(i){i.status='carried';var n=c(i);n.id=rid('mi_');n.meeting_id=r.id;n.ord=-1000+(++k);n.status='open';n.origin_id=i.origin_id||i.id;n.carried_from=i.id;T('meeting_items')[n.id]=n})}},
+        meeting_items:function(r){var m=T('meetings')[r.meeting_id];if(!m||m.status!=='draft'||!has('mt_manage'))return NOPERM;if(blank(r.body))return 'body required';r.kind=r.kind||'action';r.status=r.kind==='action'?'open':null;r.origin_id=null;r.carried_from=null;r.done_note=''},
+        delay_events:function(r){if(!has('dl_record'))return NOPERM;if(['rain','material','design_change','owner_instruction','other'].indexOf(r.cause)<0)return 'check constraint cause';r.status='recorded';r.granted_days=null;r.recorded_by=ME;r.doc_no=no('DLY');r.attachments=r.attachments||[];r.task_ids=r.task_ids||[];r.days=r.days||0;ev('delay',r.id,0,'created',null,'recorded',r.description,r.attachments)},
+        warranty_defects:function(r){if(!has('wt_manage'))return NOPERM;r.status='new';r.doc_no=no('WTY');r.photos=r.photos||[];r.photo_data=[];r.response_note=''},
+        warranty_links:function(r){if(!has('wt_manage'))return NOPERM;r.token=Array(65).join('a').slice(0,56)+('0000000'+Object.keys(T('warranty_links')).length).slice(-8);r.expires_at=new Date(Date.now()+365*864e5).toISOString();r.revoked_at=null;r.created_by=ME}
+      };
+      function mine(r){return r.submitted_by===ME||r.asked_by===ME||r.requested_by===ME||r.reported_by===ME||r.recorded_by===ME||r.created_by===ME}
+      var UPD={
+        submittals:function(r){return r.submitted_by===ME&&r.status==='draft'},rfis:function(r){return r.asked_by===ME&&(r.status==='open'||r.status==='assigned')},
+        variations:function(r){return r.requested_by===ME&&r.status==='requested'},daily_logs:function(r){return r.status==='draft'&&has('dr_edit')},
+        pour_permits:function(r){return r.requested_by===ME&&r.status==='requested'},safety_incidents:function(r){return (r.reported_by===ME&&r.status==='open')||(r.status!=='closed'&&has('sf_manage'))},
+        work_permits:function(r){return r.requested_by===ME&&r.status==='requested'},transmittals:function(r){return r.status==='draft'&&has('tr_send')},
+        meetings:function(r){return r.status==='draft'&&has('mt_manage')},meeting_items:function(r){var m=T('meetings')[r.meeting_id];return m&&m.status==='draft'&&has('mt_manage')&&r.status!=='carried'},
+        delay_events:function(r){return r.status==='recorded'&&has('dl_record')},concrete_samples:function(){return has('cc_test')},
+        pay_claims:function(r){return r.status==='draft'&&has('pay_claim')},pay_claim_lines:function(r){var cl=T('pay_claims')[r.claim_id];return cl&&cl.status==='draft'&&has('pay_claim')},
+        warranty_links:function(){return has('wt_manage')}
+      };
+      function match(r,m){return Object.keys(m||{}).every(function(k){return r[k]===m[k]})}
+      function recalc(id){var cl=T('pay_claims')[id];cl.gross=Object.values(T('pay_claim_lines')).filter(function(l){return l.claim_id===id}).reduce(function(a,l){return a+l.amount},0)}
+      function sample(s,old){var p=T('pour_permits')[s.permit_id],fc=+p.fc;if(s.target==null)s.target=s.age_days>=28?fc:s.age_days>=7?Math.round(fc*0.65*10)/10:null;
+        if(s.strengths&&s.strengths.length){if(s.strengths.some(function(x){return x==null||x<0}))return 'strengths must be numbers';var sum=s.strengths.reduce(function(a,x){return a+(+x)},0);
+          s.avg_strength=Math.round(sum/s.strengths.length*10)/10;s.min_strength=Math.min.apply(null,s.strengths);s.pass=s.target==null?null:s.avg_strength>=s.target;s.tested_on=s.tested_on||today();s.tested_by=ME;
+          if(!old||JSON.stringify(old.strengths)!==JSON.stringify(s.strengths)){ev('pour',s.permit_id,0,'test',null,null,'',[],{sample:s.id,age:s.age_days,avg:s.avg_strength,pass:s.pass});if(s.pass===false)(S.notes=S.notes||[]).push('concrete_fail')}}}
+      function row(t,id){var r=T(t)[id];return r}
+      function done(t,r){return Promise.resolve(r.status)}
+      var F={
+        submittal_act:function(a){var s=row('submittals',a.p_id);if(!s)return E('submittal not found');var rv=has('sm_review'),mn=s.submitted_by===ME,was=s.status,x=a.p_action,note=a.p_note||'';
+          if(x==='submit'){if(!mn)return E(NOPERM,'42501');if(s.status!=='draft')return E('only a draft can be submitted');s.status='submitted';s.submitted_at=now();if(a.p_files)s.attachments=a.p_files}
+          else if(x==='assign'){if(!rv)return E(NOPERM,'42501');if(['draft','submitted'].indexOf(s.status)<0)return E('already decided');s.reviewer_id=a.p_reviewer}
+          else if(['approve','approve_noted','revise','reject'].indexOf(x)>=0){if(!rv)return E('only a reviewer (sm_review) may decide','42501');if(mn)return E('cannot review your own submittal','42501');if(s.status!=='submitted')return E('not waiting for a decision');
+            if(x!=='approve'&&blank(note))return E('a comment is required');s.status={approve:'approved',approve_noted:'approved_as_noted',revise:'revise_resubmit',reject:'rejected'}[x];s.decided_by=ME;s.decided_at=now();s.decision_note=note}
+          else if(x==='resubmit'){if(!mn)return E(NOPERM,'42501');if(['revise_resubmit','rejected'].indexOf(s.status)<0)return E('nothing to resubmit');s.status='submitted';s.rev++;if(a.p_files)s.attachments=a.p_files;s.decided_by=null;s.decided_at=null;s.decision_note=''}
+          else if(x==='withdraw'){if(!(mn||rv))return E(NOPERM,'42501');if(['draft','submitted','revise_resubmit','rejected'].indexOf(s.status)<0)return E('already decided');s.status='withdrawn'}
+          else return E('unknown action');ev('submittal',s.id,s.rev,x,was,s.status,note,a.p_files||[],a.p_reviewer?{reviewer:a.p_reviewer}:{});return done('submittals',s)},
+        rfi_act:function(a){var r=row('rfis',a.p_id);if(!r)return E('RFI not found');var boss=has('rfi_answer'),was=r.status,x=a.p_action,t=a.p_text||'',open=r.status==='open'||r.status==='assigned';
+          if(x==='assign'){if(!boss)return E(NOPERM,'42501');if(!open)return E('RFI is '+r.status);if(!a.p_assignee)return E('choose who answers');r.assignee_id=a.p_assignee;r.status='assigned';if(a.p_due)r.due_date=a.p_due}
+          else if(x==='answer'){if(!(boss||r.assignee_id===ME))return E('only the assignee or rfi_answer may answer','42501');if(!open)return E('RFI is '+r.status);if(blank(t))return E('answer required');
+            r.status='answered';r.answer=t;r.answer_files=a.p_files||[];r.answered_by=ME;r.answered_at=now();r.cost_impact=!!a.p_cost;r.time_impact=!!a.p_time}
+          else if(x==='reopen'){if(!(boss||r.asked_by===ME))return E(NOPERM,'42501');if(r.status!=='answered')return E('only an answered RFI can be reopened');r.status=r.assignee_id?'assigned':'open'}
+          else if(x==='close'){if(!(boss||r.asked_by===ME))return E(NOPERM,'42501');if(r.status!=='answered')return E('only an answered RFI can be closed');r.status='closed';r.closed_at=now()}
+          else if(x==='cancel'){if(!(boss||r.asked_by===ME))return E(NOPERM,'42501');if(!open)return E('RFI is '+r.status);r.status='cancelled'}
+          else return E('unknown action');ev('rfi',r.id,0,x,was,r.status,t,a.p_files||[],a.p_assignee?{assignee:a.p_assignee}:{});return done('rfis',r)},
+        vo_act:function(a){var v=row('variations',a.p_id);if(!v)return E('variation not found');var mn=v.requested_by===ME,was=v.status,x=a.p_action,note=a.p_note||'',open=v.status==='requested'||v.status==='priced';
+          if(x==='price'){if(!(mn||has('vo_price')))return E(NOPERM,'42501');if(!open)return E('variation is '+v.status);if(a.p_amount==null)return E('amount required');v.status='priced';v.amount=a.p_amount;v.days=a.p_days||0;v.priced_by=ME;v.attachments=v.attachments.concat(a.p_files||[])}
+          else if(x==='approve'||x==='reject'){if(!has('vo_approve'))return E('only vo_approve may decide','42501');if(mn)return E('cannot decide your own request','42501');if(x==='approve'&&v.status!=='priced')return E('price it first');if(!open)return E('variation is '+v.status);
+            if(x==='reject'&&blank(note))return E('a reason is required');v.status=x==='approve'?'approved':'rejected';v.decided_by=ME;v.decided_at=now();v.decision_note=note}
+          else if(x==='withdraw'){if(!(mn||has('vo_price')))return E(NOPERM,'42501');if(!open)return E('variation is '+v.status);v.status='withdrawn'}else return E('unknown action');
+          ev('vo',v.id,0,x,was,v.status,note,a.p_files||[],x==='price'?{amount:v.amount,days:v.days}:{});return done('variations',v)},
+        daily_log_act:function(a){var d=row('daily_logs',a.p_id);if(!d)return E('daily log not found');if(!has('dr_approve'))return E('only dr_approve','42501');var was=d.status;
+          d.status=a.p_action==='approve'?'approved':'draft';d.approved_by=a.p_action==='approve'?ME:null;d.approved_at=a.p_action==='approve'?now():null;ev('daily',d.id,0,a.p_action,was,d.status);return done('daily_logs',d)},
+        pour_act:function(a){var r=row('pour_permits',a.p_id);if(!r)return E('pour permit not found');var boss=has('cc_approve'),mn=r.requested_by===ME,was=r.status,x=a.p_action,note=a.p_note||'';
+          if(x==='approve'||x==='reject'){if(!boss)return E('only cc_approve may decide','42501');if(mn)return E('cannot approve your own pour','42501');if(r.status!=='requested')return E('pour is '+r.status);
+            if(x==='approve'&&r.request_id){var q=(S.reqs||{})[r.request_id];if(!q||q.status!=='passed')return E('the hold-point inspection has not passed ('+(q?q.status:'missing')+')')}
+            if(x==='reject'&&blank(note))return E('a reason is required');r.status=x==='approve'?'approved':'rejected';r.approved_by=ME;r.approved_at=now();r.decision_note=note}
+          else if(x==='poured'){if(!(boss||mn||has('cc_pour')))return E(NOPERM,'42501');if(r.status!=='approved')return E('pour is '+r.status);r.status='poured';r.poured_at=now();r.actual_volume_m3=a.p_volume!=null?a.p_volume:r.volume_m3}
+          else if(x==='cancel'){if(!(boss||mn))return E(NOPERM,'42501');if(['requested','approved'].indexOf(r.status)<0)return E('pour is '+r.status);r.status='cancelled'}else return E('unknown action');
+          ev('pour',r.id,0,x,was,r.status,note,[],x==='poured'?{volume:r.actual_volume_m3}:{});return done('pour_permits',r)},
+        cast_cylinders:function(a){var p=row('pour_permits',a.p_permit);if(!p)return E('pour permit not found');if(!has('cc_test'))return E(NOPERM,'42501');if(['approved','poured'].indexOf(p.status)<0)return E('pour is '+p.status);
+          (a.p_ages||[7,28]).forEach(function(age){var s={id:rid('cs_'),permit_id:p.id,project_id:'p1',set_label:a.p_label||'',cast_on:a.p_cast,age_days:age,specimens:a.p_specimens||3,target:null,tested_on:null,strengths:null,avg_strength:null,min_strength:null,pass:null,lab:'',created_at:now()};
+            var d=new Date(a.p_cast+'T00:00:00');d.setDate(d.getDate()+age);s.due_on=d.toLocaleDateString('sv-SE');sample(s);T('concrete_samples')[s.id]=s});return Promise.resolve((a.p_ages||[7,28]).length)},
+        incident_act:function(a){var r=row('safety_incidents',a.p_id);if(!r)return E('incident not found');if(!has('sf_manage'))return E('only sf_manage','42501');var was=r.status,x=a.p_action;
+          if(x==='investigate'&&r.status==='open')r.status='investigating';else if(x==='close'&&r.status!=='closed'){if(blank(r.corrective_action))return E('record the corrective action first');r.status='closed';r.closed_at=now()}
+          else if(x==='reopen'&&r.status==='closed')r.status='investigating';else return E('cannot '+x+' an incident that is '+r.status);ev('incident',r.id,0,x,was,r.status,a.p_note);return done('safety_incidents',r)},
+        permit_act:function(a){var r=row('work_permits',a.p_id);if(!r)return E('permit not found');var boss=has('sf_manage'),mn=r.requested_by===ME,was=r.status,x=a.p_action,note=a.p_note||'';
+          if(x==='approve'||x==='reject'){if(!boss)return E('only sf_manage may approve','42501');if(mn)return E('cannot approve your own permit','42501');if(r.status!=='requested')return E('permit is '+r.status);
+            if(x==='approve'&&new Date(r.valid_to)<=new Date())return E('the permit period is already over');if(x==='reject'&&blank(note))return E('a reason is required');r.status=x==='approve'?'approved':'rejected';r.approved_by=ME;r.approved_at=now();r.decision_note=note}
+          else if(x==='close'){if(!(boss||mn))return E(NOPERM,'42501');if(r.status!=='approved')return E('permit is '+r.status);r.status='closed';r.closed_at=now();r.close_note=note}
+          else if(x==='cancel'){if(!(boss||mn))return E(NOPERM,'42501');if(r.status!=='requested')return E('permit is '+r.status);r.status='cancelled'}else return E('unknown action');
+          ev('permit',r.id,0,x,was,r.status,note);return done('work_permits',r)},
+        transmittal_act:function(a){var t=row('transmittals',a.p_id);if(!t)return E('document not found');var x=a.p_action,note=a.p_note||'',was=t.status;
+          if(!has('tr_send')&&!(x==='acknowledge'&&t.to_user===ME))return E('only tr_send','42501');
+          if(x==='issue'){if(t.status!=='draft')return E('document is '+t.status);t.status='issued';t.issued_by=ME;t.issued_at=now();t.doc_no=no({transmittal:'TR',letter_out:'LT',letter_in:'IN'}[t.kind]||'MEMO')}
+          else if(x==='acknowledge'){if(t.status!=='issued')return E('document is '+t.status);t.status='acknowledged';t.ack_at=now();t.ack_name=blank(note)?'Foreman Test':note}
+          else if(x==='void'){if(['issued','acknowledged'].indexOf(t.status)<0)return E('document is '+t.status);if(blank(note))return E('a reason is required');t.status='void';t.void_note=note}else return E('unknown action');
+          ev('transmittal',t.id,0,x,was,t.status,note,[],{doc_no:t.doc_no});return Promise.resolve(t.doc_no)},
+        meeting_issue:function(a){var m=row('meetings',a.m);if(!m)return E('meeting not found');if(!has('mt_manage'))return E(NOPERM,'42501');if(m.status==='issued')return Promise.resolve('already');
+          m.status='issued';m.issued_by=ME;m.issued_at=now();ev('meeting',m.id,0,'issue','draft','issued');return Promise.resolve('issued')},
+        action_update:function(a){var i=row('meeting_items',a.p_item);if(!i)return E('action not found');if(i.kind!=='action')return E('not an action item');if(i.owner_id!==ME&&!has('mt_manage'))return E('only the owner or mt_manage','42501');
+          if(i.status==='carried')return E('carried to a later meeting: update it there');i.status=a.p_status;i.done_note=a.p_note||'';i.done_at=a.p_status==='open'?null:now();return Promise.resolve(a.p_status)},
+        delay_act:function(a){var d=row('delay_events',a.p_id);if(!d)return E('delay not found');var x=a.p_action,note=a.p_note||'',was=d.status;
+          if(x==='claim'||x==='unclaim'){if(!has('dl_record'))return E(NOPERM,'42501');if(x==='claim'&&d.status!=='recorded'||x==='unclaim'&&d.status!=='claimed')return E('delay is '+d.status);d.status=x==='claim'?'claimed':'recorded'}
+          else if(x==='grant'||x==='reject'){if(!has('dl_approve'))return E('only dl_approve may decide','42501');if(d.recorded_by===ME)return E('cannot decide your own record','42501');if(d.status!=='claimed')return E('delay is '+d.status);
+            if(x==='reject'&&blank(note))return E('a reason is required');d.status=x==='grant'?'granted':'rejected';d.granted_days=x==='grant'?(a.p_days!=null?a.p_days:d.days):0;d.decided_by=ME;d.decided_at=now();d.decision_note=note}else return E('unknown action');
+          ev('delay',d.id,0,x,was,d.status,note,[],x==='grant'?{days:d.granted_days}:{});return done('delay_events',d)},
+        delay_summary:function(){var o={};Object.values(T('delay_events')).forEach(function(d){var s=o[d.cause]=o[d.cause]||{cause:d.cause,events:0,days:0,claimed:0,granted:0};s.events++;s.days+=+d.days;if(d.status!=='recorded')s.claimed+=+d.days;if(d.status==='granted')s.granted+=+d.granted_days});
+          return Promise.resolve(Object.values(o))},
+        warranty_act:function(a){var d=row('warranty_defects',a.p_id);if(!d)return E('report not found');var b=has('wt_manage'),x=a.p_action,note=a.p_note||'',was=d.status;
+          if(!b&&!(x==='fixed'&&d.assignee_id===ME))return E('only wt_manage','42501');
+          if(x==='reopen'){if(['fixed','closed','rejected'].indexOf(d.status)<0)return E('report is '+d.status)}else if(d.status==='closed'||d.status==='rejected')return E('report is '+d.status);
+          if(x==='reject'&&blank(note))return E('a reason is required');if(x==='schedule'&&!a.p_date)return E('date required');if(x==='assign'&&!a.p_assignee)return E('choose who fixes it');
+          d.status={acknowledge:'acknowledged',assign:d.status==='new'?'acknowledged':d.status,schedule:'scheduled',fixed:'fixed',close:'closed',reject:'rejected',reopen:'acknowledged'}[x];
+          if(x==='assign')d.assignee_id=a.p_assignee;if(x==='schedule')d.scheduled_on=a.p_date;if(!blank(note))d.response_note=note;ev('warranty',d.id,0,x,was,d.status,note);return done('warranty_defects',d)},
+        claim_snapshot:function(a){if(!has('pay_claim'))return E(NOPERM,'42501');var cs=Object.values(T('pay_claims'));if(cs.some(function(x){return x.status==='submitted'}))return E('the previous claim is still waiting for certification');
+          var last=cs.filter(function(x){return x.status==='certified'}).sort(function(x,y){return y.claim_no-x.claim_no})[0];if(last&&last.period_end>=a.period_end)return E('period must end after the last certified claim');
+          var cl=cs.filter(function(x){return x.status==='draft'})[0];
+          if(!cl){cl={id:rid('pc_'),project_id:'p1',claim_no:cs.length+1,status:'draft',retention_pct:0,note:'',gross:0,previous:cs.filter(function(x){return x.status==='certified'}).reduce(function(s,x){return s+(+x.certified_amount)},0),certified_amount:null,created_at:now()};T('pay_claims')[cl.id]=cl}
+          cl.period_end=a.period_end;Object.keys(T('pay_claim_lines')).forEach(function(k){if(T('pay_claim_lines')[k].claim_id===cl.id)delete T('pay_claim_lines')[k]});
+          Object.values((S.w&&S.w.plan)||{}).filter(function(t){return +t.weight}).forEach(function(t,i){var pl=last&&T('pay_claim_lines')[last.id+'|'+t.id];
+            T('pay_claim_lines')[cl.id+'|'+t.id]={claim_id:cl.id,task_id:t.id,position:i,wbs:t.wbs||'',name:t.name,value:+t.weight,pct:+t.pct||0,prev_pct:pl?pl.pct:0,amount:Math.round(+t.weight*(+t.pct||0))/100}});
+          recalc(cl.id);ev('claim',cl.id,0,'snapshot','draft','draft','',[],{period_end:a.period_end});return Promise.resolve(cl.id)},
+        claim_act:function(a){var cl=row('pay_claims',a.p_id);if(!cl)return E('claim not found');var x=a.p_action,note=a.p_note||'',was=cl.status;
+          if(x==='submit'){if(!has('pay_claim'))return E(NOPERM,'42501');if(cl.status!=='draft')return E('claim is '+cl.status);cl.status='submitted';cl.submitted_by=ME;cl.submitted_at=now()}
+          else{if(!has('pay_certify'))return E('only pay_certify may certify','42501');if(cl.submitted_by===ME)return E('cannot certify your own claim','42501');if(cl.status!=='submitted')return E('claim is '+cl.status);
+            if(x==='certify'){cl.status='certified';cl.certified_by=ME;cl.certified_at=now();cl.cert_note=note;cl.certified_amount=a.p_amount!=null?a.p_amount:cl.gross-cl.previous}
+            else{if(blank(note))return E('a reason is required');cl.status='draft';cl.cert_note=note}}
+          ev('claim',cl.id,0,x,was,cl.status,note,[],x==='certify'?{amount:cl.certified_amount}:{});return done('pay_claims',cl)}
+      };
+      return {
+        list:function(t,f){f=f||{};var rows=t==='doc_events'?B().ev:Object.values(T(t));
+          rows=rows.filter(function(r){return match(r,f.eq)&&(!f.inn||f.inn[1].indexOf(r[f.inn[0]])>=0)});
+          var o=f.order||'created_at';if(f.order!==false)rows=rows.slice().sort(function(a,b){var x=a[o],y=b[o];x=x==null?'':x;y=y==null?'':y;var s=x<y?-1:x>y?1:0;return f.asc?s:-s});
+          return Promise.resolve(rows.map(c))},
+        insert:function(t,row){var r=c(row);r.id=r.id||rid(t.slice(0,3)+'_');r.created_at=now();r.updated_at=r.created_at;var er=INS[t]?INS[t](r):NOPERM;
+          if(er)return E(er,er===NOPERM?'42501':/duplicate/.test(er)?'23505':'P0001');T(t)[t==='warranty_links'?r.token:r.id]=r;if(t==='warranty_links')r.id=r.token;return Promise.resolve(c(r))},
+        update:function(t,m,patch){var rows=Object.values(T(t)).filter(function(r){return match(r,m)&&UPD[t]&&UPD[t](r)});if(!rows.length)return E(NOPERM,'42501');
+          var r=rows[0],old=c(r);Object.assign(r,c(patch));
+          if(t==='daily_logs'){if((r.manpower||[]).some(function(x){return !/^[0-9]{1,5}$/.test(String(x.count==null?'0':x.count))})){Object.assign(r,old);return E('manpower rows need a whole-number count')}r.manpower_total=r.manpower.reduce(function(a,x){return a+(+x.count||0)},0)}
+          if(t==='concrete_samples'){var er=sample(r,old);if(er){Object.assign(r,old);return E(er)}}
+          if(t==='pay_claim_lines'){r.amount=Math.round(r.value*r.pct)/100;recalc(r.claim_id)}
+          r.updated_at=now();return Promise.resolve(c(r))},
+        remove:function(t,m){var tb=T(t);Object.keys(tb).forEach(function(k){var r=tb[k];if(!match(r,m))return;
+          if((t==='submittals'&&r.submitted_by===ME&&r.status==='draft')||(t==='transmittals'&&r.created_by===ME&&r.status==='draft')||(t==='meeting_items'&&UPD.meeting_items(r)&&!r.carried_from))delete tb[k]});return Promise.resolve(null)},
+        rpc:function(fn,args){if(!F[fn])return E('unknown function '+fn);(S.pbCalls=S.pbCalls||[]).push(fn+':'+(args.p_action||''));return F[fn](args||{})},
+        _mine:mine
+      };
+    })()
   };
 })();`;
 
