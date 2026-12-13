@@ -17,6 +17,7 @@
 
   /* ---------- small helpers ---------- */
   function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
   function stable(o){
     if(o===undefined)return 'null';
     if(o===null||typeof o!=='object')return JSON.stringify(o);
@@ -29,11 +30,18 @@
   /* ---------- server API (one place for every Supabase call; tests can swap it) ---------- */
   function makeApi(){
     var sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'pkce',storageKey:'qc-online-auth'}});
-    function chk(r){if(r.error){var e=new Error(r.error.message||'error');e.code=r.error.code||r.error.statusCode||'error';throw e}return r.data}
+    function chk(r){if(r.error){var e=/** @type {any} */(new Error(r.error.message||'error'));e.code=r.error.code||r.error.statusCode||'error';throw e}return r.data}
     var IH='id,project_id,owner_id,docno,insp_date,site,work,weather,meta,sign,summary,remarks,rev,created_at,updated_at,deleted_at,folder_id,extra';
-    var II='id,inspection_id,project_id,ord,loc,chk,res,note,cat,ref,before,after,rres,rdate,rnote,rchk_at,status,assignee_id,due_date,fixed_note';
+    var II='*';   /* every column: newer servers add defect / zone columns (007), older ones simply do not have them */
     function chunks(a,n){var o=[];for(var i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o}
+    var hiddenAt=0;
+    function rtCheck(force){try{if(sb.realtime&&sb.realtime.isConnected&&!sb.realtime.isConnected()&&navigator.onLine){sb.realtime.connect();force=true}}catch(e){}LIVE.forEach(function(h){h.check(force)})}
+    setInterval(function(){if(!document.hidden)rtCheck(false)},20000);
+    document.addEventListener('visibilitychange',function(){if(document.hidden){hiddenAt=Date.now();return}rtCheck(hiddenAt&&Date.now()-hiddenAt>30000)});
+    window.addEventListener('online',function(){rtCheck(true)});
+    window.addEventListener('offline',function(){try{rtChanged()}catch(e){}});
     return {
+      rtCheck:rtCheck,
       session:function(){return sb.auth.getSession().then(function(r){return r.data&&r.data.session||null})},
       signIn:function(redirect){return sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect}})},
       signOut:function(){return sb.auth.signOut()},
@@ -55,7 +63,14 @@
       insertHeader:function(row){return sb.from('inspections').insert(row).then(chk)},
       updateHeader:function(id,patch){return sb.from('inspections').update(patch).eq('id',id).select('id').then(chk)},
       deleteHeader:function(id){return sb.from('inspections').delete().eq('id',id).then(chk)},
-      insertItems:function(rows){return rows.length?sb.from('inspection_items').insert(rows).then(chk):Promise.resolve()},
+      insertItems:function(rows){if(!rows.length)return Promise.resolve();
+        return sb.from('inspection_items').insert(rows).then(chk).catch(function(e){
+          /* a server without 007 has no carried_from column: send the rows without it */
+          if(/carried_from/.test(e.message||'')&&rows.some(function(r){return 'carried_from' in r})){
+            return sb.from('inspection_items').insert(rows.map(function(r){var o=Object.assign({},r);delete o.carried_from;return o})).then(chk);
+          }
+          throw e;
+        })},
       updateItem:function(id,patch){return sb.from('inspection_items').update(patch).eq('id',id).select('id').then(chk)},
       deleteItems:function(ids){return ids.length?sb.from('inspection_items').delete().in('id',ids).then(chk):Promise.resolve()},
       /* 005: form-engine documents, team templates, project zones */
@@ -66,11 +81,14 @@
       setZones:function(p,z){return sb.rpc('set_project_zones',{p:p,z:z}).then(chk)},
       requests:function(p){return sb.from('inspection_requests').select('*').eq('project_id',p).order('scheduled_at',{ascending:true}).then(chk)},
       insertRequest:function(row){return sb.from('inspection_requests').insert(row).then(chk)},
+      schema:function(){return sb.rpc('qc_schema').then(function(r){return r.error?0:(+r.data||0)},function(){return null})},
+      reqTaskOk:function(){return sb.from('inspection_requests').select('task_id').limit(1).then(function(r){return !r.error},function(){return null})},
       answerRequest:function(id,action,note,photos,at){return sb.rpc('answer_inspection_request',{p_id:id,p_action:action,p_note:note||'',p_photos:photos||[],p_scheduled:at||null}).then(chk)},
       lineStatus:function(){return sb.rpc('line_status').then(chk)},
       lineLinkStart:function(){return sb.rpc('line_link_start').then(chk)},
       lineUnlink:function(){return sb.rpc('line_unlink').then(chk)},
       reportFixed:function(id,after,note){return sb.rpc('report_fixed',{p_item:id,p_after:after||[],p_note:note||''}).then(chk)},
+      assignItem:function(id,user,due){return sb.rpc('assign_item',{p_item:id,p_user:user||null,p_due:due||null}).then(chk)},
       recheck:function(id,res,note,after,seen){return sb.rpc('recheck_item',{p_item:id,p_result:res,p_note:note||'',p_after:after||[],p_seen_at:seen||null}).then(chk)},
       folders:function(){return sb.from('folders').select('id,name,created_at,updated_at,deleted_at').then(chk)},
       upsertFolder:function(row){return sb.from('folders').upsert(row).then(chk)},
@@ -84,15 +102,84 @@
       addMember:function(p,u,role){return sb.from('project_members').upsert({project_id:p,user_id:u,role:role}).then(chk)},
       removeMember:function(p,u){return sb.from('project_members').delete().eq('project_id',p).eq('user_id',u).then(chk)},
       createProject:function(name,site){return sb.from('projects').insert({name:name,site:site||''}).select('id').single().then(chk)},
-      subscribe:function(p,cb){
-        var ch=sb.channel('qc-'+p)
-          .on('postgres_changes',{event:'*',schema:'public',table:'inspections',filter:'project_id=eq.'+p},cb)
-          .on('postgres_changes',{event:'*',schema:'public',table:'inspection_items',filter:'project_id=eq.'+p},cb)
-          .on('postgres_changes',{event:'*',schema:'public',table:'inspection_requests',filter:'project_id=eq.'+p},cb)
-          .subscribe();
-        return function(){try{sb.removeChannel(ch)}catch(e){}};
-      }
+      /* 006: workspace for the new UX (company, roles, channels, messages, plan, shares) */
+      ws:{
+        company:function(){return sb.rpc('company_info').then(chk).then(function(r){return r&&r[0]||null})},
+        companyCode:function(){return sb.rpc('company_code').then(chk)},
+        rotateCode:function(){return sb.rpc('rotate_join_code').then(chk)},
+        join:function(code){return sb.rpc('join_company',{code:code}).then(chk)},
+        updateCompany:function(patch){return sb.from('company').update(patch).eq('id',1).then(chk)},
+        people:function(){return sb.rpc('company_people').then(chk)},
+        projectPeople:function(p){return sb.rpc('project_people',{p:p}).then(chk)},
+        /* 015: contractor firms and who belongs to which */
+        firms:function(p){return Promise.all([sb.from('contractors').select('id,name').eq('project_id',p).then(chk),sb.from('project_members').select('user_id,contractor_id').eq('project_id',p).then(chk)])
+          .then(function(r){var by={};(r[1]||[]).forEach(function(m){if(m.contractor_id)by[m.user_id]=m.contractor_id});return {firms:r[0]||[],member:by}})},
+        setFirm:function(p,u,name){return sb.rpc('set_member_contractor',{p:p,u:u,firm:name||''}).then(chk)},
+        perms:function(p){return sb.rpc('my_permissions',{p:p}).then(chk).then(function(r){return r&&r[0]||{perms:[],roles:[],top:-1}})},
+        roles:function(){return sb.from('roles').select('*').order('position',{ascending:false}).then(chk)},
+        saveRole:function(row){return sb.from('roles').upsert(row).select('*').then(chk)},
+        deleteRole:function(id){return sb.from('roles').delete().eq('id',id).then(chk)},
+        setMemberRoles:function(p,u,ids){return sb.rpc('set_member_roles',{p:p,u:u,role_ids:ids}).then(chk)},
+        audit:function(){return sb.from('role_audit').select('*').order('at',{ascending:false}).limit(200).then(chk)},
+        ensureChannels:function(p){return sb.rpc('ensure_channels',{p:p}).then(chk)},
+        channels:function(p){return sb.from('channels').select('*').eq('project_id',p).is('archived_at',null).order('position').then(chk)},
+        saveChannel:function(row){return sb.from('channels').upsert(row).select('*').then(chk)},
+        access:function(ch){return sb.from('channel_access').select('*').eq('channel_id',ch).then(chk)},
+        setAccess:function(rows){return sb.from('channel_access').upsert(rows).then(chk)},
+        unread:function(p){return sb.rpc('unread_counts',{p:p}).then(chk)},
+        markRead:function(ch){return sb.from('channel_reads').upsert({channel_id:ch,last_read:new Date().toISOString()},{onConflict:'user_id,channel_id'}).then(chk)},
+        messages:function(f){var q=sb.from('messages').select('*').is('deleted_at',null).order('created_at',{ascending:true}).limit(f.limit||300);
+          if(f.item)q=q.eq('item_id',f.item);else q=q.eq('channel_id',f.channel).is('item_id',null);return q.then(chk)},
+        search:function(p,text){return sb.from('messages').select('*').eq('project_id',p).is('deleted_at',null).ilike('body','%'+text+'%').limit(50).then(chk)},
+        post:function(row){return sb.from('messages').upsert(row,{onConflict:'client_id',ignoreDuplicates:true}).select('*').then(chk)},
+        editMessage:function(id,patch){return sb.from('messages').update(patch).eq('id',id).then(chk)},
+        replies:function(ch){return sb.from('messages').select('item_id').eq('channel_id',ch).not('item_id','is',null).is('deleted_at',null).limit(3000).then(chk)},
+        itemEvents:function(ids){return ids.length?sb.from('item_events').select('*').in('item_id',ids).order('created_at').then(chk):Promise.resolve([])},
+        plan:function(p){return sb.from('plan_tasks').select('*').eq('project_id',p).order('position').then(chk)},
+        savePlanTask:function(row){return sb.from('plan_tasks').upsert(row).select('*').then(chk)},
+        deletePlanTask:function(id){return sb.from('plan_tasks').delete().eq('id',id).then(chk)},
+        /* 017: invites and remote signing */
+        createInvite:function(p,role,firm,days){return sb.rpc('create_invite',{p:p,role:role,days:days||14,firm:firm||null}).then(chk)},
+        inviteInfo:function(t){return sb.rpc('invite_info',{t:t}).then(chk).then(function(r){return (r||[])[0]||null})},
+        acceptInvite:function(t){return sb.rpc('accept_invite',{t:t}).then(chk)},
+        askSign:function(row){return sb.from('sign_requests').insert(row).select('token').then(chk).then(function(r){return (r||[])[0]&&r[0].token})},
+        signedReqs:function(){return sb.from('sign_requests').select('token,doc_id,signer_role,signer_name,sig_img,signed_at').not('signed_at','is',null).is('applied_at',null).is('revoked_at',null).then(chk)},
+        markApplied:function(t){return sb.from('sign_requests').update({applied_at:new Date().toISOString()}).eq('token',t).then(chk)},
+        acks:function(ids){return sb.from('message_acks').select('message_id,user_id').in('message_id',ids).then(chk)},
+        ack:function(mid){return sb.from('message_acks').insert({message_id:mid}).then(chk)},
+        announceStatus:function(mid){return sb.rpc('announce_status',{mid:mid}).then(chk)},
+        progress:function(p){return sb.from('plan_progress_daily').select('day,pct').eq('project_id',p).order('day').then(chk)},
+        baselines:function(p){return sb.from('plan_baselines').select('id,approved_by,approved_at,snapshot').eq('project_id',p).order('approved_at',{ascending:false}).limit(5).then(chk)},
+        approveBaseline:function(p){return sb.rpc('approve_baseline',{p:p}).then(chk)},
+        commitments:function(taskIds){return taskIds.length?sb.from('plan_commitments').select('*').in('task_id',taskIds).then(chk):Promise.resolve([])},
+        assign:function(row){return sb.from('plan_commitments').insert(row).then(chk)},
+        answer:function(t,w,st,why,pct){return sb.rpc('answer_commitment',{t:t,w:w,st:st,why:why||'',progress:pct==null?null:pct}).then(chk)},
+        setProject:function(p,patch){return sb.from('projects').update(patch).eq('id',p).then(chk)},
+        projectCalendar:function(p){return sb.rpc('project_calendar',{p:p}).then(chk)},
+        setProjectCalendar:function(p,c){return sb.rpc('set_project_calendar',{p:p,cal:c}).then(chk)},
+        share:function(path,blob,days,row){
+          return sb.storage.from('shares').upload(path,blob,{contentType:'application/pdf',upsert:true}).then(chk)
+            .then(function(){return sb.storage.from('shares').createSignedUrl(path,Math.max(60,Math.round(days*86400)))}).then(chk)
+            .then(function(r){return sb.from('share_links').insert(row).then(chk).then(function(){return r.signedUrl})})},
+        subscribe:function(p,cb){return liveChannel('qcw-'+p,[{table:'messages',filter:'project_id=eq.'+p},{table:'channels',filter:'project_id=eq.'+p}],cb)}
+      },
+      subscribe:function(p,cb){return liveChannel('qc-'+p,[{table:'inspections',filter:'project_id=eq.'+p},{table:'inspection_items',filter:'project_id=eq.'+p},{table:'inspection_requests',filter:'project_id=eq.'+p}],cb)}
     };
+    /* review 1.1–1.2: realtime that heals itself. Each live channel is watched: when it drops (error, timeout, closed),
+       when the page comes back to the front or the network returns, or when a 20 s check finds it not joined,
+       it is opened again and the page catches up once (a reconnect can miss changes). */
+    function liveChannel(name,binds,cb){
+      var ch=null,st='connecting',seq=0,h={};
+      function open(){if(ch)try{sb.removeChannel(ch)}catch(e){}
+        var my=++seq;st='connecting';rtChanged();ch=sb.channel(name+(my>1?'-r'+my:''));
+        binds.forEach(function(b){ch.on('postgres_changes',{event:'*',schema:'public',table:b.table,filter:b.filter},cb)});
+        ch.subscribe(function(x){if(my!==seq)return;var was=st;st=x==='SUBSCRIBED'?'live':(x==='CHANNEL_ERROR'||x==='TIMED_OUT'||x==='CLOSED')?'down':st;
+          if(st!==was){rtChanged();if(st==='live'&&my>1)try{cb()}catch(e){}   /* back after a drop: catch up */
+            if(st==='down')setTimeout(function(){if(my===seq&&st==='down'&&navigator.onLine)open()},3000+Math.random()*2000)}});}
+      function stop(){seq++;if(ch)try{sb.removeChannel(ch)}catch(e){}ch=null;st='off';LIVE=LIVE.filter(function(x){return x!==h});rtChanged()}
+      h.stop=stop;h.state=function(){return st};h.check=function(force){if(!navigator.onLine)return;if(force||st==='down'||!ch||(ch.state&&ch.state!=='joined'&&st!=='connecting'))open()};
+      LIVE.push(h);open();return stop;
+    }
   }
   var api=window.__qcOnlineApi||makeApi();
 
@@ -119,6 +206,10 @@
     var x={v:d.v||2,rx:d.rx||null,plan:planToRow(d.plan)};
     if(d.bin&&d.bin.length)x.bin=binMap(d.bin,idToPath);
     if(d.cf&&Object.keys(d.cf).length)x.cf=d.cf;
+    var ms={};(d.items||[]).forEach(function(it){if(it.ms&&(it.ms.v||it.ms.lo||it.ms.hi))ms[it.id]=it.ms});if(Object.keys(ms).length)x.ms=ms;   /* review 11.2: measurements, no schema change */
+    /* photo markup layers: shown photo path → {o: original photo path, s: shapes} (018 lets teammates see the originals) */
+    var mk={};(d.items||[]).forEach(function(it){if(!it.mk)return;var m={};Object.keys(it.mk).forEach(function(k){var a=idToPath(k),o=it.mk[k]&&idToPath(it.mk[k].o);if(a&&o)m[a]={o:o,s:it.mk[k].s||[]}});if(Object.keys(m).length)mk[it.id]=m});
+    if(Object.keys(mk).length)x.mk=mk;
     return x;
   }
   function binMap(bin,f){
@@ -136,16 +227,28 @@
       out[sid(id,it.id)]={ord:i,loc:it.loc||'',chk:it.chk||'',res:it.res||'',note:it.note||'',cat:it.cat||'',ref:it.ref||'',
         before:(it.before||[]).map(idToPath).filter(Boolean),after:(it.after||[]).map(idToPath).filter(Boolean),
         rres:it.rres||'',rdate:it.rdate||'',rnote:it.rnote||'',assignee_id:it.asg||null,due_date:validDate(it.due)};
+      if(it.cfrom)out[sid(id,it.id)].carried_from=it.cfrom.indexOf('.')>0?it.cfrom:null;
+      if(SCHEMA>=13)out[sid(id,it.id)].severity=it.sev||'';   /* item 12: the column exists from 013 */
     });
     return out;
+  }
+  /* "continued in" is written by this phone before the follow-up reaches the server (or on a server
+     without 007): a server copy that does not know the link yet must not erase it */
+  function keepLinks(fresh,cur){
+    if(!cur||!cur.items)return fresh;var by={};cur.items.forEach(function(it){by[it.id]=it});
+    (fresh.items||[]).forEach(function(it){var c=by[it.id];if(!c)return;if(!it.cto&&c.cto)it.cto=c.cto;if(!it.cfrom&&c.cfrom)it.cfrom=c.cfrom;if(!it.did&&c.did)it.did=c.did;if((+it.rnd||1)<(+c.rnd||1))it.rnd=c.rnd});
+    return fresh;
   }
   function rowsToDoc(h,items){
     var pre=h.id+'.',ex=h.extra||{};
     var its=(items||[]).slice().sort(function(a,b){return a.ord-b.ord}).map(function(r){
       return {id:r.id.indexOf(pre)===0?r.id.slice(pre.length):r.id,loc:r.loc,chk:r.chk,res:r.res,note:r.note,cat:r.cat,ref:r.ref,
         rres:r.rres,rdate:r.rdate,rnote:r.rnote,before:(r.before||[]).map(pathToId),after:(r.after||[]).map(pathToId),
-        asg:r.assignee_id||'',due:r.due_date||'',st:r.status||'',rat:r.rchk_at||'',fnote:r.fixed_note||''};
+        asg:r.assignee_id||'',due:r.due_date||'',st:r.status||'',rat:r.rchk_at||'',fnote:r.fixed_note||'',
+        sev:r.severity||'',ct:r.contractor_id||'',zid:r.zone_id||'',did:r.defect_id||'',rnd:r.round||1,cfrom:r.carried_from||'',cto:r.carried_to||''};
     });
+    if(ex.ms)its.forEach(function(it){if(ex.ms[it.id])it.ms=ex.ms[it.id]});
+    if(ex.mk)its.forEach(function(it){var m=ex.mk[it.id];if(!m)return;it.mk={};Object.keys(m).forEach(function(pth){var k=pathToId(pth),o=m[pth]&&pathToId(m[pth].o);if(k&&o)it.mk[k]={o:o,s:m[pth].s||[]}})});
     return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:h.sign||{},summary:h.summary||'',remarks:h.remarks||'',
       items:its,createdAt:h.created_at||'',updatedAt:h.updated_at||'',rev:0,folder:h.folder_id||'',deletedAt:h.deleted_at||'',
       rx:ex.rx||null,plan:planFromRow(ex.plan),_project:h.project_id,_owner:h.owner_id,
@@ -169,7 +272,7 @@
   function recall(id,rev){var h=hist.get(id);return h&&h.get(rev)}
   function syncRev(after){return (Math.floor((+after||0)/1000)+1)*1000}
   var DOCF=['meta','sign','summary','remarks','folder','deletedAt','bin','cf'];
-  var ITF=['loc','chk','res','note','cat','ref','rres','rdate','rnote','before','after','asg','due','st','rat','fnote'];
+  var ITF=['loc','chk','res','note','cat','ref','rres','rdate','rnote','before','after','asg','due','st','rat','fnote','sev'];
   function mergeObj(b,m,t){
     if(!b||typeof m!=='object'||typeof t!=='object'||!m||!t||Array.isArray(m))return eq(m,b)?t:m;
     var o={},keys={};[b,m,t].forEach(function(x){Object.keys(x||{}).forEach(function(k){keys[k]=1})});
@@ -276,7 +379,7 @@
     var path=PFX+id;ver[id]=(ver[id]||0)+1;
     var ob={type:data.kind==='folder'?'folder':'doc'};
     cache.set(path,data);outbox.set(id,ob);
-    return persist([['docs',path,data],['outbox',id,ob]]).then(function(){notify();announce();schedule()});
+    return persist([['docs',path,data],['outbox',id,ob]]).then(function(){notify();announce();schedule();try{reqFromReport(data)}catch(e){}});
   }
   function localDelete(id){
     var path=PFX+id,d=cache.get(path);ver[id]=(ver[id]||0)+1;
@@ -336,9 +439,9 @@
     if(!navigator.onLine){status();return}
     if(authErr){status();return}            /* waiting for a new sign-in; local writes still go to the outbox */
     syncing=true;status();
-    uploadAll().then(pushAll).then(pull).then(formSync).then(function(){lastErr=''},function(e){
+    uploadAll().then(pushAll).then(pull).then(applySigned).then(formSync).then(flushMsgs).then(function(){lastErr='';lastOkAt=Date.now();netOk()},function(e){
       if(isAuth(e)){authErr=true;lastErr='';}
-      else lastErr=isNet(e)?'':(e&&(e.message||e.code))||'error';
+      else{lastErr=isNet(e)?'':(e&&(e.message||e.code))||'error';if(isNet(e))netFail()}
       try{console.warn('[qc-online] sync',e)}catch(x){}
     }).then(function(){
       syncing=false;status();
@@ -419,7 +522,7 @@
     });
   }
   window.addEventListener('qc-form-deleted',function(e){
-    var id=e&&e.detail&&e.detail.id;if(!id||!UID)return;
+    var dt=e&&/** @type {CustomEvent} */(e).detail,id=dt&&dt.id;if(!id||!UID)return;
     var t=fsGet(TOMB(),{});t[id]=new Date().toISOString();lsSet(TOMB(),JSON.stringify(t));schedule(500);
   });
   window.addEventListener('qc-change',function(){if(UID&&CUR)formPending().then(function(n){if(n!==FS.pending){FS.pending=n;status();schedule(2000)}})});
@@ -454,7 +557,7 @@
   function pushOne(id){
     var ob=outbox.get(id);if(!ob)return Promise.resolve();
     var v=ver[id]||0,path=PFX+id;
-    if(ob.type==='rx'||ob.type==='fx')return pushAct(id,ob,v);
+    if(ob.type==='rx'||ob.type==='fx'||ob.type==='as')return pushAct(id,ob,v);
     if(ob.type==='rq'||ob.type==='ra')return pushReq(id,ob,v);
     if(ob.type==='folder'){
       if(ob.del)return api.deleteFolder(id).then(function(){return done(id,v,[])});
@@ -467,7 +570,8 @@
     }
     var d=cache.get(path);if(!d)return done(id,v,[]);
     var LH=headerOf(d),LI=itemsOf(id,d),B=base.get(id)||null;
-    return serverDoc(id).then(function(S){
+    /* know the server's schema before writing items, so new columns (013 severity) are not left out of the first push */
+    return schemaNow().catch(function(){}).then(function(){LI=itemsOf(id,d);return serverDoc(id)}).then(function(S){
       var work=Promise.resolve(),conflictHere=0;
       if(!S.h){
         var row=Object.assign({id:id,project_id:d._project||CUR,owner_id:UID,created_at:d.createdAt||new Date().toISOString()},LH);
@@ -490,7 +594,7 @@
             if(changed)ins.push(Object.assign({id:k,inspection_id:id},li));
             return;
           }
-          var ref=bi||si,p={};
+          var ref=bi||si,p=/** @type {any} */({});
           IF.forEach(function(f){if(!eq(li[f],ref[f]))p[f]=li[f]});
           if('rres' in p&&(li.rres==='ok'||li.rres==='bad')){
             var added=li.after.filter(function(x){return (ref.after||[]).indexOf(x)<0});
@@ -536,7 +640,7 @@
         var nb=baseOf(S2.h,S2.items),ops=[['base',id,nb]];base.set(id,nb);
         if(conflictHere){conflicts+=conflictHere}
         if(ver[id]===v){
-          var fresh=rowsToDoc(S2.h,S2.items),cur=cache.get(path);
+          var fresh=keepLinks(rowsToDoc(S2.h,S2.items),cache.get(path)),cur=cache.get(path);
           if(cur&&contentKey(fresh)!==contentKey(cur)){
             fresh.rev=syncRev(cur.rev);fresh.by='sync';fresh.createdAt=cur.createdAt||fresh.createdAt;
             cache.set(path,fresh);remember(id,fresh);ops.push(['docs',path,fresh]);notify();
@@ -551,12 +655,25 @@
      Members may not edit someone else's document; they act on single items through RPCs.
      Actions queue in the outbox (key "rx:<doc>.<item>" / "fx:<doc>.<item>") so they work offline,
      and are shown on the shared copy straight away until the server confirms them. */
+  /* server refusals in the words people use (007 permission rules) */
+  function thErr(e){
+    var m=String((e&&(e.message||e.code))||e||'');
+    if(/fixed an item cannot close/.test(m))return 'คนที่แก้งานนี้ปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ';
+    if(/permission to recheck/.test(m))return 'ยศของคุณไม่มีสิทธิ์ตรวจซ้ำ';
+    if(/permission to report fixes/.test(m))return 'ยศของคุณไม่มีสิทธิ์แจ้งแก้แล้ว';
+    if(/permission to assign/.test(m))return 'ยศของคุณไม่มีสิทธิ์มอบหมายงาน';
+    if(/not assigned to you/.test(m))return 'รายการนี้ไม่ได้มอบหมายให้คุณ';
+    if(/assignee must be a member/.test(m))return 'คนที่เลือกไม่ได้อยู่ในโครงการนี้แล้ว';
+    if(/does not need a fix|does not need a recheck/.test(m))return 'จุดนี้ไม่ต้องแก้แล้ว';
+    return m;
+  }
   function uniq(a){var o=[];a.forEach(function(x){if(x&&o.indexOf(x)<0)o.push(x)});return o}
   function applyActs(docId,doc){
     outbox.forEach(function(ob){
-      if((ob.type!=='rx'&&ob.type!=='fx')||ob.doc!==docId)return;
+      if((ob.type!=='rx'&&ob.type!=='fx'&&ob.type!=='as')||ob.doc!==docId)return;
       (doc.items||[]).forEach(function(it){
         if(it.id!==ob.iid)return;
+        if(ob.type==='as'){it.asg=ob.user||'';if(ob.due)it.due=ob.due;it.pend='as';return}
         it.after=uniq((it.after||[]).concat(ob.after.map(pathToId)));it.pend=ob.type;
         if(ob.type==='rx'){it.rres=ob.res;it.rnote=ob.note;it.rdate=today();it.st=ob.res==='ok'?'approved':'rejected'}
         else{it.st='fixed';it.rres='';it.fnote=ob.note}
@@ -572,13 +689,14 @@
   }
   function actMsg(t){toast(t);actListeners.forEach(function(f){try{f(t)}catch(e){}});try{window.dispatchEvent(new CustomEvent('qc-msg',{detail:t}))}catch(e){}}
   function pushAct(key,ob,v){
-    var p=ob.type==='rx'?api.recheck(ob.item,ob.res,ob.note,ob.after,ob.seen||null):api.reportFixed(ob.item,ob.after,ob.note);
+    var p=ob.type==='rx'?api.recheck(ob.item,ob.res,ob.note,ob.after,ob.seen||null):ob.type==='as'?api.assignItem(ob.item,ob.user,ob.due):api.reportFixed(ob.item,ob.after,ob.note);
     return p.then(function(r){
       if(r==='conflict'){conflicts++;actMsg('มีคนบันทึกผลตรวจซ้ำรายการนี้ก่อนคุณ ระบบใช้ผลที่ถึงก่อน ผลของคุณเก็บไว้ในประวัติ')}
       else if(r==='gone')actMsg('รายการนี้ถูกเจ้าของลบไปแล้ว');
+      else if(r==='carried')actMsg('จุดนี้ตามต่อในรายงานฉบับใหม่แล้ว ทำต่อในฉบับใหม่');
     },function(e){
       if(isNet(e))throw e;
-      actMsg((ob.type==='rx'?'บันทึกผลตรวจซ้ำ':'แจ้งแก้แล้ว')+'ไม่สำเร็จ: '+(e.message||e.code||e));
+      actMsg(({rx:'บันทึกผลตรวจซ้ำ',fx:'แจ้งแก้แล้ว',as:'มอบหมายงาน'}[ob.type])+'ไม่สำเร็จ: '+thErr(e));
     }).then(function(){return done(key,v,[])});
   }
   function act(type,docId,iid,o){
@@ -587,9 +705,11 @@
       var it=(x.data.items||[]).filter(function(i){return i.id===iid})[0];if(!it)throw new Error('ไม่พบรายการนี้');
       if(type==='fx'&&it.asg!==UID)throw new Error('รายการนี้ไม่ได้มอบหมายให้คุณ');
       if(type==='rx'&&o.res!=='ok'&&o.res!=='bad')throw new Error('เลือกผลตรวจซ้ำก่อน');
+      if(type==='rx'&&it.asg===UID)throw new Error('คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ');
+      if(it.cto||it.st==='carried')throw new Error('จุดนี้ตามต่อในรายงานฉบับใหม่แล้ว ทำต่อในฉบับใหม่');
       var key=type+':'+docId+'.'+iid,prev=outbox.get(key);
       var ob={type:type,doc:docId,iid:iid,item:sid(docId,iid),res:o.res||'',note:o.note||'',
-        after:uniq((prev?prev.after:[]).concat((o.after||[]).map(idToPath))),seen:prev?prev.seen:(it.rat||null)};
+        after:uniq((prev?prev.after:[]).concat((o.after||[]).map(idToPath))),seen:prev?prev.seen:(it.rat||null),user:o.user||'',due:o.due||''};
       ver[key]=(ver[key]||0)+1;outbox.set(key,ob);
       var nd=applyActs(docId,clone(x.data));nd.rev=(+x.data.rev||0)+1;
       var nx=Object.assign({},x,{data:nd,key:contentKey(nd)});shared.set(docId,nx);
@@ -619,7 +739,7 @@
     var out=[];
     function add(docId,d,owner,own,proj){
       if(!d||d.kind==='folder'||d.deletedAt||proj!==CUR)return;
-      (d.items||[]).forEach(function(it){if(it.res==='fix'||it.res==='bad')out.push({doc:docId,d:d,it:it,owner:owner,own:own})});
+      (d.items||[]).forEach(function(it){if((it.res==='fix'||it.res==='bad')&&!it.cto&&it.st!=='carried')out.push({doc:docId,d:d,it:it,owner:owner,own:own})});
     }
     cache.forEach(function(d,p){if(p.indexOf(PFX)===0)add(p.slice(PFX.length),d,UID,true,d._project)});
     shared.forEach(function(x,id){add(id,x.data,x.owner,false,x.project)});
@@ -755,17 +875,147 @@
       actMsg((ob.type==='rq'?'ส่งใบขอตรวจ':'บันทึกผลใบขอตรวจ')+'ไม่สำเร็จ: '+(/inspector must be/.test(m)?'ผู้ตรวจไม่ได้อยู่ในโครงการแล้ว':/only the/.test(m)?'คุณไม่มีสิทธิ์ทำขั้นนี้':m));
     }).then(function(){return done(key,v,[])});
   }
+  /* 011: a hold-point request can name the plan task it unlocks. Older servers: the column is not there, the form hides the choice */
+  var REQTASK=null,LIVE=[],rtLast='';
+  /* item 4 (consolidated list): the browser's online flag is only on/off; a site with a weak signal says "online" while
+     nothing gets through. A network failure (or a send that times out) while "online" marks the connection weak for 30 s
+     (or until something goes through) — the app then says so and keeps work queued instead of pretending it was sent. */
+  var netFailAt=0;
+  function netFail(){if(!navigator.onLine)return;var was=netWeak();netFailAt=Date.now();if(!was){try{rtChanged()}catch(e){}}setTimeout(function(){try{rtChanged()}catch(e){}},30500)}
+  function netOk(){if(!netFailAt)return;netFailAt=0;try{rtChanged()}catch(e){}}
+  function netWeak(){return !!netFailAt&&navigator.onLine&&Date.now()-netFailAt<30000}
+  /* which migration the server is at (012+: qc_schema()). 0 = older than 012, null = not known yet (offline) */
+  var SCHEMA=null;
+  function schemaNow(){if(SCHEMA!==null||!api.schema)return Promise.resolve(SCHEMA);return api.schema().then(function(v){if(v!==null)setSchema(v);return SCHEMA})}
+  /* columns that exist only on newer servers join the item diff once the server says so */
+  function setSchema(v){SCHEMA=v;if(v>=13&&IF.indexOf('severity')<0)IF.push('severity')}
+  var DETK=['cat','resp','unit','qty','note','auto'];
+  /* 012 shim: task details live in columns on the server; the app still works with {$d:{...}} inside preds.
+     read: columns → $d (a row saved by an old device was already moved by the server trigger)
+     write (server 12+): $d → columns, preds keeps only predecessors */
+  function detFromCols(r){if(!r||!(r.cat||r.resp||r.unit||r.qty!=null||r.note||r.auto_mode))return r;
+    var has=(r.preds||[]).some(function(e){return e&&e.$d});if(has)return r;
+    var /** @type {any} */d={};if(r.cat)d.cat=r.cat;if(r.resp)d.resp=r.resp;if(r.unit)d.unit=r.unit;if(r.qty!=null)d.qty=String(r.qty);if(r.note)d.note=r.note;if(r.auto_mode)d.auto=r.auto_mode;
+    return Object.assign({},r,{preds:(r.preds||[]).concat([{$d:d}])})}
+  function detToCols(row){var /** @type {any} */d=null;(row.preds||[]).forEach(function(e){if(e&&e.$d)d=e.$d});var o=Object.assign({},row,{preds:(row.preds||[]).filter(function(e){return !(e&&e.$d)})});
+    d=d||{};var q=String(d.qty==null?'':d.qty).trim();
+    o.cat=d.cat||null;o.resp=d.resp||null;o.unit=d.unit||null;o.qty=/^-?\d+(\.\d+)?$/.test(q)?+q:null;
+    o.note=[d.note||'',q&&!/^-?\d+(\.\d+)?$/.test(q)?'ปริมาณ: '+q:''].filter(Boolean).join(' · ')||null;o.auto_mode=d.auto==='insp'?'insp':null;return o}
+  /* live 1.5 test (7 Dec): the app asked for live chat updates before the project was known, so it listened to no project at all
+     (messages from others showed only on the 15 s re-read). Listeners are now kept here and (re)attached whenever the
+     project is set; one live channel per project for all of them. */
+  var wsSubs=[],wsStop=null,wsFor=null;
+  function wsResub(){if(wsStop&&wsFor===CUR)return;if(wsStop){try{wsStop()}catch(e){}wsStop=null}wsFor=null;
+    if(!WS||wsNo||!CUR||!wsSubs.length)return;wsFor=CUR;wsStop=WS.subscribe(CUR,function(p){wsSubs.forEach(function(f){try{f(p)}catch(e){}})})}
+  window.addEventListener('online',function(){try{schedule(0);sendNow()}catch(e){}});
+  /* 1.4: one connection state for the app: offline / live updates down / connecting / live */
+  function rtState(){if(!navigator.onLine)return 'offline';if(netWeak())return 'weak';if(!LIVE.length)return 'live';var a=LIVE.map(function(h){return h.state()});
+    return a.indexOf('down')>=0?'down':a.indexOf('connecting')>=0?'connecting':'live'}
+  function rtChanged(){var s=rtState();if(s===rtLast)return;rtLast=s;try{status()}catch(e){}}
+  function reqTask(){if(REQTASK!==null||!api.reqTaskOk)return Promise.resolve(REQTASK);return api.reqTaskOk().then(function(v){if(v!==null)REQTASK=v;return REQTASK},function(){return REQTASK})}
   function requestCreate(o){
     var id='req_'+hex(16);
     var row={id:id,project_id:CUR,title:o.title,loc:o.loc||'',cat:o.cat||'',hold:!!o.hold,next_step:o.next||'',note:o.note||'',
       inspection_id:o.doc||null,requested_by:UID,inspector_id:o.inspector,scheduled_at:o.at};
+    if(o.task&&REQTASK)row.task_id=o.task;
     return queue('rq:'+id,{type:'rq',row:row}).then(function(){return id});
+  }
+  /* item 6 — reports written in offline mode on this device (IndexedDB 'qc-offline', before signing in or with no
+   *  project yet) can be copied into the open project. Read-only on the offline store: offline mode keeps its copies
+   *  untouched. Each copy gets a new id and new photo ids (photos are queued for upload like any new photo); the
+   *  offline ids already copied are remembered per account so the same report is not copied twice. */
+  function offKey(){return 'qc-adopted:'+UID}
+  function offDone(){try{return JSON.parse(localStorage.getItem(offKey())||'{}')||{}}catch(e){return {}}}
+  function offOpen(){
+    if(!window.indexedDB)return Promise.resolve(null);
+    var has=indexedDB.databases?indexedDB.databases().then(function(l){return l.some(function(d){return d.name==='qc-offline'})},function(){return true}):Promise.resolve(true);
+    return has.then(function(h){if(!h)return null;return new Promise(function(res){
+      var r=indexedDB.open('qc-offline');
+      r.onupgradeneeded=function(){try{r.transaction.abort()}catch(e){}};   /* never create the offline database from here */
+      r.onsuccess=function(){res(r.result)};r.onerror=function(){res(null)};r.onblocked=function(){res(null)};
+    })});
+  }
+  function offGet(db,store,key){return new Promise(function(res){try{var t=db.transaction(store,'readonly'),q=key===undefined?t.objectStore(store).getAll():t.objectStore(store).get(key);q.onsuccess=function(){res(q.result)};q.onerror=function(){res(undefined)}}catch(e){res(undefined)}})}
+  function offList(){
+    return offOpen().then(function(db){if(!db)return null;
+      if(!db.objectStoreNames.contains('docs')){db.close();return null}
+      var done=offDone();
+      return offGet(db,'docs').then(function(rows){
+        rows=(rows||[]).filter(function(r){var d=r&&r.data;return r.path.indexOf('data/users/local/')===0&&d&&d.kind!=='folder'&&!d.deletedAt&&Array.isArray(d.items)&&!done[r.path]});
+        return {db:db,rows:rows};
+      });
+    });
+  }
+  function offlineDrafts(){return offList().then(function(x){if(!x)return [];x.db.close();
+    return x.rows.map(function(r){var m=r.data.meta||{};return {path:r.path,title:m.docno||m.work||m.project||'ไม่มีชื่อ',date:m.date||'',n:r.data.items.length}})},function(){return []})}
+  function adoptOffline(paths){
+    if(!CUR||!canCreate())return Promise.reject(new Error('ต้องอยู่ในโครงการ และเป็น PM หรือโฟร์แมน'));
+    return offList().then(function(x){if(!x)return 0;
+      var rows=x.rows.filter(function(r){return !paths||paths.indexOf(r.path)>=0}),n=0,chain=Promise.resolve();
+      rows.forEach(function(r){chain=chain.then(function(){
+        var js=JSON.stringify(r.data),ids={},m,re=/"(a[0-9a-f]{24})"/g;while((m=re.exec(js)))ids[m[1]]=1;
+        var map={},c2=Promise.resolve();
+        Object.keys(ids).forEach(function(old){c2=c2.then(function(){return offGet(x.db,'blobs',old).then(function(b){
+          if(!b)return;var nid=newAssetId();map[old]=nid;uploads.add(nid);return persist([['blobs',nid,b],['uploads',nid,1]]);
+        })})});
+        return c2.then(function(){
+          Object.keys(map).forEach(function(o){js=js.split('"'+o+'"').join('"'+map[o]+'"')});
+          var d=JSON.parse(js),id='i'+Date.now().toString(36)+QCU.randHex(4),now=new Date().toISOString();
+          d._project=CUR;d._owner=UID;d.folder='';d.sub=null;d.rx=null;d.rev=1;d.by='offline';d.updatedAt=now;d.createdAt=d.createdAt||now;
+          remember(id,d);
+          return localPut(id,d).then(function(){var dn=offDone();dn[r.path]=now;try{localStorage.setItem(offKey(),JSON.stringify(dn))}catch(e){}n++});
+        });
+      })});
+      return chain.then(function(){x.db.close();return n},function(e){x.db.close();throw e});
+    });
+  }
+  /* item 22 contract — signatures given through a link (no account) land in the owner's report: once per request,
+   *  into sign[role] (img, name, date), never over a signature already there; the request is then marked applied. */
+  function applySigned(){
+    if(!(SCHEMA>=17)||!WS.signedReqs)return;
+    return WS.signedReqs().then(function(rs){var ch=Promise.resolve();
+      (rs||[]).forEach(function(r){var d=cache.get(PFX+r.doc_id);if(!d||!d.sign)return;
+        ch=ch.then(function(){var cur=d.sign[r.signer_role]||{};
+          if(cur.img)return WS.markApplied(r.token);
+          var nd=JSON.parse(JSON.stringify(d));nd.sign[r.signer_role]=Object.assign({},cur,{img:r.sig_img,name:r.signer_name||cur.name||'',date:String(r.signed_at||'').slice(0,10),remote:true});
+          nd.updatedAt=new Date().toISOString();
+          var F=window.__qcForm,sg=nd.sign[r.signer_role];
+          if(F&&F.currentId&&F.currentId()===r.doc_id&&F.applySign(r.signer_role,sg))return WS.markApplied(r.token).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')});   /* the report is open: hand it over */
+          return localPut(r.doc_id,nd).then(function(){return WS.markApplied(r.token)}).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')})})});
+      return ch}).catch(function(){});
+  }
+  function askSign(docId,role,hint,summary){
+    if(!(SCHEMA>=17))return Promise.reject(new Error('เซิร์ฟเวอร์ยังไม่รองรับ'));
+    return WS.askSign({project_id:CUR,doc_id:docId,signer_role:role,signer_hint:hint||'',summary:summary||{}}).then(function(t){
+      return location.origin+location.pathname.replace(/[^/]*$/,'')+'sign.html?t='+t})}
+  function inviteLink(role,firm,days){return WS.createInvite(CUR,role,firm,days).then(function(t){return location.origin+location.pathname+'?mode=online&invite='+t})}
+  /* item 7: the local report started from this request (meta.req), newest first */
+  function reqReport(rid){var best=null,bt='';
+    cache.forEach(function(d,p){if(p.indexOf(PFX)!==0||!d||d.deletedAt||!d.meta||d.meta.req!==rid)return;var t=d.updatedAt||d.createdAt||'';if(!best||t>bt){best=p.slice(PFX.length);bt=t}});
+    return best}
+  /* item 7 contract — closes an open request from its linked report.
+   *  in: a saved report document d with d.meta.req; the request must be open, I must be its inspector or the PM.
+   *  rule: only when every non-blank item has a result (ok / fix / bad) AND the inspector has signed (results final).
+   *        Any fix or bad → 'fail' with the failed items
+   *        in the note; otherwise 'pass'. Queued like a manual answer (works offline), once per request. */
+  var reqAuto={};
+  function reqFromReport(d){
+    var m=d&&d.meta;if(!m||!m.req||reqAuto[m.req])return;
+    var r=REQS.filter(function(x){return x.id===m.req})[0];if(!r||!(r.status==='requested'||r.status==='accepted'))return;
+    if(!(r.inspector_id===UID||ROLE==='pm'))return;
+    var its=(d.items||[]).filter(function(it){return (it.loc||'').trim()||(it.chk||'').trim()||it.res});
+    if(!its.length||its.some(function(it){return !it.res}))return;
+    if(!(d.sign&&d.sign.inspector&&d.sign.inspector.img))return;   /* the inspector's signature says the results are final */
+    var bad=its.filter(function(it){return it.res==='fix'||it.res==='bad'}),no=m.docno?' '+m.docno:'';
+    reqAuto[m.req]=1;
+    requestAnswer(r.id,bad.length?'fail':'pass',bad.length?'ไม่ผ่านตามรายงาน'+no+' · '+bad.length+' รายการ: '+bad.slice(0,3).map(function(it){return (it.chk||it.loc||'').trim().slice(0,40)}).join(' / ')+(bad.length>3?' …':''):'ผ่านตามรายงาน'+no);
+    toast('ใบขอตรวจ “'+r.title+'” ปิดเป็น '+(bad.length?'ไม่ผ่าน':'ผ่าน')+' ตามรายงาน');
   }
   function requestAnswer(id,action,note,at){
     var key='ra:'+id+':'+action,ob={type:'ra',id:id,action:action,note:note||'',photos:[],at:at||null};
     return queue(key,ob);
   }
-  function fmtAt(iso){var d=new Date(iso);if(isNaN(d))return '';function p(n){return (n<10?'0':'')+n}return d.getDate()+'/'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+' น.'}
+  function fmtAt(iso){var d=new Date(iso);if(isNaN(+d))return '';function p(n){return (n<10?'0':'')+n}return d.getDate()+'/'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+' น.'}
   function localInput(d){function p(n){return (n<10?'0':'')+n}return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
   var reqDraft={};
   function drawRequests(body,RL,v){
@@ -779,13 +1029,20 @@
         el('span',{class:'qo-tt'},r.title+(r.loc?' · '+r.loc:'')),
         el('span',{class:'qo-sm'},(meIns?'คุณเป็นผู้ตรวจ':'ผู้ตรวจ '+nameOf(r.inspector_id))+' · '+(meReq?'คุณขอตรวจ':'ขอโดย '+nameOf(r.requested_by))),chips);
       if(r.next_step)box.appendChild(el('span',{class:'qo-next '+(r.status==='passed'?'ok':r.hold?'lock':'')},
-        r.status==='passed'?'เริ่มงานถัดไปได้: '+r.next_step:(r.hold?'รอผลก่อนเริ่ม: ':'งานถัดไป: ')+r.next_step));
+        r.status==='passed'?'เริ่มงานถัดไปได้: '+r.next_step+(r.task_id?' · ปลดล็อกในแผนงานแล้ว':''):(r.hold?'รอผลก่อนเริ่ม: ':'งานถัดไป: ')+r.next_step+(r.hold&&r.task_id?' · ล็อกในแผนงานไว้':'')));
       if(r.note)box.appendChild(el('span',{class:'qo-sm'},'หมายเหตุ: '+r.note));
       if(r.result_note)box.appendChild(el('span',{class:'qo-sm'},'ผลตรวจ: '+r.result_note));
       var acts=el('span',{class:'qo-acts'});
       if(r.inspection_id)acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){v.close();openItem(r.inspection_id,'')}},'เปิดเอกสาร'));
+      var rep=reqReport(r.id);
+      if(rep&&rep!==r.inspection_id)acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){v.close();openItem(rep,'')}},'เปิดรายงานตรวจ'));
       if(open&&(meIns||ROLE==='pm')){
         if(r.status==='requested')acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){requestAnswer(r.id,'accept')}},'รับนัด'));
+        if(!rep&&window.__qcApp&&window.__qcApp.reportForRequest)acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-start':r.id,onclick:function(){v.close();window.__qcApp.reportForRequest(r)}},'เริ่มตรวจ (เปิดรายงาน)'));
+      }
+      if(open&&(meIns||ROLE==='pm')&&rep){
+        box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'ผลตรวจมาจากรายงาน: เมื่อทุกรายการมีผลและผู้ตรวจลงนามแล้ว ใบขอตรวจนี้จะปิดเป็น ผ่าน/ไม่ผ่าน ตามรายงานเอง'));
+      }else if(open&&(meIns||ROLE==='pm')){
         var ta=el('textarea',{rows:2,placeholder:'ผลตรวจ / สิ่งที่ต้องแก้','aria-label':'บันทึกผลตรวจ '+r.title,class:'qo-note'});
         ta.value=reqDraft[r.id]||'';ta.addEventListener('input',function(){reqDraft[r.id]=ta.value});
         box.appendChild(ta);
@@ -798,11 +1055,11 @@
       if(open&&(meReq||meIns||ROLE==='pm')){
         var dt=el('input',{type:'datetime-local','aria-label':'เวลานัดใหม่ '+r.title,class:'qo-dt'});dt.value=localInput(new Date(r.scheduled_at));
         acts.appendChild(el('span',{class:'qo-move'},dt,el('button',{class:'btn',type:'button',onclick:function(){
-          var d=new Date(dt.value);if(isNaN(d)){dt.focus();return}requestAnswer(r.id,'reschedule','',d.toISOString());
+          var d=new Date(dt.value);if(isNaN(+d)){dt.focus();return}requestAnswer(r.id,'reschedule','',d.toISOString());
         }},'เลื่อนนัด')));
       }
       if(open&&(meReq||ROLE==='pm'))acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){QCU.ask({title:'ยกเลิกใบขอตรวจ',text:'“'+r.title+'” จะถูกยกเลิก และแจ้งผู้เกี่ยวข้อง',ok:'ยกเลิกใบขอตรวจ',cancel:'ไม่ยกเลิก'}).then(function(y){if(y)requestAnswer(r.id,'cancel')})}},'ยกเลิก'));
-      if(!open&&r.status==='failed'&&meReq)acts.appendChild(el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm({title:r.title,loc:r.loc,cat:r.cat,hold:r.hold,next:r.next_step,inspector:r.inspector_id,doc:r.inspection_id,note:'แก้แล้ว ขอตรวจใหม่'})}},'ขอตรวจใหม่'));
+      if(!open&&r.status==='failed'&&meReq)acts.appendChild(el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm({title:r.title,loc:r.loc,cat:r.cat,hold:r.hold,task:r.task_id||null,next:r.next_step,inspector:r.inspector_id,doc:r.inspection_id,note:'แก้แล้ว ขอตรวจใหม่'})}},'ขอตรวจใหม่'));
       if(acts.childNodes.length)box.appendChild(acts);
       return box;
     }
@@ -827,6 +1084,12 @@
     ins.value=pre.inspector||'';
     var hold=el('input',{type:'checkbox'});hold.checked=pre.hold!==false;
     var next=el('input',{placeholder:'เช่น เทคอนกรีตพื้นชั้น 3'});next.value=pre.next||'';
+    var tsel=el('select',{'aria-label':'งานในแผนที่รอผลนี้'},el('option',{value:''},'— ไม่ผูกกับแผนงาน —')),tf=el('label',{class:'qo-f',hidden:true},el('span',null,'งานในแผนที่รอผลนี้ (ล็อกไว้จนตรวจผ่าน แล้วปลดให้เอง)'),tsel);
+    reqTask().then(function(ok){if(!ok||!window.__qcWS||!window.__qcWS.plan)return;window.__qcWS.plan().then(function(rows){
+      (rows||[]).filter(function(r){return r.id&&r.id.indexOf('pcal_')!==0}).forEach(function(r){tsel.appendChild(el('option',{value:r.id,'data-n':r.name},(r.wbs?r.wbs+' ':'')+r.name))});
+      if(pre.task)tsel.value=pre.task;tf.hidden=!hold.checked||tsel.options.length<2}).catch(function(){})});
+    tsel.addEventListener('change',function(){var o=tsel.options[tsel.selectedIndex];if(tsel.value&&o&&!next.value.trim())next.value=o.getAttribute('data-n')||''});
+    hold.addEventListener('change',function(){tf.hidden=!hold.checked||tsel.options.length<2});
     var note=el('textarea',{rows:2,placeholder:'เช่น เตรียมบันไดและไฟส่องสว่างไว้แล้ว'});note.value=pre.note||'';
     var link=el('input',{type:'checkbox'});link.checked=!!(pre.doc||canLink);
     var send=el('button',{class:'btn primary qo-gbtn',type:'button'},'ส่งใบขอตรวจ');
@@ -834,10 +1097,10 @@
       err.textContent='';
       if(!title.value.trim()){title.focus();err.textContent='ระบุงานที่ขอตรวจ';return}
       if(!ins.value){ins.focus();err.textContent='เลือกผู้ตรวจ';return}
-      var d=new Date(at.value);if(isNaN(d)){at.focus();err.textContent='ระบุวันเวลานัด';return}
+      var d=new Date(at.value);if(isNaN(+d)){at.focus();err.textContent='ระบุวันเวลานัด';return}
       send.disabled=true;
       requestCreate({title:title.value.trim(),loc:loc.value.trim(),cat:cat.value,hold:hold.checked,next:next.value.trim(),note:note.value.trim(),
-        inspector:ins.value,at:d.toISOString(),doc:link.checked?(pre.doc||(canLink?curId:null)):null}).then(function(){
+        inspector:ins.value,at:d.toISOString(),task:hold.checked&&tsel.value||null,doc:link.checked?(pre.doc||(canLink?curId:null)):null}).then(function(){
         v.close();toast(navigator.onLine?'ส่งใบขอตรวจแล้ว · ผู้ตรวจจะได้รับแจ้งทาง LINE':'บันทึกใบขอตรวจแล้ว · จะส่งเมื่อมีสัญญาณ');tasksPanel('req');
       },function(e){send.disabled=false;err.textContent=e.message||String(e)});
     });
@@ -845,7 +1108,7 @@
       el('p',null,'ผู้ตรวจได้รับแจ้งทาง LINE ทันที ผลตรวจจะบอกว่างานถัดไปเริ่มได้หรือยัง'),
       field('งานที่ขอตรวจ',title),field('ตำแหน่ง',loc),field('หมวดงาน',cat),field('วันเวลานัด',at),field('ผู้ตรวจ',ins),
       el('label',{class:'qo-chk'},hold,el('span',null,'เป็นจุดหยุดตรวจ (H): งานถัดไปต้องรอผลตรวจผ่าน')),
-      field('งานถัดไปที่รอผลนี้',next),field('หมายเหตุถึงผู้ตรวจ',note),
+      tf,field('งานถัดไปที่รอผลนี้',next),field('หมายเหตุถึงผู้ตรวจ',note),
       (pre.doc||canLink)?el('label',{class:'qo-chk'},link,el('span',null,'แนบเอกสาร “'+((cm.docno||cm.work||'ที่เปิดอยู่'))+'”')):null,
       err,send,el('button',{class:'btn',type:'button',onclick:v.close},'ยกเลิก'));
     if(!MEMBERS.length)err.textContent='ยังโหลดรายชื่อสมาชิกไม่ได้ ต่ออินเทอร์เน็ตแล้วลองใหม่';
@@ -959,7 +1222,7 @@
       own.forEach(function(h){
         seen[h.id]=1;
         if(outbox.has(h.id))return;                  /* local edits win until they are pushed */
-        var path=PFX+h.id,doc=rowsToDoc(h,by[h.id]||[]),cur=cache.get(path),nb=baseOf(h,by[h.id]||[]);
+        var path=PFX+h.id,doc=keepLinks(rowsToDoc(h,by[h.id]||[]),cache.get(path)),cur=cache.get(path),nb=baseOf(h,by[h.id]||[]);
         base.set(h.id,nb);ops.push(['base',h.id,nb]);
         if(!cur||contentKey(cur)!==contentKey(doc)){
           doc.rev=syncRev(cur?cur.rev:0);doc.by='sync';if(cur)doc.createdAt=cur.createdAt||doc.createdAt;
@@ -998,11 +1261,12 @@
 
   /* ---------- status (badge + floating pill) ---------- */
   var pill=null;
+  var lastOkAt=0;
   function syncState(){
     var n=outbox.size+uploads.size+(FS.ready===true?FS.pending:0);
     return {online:navigator.onLine,pending:n,syncing:syncing,error:lastErr,conflicts:conflicts,project:CUR,role:ROLE,
       setup:!!setupInfo(),auth:authErr,forms:{ready:FS.ready===true,pending:FS.pending,why:FS.why||(FS.ready===null?'ยังไม่ได้ตรวจกับเซิร์ฟเวอร์':'')},
-      state:!navigator.onLine?'offline':authErr?'auth':lastErr?'error':(n||syncing)?'pending':'ok'};
+      lastOk:lastOkAt,state:!navigator.onLine?'offline':authErr?'auth':lastErr?'error':(n||syncing)?'pending':'ok'};
   }
   window.__qcSync=syncState;
   window.__qcPendingUpload=function(id){return uploads.has(id)};
@@ -1012,9 +1276,10 @@
     try{window.dispatchEvent(new Event('qc-sync'))}catch(e){}
     if(!pill)return;
     var p=PROJECTS.filter(function(x){return x.id===CUR})[0];
-    var txt=s.state==='offline'?'ออฟไลน์ · รอส่ง '+s.pending:s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · รอส่ง '+s.pending:s.state==='error'?'ซิงก์ไม่สำเร็จ ชั่วคราว':s.state==='pending'?'กำลังซิงก์…':'ซิงก์แล้ว';
+    var rt=rtState();
+    var txt=s.state==='offline'?'ออฟไลน์ · รอส่ง '+s.pending:rt==='weak'?'สัญญาณอ่อน · รอส่ง '+s.pending+' · ส่งให้เองเมื่อสัญญาณดีขึ้น':rt==='down'&&s.state!=='auth'?'การอัปเดตสดหลุด · กำลังต่อใหม่':s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · รอส่ง '+s.pending:s.state==='error'?'ซิงก์ไม่สำเร็จ ชั่วคราว':s.state==='pending'?'กำลังซิงก์…':'ซิงก์แล้ว';
     pill.querySelector('.qo-t').textContent=(p?p.name:'')+' · '+txt;
-    pill.className='qo-pill qo-'+s.state;
+    pill.className='qo-pill qo-'+((rt==='down'||rt==='weak')&&s.state==='ok'?'pending':s.state);pill.setAttribute('data-rt',rt);
     pill.title=(ME?ME.email+' · ':'')+(ROLE_TH[ROLE]||'')+(s.error?' · '+s.error:'')+(conflicts?' · ผลตรวจซ้ำชนกัน '+conflicts+' รายการ (ใช้ผลที่ถึงระบบก่อน ของคุณเก็บไว้ในประวัติ)':'');
   }
 
@@ -1032,6 +1297,8 @@
       '.qo-pill{position:fixed;left:8px;bottom:8px;z-index:99999;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 16px);padding:6px 12px;border-radius:999px;border:1px solid var(--line,#ccd);background:var(--surface,#fff);color:var(--fg,#222);font-size:.8rem;box-shadow:0 2px 10px rgba(0,0,0,.15);cursor:pointer}',
       '.qo-pill .qo-d{width:8px;height:8px;border-radius:50%;background:#12b76a;flex:0 0 auto}.qo-pill.qo-pending .qo-d{background:#f79009}.qo-pill.qo-offline .qo-d{background:#98a2b3}.qo-pill.qo-error .qo-d{background:#d92d20}',
       '.qo-pill .qo-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      /* review 2.3: the floating pill must not cover the last fields of the form (due date, note): room below, and only a dot when all is sent */
+      '.wrap{padding-bottom:72px}.qo-pill.qo-ok .qo-t{display:none}.qo-pill.qo-ok{padding:10px;opacity:.85}',
       '.qo-gbtn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;font-size:1rem}',
       '.qo-tb{position:fixed;right:8px;bottom:8px;z-index:99999;display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line,#ccd);background:var(--surface,#fff);color:var(--fg,#222);font:inherit;font-size:.85rem;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.15);cursor:pointer}',
       '.qo-tb b{min-width:1.4em;padding:0 5px;border-radius:999px;background:#f79009;color:#fff;font-size:.78rem;line-height:1.5;text-align:center}.qo-tb b:empty{display:none}',
@@ -1063,7 +1330,13 @@
       b.disabled=true;err.textContent='';if(window.qcDesktop)err.textContent='เปิดหน้าเข้าสู่ระบบในเบราว์เซอร์แล้ว เข้าสู่ระบบเสร็จระบบจะพากลับมาที่โปรแกรมเอง';
       api.signIn((window.qcDesktop&&window.qcDesktop.authRedirect)||(location.origin+location.pathname)).then(function(r){if(r&&r.error)throw r.error}).catch(function(e){b.disabled=false;err.textContent='เข้าสู่ระบบไม่สำเร็จ: '+(e.message||e)});
     });
-    v.c.append(el('h2',null,'QC App · ออนไลน์'),
+    var inv=lsGet('qc-invite'),ib=el('div',{class:'qo-invite',hidden:true});
+    if(inv&&WS.inviteInfo)WS.inviteInfo(inv).then(function(i){if(!i)return;ib.hidden=false;
+      ib.append(el('b',null,i.valid?(i.invited_by+' เชิญคุณเข้าโครงการ “'+i.project+'”'+(i.company?' ของ '+i.company:'')):'ลิงก์เชิญนี้หมดอายุหรือถูกยกเลิกแล้ว'),
+        el('p',null,i.valid?'ในฐานะ '+({foreman:'ทีมควบคุมงาน',headman:'หัวหน้าช่าง / ผู้รับเหมา',viewer:'ผู้ดูอย่างเดียว'}[i.role]||i.role)+(i.firm?' · บริษัท '+i.firm:''):'ขอลิงก์ใหม่จากผู้เชิญ'),
+        el('ul',null,el('li',null,'QC App คือแอปตรวจงานก่อสร้าง: เห็นจุดที่ต้องแก้ ถ่ายรูปหลังแก้ แล้วกด “แจ้งแก้แล้ว”'),el('li',null,'คุยงานในห้องของแต่ละโซน · ได้แจ้งเตือนทาง LINE'),el('li',null,'ใช้ฟรีสำหรับผู้ได้รับเชิญ · ใช้บัญชี Google ที่มีอยู่')))
+      b.textContent=i.valid?'เข้าร่วมด้วยบัญชี Google':'เข้าสู่ระบบด้วย Google'},function(){});
+    v.c.append(ib,el('h2',null,'QC App · ออนไลน์'),
       el('p',null,'เข้าสู่ระบบเพื่อใช้เอกสารร่วมกับทีมในโครงการ ข้อมูลยังบันทึกในเครื่องก่อนเสมอ แม้สัญญาณหลุดก็ใช้งานต่อได้'),
       b,err,el('button',{class:'btn',type:'button',onclick:toOffline},'กลับไปใช้แบบออฟไลน์ (เฉพาะเครื่องนี้)'));
     return new Promise(function(){});   /* the page redirects to Google */
@@ -1228,7 +1501,8 @@
     if(cached){try{var m=JSON.parse(lsGet(meKey(UID))||'null');if(m)ME=Object.assign(ME,m)}catch(e){}}
   }
   /* project zones (005): the PM's list is the project's; cached under the project name used by the location field */
-  function zonesFromProjects(){(PROJECTS||[]).forEach(function(p){if(p&&p.name&&Array.isArray(p.zones)&&p.zones.length)lsSet('qc-zones:'+p.name,JSON.stringify(p.zones))})}
+  /* union with what is there: zone channels (006) also write this list, a project's old zone array must not wipe them */
+  function zonesFromProjects(){(PROJECTS||[]).forEach(function(p){if(p&&p.name&&Array.isArray(p.zones)&&p.zones.length){var cur=[];try{cur=JSON.parse(lsGet('qc-zones:'+p.name)||'[]')}catch(e){}p.zones.forEach(function(z){if(cur.indexOf(z)<0)cur.push(z)});lsSet('qc-zones:'+p.name,JSON.stringify(cur))}})}
   function saveZones(name,list){
     var p=(PROJECTS||[]).filter(function(x){return x.id===CUR})[0];
     if(!p||p.name!==name)return Promise.resolve({local:true});
@@ -1241,10 +1515,14 @@
     return pick?pick.id:pickProject(isAdmin);
   }
   /* everything offline work needs, fetched up front (not on demand): profile, projects + roles, members, documents */
+  /* item 22: an invite link opened before sign-in is remembered across the Google redirect and accepted after it */
+  (function(){var m=/[?&]invite=([0-9a-f]{64})\b/.exec(location.search);if(m){lsSet('qc-invite',m[1]);try{history.replaceState(null,'',location.pathname+'?mode=online')}catch(e){}}})();
+  function acceptPending(){var t=lsGet('qc-invite');if(!t||!WS.acceptInvite)return Promise.resolve();
+    return WS.acceptInvite(t).then(function(p){lsDel('qc-invite');if(p)lsSet(PK,p)},function(e){lsDel('qc-invite');toast('ลิงก์เชิญใช้ไม่ได้แล้ว ('+((e&&e.message)||'')+') · ขอลิงก์ใหม่จากผู้เชิญ')});}
   function runSetup(){
     var fail=function(){throw {setup:true}};
-    return Promise.all([api.myProjects().then(function(ps){PROJECTS=ps||[];lsSet(PL+':'+UID,JSON.stringify(PROJECTS))}),
-      api.myProfile(UID).then(function(p){if(p)ME.org_role=p.org_role})]).catch(fail).then(function(){
+    return acceptPending().then(function(){return Promise.all([api.myProjects().then(function(ps){PROJECTS=ps||[];lsSet(PL+':'+UID,JSON.stringify(PROJECTS))}),
+      api.myProfile(UID).then(function(p){if(p)ME.org_role=p.org_role})])}).catch(fail).then(function(){
       lsSet(meKey(UID),JSON.stringify({email:ME.email,name:ME.name,org_role:ME.org_role||null}));
       zonesFromProjects();
       return choose();
@@ -1265,7 +1543,9 @@
     setInterval(function(){if(!document.hidden)schedule(0)},60000);
     document.addEventListener('visibilitychange',function(){if(!document.hidden){schedule(0);setTimeout(dueCheck,3000)}});
     setTimeout(dueCheck,4000);
+    setTimeout(function(){if(authErr||!navigator.onLine)return;schemaNow().catch(function(){});reqTask().then(function(v){if(v)notify()}).catch(function(){})},1500);   /* does the server link requests to plan tasks (011)? */
     try{stopRealtime=api.subscribe(CUR,function(){schedule(1500)})}catch(e){}
+    try{wsResub()}catch(e){}
     schedule(0);
   }
   var ready=whenBody().then(function(){
@@ -1289,7 +1569,10 @@
       try{PROJECTS=JSON.parse(lsGet(PL+':'+UID)||'[]')}catch(e){PROJECTS=[]}
       return Promise.all([openDb().then(function(d){idb=d;return loadAll()})]).then(function(){
         var saved=lsGet(PK),ok=PROJECTS.filter(function(p){return p.id===saved})[0];
-        return ok?saved:choose();
+        if(ok||!saved||!sess||!navigator.onLine)return ok?saved:choose();
+        /* the saved project is not in this device's list yet (just created or just joined): ask the server before
+           showing the picker — the stale list used to hide a new project (found in the live test) */
+        return loadProjects().catch(function(){}).then(function(){return PROJECTS.filter(function(p){return p.id===saved})[0]?saved:choose()});
       }).then(function(id){
         CUR=id;lsSet(PK,id);loadMembers();start();
         /* background refresh of what setup cached */
@@ -1354,7 +1637,7 @@
   var urlCache={},BLOBRE=/(?:^|\/)_blob\/([^\/?#]+)(?:[?#].*)?$/;
   var nativeFetch=window.fetch.bind(window);
   window.fetch=function(input,init){
-    var u=typeof input==='string'?input:(input&&input.url)||'',m=BLOBRE.exec(u);
+    var u=typeof input==='string'?input:(input&&/** @type {Request} */(input).url)||'',m=BLOBRE.exec(u);
     if(!m)return nativeFetch(input,init);
     return getBlob(decodeURIComponent(m[1])).then(function(b){
       return b?new Response(b,{status:200,headers:{'Content-Type':b.type||'image/jpeg'}}):new Response('',{status:404});
@@ -1379,16 +1662,144 @@
   /* ---------- hooks used by pwa-home / pwa-send / pwa-extras ---------- */
   function ownDocs(){var out=[];cache.forEach(function(d,p){if(p.indexOf(PFX)===0&&d.kind!=='folder'&&!d.deletedAt&&d._project===CUR)out.push({id:p.slice(PFX.length),data:clone(d)})});return out}
   window.__qcStats=function(){return {docs:ownDocs().length}};
+  /* ---------- workspace facade for the new UX (006). Reads are cached per user so the shell opens offline;
+     messages go through their own outbox (client_id = idempotent resend). ---------- */
+  var WS=api.ws||null,wsNo=false;
+  function wsKey(k){return 'qc-wsc:'+UID+':'+k}
+  var PLAN008=null;   /* does the server have the 008 plan columns? null = not known yet */
+  function cached(k,fn){
+    if(!WS||wsNo)return Promise.resolve(JSON.parse(lsGet(wsKey(k))||'null'));
+    return fn().then(function(v){try{lsSet(wsKey(k),JSON.stringify(v))}catch(e){}return v},function(e){
+      if(noTable(e)||(e&&(e.code==='PGRST202'||e.code==='42883')))wsNo=true;   /* server without 006 yet */
+      var c=lsGet(wsKey(k));if(c!=null)return JSON.parse(c);if(isNet(e)||wsNo)return null;throw e});
+  }
+  function msgQ(){try{return JSON.parse(lsGet('qc-msgq:'+UID)||'[]')}catch(e){return []}}
+  function setMsgQ(q){lsSet('qc-msgq:'+UID,JSON.stringify(q));notifyMsgs()}
+  var msgListeners=[];function notifyMsgs(){msgListeners.forEach(function(f){try{f()}catch(e){}})}
+  /* a message goes out at once, not after the whole sync (uploads, saves, pull) — review 2.2 */
+  var msgBusy=null,msgBusyAt=0,MSG_TIMEOUT=window.__qcMsgTimeout||15000;
+  /* a send that hangs (network stuck) must not block later sends: after 12 s, or when asked again by hand, start a fresh one (client_id keeps it single) */
+  function sendNow(force){if(!navigator.onLine||authErr){schedule(0);return}
+    if(msgBusy&&!force&&Date.now()-msgBusyAt<12000)return;var me=msgBusy=flushMsgs().catch(function(){}).then(function(){if(msgBusy===me)msgBusy=null;if(msgQ().some(function(m){return !m.failed}))schedule(0)});msgBusyAt=Date.now()}
+  function flushMsgs(){
+    var q=msgQ();if(!q.length||!WS||wsNo)return Promise.resolve();
+    var m=q[0];
+    if((m.files||[]).some(function(f){return uploads.has(f)}))return Promise.resolve();   /* photos first (uploadAll), then the message */
+    return Promise.resolve((m.files||[]).map(function(f){return idToPath(f)||f})).then(function(ph){
+      var row={client_id:m.client_id,project_id:m.project_id,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body,photos:ph.filter(Boolean)};
+      /* a request that never answers counts as a network failure after 15 s, so it is retried and does not hold up the sync */
+      return Promise.race([WS.post(row),new Promise(function(_,no){setTimeout(function(){no(new Error('network timeout'))},MSG_TIMEOUT)})]);
+    }).then(function(){netOk();setMsgQ(msgQ().filter(function(x){return x.client_id!==m.client_id}));return flushMsgs()},function(e){
+      if(isNet(e)){netFail();throw e}if(isAuth(e))throw e;
+      /* refused by the server (no permission / channel gone): keep it visible as failed instead of retrying forever */
+      setMsgQ(msgQ().map(function(x){return x.client_id===m.client_id?Object.assign({},x,{failed:(e&&e.message)||'ส่งไม่สำเร็จ'}):x}));
+    });
+  }
+  function projectDocs(){
+    var out=ownDocs();
+    shared.forEach(function(x,id){if(x&&x.data&&!x.data.deletedAt&&(!x.data._project||x.data._project===CUR))out.push({id:id,data:clone(x.data),owner:x.owner||x.data._owner||null,shared:true})});
+    return out;
+  }
+  var wsApi={
+    available:function(){return !!WS&&!wsNo},
+    me:function(){return {id:UID,name:ME&&ME.name||'',email:ME&&ME.email||'',org_role:ME&&ME.org_role||'staff'}},
+    projects:function(){return (PROJECTS||[]).slice()},
+    project:function(){return CUR},
+    switchProject:function(id){if(id&&id!==CUR){lsSet(PK,id);location.reload()}},
+    docs:projectDocs,
+    company:function(){return cached('company',WS?WS.company:null)},
+    companyCode:function(){return WS?WS.companyCode():Promise.resolve(null)},
+    rotateCode:function(){return WS.rotateCode()},
+    join:function(code){return WS.join(code)},
+    updateCompany:function(p){return WS.updateCompany(p)},
+    people:function(){return cached('people',WS?WS.people:null)},
+    projectPeople:function(p){p=p||CUR;return cached('pp:'+p,function(){return WS.projectPeople(p)})},
+    firms:function(p){p=p||CUR;if(!(SCHEMA>=15)||!WS.firms)return Promise.resolve(null);return WS.firms(p)},
+    schema:function(){return SCHEMA},
+    setFirm:function(u,name,p){p=p||CUR;return WS.setFirm(p,u,name)},
+    perms:function(p){p=p||CUR;return cached('perm:'+p,function(){return WS.perms(p)})},
+    roles:function(){return cached('roles',WS?WS.roles:null)},
+    saveRole:function(r){return WS.saveRole(r)},deleteRole:function(id){return WS.deleteRole(id)},
+    setMemberRoles:function(p,u,ids){return WS.setMemberRoles(p||CUR,u,ids)},
+    audit:function(){return WS.audit()},
+    channels:function(p){p=p||CUR;return cached('ch:'+p,function(){return WS.ensureChannels(p).then(function(){return WS.channels(p)})})},
+    saveChannel:function(r){return WS.saveChannel(Object.assign({project_id:CUR},r))},
+    access:function(ch){return WS.access(ch)},setAccess:function(rows){return WS.setAccess(rows)},
+    unread:function(p){p=p||CUR;return cached('un:'+p,function(){return WS.unread(p)})},
+    markRead:function(ch){return WS&&!wsNo?WS.markRead(ch).catch(function(){}):Promise.resolve()},
+    messages:function(f){var k='m:'+(f.item?'i:'+f.item:'c:'+f.channel);
+      return cached(k,function(){return WS.messages(f)}).then(function(rows){
+        var pend=msgQ().filter(function(m){return f.item?m.item_id===f.item:(m.channel_id===f.channel&&!m.item_id)});
+        return (rows||[]).concat(pend.map(function(m){return {client_id:m.client_id,author:UID,body:m.body,photos:m.files||[],created_at:m.at,pending:true,failed:m.failed||null,item_id:m.item_id||null}}));
+      })},
+    post:function(m){
+      var row={client_id:'msg_'+QCU.randHex(10),project_id:CUR,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body||'',files:m.files||[],at:new Date().toISOString()};
+      setMsgQ(msgQ().concat([row]));sendNow();return row;
+    },
+    retry:function(cid){setMsgQ(msgQ().map(function(x){if(x.client_id===cid){x=Object.assign({},x);delete x.failed}return x}));sendNow(true)},
+    drop:function(cid){setMsgQ(msgQ().filter(function(x){return x.client_id!==cid}))},
+    pendingMessages:function(){return msgQ().length},
+    onMessages:function(f){msgListeners.push(f)},
+    search:function(t){return WS&&!wsNo?WS.search(CUR,t).catch(function(){return []}):Promise.resolve([])},
+    replies:function(ch){return cached('rp:'+ch,function(){return WS.replies(ch)}).then(function(rows){var n={};(rows||[]).forEach(function(r){n[r.item_id]=(n[r.item_id]||0)+1});
+      msgQ().forEach(function(m){if(m.item_id&&m.channel_id===ch){n[m.item_id]=(n[m.item_id]||0)+1;n['~'+m.item_id]=1}});return n})},
+    itemEvents:function(ids){return cached('ev:'+ids.join(',').slice(0,120),function(){return WS.itemEvents(ids)})},
+    /* plan rows: new fields go to their own columns (008) or ride inside preds on an older server */
+    plan:function(p){p=p||CUR;return cached('plan:'+p,function(){return WS.plan(p)}).then(function(rows){
+      return (rows||[]).filter(function(r){return String(r.id).indexOf('pcal_')!==0}).map(detFromCols).map(window.QCPlan?QCPlan.unpack:function(r){return r})})},
+    savePlanTask:function(r){var row=Object.assign({project_id:CUR},r),Q=window.QCPlan;
+      if(!Q)return WS.savePlanTask(row);
+      if(PLAN008===false)return WS.savePlanTask(Q.pack(row));
+      if(SCHEMA>=12&&String(row.id||'').indexOf('pcal_')!==0)row=detToCols(row);
+      return WS.savePlanTask(row).then(function(x){PLAN008=true;return x},function(e){
+        if(/lvl|cons|astart|afinish|column/i.test((e&&(e.message||e.code))||'')){PLAN008=false;return WS.savePlanTask(Q.pack(row))}throw e})},
+    /* the working calendar (Mon–Sat + Thai holidays by default) */
+    calendar:function(p){p=p||CUR;return cached('cal:'+p,function(){
+      return (WS.projectCalendar?WS.projectCalendar(p):Promise.reject(new Error('no rpc'))).then(function(c){return c||null},function(){return null}).then(function(c){
+        if(c)return c;return WS.plan(p).then(function(rows){var row=(rows||[]).filter(function(r){return r.id==='pcal_'+p})[0],c2=null;
+          (row&&row.preds||[]).forEach(function(e){if(e&&e.$cal)c2=e.$cal});return c2})})})},
+    setCalendar:function(c,p){p=p||CUR;
+      return (WS.setProjectCalendar?WS.setProjectCalendar(p,c):Promise.reject(new Error('function set_project_calendar not found'))).catch(function(e){
+        if(!/set_project_calendar|function|PGRST202/i.test((e&&(e.message||e.code))||''))throw e;
+        return WS.savePlanTask({id:'pcal_'+p,project_id:p,name:'ปฏิทินโครงการ',position:-1,dur:0,preds:[{$cal:c}]})})},deletePlanTask:function(id){return WS.deletePlanTask(id)},
+    baselines:function(p){p=p||CUR;return cached('bl:'+p,function(){return WS.baselines(p)})},
+    /* 016: announcement acknowledgements (item 21); null when the server is older */
+    acks:function(ids){ids=(ids||[]).filter(function(x){return x!=null&&!isNaN(+x)});if(!ids.length)return Promise.resolve(null);
+      return schemaNow().then(function(v){if(!(v>=16)||!WS.acks)return null;return WS.acks(ids).then(function(rows){var o={};ids.forEach(function(i){o[i]={n:0,mine:false}});
+        (rows||[]).forEach(function(r){var x=o[r.message_id]||(o[r.message_id]={n:0,mine:false});x.n++;if(r.user_id===UID)x.mine=true});return o})})},
+    ack:function(mid){return WS.ack(mid)},
+    announceStatus:function(mid){return WS.announceStatus(mid)},
+    /* 016: recorded daily % complete (item 19); null when the server is older */
+    progress:function(p){p=p||CUR;return schemaNow().then(function(v){return v>=16&&WS.progress?WS.progress(p).catch(function(){return null}):null})},
+    approveBaseline:function(p){return WS.approveBaseline(p||CUR)},
+    commitments:function(ids){return cached('cm:'+CUR,function(){return WS.commitments(ids)})},
+    assign:function(row){return WS.assign(row)},
+    answer:function(t,w,st,why,pct){return WS.answer(t,w,st,why,pct)},
+    setProject:function(patch){return WS.setProject(CUR,patch)},
+    share:function(docId,blob,days){var path=UID+'/'+docId+'-'+Date.now()+'.pdf';
+      return WS.share(path,blob,days,{project_id:CUR,doc_id:docId,path:path,expires_at:new Date(Date.now()+days*864e5).toISOString()})},
+    photoUrl:function(id){return window.__qcUrl?window.__qcUrl(id):null},
+    subscribe:function(cb){wsSubs.push(cb);wsResub();return function(){wsSubs=wsSubs.filter(function(x){return x!==cb});wsResub()}},
+    nameOf:nameOf,
+    members:function(){return MEMBERS.slice()},
+    /* the person who creates a project becomes its PM — without this the project was made but nobody could see it */
+    createProject:function(name,site){return api.createProject(name,site).then(function(p){return api.addMember(p.id,UID,'pm').then(function(){return loadProjects().catch(function(){})}).then(function(){return p})})},
+    addMember:function(p,u,role){return api.addMember(p,u,role)}
+  };
+  window.__qcWS=wsApi;
+  window.addEventListener('online',function(){schedule(0)});
+
   window.__qcDocs=ownDocs;
   window.__qcGetDoc=function(id){var d=cache.get(PFX+id);if(d)return clone(d);var s=shared.get(id);return s?clone(s.data):null};
   window.__qcBlob=function(id){return getBlob(id)};
   var NOT_ONLINE='โหมดออนไลน์ยังไม่รองรับการรับไฟล์/กู้คืนจากไฟล์ สลับไปโหมดออฟไลน์เพื่อใช้ฟีเจอร์นี้';
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
   window.__qc={importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
-  window.__qcOnline={sync:function(){runSync()},state:syncState,project:function(){return CUR},role:function(){return ROLE},
-    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,
+  window.__qcOnline={askSign:askSign,inviteLink:inviteLink,sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
+    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_schema:function(v){setSchema(v)},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
+    assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},
     tasks:function(t){tasksPanel(t)},dueSoon:dueSoon,dueCheck:dueCheck,saveZones:saveZones,formSync:function(){return formSync()},lists:lists,search:function(q){searchPanel(q)},requestForm:function(o){requestForm(o)},requests:function(){return REQS.slice()},parseQuery:parseQuery,onMessage:function(f){actListeners.push(f)}};
 
   var caps={db:db,user:user,assets:assets,downloads:downloads};

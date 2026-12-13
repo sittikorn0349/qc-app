@@ -81,7 +81,7 @@
       '.qc-ask-a{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.qc-ask-a button{min-height:48px;min-width:96px}'+
       '.qc-ask .btn.danger{background:var(--bad,#b42318);border-color:var(--bad,#b42318);color:#fff}'));}
     return new Promise(function(resolve){
-      var prev=document.activeElement;
+      var prev=/** @type {HTMLElement} */(document.activeElement);
       var okB=el('button',{type:'button',class:'btn '+(o.danger===false?'primary':'danger'),id:'qc-ask-ok'},o.ok||'ยืนยัน');
       var noB=el('button',{type:'button',class:'btn',id:'qc-ask-no'},o.cancel||'ยกเลิก');
       var box=el('div',{class:'qc-ask-b',role:'alertdialog','aria-modal':'true','aria-labelledby':'qc-ask-t','aria-describedby':'qc-ask-p'},
@@ -98,7 +98,8 @@
 
   /* dates and ids used by several modules (P2-5: one copy only) */
   function pad2(n){return String(n).padStart(2,'0')}
-  function today(){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}   /* this device's local date, YYYY-MM-DD */
+  /* the date in Thailand (UTC+7), whatever zone the phone's clock is set to, YYYY-MM-DD */
+  function today(){try{return new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})}catch(e){var d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}}
   function thDate(iso){if(!iso)return '';var p=String(iso).split('-');if(p.length!==3)return iso;return (+p[2])+'/'+(+p[1])+'/'+(+p[0]+543)}
   function randHex(n){return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(n)),function(b){return ('0'+b.toString(16)).slice(-2)}).join('')}
 
@@ -124,5 +125,72 @@
   };
   QC.confirmSheet=function(message,o){o=o||{};return ask({title:o.title||'ยืนยัน',text:message,ok:o.okLabel,cancel:o.cancelLabel,danger:o.danger})};
 
-  window.QCU={today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  /* errors nobody caught: kept (last 30) so a problem can be reported, and the person is told something went wrong
+     instead of a button that silently does nothing (stability) */
+  var lastNote=0;
+  function logErr(msg,src){
+    try{var a=JSON.parse(localStorage.getItem('qa-errlog')||'[]');a.push({t:new Date().toISOString(),m:String(msg||'').slice(0,300),s:String(src||'').slice(0,200),v:(/** @type {HTMLMetaElement} */(document.querySelector('meta[name=qc-ver]'))||{content:''}).content||''});localStorage.setItem('qa-errlog',JSON.stringify(a.slice(-30)))}catch(e){}
+    if(Date.now()-lastNote<15000||!document.body)return;lastNote=Date.now();
+    try{var n=document.createElement('div');n.setAttribute('role','status');n.className='qc-errnote';n.textContent='มีบางอย่างทำงานไม่สำเร็จ ลองอีกครั้ง · ถ้ายังเป็นอยู่ ส่ง “บันทึกปัญหา” ในหน้า ข้อมูลและสำรอง';
+      document.body.appendChild(n);setTimeout(function(){n.remove()},6000)}catch(e){}
+  }
+  window.addEventListener('error',function(e){if(!e||!e.message||/ResizeObserver|Script error/.test(e.message))return;logErr(e.message,(e.filename||'')+':'+(e.lineno||''))});
+  window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;var m=r&&(r.message||r.code)||String(r||'');if(!m||/AbortError|Failed to fetch|NetworkError|Load failed/i.test(m))return;logErr(m,'promise')});
+  function errLog(){try{return JSON.parse(localStorage.getItem('qa-errlog')||'[]')}catch(e){return []}}
+  /* item 32: a real .xlsx (one sheet, inline strings, numbers as numbers, bold header, frozen first row) with no library:
+     a stored (uncompressed) zip of the five XML parts Excel needs. rows: array of arrays of string|number. */
+  var CRC=null;
+  function crc32(b){if(!CRC){CRC=new Int32Array(256);for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;CRC[n]=c}}
+    var x=-1;for(var i=0;i<b.length;i++)x=CRC[(x^b[i])&255]^(x>>>8);return (x^-1)>>>0}
+  function zipStore(files){
+    var enc=new TextEncoder(),parts=[],cd=[],off=0;
+    files.forEach(function(f){
+      var name=enc.encode(f.name),data=typeof f.data==='string'?enc.encode(f.data):f.data,crc=crc32(data);
+      var h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);
+      h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);
+      parts.push(new Uint8Array(h.buffer),name,data);
+      var c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);
+      c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,name.length,true);c.setUint32(42,off,true);
+      cd.push(new Uint8Array(c.buffer),name);off+=30+name.length+data.length;
+    });
+    var cdl=cd.reduce(function(a,x){return a+x.length},0),e=new DataView(new ArrayBuffer(22));
+    e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cdl,true);e.setUint32(16,off,true);
+    return new Blob(parts.concat(cd,[new Uint8Array(e.buffer)]),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  function xesc(v){return String(v).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]}).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'')}
+  function colName(i){var s='';i++;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+  function xlsx(rows,sheetName){
+    var widths=[];rows.forEach(function(r){r.forEach(function(v,j){var l=String(v==null?'':v).length;widths[j]=Math.min(60,Math.max(widths[j]||8,l+2))})});
+    var data=rows.map(function(r,i){return '<row r="'+(i+1)+'">'+r.map(function(v,j){var ref=colName(j)+(i+1),st=i===0?' s="1"':'';
+      if(typeof v==='number'&&isFinite(v))return '<c r="'+ref+'"'+st+'><v>'+v+'</v></c>';
+      if(v==null||v==='')return '';
+      return '<c r="'+ref+'" t="inlineStr"'+st+'><is><t xml:space="preserve">'+xesc(v)+'</t></is></c>'}).join('')+'</row>'}).join('');
+    var X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    return zipStore([
+      {name:'[Content_Types].xml',data:X+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+      {name:'_rels/.rels',data:X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+      {name:'xl/workbook.xml',data:X+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xesc(String(sheetName||'Sheet1').replace(/[\\\/?*\[\]:]/g,' ').slice(0,31))+'" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+      {name:'xl/_rels/workbook.xml.rels',data:X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+      {name:'xl/styles.xml',data:X+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Tahoma"/></font><font><b/><sz val="11"/><name val="Tahoma"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0"/><xf fontId="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
+      {name:'xl/worksheets/sheet1.xml',data:X+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+widths.map(function(w,j){return '<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+w+'" customWidth="1"/>'}).join('')+'</cols><sheetData>'+data+'</sheetData></worksheet>'}
+    ]);
+  }
+  /* item 22: a QR code as an <img> (SVG data URL), loading libs/qrcode.js (MIT, Kazuhiko Arase) on first use */
+  var qrP=null;
+  function qr(text){
+    qrP=qrP||new Promise(function(res,rej){if(window.qrcode)return res(window.qrcode);var s=document.createElement('script');s.src='./libs/qrcode.js';s.onload=function(){res(window.qrcode)};s.onerror=function(){qrP=null;rej(new Error('โหลดตัวสร้าง QR ไม่ได้'))};document.head.appendChild(s)});
+    return qrP.then(function(Q){var q=Q(0,'M');q.addData(text);q.make();var img=document.createElement('img');img.src=q.createDataURL(6,8);img.alt='QR code';img.className='qcu-qr';img.width=img.height=q.getModuleCount()*6+16;return img});
+  }
+  /* a sheet-like box with a link: QR + copy + share (used for invites and signature links) */
+  function linkBox(url,title){
+    var box=document.createElement('div');box.className='qcu-link';
+    var inp=document.createElement('input');inp.readOnly=true;inp.value=url;inp.setAttribute('aria-label','ลิงก์');inp.className='qcu-link-url';
+    var cp=document.createElement('button');cp.type='button';cp.className='btn';cp.textContent='คัดลอกลิงก์';
+    cp.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){cp.textContent='คัดลอกแล้ว ✓'},function(){inp.select()})});
+    box.append(inp,cp);
+    if(navigator.share){var sh=document.createElement('button');sh.type='button';sh.className='btn';sh.textContent='แชร์ (LINE ฯลฯ)';sh.addEventListener('click',function(){navigator.share({title:title||'QC App',url:url}).catch(function(){})});box.appendChild(sh)}
+    qr(url).then(function(img){box.insertBefore(img,box.firstChild)},function(){});
+    return box;
+  }
+  window.QCU={qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 })();

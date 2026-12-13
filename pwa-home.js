@@ -78,7 +78,8 @@
     '.qh-big{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 14px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:12px;font:inherit;text-align:left;cursor:pointer}',
     '.qh-big small{display:block;color:var(--muted);font-size:.78rem}',
     '.qh-row{display:flex;flex-direction:column;gap:4px}.qh-row input{border:1px solid var(--line);background:var(--bg);border-radius:8px;min-height:44px;padding:0 10px}',
-    '.qh-kv{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}'
+    '.qh-kv{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}',
+    '.qh-record-only{font-size:.85rem;font-weight:600;color:#93370d;background:#fffaeb;border:1px solid #fedf89;border-radius:10px;padding:8px 10px}'
   ].join('');
 
   var booted=false,view='home',libFromHome=false,home,wrap,formbar,msgEl,lastEls={},tiles={},sheet,menuEl,armT;
@@ -110,16 +111,20 @@
   }
   function goForm(){
     if(view==='form')return;
+    if(popWait){afterPop=function(){try{history.pushState({qc:'form'},'')}catch(e){}};applyForm();return}   /* a closed sheet is still stepping back */
     try{history.pushState({qc:'form'},'')}catch(e){}
     applyForm();
   }
   function goHome(){
     if(view==='home')return;
+    if(popWait){afterPop=goHome;return}
     var st=null;try{st=history.state}catch(e){}
     if(st&&st.qc==='form'){try{history.back();return}catch(e){}}
     applyHome();
   }
   window.addEventListener('popstate',function(e){
+    if(popWait){popWait=false;var f=afterPop;afterPop=null;if(f)f();return}      /* our own step back after closing a sheet */
+    if(sheet){dropSheet();sheetPushed=false;return}                               /* phone back button closes the open sheet, nothing else */
     var s=e.state;if(s&&s.qc==='form')applyForm();else applyHome();
   });
 
@@ -180,7 +185,7 @@
     var grid=el('div',{class:'qh-grid',role:'group','aria-label':'เมนูหลัก'},
       tile('new','สร้างรายงาน','เลือกแบบฟอร์ม','plus',{primary:true,run:openPicker}),
       tile('lib','คลังเอกสาร','','folder',{run:openLib}),
-      tile('forms','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง','folder',{run:function(){if(window.__qcForms)window.__qcForms.library()}}),
+      tile('forms','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง','folder',{run:function(){if(!window.__qcForms)return;window.__qcForms.listDocs().then(function(l){openPicker({formsFirst:true,count:l.length})},function(){openPicker({formsFirst:true})})}}),
       tile('send',window.__ONLINE?'ส่งให้คนนอกโครงการ':'ส่งเอกสาร',window.__ONLINE?'ทีมในโครงการเห็นผ่านซิงก์แล้ว':'ไฟล์ ZIP','send',{need:true,run:function(){click('#btn-send')}}),
       tile('follow','ตรวจรอบใหม่','จากรายการค้าง','recheck',{need:true,run:function(){run('followUp')}}),
       tile('dup','ทำสำเนา','เป็นฉบับใหม่','copy',{need:true,run:function(){run('dupRecord')}}),
@@ -217,7 +222,7 @@
     /* mirror status text; a document opened/created from the library list (opened from home) moves to the form */
     var NAVT={open:1,'new':1,dup:1,followup:1},navSeen=false;
     document.addEventListener('qc-action',function(e){
-      var d=(e&&e.detail)||{};
+      var d=(e&&/** @type {CustomEvent} */(e).detail)||{};
       if(d.type==='list-close'){setTimeout(function(){libFromHome=false},0);return}   /* open/new fire right after the list closes */
       if(view==='home'&&libFromHome&&NAVT[d.type]){libFromHome=false;navSeen=true;closeSheet();goForm();setMsg('')}
     });
@@ -275,36 +280,51 @@
   }
 
   /* ---------- "สร้างรายงาน": pick a form ---------- */
-  function openPicker(){
+  /* opts.formsFirst: from the "รายงานแบบอื่น" tile — straight to the ready-made forms (creating is the usual
+     reason on site), with the saved ones one tap away (review 9.2: 2 taps before typing instead of 3) */
+  function openPicker(opts){
+    opts=opts||{};
     var F=window.__qcForms,nodes=[];
     function grp(t){return el('div',{class:'qh-lbl',style:'margin:4px 0 -4px'},t)}
     function original(f){
       return big('plus',f.name,f.sub||'',function(){lsSet(FORM_K,f.id);closeSheet();run('newRecord')});
     }
-    nodes.push(grp('แบบฟอร์มหลัก (ตรวจงานพร้อมตรวจซ้ำ)'));
-    FORMS.forEach(function(f){var b=original(f);b.setAttribute('data-form',f.id);nodes.push(b)});
+    if(F&&opts.formsFirst){
+      var lib=el('button',{type:'button',class:'btn',id:'qh-forms-lib',style:'min-height:48px'},'ดูรายงานแบบอื่นที่ทำไว้'+(opts.count?' ('+opts.count+' ฉบับ)':''));
+      lib.addEventListener('click',function(){closeSheet();F.library()});nodes.push(lib);
+    }
+    if(!opts.formsFirst){nodes.push(grp('แบบฟอร์มหลัก (ตรวจงานพร้อมตรวจซ้ำ)'));
+    FORMS.forEach(function(f){var b=original(f);b.setAttribute('data-form',f.id);nodes.push(b)});}
     if(F){
       nodes.push(grp('แบบฟอร์มสำเร็จรูป'));
+      nodes.push(el('div',{class:'qh-record-only',role:'note'},'บันทึกอย่างเดียว · ไม่ส่งมอบหมายงาน ไม่มีตรวจซ้ำ (ถ้าต้องตามแก้ ใช้ “ตรวจงานก่อสร้าง” หรือส่งข้อที่ไม่ผ่านไปที่นั่น)'));
+      nodes.push(el('div',{class:'qh-kv',style:'font-size:13px'},'ใช้บันทึกและพิมพ์ PDF · ข้อที่ไม่ผ่านส่งต่อไป “ตรวจงาน” เพื่อมอบหมายผู้แก้และตรวจซ้ำได้'));
       F.builtins.forEach(function(f){var b=big('plus',f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);nodes.push(b)});
       var cs=F.customs();
       nodes.push(grp('แบบฟอร์มที่สร้างเอง'));
-      if(!cs.length)nodes.push(el('div',{class:'qh-kv'},'ยังไม่มี · สร้างจากวิเจ็ตสำเร็จรูป แล้วออกเป็น PDF ได้เหมือนแบบฟอร์มหลัก'));
+      if(!cs.length)nodes.push(el('div',{class:'qh-kv'},mayBuild()?'ยังไม่มี · สร้างจากวิเจ็ตสำเร็จรูป แล้วออกเป็น PDF ได้เหมือนแบบฟอร์มหลัก':'ยังไม่มี · ผู้ดูแลโครงการสร้างให้ได้'));
       cs.forEach(function(f){
         var b=big('plus',f.name,(f.sub||'')+' · '+f.widgets.length+' ส่วน',function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);b.style.flex='1';
-        var ed=el('button',{type:'button',class:'btn','aria-label':'แก้แบบฟอร์ม '+f.name},'แก้');ed.addEventListener('click',function(){closeSheet();F.builder(f.id)});
+        var ed=mayBuild()?el('button',{type:'button',class:'btn','aria-label':'แก้แบบฟอร์ม '+f.name},'แก้'):null;if(ed)ed.addEventListener('click',function(){closeSheet();F.builder(f.id)});
         nodes.push(el('div',{style:'display:flex;gap:8px;align-items:stretch'},b,ed));
       });
-      var mk=el('button',{type:'button',class:'btn primary',id:'qh-build'},'+ สร้างแบบฟอร์มเอง');
+      if(mayBuild()){var mk=el('button',{type:'button',class:'btn primary',id:'qh-build'},'+ สร้างแบบฟอร์มเอง');
       mk.addEventListener('click',function(){closeSheet();F.builder(null)});
-      nodes.push(mk);
+      nodes.push(mk)}
     }
-    openSheet('สร้างรายงาน · เลือกแบบฟอร์ม',nodes);
+    openSheet(opts.formsFirst?'รายงานแบบอื่น · เลือกแบบฟอร์ม':'สร้างรายงาน · เลือกแบบฟอร์ม',nodes);
     var first=sheet&&sheet.querySelector('.qh-big');if(first)first.focus();
   }
 
   /* ---------- sheets ---------- */
+  /* review (PLAN-MODAL-BACK): an open sheet has its own history step, so the phone's back button closes it */
+  var sheetPushed=false,popWait=false,afterPop=null;
+  function dropSheet(){if(sheet){sheet.remove();sheet=null}}
+  /* review 3.1: building/editing forms only for people who run the project (offline: the phone's owner) */
+  function mayBuild(){var A=window.__qcApp;return !A||!A.buildOn||A.buildOn()}
   function openSheet(title,nodes){
-    closeSheet();
+    dropSheet();
+    if(!sheetPushed&&!popWait){try{history.pushState(Object.assign({},history.state||{},{qcSheet:1}),'');sheetPushed=true}catch(e){}}
     var card=el('div',{class:'qh-card',role:'dialog','aria-modal':'true','aria-label':title},el('h2',null,title));
     nodes.forEach(function(n){if(n)card.appendChild(n)});
     var close=el('button',{type:'button',class:'btn'},'ปิด');close.addEventListener('click',closeSheet);card.appendChild(close);
@@ -312,7 +332,7 @@
     sheet.addEventListener('mousedown',function(e){if(e.target===sheet)closeSheet()});
     document.body.appendChild(sheet);close.focus();
   }
-  function closeSheet(){if(sheet){sheet.remove();sheet=null}}
+  function closeSheet(){dropSheet();if(sheetPushed){sheetPushed=false;popWait=true;try{history.back()}catch(e){popWait=false}}}
   function big(ic,t,sub,fn){
     var b=el('button',{type:'button',class:'qh-big'},icon(ic),el('span',null,t,el('small',null,sub||'')));
     b.addEventListener('click',fn);return b;
@@ -401,6 +421,12 @@
     openList();var t=$('.fd-trash .fd-open');if(t)t.click();
   }
   /* offline -> online from inside the app (installed apps have no address bar to add ?mode=online) */
+  /* item 29: demo mode entry / exit */
+  function demoBtn(){
+    var b=el('button',{type:'button',class:'btn',id:'qs-demo'},window.__QC_DEMO?'ออกจากโหมดตัวอย่าง':'ลองโหมดตัวอย่าง (สาธิต ไม่ปนข้อมูลจริง)');
+    b.addEventListener('click',function(){location.href=location.pathname+(window.__QC_DEMO?'':'?mode=demo')});
+    return b;
+  }
   function toOnlineBtn(){
     var b=el('button',{type:'button',class:'btn',id:'qs-online'},'ใช้โหมดออนไลน์ (ทำงานร่วมทีม)');
     b.addEventListener('click',function(){
@@ -412,11 +438,13 @@
   function openSettings(){
     var code=el('input',{type:'text',id:'qs-code',maxlength:'6',value:ls(CODE_K)||'',placeholder:'เช่น A',autocapitalize:'characters'});
     var name=el('input',{type:'text',id:'qs-name',value:ls(NAME_K)||'',placeholder:'เช่น สมชาย ใจดี',autocomplete:'name'});
+    var lic=el('input',{type:'text',id:'qs-lic',value:ls('qc-lic')||'',placeholder:'เช่น ภว.12345'});
+    var lt=el('select',{id:'qs-lt'},el('option',{value:''},'ไม่ระบุ'));['วุฒิวิศวกร','สามัญวิศวกร','ภาคีวิศวกร','ภาคีวิศวกรพิเศษ','วุฒิสถาปนิก','สามัญสถาปนิก','ภาคีสถาปนิก'].forEach(function(t){lt.appendChild(el('option',null,t))});lt.value=ls('qc-lic-type')||'';
     var saved=el('div',{class:'qh-kv',role:'status'});
     var save=el('button',{type:'button',class:'btn primary'},'บันทึกการตั้งค่า');
     save.addEventListener('click',function(){
-      lsSet(CODE_K,code.value.trim().replace(/[^A-Za-z0-9ก-๙]/g,'').slice(0,6));lsSet(NAME_K,name.value.trim());
-      code.value=ls(CODE_K)||'';saved.textContent='บันทึกแล้ว (รหัสนี้จะนำหน้าเลขที่เอกสารของฉบับใหม่)';
+      lsSet(CODE_K,code.value.trim().replace(/[^A-Za-z0-9ก-๙]/g,'').slice(0,6));lsSet(NAME_K,name.value.trim());lsSet('qc-lic',lic.value.trim());lsSet('qc-lic-type',lt.value);
+      code.value=ls(CODE_K)||'';saved.textContent='บันทึกแล้ว (รหัสนำหน้าเลขที่เอกสาร ชื่อและใบอนุญาตจะใส่ในช่องผู้ตรวจของฉบับใหม่ให้เอง)';
     });
     var store=el('div',{class:'qh-kv'},'กำลังตรวจที่เก็บข้อมูล…'),ver=el('div',{class:'qh-kv'},'');
     var persist=el('button',{type:'button',class:'btn',hidden:true},'ขอให้เบราว์เซอร์เก็บข้อมูลถาวร');
@@ -433,13 +461,21 @@
       }catch(e){store.textContent='ตรวจที่เก็บข้อมูลไม่ได้'}
     }
     persist.addEventListener('click',function(){try{navigator.storage.persist().then(renderStore,renderStore)}catch(e){}});
-    try{caches.keys().then(function(k){var v=k.filter(function(x){return /^qc-v/.test(x)});ver.textContent='เวอร์ชันแอป: '+(v.join(', ')||'-')+(navigator.onLine?'':' · ออฟไลน์')})}catch(e){}
+    (function(){   /* review 2.3: the page's own version (beta caches are named qc-beta-v…, so the old cache filter showed “-”) */
+      var mv=/** @type {HTMLMetaElement} */(document.querySelector('meta[name="qc-ver"]')),mb=/** @type {HTMLMetaElement} */(document.querySelector('meta[name="qc-build"]')),pg=mv?mv.content:'',bd=mb&&mb.content!=='dev'?mb.content:'';
+      function put(c){ver.textContent='เวอร์ชันแอป: '+(pg||c||'-')+(bd?' · '+bd:'')+(c&&pg&&c!==pg?' (ในเครื่อง '+c+' · ปิดแล้วเปิดใหม่เพื่ออัปเดต)':'')+(navigator.onLine?'':' · ออฟไลน์')}
+      put('');try{caches.keys().then(function(k){put(k.filter(function(x){return /^qc-(beta-)?v\d/.test(x)}).sort().pop()||'')}).catch(function(){})}catch(e){}})();
     renderStore();
     openSheet('ตั้งค่า',[
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-code'},'รหัสผู้ตรวจ (นำหน้าเลขที่เอกสาร สูงสุด 6 ตัว)'),code),
-      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-name'},'ชื่อผู้ส่งไฟล์'),name),
+      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-name'},'ชื่อ-สกุล (ผู้ส่งไฟล์และผู้ตรวจในลายเซ็น)'),name),
+      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lt'},'ประเภทใบอนุญาตประกอบวิชาชีพ'),lt),
+      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lic'},'เลขทะเบียนใบอนุญาต'),lic),
       save,saved,store,persist,ver,
-      window.__ONLINE?null:toOnlineBtn(),
+      window.__ONLINE||window.__QC_DEMO?null:toOnlineBtn(),
+      window.__ONLINE?null:demoBtn(),
+      (function(){var off=ls('qa-shell')==='off';var b=el('button',{type:'button',class:'btn'},off?'ใช้หน้าตาใหม่ (แยกตามโครงการและชั้น)':'ใช้หน้าแรกแบบเดิม');
+        b.addEventListener('click',function(){if(off)localStorage.removeItem('qa-shell');else lsSet('qa-shell','off');location.reload()});return b})(),
       /[?&]dev=1\b/.test(location.search)?el('a',{href:'./share-test.html',class:'qh-kv'},'ทดสอบการส่งไฟล์จากมือถือ (หน้าทดสอบ)'):null   /* developers only */
     ]);
   }
@@ -447,7 +483,8 @@
   function boot(){
     if(!$('.wrap')||!$('#status')){setTimeout(boot,50);return}
     build();
-    window.__qcHome={go:function(v){v==='form'?goForm():goHome()},view:function(){return view},picker:openPicker};
+    /* item 25: start a report with the form used last, skipping the picker (one tap) */
+    window.__qcHome={lastForm:function(){var id=ls(FORM_K);return FORMS.filter(function(f){return f.id===id})[0]||null},quick:function(){if(!ls(FORM_K))return false;run('newRecord');return true},go:function(v){v==='form'?goForm():goHome()},view:function(){return view},picker:openPicker,settings:openSettings,backup:openBackup,importZip:openFile,dash:openDash,send:function(){click('#btn-send')}};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

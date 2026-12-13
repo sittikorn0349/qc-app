@@ -152,6 +152,7 @@
     '#qcf .qf-bar{position:sticky;top:0;z-index:3;background:var(--bg);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}',
     '#qcf .qf-bar h1{flex:1 1 12rem;min-width:0;font-size:1.15rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '#qcf .qf-st{font-size:.8rem;color:var(--muted);flex:1 1 100%}',
+    '#qcf .qf-recordonly{margin:8px 0 4px;font-size:.85rem;font-weight:600;color:#93370d;background:#fffaeb;border:1px solid #fedf89;border-radius:10px;padding:8px 10px}',
     '#qcf .qg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}',
     '#qcf .qseg{display:flex;flex-wrap:wrap;gap:6px}#qcf .qseg button{min-height:38px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit}',
     '#qcf .qseg button[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--accent-fg);font-weight:600}',
@@ -242,7 +243,7 @@
           var m=1600,s=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');
           c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
           res(c.toDataURL('image/jpeg',0.82));
-        };img.src=r.result;
+        };img.src=/** @type {string} */(r.result);
       };r.readAsDataURL(file);
     });
   }
@@ -269,15 +270,35 @@
         sec.appendChild(title);sec.appendChild(seg(w.options||[],v,function(x){setV(function(V){V[w.id]=x})},w.label));return sec;
       case 'checklist':
         var cnt=el('span',{class:'qhelp',style:'margin-left:8px;font-weight:400'});
-        function upd(){var n=v.filter(function(x){return x.r}).length,b=v.filter(function(x){return x.r===(w.options||[])[1]}).length;cnt.textContent='ตรวจแล้ว '+n+'/'+v.length+(b?' · '+(w.options||[])[1]+' '+b:'')}
+        function upd(){var n=v.filter(function(x){return x.r}).length,b=v.filter(function(x){return x.r===(w.options||[])[1]}).length;cnt.textContent='ตรวจแล้ว '+n+'/'+v.length+(b?' · '+(w.options||[])[1]+' '+b:'');if(typeof hupd==='function')hupd()}
         sec.appendChild(el('h2',null,w.label||'',cnt));
         (w.items||[]).forEach(function(it,i){
           var row=v[i]||(v[i]={r:'',n:''});
           var r=el('div',{class:'qck'},el('span',{class:'qno'},String(i+1)),el('div',{class:'qtx'},it),
             seg(w.options||[],row.r,function(x){setV(function(){row.r=x});upd()},'ผล '+it));
           if(w.note!==false)r.appendChild(inp('text',row.n,function(x){setV(function(){row.n=x})},{'aria-label':'หมายเหตุ '+it,placeholder:'หมายเหตุ'}));
+          if(row.sent)r.appendChild(el('span',{class:'qhelp',style:'grid-column:1/-1'},'ส่งไปตามแก้ในรายงานตรวจงานแล้ว'));
           sec.appendChild(r);
         });
+        /* this form only records; items that failed go on to an inspection report for fixing and rechecking */
+        /* hand-off (decision B): checklist rows marked with the "fail" option → a new inspection report to follow up.
+           in: rows v[i] with r === options[1] and no `sent` mark.  effect: marks those rows sent (timestamp), saves the
+           form, opens a report with one item per row (check text + note). first tap arms, second sends; nothing is
+           sent twice (review 10.1, 10.2) */
+        var bad=(w.options||[])[1],armT=0,hand=btn('',function(){
+          var pick=[];(w.items||[]).forEach(function(t,i){var rw=v[i]||{};if(rw.r===bad&&!rw.sent)pick.push({i:i,chk:t,note:rw.n||''})});
+          if(!pick.length)return;var A=window.__qcActions;if(!A||!A.fromChecks){status('เปิดรายงานตรวจงานไม่ได้');return}
+          if(!hand.classList.contains('armed')){hand.classList.add('armed');hand.textContent='กดอีกครั้งเพื่อยืนยัน: สร้างรายงานตรวจงานจาก '+pick.length+' ข้อ ('+pick.map(function(x){return x.chk}).slice(0,2).join(', ')+(pick.length>2?' …':'')+')';
+            clearTimeout(armT);armT=setTimeout(function(){hand.classList.remove('armed');hupd()},5000);return}
+          clearTimeout(armT);hand.classList.remove('armed');
+          var d=cur,t=titleOf(d),proj=t.project||'';
+          setV(function(){pick.forEach(function(x){var rw=v[x.i];rw.sent=new Date().toISOString()})});
+          Promise.resolve(flush()).then(function(){close();return A.fromChecks({from:d.form.name+(t.no?' '+t.no:''),project:proj,work:(w.label||'')+' · '+d.form.name,items:pick})});
+        },'',{'data-handoff':w.id});if(preview)hand.hidden=true;
+        function hupd(){if(hand.classList.contains('armed'))return;var all=v.filter(function(x){return x.r===bad}).length,n=v.filter(function(x){return x.r===bad&&!x.sent}).length,sent=all-n;
+          hand.hidden=!bad||!all;hand.disabled=!n;
+          hand.textContent=n?'ส่ง '+n+' ข้อที่'+bad+(sent?'ใหม่':'')+' ไปตามแก้ในรายงานตรวจงาน'+(sent?' (ส่งไปแล้ว '+sent+' ข้อ)':''):'ส่งไปตามแก้แล้วทุกข้อ ('+sent+' ข้อ)'}
+        sec.appendChild(hand);
         upd();return sec;
       case 'table':
         sec.appendChild(title);
@@ -303,6 +324,10 @@
           v.forEach(function(p,i){
             var f=el('figure',null,el('img',{src:p.d,alt:p.c||('รูปที่ '+(i+1))}));
             if(w.caption!==false)f.appendChild(inp('text',p.c,function(x){setV(function(){p.c=x})},{'aria-label':'คำบรรยายรูปที่ '+(i+1),placeholder:'คำบรรยาย'}));
+            /* photo markup: same editor and layer rule as the inspection report — p.o original, p.d shown, p.s marks */
+            if(window.__qcAnnotate)f.appendChild(btn(p.o?'✎ แก้ที่ขีดเขียน':'✎ ขีดเขียน',function(){
+              window.__qcAnnotate(p.o||p.d,{shapes:p.s||[]}).then(function(r){if(!r)return;
+                setV(function(){if(!r.shapes.length){if(p.o)p.d=p.o;delete p.o;delete p.s}else{if(!p.o)p.o=p.d;p.d=r.dataURL;p.s=r.shapes}});drawPh()})},'sm'));
             f.appendChild(btn('ลบรูป',function(){setV(function(){v.splice(i,1)});drawPh()},'sm'));
             wrap.appendChild(f);
           });
@@ -334,15 +359,16 @@
   }
   function fill(d){
     cur=d;var r=ensureRoot(),t=titleOf(d);
-    var pdf=btn('Plot PDF',function(){exportPdf(d)},'primary',{id:'qcf-pdf-btn'});
+    var pdf=btn('พิมพ์ PDF',function(){exportPdf(d)},'primary',{id:'qcf-pdf-btn'});
     var lib=btn('ฉบับอื่น',function(){flush();library()});
     var inner=el('div',{class:'qf-in'},bar(t.name+(t.no?' · '+t.no:''),[lib,pdf]),
-      el('h1',{style:'margin:4px 0 0;font-size:1.5rem'},d.form.name));
+      el('h1',{style:'margin:4px 0 0;font-size:1.5rem'},d.form.name),
+      el('div',{class:'qf-recordonly noprint',role:'note'},'บันทึกอย่างเดียว · ไม่ส่งมอบหมายงาน ไม่มีตรวจซ้ำ'+(d.form.widgets.some(function(w){return w.type==='checklist'})?' · ข้อที่ไม่ผ่านกด “ส่ง … ไปตามแก้” เพื่อสร้างรายงานตรวจงาน':'')));
     d.form.widgets.forEach(function(w){
       if(d.values[w.id]===undefined)d.values[w.id]=blankValue(w);
       inner.appendChild(renderWidget(w,d.values[w.id]));
     });
-    inner.appendChild(el('div',{class:'card',style:'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end'},btn('Plot PDF',function(){exportPdf(d)},'primary')));
+    inner.appendChild(el('div',{class:'card',style:'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end'},btn('พิมพ์ PDF',function(){exportPdf(d)},'primary')));
     r.appendChild(inner);status('บันทึกในเครื่องนี้อัตโนมัติ');
     var first=r.querySelector('input,textarea,select');if(first&&first.focus)try{first.focus({preventScroll:true})}catch(e){}
   }
@@ -518,6 +544,8 @@
     var name=inp('text',f.name,function(x){f.name=x;dirty()},{id:'qb-name'}),sub=inp('text',f.sub,function(x){f.sub=x;dirty()},{id:'qb-sub',placeholder:'เช่น ใช้ตรวจอะไร'});
     var save=btn('บันทึกแบบฟอร์ม',doSave,'primary',{id:'qb-save'}),use=btn('ใช้แบบฟอร์มนี้',function(){doSave().then(function(){newDoc(f.id).then(fill)})},'',{id:'qb-use'});
     var pv=btn('ดูตัวอย่าง',function(){showPreview()},'',{id:'qb-preview'});
+    /* decision B: custom forms record and print; following a defect to its fix happens in the inspection report */
+    var scope=el('div',{class:'qnote',id:'qb-scope',style:'margin:8px 0'},'แบบฟอร์มที่สร้างเองใช้บันทึกและพิมพ์ PDF ไม่มีการมอบหมายผู้แก้หรือตรวจซ้ำ · ถ้าในเช็กลิสต์มีข้อที่ไม่ผ่าน กดส่งข้อนั้นไป “รายงานตรวจงาน” เพื่อตามแก้จนปิดงาน');
     function dirty(){status('ยังไม่บันทึก')}
     function doSave(){
       if(!f.name.trim()){status('ตั้งชื่อแบบฟอร์มก่อน');name.focus();return Promise.reject()}
@@ -592,7 +620,7 @@
     var starts=el('select',{'aria-label':'เริ่มจากแบบฟอร์มที่มี',id:'qb-start'},el('option',{value:''},'เริ่มจากแบบฟอร์มที่มี…'),BUILTINS.concat(CUSTOM).map(function(x){return el('option',{value:x.id},x.name)}));
     starts.onchange=function(){var s=get(starts.value);starts.value='';if(!s)return;f.widgets=f.widgets.concat(clone(s.widgets).map(function(w){w.id=uid('w');return w}));if(f.name==='แบบฟอร์มใหม่')name.value=f.name=s.name+' (ปรับเอง)';draw();dirty()};
     var delF=saved?btn('ลบแบบฟอร์มนี้',function(){if(!delF.classList.contains('armed')){delF.classList.add('armed');delF.textContent='กดอีกครั้งเพื่อลบ';return}del('forms',f.id).then(loadCustom).then(function(){close();status('')})},'',{style:'color:var(--bad)'}):null;
-    r.appendChild(el('div',{class:'qf-in'},bar('ตัวสร้างแบบฟอร์ม',[pv,use,save],'ปิด'),
+    r.appendChild(el('div',{class:'qf-in'},bar('ตัวสร้างแบบฟอร์ม',[pv,use,save],'ปิด'),scope,
       el('section',{class:'card'},el('h2',null,'ชื่อแบบฟอร์ม'),el('div',{class:'qg'},el('div',null,el('label',{class:'fl','for':'qb-name'},'ชื่อ (แสดงในเมนูและหัวเอกสาร PDF)'),name),el('div',null,el('label',{class:'fl','for':'qb-sub'},'คำอธิบายสั้น'),sub))),
       el('section',{class:'card'},el('h2',null,'วิเจ็ตสำเร็จรูป'),el('p',{class:'qhelp',style:'margin:0 0 8px'},'กดเพื่อเพิ่มต่อท้าย แล้วปรับรายละเอียดด้านล่าง · ลำดับในหน้านี้คือลำดับใน PDF'),pal,el('div',{style:'margin-top:10px'},starts)),
       el('h2',{style:'margin:4px 0 -6px'},'ส่วนประกอบของแบบฟอร์ม'),listEl,delF));

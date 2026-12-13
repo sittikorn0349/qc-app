@@ -34,8 +34,12 @@
   });
   inst.addEventListener('click',function(){if(!deferred)return;deferred.prompt();deferred.userChoice.finally(function(){deferred=null;render()})});
   window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;render()});
+  /* shared with the app shell (#/install): can this browser install with one tap, and do it */
+  window.__qcInstall={standalone:function(){return !!standalone||!!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)},
+    ready:function(){return !!deferred},inApp:function(){return inApp},isIOS:function(){return isIOS},
+    prompt:function(){if(!deferred)return Promise.resolve('none');var d=deferred;d.prompt();return d.userChoice.then(function(c){deferred=null;render();try{window.dispatchEvent(new Event('qc-install'))}catch(e){}return c&&c.outcome})}};
   window.addEventListener('appinstalled',function(){
-    deferred=null;
+    deferred=null;try{window.dispatchEvent(new Event('qc-install'))}catch(e){}
     try{
       if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
     }catch(e){}

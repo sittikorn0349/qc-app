@@ -17,12 +17,12 @@
     return [p.sheets.map(function(x){return [S(x.a),S(x.name)]}),Object.keys(pins).sort().map(function(k){return [k,(pins[k]||[]).map(function(q){return [+q.s,+q.x,+q.y]})]})];
   }
   function content(d){
-    var m=d.meta||{},g=d.sign||{},pc=planContent(d.plan),o;
+    var m=d.meta||{},g=d.sign||{},pc=planContent(d.plan),/** @type {any} */o;
     o={
       meta:['project','docno','site','date','work','inspector','contractor','weather'].map(function(k){return S(m[k])}),
-      sign:['inspector','supervisor','contractor'].map(function(k){var o=g[k]||{},a=[S(o.name),S(o.date)];if(o.img)a.push(S(o.img));return a}),   /* a drawn signature is content (no img = same hash as before) */
+      sign:['inspector','supervisor','contractor'].map(function(k){var o=g[k]||{},a=[S(o.name),S(o.date)];if(o.img)a.push(S(o.img));if(o.lic||o.lt)a.push(S(o.lt)+'|'+S(o.lic));return a}),   /* a drawn signature is content (no img = same hash as before) */
       summary:S(d.summary),remarks:S(d.remarks),
-      items:(d.items||[]).map(function(it){return [S(it.id),S(it.loc),S(it.chk),S(it.res),S(it.note),S(it.cat),S(it.ref),S(it.rres),S(it.rdate),S(it.rnote),ids(it.before),ids(it.after)]})
+      items:(d.items||[]).map(function(it){return [S(it.id),S(it.loc),S(it.chk),S(it.res),S(it.note),S(it.cat),S(it.ref),S(it.rres),S(it.rdate),S(it.rnote),ids(it.before),ids(it.after)].concat(it.ms?[S(JSON.stringify(it.ms))]:[])})
     };
     if(pc)o.plan=pc;    /* plan pins are content; documents without a plan hash exactly as before */
     return JSON.stringify(o);
@@ -49,7 +49,7 @@
   function pad(n){return String(n).padStart(2,'0')}
   function stamp(){var d=new Date();return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes())}
   function newId(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
-  function fmtShort(iso){var d=new Date(iso);if(isNaN(d))return '';try{return d.toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
+  function fmtShort(iso){var d=new Date(iso);if(isNaN(+d))return '';try{return d.toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
 
   /* unanswered items / items still awaiting re-inspection, so the sender notices before sending */
   function gaps(d){
@@ -63,7 +63,7 @@
 
   /* ---------- build + verify a package ---------- */
   var ZIP_README='แพ็กเกจส่งงาน (qc-send v1)\nmanifest.json = รายการไฟล์พร้อมรหัสตรวจ SHA-256 และรหัสยืนยัน\ndocs.json = ข้อมูลเอกสาร\nphotos/ = รูปถ่ายต้นฉบับ\nนำเข้าที่แอปตรวจงานก่อสร้าง > คลังเอกสาร > นำเข้า ระบบจะตรวจความครบถ้วนก่อนนำเข้าทุกครั้ง ห้ามแก้ไขไฟล์ในนี้\n';
-  function fail(msg,list){var e=new Error(msg);e.list=list||[];e.user=true;return e}
+  function fail(msg,list){var e=/** @type {any} */(new Error(msg));e.list=list||[];e.user=true;return e}
 
   async function build(idList){
     await window.__qcForm.drain();
@@ -205,7 +205,7 @@
         else if(loc.data.rx&&loc.data.rx.hash===lh){item.kind='update';data.rev=(+loc.data.rev||0)+1;data.folder=loc.data.folder||'';data.createdAt=loc.data.createdAt||data.createdAt}
         else{
           item.kind='conflict';data.id=undefined;
-          var m=data.meta=data.meta||{};
+          var m=/** @type {any} */(data.meta=data.meta||{});
           if(m.docno)m.docno=m.docno+' (รับเข้า)';else if(m.work)m.work=m.work+' (รับเข้า)';else m.project=(m.project||'')+' (รับเข้า)';
           item.newId=newId();
         }
@@ -308,7 +308,10 @@
         var rOut=el('pre',{id:'rc-text',style:'white-space:pre-wrap;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit'});
         var mkR=async function(){var nm=rName.value.trim();if(!nm){rOut.textContent='กรอกชื่อผู้รับก่อน';return null}lsSet(NAME_K,nm);var rc=await receiptOf(an.manifest.code,an.manifest.files.map(function(f){return [f.name,f.sha256]}),nm);rOut.textContent=receiptText(an.manifest.code,rc,nm,todo.length+pl.items.filter(function(x){return x.kind==='same'}).length);return rOut.textContent};
         var rShare=el('button',{class:'btn primary',type:'button',id:'rc-share'},'ส่งใบตอบรับกลับ (LINE / อีเมล)');
-        rShare.addEventListener('click',async function(){var t=await mkR();if(!t)return;if(navigator.share)navigator.share({text:t}).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(t).catch(function(){})});
+        rShare.addEventListener('click',async function(){var t=await mkR();if(!t)return;if(navigator.share){navigator.share({text:t}).catch(function(){});return}
+          /* no share sheet (most desktops): copy, and say so — it used to copy silently */
+          var done=function(ok){msg.textContent=ok?'คัดลอกใบตอบรับแล้ว · วางในแชท LINE หรืออีเมลถึงผู้ส่งได้เลย':'คัดลอกอัตโนมัติไม่ได้ · กดค้างที่ข้อความใบตอบรับด้านบนแล้วเลือกคัดลอก'};
+          if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){done(true)},function(){done(false)});else done(false)});
         rName.addEventListener('input',function(){mkR()});
         body.appendChild(el('div',{style:'margin:10px 0 0'},el('label',{class:'fl',for:'rc-name'},'ส่งใบตอบรับให้ผู้ส่ง (ผู้ส่งกดยืนยันในแอปได้ทันที)'),rName,rOut));
         body.appendChild(el('div',{class:'rb-actions',style:'margin-top:10px'},rShare,el('button',{class:'btn',type:'button',onclick:closeModal},'ปิด')));
