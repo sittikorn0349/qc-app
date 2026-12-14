@@ -1032,6 +1032,7 @@ if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, che
   console.log('\n[025 work types × checklists × criteria × matrix]');
   const root = join(migDir, '..', '..');
   const f025 = readdirSync(migDir).find(f => f.startsWith('20261214000025'));
+  const f026 = readdirSync(migDir).find(f => f.startsWith('20261214000026')), v26 = (await one(null, `select qc_schema() v`)).v >= 26;
   const NJ = '00000000-0000-0000-0000-00000000025a';   // signed up, never joined the company
   await q(`insert into auth.users(id, email) values ($1, 'nj25@example.com') on conflict do nothing`, [NJ]);
   // the client's lists (pwa-util.js QCU.WORK, index.html TPL / TPL_STAGE / ITP_SPEC) — the seed must match them
@@ -1042,15 +1043,16 @@ if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, che
   const run = async (tag) => {
     console.log(`  — pass ${tag}`);
     // seed = the client's list
-    const cats = await rows(U.foreman, `select id, code, name, parent_id from work_types where company_id is null and not is_group order by sort`);
-    const want = G.flatMap(g => g.cats.map(c => ({ code: c[0], name: c[1], grp: g.code })));
+    const cats = await rows(U.foreman, `select id, code, name, parent_id from work_types where company_id is null and not is_group and active order by sort`);
+    // 026: a category kept for old reports only (QCU.WORK entry with a third element, inactive on the server) is not offered
+    const want = G.flatMap(g => g.cats.filter(c => !c[2]).map(c => ({ code: c[0], name: c[1], grp: g.code })));
     ok(cats.length >= 17 && cats.length === want.length, `${cats.length} built-in categories, same count as QCU.WORK`);
     ok(want.every((w, k) => cats[k].code === w.code && cats[k].name === w.name && cats[k].parent_id === 'wt_' + w.grp + '_grp'), 'same codes, names, groups and order as QCU.WORK');
     ok(cats.find(c => c.code === 'S4').name === 'เหล็กเสริม' && cats.find(c => c.code === 'S5').name === 'คอนกรีต', 'S4 = เหล็กเสริม, S5 = คอนกรีต');
     ok((await rows(U.foreman, `select code from work_types where company_id is null and is_group order by sort`)).map(r => r.code).join() === 'S,A,M,X', 'groups S / A / M / X');
     const its = await rows(U.foreman, `select w.name, t.stage, t.stage_no, t.point_type, i.sort, i.text, i.kind, i.unit, i.ref
       from checklist_template_items i join checklist_templates t on t.id = i.template_id join work_types w on w.id = t.work_type_id
-      where t.company_id is null order by w.sort, t.stage_no, i.sort`);
+      where t.company_id is null and t.active order by w.sort, t.stage_no, i.sort`);
     let same = true;
     for (const [cat, list] of Object.entries(TPL)) {
       const stages = STG[cat] || [['all', list.map((_, k) => k)]];
@@ -1063,7 +1065,7 @@ if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, che
     const conc = await rows(U.foreman, `select stage, point_type from checklist_templates where work_type_id='wt_S5' and company_id is null order by stage_no`);
     ok(conc.map(r => r.stage).join() === 'ก่อนเท,ระหว่างเท,หลังเท' && conc[0].point_type === 'H', 'คอนกรีต has stages ก่อนเท (hold point) / ระหว่างเท / หลังเท');
     ok((await rows(U.foreman, `select stage from checklist_templates where work_type_id='wt_S4' and company_id is null`)).map(r => r.stage).join() === 'all', 'a category without stages has one "all" template');
-    ok((await rows(NJ, `select id from work_types where company_id is null`)).length === 21, 'built-ins readable by anyone signed in');
+    ok((await rows(NJ, `select id from work_types where company_id is null`)).length === (v26 ? 23 : 21), 'built-ins readable by anyone signed in');
     // company rows
     const code = 'S9' + tag;
     await fails(U.pm, `insert into work_types(company_id, parent_id, code, name) values (1,'wt_S_grp',$1,'งานพิเศษ')`, [code], 'a PM (not org admin) cannot add company categories');
@@ -1142,11 +1144,20 @@ if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, che
     ok((await rows(U.viewer, `select * from qc_matrix($1) where zone_id=$2 and work_type_id='wt_S4'`, [P, z])).length === 0, 'rechecked ok → the cell leaves the matrix');
     await fails(U.outsider, `select * from qc_matrix($1)`, [P], 'outsider cannot read the matrix');
   };
+  if (v26) {   // 026: งานก่ออิฐ / ฉาบ split into งานก่ออิฐ (A1) + งานฉาบ (A2); the combined one stays for old data
+    const wt = await rows(U.foreman, `select id, code, name, active from work_types where id in ('wt_A1','wt_A2','wt_A1A2') order by id`);
+    ok(wt.map(w => w.id + '=' + w.code + ':' + w.name + ':' + w.active).join('|') === 'wt_A1=A1:งานก่ออิฐ:true|wt_A1A2=A1/A2:งานก่ออิฐ / ฉาบ:false|wt_A2=A2:งานฉาบ:true', '026: A1 งานก่ออิฐ, A2 งานฉาบ, the combined category kept but switched off');
+    const old = await rows(U.foreman, `select id, work_type_id, active from checklist_templates where id in ('tpl_A1_1','tpl_A1_2') order by id`);
+    ok(old.length === 2 && old.every(t => t.work_type_id === 'wt_A1A2' && !t.active), '026: the combined checklists stay (old reports point at them), switched off');
+    ok((await rows(U.foreman, `select i.id from checklist_template_items i join checklist_templates t on t.id = i.template_id where t.work_type_id = 'wt_A1' and t.active`)).length === 7
+      && (await rows(U.foreman, `select i.id from checklist_template_items i join checklist_templates t on t.id = i.template_id where t.work_type_id = 'wt_A2' and t.active`)).length === 6, '026: งานก่ออิฐ 7 checks, งานฉาบ 6 checks');
+    ok((await rows(U.admin, `update work_types set active = true where id = 'wt_A1A2' returning id`)).length === 0, '026: nobody switches the built-in combined category back on, not even an admin');
+  }
   await run('a');
   // apply 025 again, twice: nothing lost, nothing doubled
   const before = await one(null, `select (select count(*)::int from work_types) w, (select count(*)::int from checklist_templates) t,
     (select count(*)::int from checklist_template_items) i, (select count(*)::int from project_criteria) c`);
-  for (let k = 0; k < 2; k++) await db.exec(readFileSync(join(migDir, f025), 'utf8'));
+  for (let k = 0; k < 2; k++) { await db.exec(readFileSync(join(migDir, f025), 'utf8')); if (f026) await db.exec(readFileSync(join(migDir, f026), 'utf8')); }   // 026 after 025, as in production
   const after = await one(null, `select (select count(*)::int from work_types) w, (select count(*)::int from checklist_templates) t,
     (select count(*)::int from checklist_template_items) i, (select count(*)::int from project_criteria) c`);
   ok(JSON.stringify(before) === JSON.stringify(after), `025 applied twice more: same rows (${JSON.stringify(after)})`);

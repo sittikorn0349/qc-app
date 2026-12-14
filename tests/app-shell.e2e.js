@@ -371,7 +371,8 @@ const ONLINE = MODE !== 'offline';
     ok(zinfo && zinfo.names.length >= 1, 'the app gives the report form the project zones (' + (zinfo && zinfo.names.join(', ')) + ')');
     await S(p => { localStorage.setItem('qc-zones:' + p, JSON.stringify(['ชั้น 77'])); }, zinfo.project);
     await S(() => { const f = document.getElementById('flt'); f.dispatchEvent(new Event('change')); }); await page.waitForTimeout(400);   /* items re-drawn */
-    const zsel = await S(() => { const s = document.querySelector('#items .item select.zsel'); return s && [...s.querySelectorAll(':scope > option')].map(o => o.value).concat(['|'], [...s.querySelectorAll('optgroup option')].map(o => o.value)); });
+    const zsel = await S(() => { const s = document.querySelector('#items .item select.zsel'); const og = [...s.querySelectorAll('optgroup')], ex = og.filter(g => g.label === 'ยังไม่ใช่โซนของโครงการ');   /* 14 Dec r3: project zones in work-group optgroups */
+      return s && [...s.querySelectorAll(':scope > option')].map(o => o.value).concat(...og.filter(g => ex.indexOf(g) < 0).map(g => [...g.querySelectorAll('option')].map(o => o.value)), ['|'], ...ex.map(g => [...g.querySelectorAll('option')].map(o => o.value))); });
     ok(zsel && zinfo.names.every(n => zsel.indexOf(n) >= 0 && zsel.indexOf(n) < zsel.indexOf('|')), 'item zone list = the project zone rooms');
     ok(zsel && zsel.slice(zsel.indexOf('|')).indexOf('ชั้น 77') >= 0, 'a name only this device knew is listed apart (“ยังไม่ใช่โซนของโครงการ”)');
     ok(await S(n => [...document.querySelectorAll('#m-zone option')].some(o => o.value === n), zinfo.names[0]), 'report header zone offers the same project zones (not “ยังไม่มีรายชื่อโซน”)');

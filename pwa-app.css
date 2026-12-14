@@ -708,3 +708,24 @@ button.qp-k-note{background:none;border:0;padding:0;text-align:left;cursor:point
 #qa input.qdc-url{flex:1 1 200px;min-width:0;font-size:12px}
 @media (min-width:900px){.qdc-bar{flex-direction:row;align-items:center}.qdc-chips{flex:1}#qa input.qdc-q{width:260px;flex:none}}
 /* ===== end construction documents ===== */
+/* ===== work-type menu (design doc 14 Dec r3 items 1–5): work groups in the side menu, zone settings, new project,
+   overview by group. Colours only through --qa-* so dark / light / sunlight themes follow. ===== */
+#qa .qa-grp{margin-top:6px}
+#qa .qa-grp-h{display:flex;align-items:center;gap:4px;padding:2px 4px 2px 0;text-transform:none;letter-spacing:0}
+#qa .qa-grp-t{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--qa-tx);font:inherit;font-size:14px;font-weight:700;cursor:pointer;text-align:left}
+#qa .qa-grp-t:hover{background:var(--qa-hover)}
+#qa .qa-grp-t:focus-visible,#qa .qa-grp-new:focus-visible{outline:2px solid var(--qa-pri);outline-offset:1px}
+#qa .qa-grp-h .qa-grp-t span{flex:0 0 auto}
+#qa .qa-grp-h .qa-grp-t .qa-grp-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#qa .qa-grp-c{flex:0 0 auto;min-width:24px;padding:0 6px;border-radius:10px;background:var(--qa-soft);color:var(--qa-mu);font-size:13px;font-weight:600;text-align:center;line-height:20px}
+#qa .qa-grp-new{margin:8px 4px;min-height:44px;display:inline-flex;align-items:center;gap:6px}
+#qa .qa-addsub .qa-in{min-height:48px;padding:0 12px;border-radius:6px;border:1px solid var(--qa-inbd);background:var(--qa-inbg);color:var(--qa-tx);font-size:16px}
+#qa .qa-warn{font-size:13px;color:var(--qa-red)}
+#qa .qa-np-prev{display:flex;flex-direction:column;gap:10px}
+#qa .qa-np-g{display:flex;flex-direction:column;gap:6px}
+#qa .qa-np-g>b{font-size:14px}
+#qa .qa-ov-gh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid var(--qa-bd);font-size:14px}
+#qa .qa-ov-gh:first-of-type{border-top:0}
+#qa .qa-ov-gh span{font-size:13px;color:var(--qa-mu)}
+#qa #qa-cs-cat,#qa input[aria-label="ชื่อหมวดงานใหม่"]{min-height:48px}
+/* ===== end work-type menu ===== */

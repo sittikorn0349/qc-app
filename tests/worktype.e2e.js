@@ -36,7 +36,9 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const bad = ts.filter(t => cats.indexOf(t.cat) < 0).map(t => t.name + '=' + t.cat);
   ok(!bad.length, 'every task category is in the shared list' + (bad.length ? ' — ' + bad.slice(0, 4).join(', ') : ''));
   ok(ts.every(t => !!t.zone), 'every task sits in a floor / zone (no zone-less architecture group)');
-  ok(['งานกันซึม', 'งานพื้น / กระเบื้อง', 'งานฝ้าเพดาน', 'งานสี', 'ตรวจรับก่อนส่งมอบ'].every(c => ts.some(t => t.cat === c && t.zone === 'ชั้น 2')), 'architecture and handover per floor (ชั้น 2 has waterproofing, tiles, ceiling, paint, handover)');
+  /* design doc 14 Dec r3 (3.1): the house template has work groups and sub-items — masonry, plaster and services per floor,
+     finishes and handover once for the house (the building template has them per floor: tests/worktype-menu.e2e.js) */
+  ok([['งานก่ออิฐ', 'ก่ออิฐ ชั้น 2'], ['งานฉาบ', 'ฉาบ ชั้น 2'], ['งานไฟฟ้า', 'ไฟฟ้า-สุขาภิบาล ชั้น 2'], ['งานกันซึม', 'ฝ้า / พื้น / สี'], ['ตรวจรับก่อนส่งมอบ', 'ตรวจรับก่อนส่งมอบ']].every(c => ts.some(t => t.cat === c[0] && t.zone === c[1])), 'architecture, services and handover in their sub-items (ก่ออิฐ ชั้น 2, ฉาบ ชั้น 2, ไฟฟ้า-สุขาภิบาล ชั้น 2, ฝ้า / พื้น / สี, ตรวจรับก่อนส่งมอบ)');
 
   console.log('\n[report linked to a plan task loads that task\'s checklist]');
   await hash('#/new'); await page.waitForTimeout(1200);
@@ -49,7 +51,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const it1 = await S(() => [...document.querySelectorAll('#items .item')].map(r => (r.querySelector('.chk textarea, textarea[aria-label^="รายการตรวจ"]') || {}).value || ''));
   ok(it1.length === 2 && it1.some(x => /แบบหล่อและเหล็กเสริมตรวจผ่านแล้ว/.test(x)) && it1.some(x => /ใบส่งของ/.test(x)), '“เทคอนกรีตคาน-พื้น” → concrete checklist, stage ก่อนเท only (' + it1.length + ' items)');
   ok(await S(() => [...document.querySelectorAll('#items .item select[aria-label^="หมวดงาน"]')].every(s => s.value === 'คอนกรีต')), 'items carry the task category');
-  ok(await S(() => /ชั้น 1|ชั้น 2/.test(document.getElementById('m-zone').value)), 'header zone set from the task');
+  ok(await S(() => /^เสา-คาน-พื้น ชั้น [12]$/.test(document.getElementById('m-zone').value)), 'header zone set from the task (its sub-item)');
 
   const cz = await S(() => document.getElementById('m-zone').value);
   await page.locator('#items .item').first().locator('.irow .seg button[data-k="fix"]').click(); await page.waitForTimeout(400);
@@ -79,11 +81,11 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   console.log('\n[QC status matrix: zones × work categories]');
   await hash('#/'); await hash('#/matrix'); await page.waitForTimeout(1200);
   const mx = await S(() => ({ rows: [...document.querySelectorAll('.qa-mx tbody th')].map(t => t.textContent), cols: [...document.querySelectorAll('.qa-mx thead th')].map(t => t.textContent) }));
-  ok(['ฐานราก', 'ชั้น 1', 'ชั้น 2', 'หลังคา'].every(z => mx.rows.indexOf(z) >= 0), 'rows = the project floors (' + mx.rows.join(', ') + ')');
+  ok(['ฐานราก', 'เสา-คาน-พื้น ชั้น 1', 'เสา-คาน-พื้น ชั้น 2', 'โครงหลังคา', 'ฉาบ ชั้น 2'].every(z => mx.rows.indexOf(z) >= 0), 'rows = the project sub-items (' + mx.rows.join(', ') + ')');
   ok(mx.cols.some(c => /S5/.test(c) && /คอนกรีต/.test(c)) && mx.cols.some(c => /A3/.test(c)), 'columns = work categories with codes (S5 คอนกรีต, A3 …)');
   const cell = await S(z => { const b = document.querySelector('.qa-mx-c[data-zone="' + z + '"][data-cat="คอนกรีต"]'); return b && [b.dataset.st, b.textContent]; }, cz);
   ok(cell && cell[0] === 'open' && cell[1] === '1', 'cell (' + cz + ', คอนกรีต) = มีจุดค้าง 1 from the failed check (' + (cell || []).join(' ') + ')');
-  ok(await S(() => { const b = document.querySelector('.qa-mx-c[data-zone="ชั้น 2"][data-cat="งานกันซึม"]'); return b && b.dataset.st === 'todo'; }), 'cell (ชั้น 2, งานกันซึม) = ยังไม่เริ่ม');
+  ok(await S(() => { const b = document.querySelector('.qa-mx-c[data-zone="ฝ้า / พื้น / สี"][data-cat="งานกันซึม"]'); return b && b.dataset.st === 'todo'; }), 'cell (ฝ้า / พื้น / สี, งานกันซึม) = ยังไม่เริ่ม');
   await page.click('.qa-mx-c[data-zone="' + cz + '"][data-cat="คอนกรีต"]'); await page.waitForTimeout(400);
   ok(await S(() => { const s = document.querySelector('.qa-sheet'); return s && /เทคอนกรีต/.test(s.textContent) && /ค้าง 1/.test(s.textContent) && /เริ่มตรวจ/.test(s.textContent); }), 'tapping a cell lists its plan tasks and open items, with เริ่มตรวจ');
 
