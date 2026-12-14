@@ -142,6 +142,7 @@
   function stage(f,k){return f&&(f.st.filter(function(s){return s.k===k})[0]||null)}
   /** task / request name → stage key ('' when the name does not say; a form with one stage → that stage) */
   function stageFor(f,hint){if(!f)return '';if(f.st.length===1)return f.st[0].k;var h=String(hint||'');if(!h)return '';
+    for(var j=0;j<f.st.length;j++){if(h.indexOf(f.st[j].l)>=0)return f.st[j].k}   /* a request titled by reqTitle() names its stage in full */
     for(var i=0;i<f.st.length;i++){if(f.st[i].kw!=='.'&&new RegExp(f.st[i].kw).test(h))return f.st[i].k}return ''}
   function field(f,k){return f&&(f.f.filter(function(x){return x.k===k})[0]||null)}
   /* A3: structural forms at a hold point need the supervising engineer's licence type and number */
@@ -160,7 +161,53 @@
     'wf-key':'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14 9l2 2"/>'
   };
   if(window.QCU&&QCU.IP)Object.keys(ICONS).forEach(function(k){if(!QCU.IP[k])QCU.IP[k]=ICONS[k]});
-  var API={forms:FORMS,groups:GROUPS,PT:PT,get:get,stage:stage,stageFor:stageFor,field:field,needsEngineer:needsEngineer};
+  /* A1: the title of an inspection request asked for one step of a sub-item: the form, then its stage in full, so
+     get(cat, title) + stageFor(form, title) give the same form and stage back when the inspector starts the report */
+  function reqTitle(f,stK){var s=stage(f,stK);return 'ตรวจ'+f.name+(s&&f.st.length>1?' · '+s.l:'')}
+  function num(x){x=String(x==null?'':x).replace(/,/g,'').trim();return x===''||isNaN(+x)?null:+x}
+  function isoAdd(iso,n){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));if(!m)return '';var d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]+n));return d.toISOString().slice(0,10)}
+  function signedBy(d,k){var g=d&&d.sign&&d.sign[k||'inspector'];return !!(g&&g.img)}
+  var CONC='คอนกรีต';
+  /** A2: compressive tests of one pour (a concrete report of the stage "ระหว่างเท", or one with a pour time and no stage).
+   *  in: a report document d (meta.wf, meta.stage, meta.wfx {fc, cyl, tStart, tEnd}, meta.cs {d7|d28:{v:[..], res, at, by}})
+   *  out: null when d is not such a report, else {open (inspector signed: the tests are due), pour (YYYY-MM-DD), fc (number|null),
+   *       n (samples on the form), per (inputs per age), ages:[{age 7|28, due, v:[numbers], avg, pct (% of fc), res 'ok'|'bad'|'',
+   *       done, late}], pending:[ages not entered], next (first pending age)}.
+   *  rule (doc A2): 28 days decides: average ≥ fc → 'ok', below → 'bad'. 7 days is a trend (% of fc); its result is what the
+   *  inspector chose (cs.d7.res), never computed. Nothing here blocks the plan. */
+  function cubes(d,today){
+    var m=d&&d.meta,f=m&&!(m.form==='safety')&&m.wf?get(m.wf):null;if(!f||f.id!==CONC)return null;
+    var x=(m.wfx&&typeof m.wfx==='object')?m.wfx:{},pourT=String(x.tEnd||x.tStart||'');
+    if(!(m.stage==='during'||(!m.stage&&pourT)))return null;
+    var pour=/^\d{4}-\d{2}-\d{2}/.test(pourT)?pourT.slice(0,10):String(m.date||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(pour))return null;
+    var fc=num(x.fc),n=num(x.cyl),cs=(m.cs&&typeof m.cs==='object')?m.cs:{},td=today||'';
+    var per=n&&n>0?Math.max(1,Math.floor(n/2)):3;
+    var ages=[7,28].map(function(a){var r=cs['d'+a]&&typeof cs['d'+a]==='object'?cs['d'+a]:{},raw=Array.isArray(r.v)?r.v:[],v=raw.map(num).filter(function(q){return q!=null&&q>0});
+      var avg=v.length?v.reduce(function(s,q){return s+q},0)/v.length:null,pct=avg!=null&&fc?Math.round(avg/fc*100):null;
+      var res=a===28?(avg==null||fc==null?'':avg>=fc?'ok':'bad'):(r.res==='ok'||r.res==='bad'?r.res:'');
+      var due=isoAdd(pour,a);return {age:a,due:due,v:v,raw:raw,avg:avg,pct:pct,res:res,done:v.length>0,late:!v.length&&!!td&&due<td,at:r.at||'',by:r.by||'',item:r.item||''}});
+    var pending=ages.filter(function(q){return !q.done});
+    return {open:signedBy(d,'inspector'),pour:pour,fc:fc,n:n,per:per,ages:ages,pending:pending,next:pending[0]||null};
+  }
+  /* report passed as a whole: the inspector signed it and no failed check is still open (rechecked ok or carried on) */
+  function passed(d){if(!signedBy(d,'inspector'))return false;var its=(d.items||[]).filter(function(it){return it&&(it.res||String(it.chk||'').trim())});
+    return its.length>0&&its.every(function(it){return it.res==='ok'||((it.res==='fix'||it.res==='bad')&&(it.rres==='ok'||!!it.cto||it.st==='carried'))})}
+  function inZone(d,zone){var m=d&&d.meta||{};if(!zone)return false;if(String(m.zone||'').trim()===zone)return true;
+    return !m.zone&&(d.items||[]).some(function(it){var l=String(it.loc||'');return l===zone||l.indexOf(zone+' · ')===0})}
+  /** 3: before a pour — have the formwork and the rebar of the same sub-item already passed?
+   *  in: docs = report documents of the project (data objects), zone = sub-item name, self = the concrete report's id (skipped)
+   *  out: [{k:'fw'|'rb', l, ok, docno, date}] from the newest signed report of each form in that zone ('' docno when none) */
+  var PRE=[['fw','แบบหล่อ / นั่งร้าน','แบบหล่อ'],['rb','เหล็กเสริม','เหล็กเสริม']];
+  function prePour(docs,zone,self){
+    return PRE.map(function(p){var best=null,bk='',any=null;
+      (docs||[]).forEach(function(d){var m=d&&d.meta;if(!m||d.deletedAt||(self&&d.id===self)||!m.wf||get(m.wf)!==by[p[1]]||!inZone(d,zone))return;
+        if(p[0]==='fw'&&m.stage&&m.stage!=='pre')return;   /* the formwork check before the pour, not the stripping one */
+        any=any||d;if(!signedBy(d,'inspector'))return;var k=(m.date||'')+'|'+(d.updatedAt||'');if(k>bk){bk=k;best=d}});
+      var src=best||any,ok=!!best&&passed(best);
+      return {k:p[0],l:p[2],ok:ok,signed:!!best,docno:src?String(src.meta.docno||''):'',date:src?String(src.meta.date||''):''}});
+  }
+  var API={forms:FORMS,groups:GROUPS,PT:PT,get:get,stage:stage,stageFor:stageFor,field:field,needsEngineer:needsEngineer,
+    reqTitle:reqTitle,cubes:cubes,passed:passed,inZone:inZone,prePour:prePour,signed:signedBy,isoAdd:isoAdd};
   window.QCWF=API;
   if(window.QCU)QCU.WORKFORMS=API;
 })();

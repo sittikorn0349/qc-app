@@ -288,7 +288,7 @@ ok((await one(U.foreman, `select answer_inspection_request($1,'reschedule','', '
 ok((await one(null, `select status from inspection_requests where id=$1`, [r1.id])).status === 'requested', 'moved request goes back to "requested"');
 ok((await one(U.pm, `select answer_inspection_request($1,'fail','ระยะหุ้มไม่พอ 2 จุด') r`, [r1.id])).r === 'ok', 'inspector records fail');
 ok((await one(U.pm, `select answer_inspection_request($1,'fail') r`, [r1.id])).r === 'already', 'double tap answers "already"');
-ok((await one(U.pm, `select answer_inspection_request($1,'pass') r`, [r1.id])).r === 'closed', 'closed request cannot change');
+if ((await one(null, `select qc_schema() v`)).v < 30) ok((await one(U.pm, `select answer_inspection_request($1,'pass') r`, [r1.id])).r === 'closed', 'closed request cannot change');   // 030: a failed request may pass after its recheck (tested below)
 N2 = (await notes()).slice(nb);
 ok(N2.some(n => n.kind === 'request_accepted' && n.user_id === U.foreman), 'requester told it was accepted');
 ok(N2.filter(n => n.kind === 'request_moved').map(n => n.user_id).join() === U.pm, 'reschedule tells the other party only');
@@ -1027,6 +1027,27 @@ if ((await one(null, `select qc_schema() v`)).v >= 24) { // 024: an item moved t
   await as(U.pm, () => q(`update channels set name='ชั้น 21 (ใหม่)' where id=$1`, [zA]));
   await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · โถง ฝั่งทิศใต้' where id='r24.b'`));
   ok((await item('r24.b')).zone_id === zA, 'a renamed zone still keeps items written with its old name');
+}
+if ((await one(null, `select qc_schema() v`)).v >= 30) { // 030 (A1): the report decides; a failed request passes after its recheck
+  console.log('\n[030 failed request → passed after recheck]');
+  const tk = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position) values ('p1','เทพื้นชั้น 9',2,0,9000) returning id`)).id;
+  const wk = (await one(null, `select date_trunc('week', now())::date w`)).w;
+  await as(U.pm, () => q(`insert into plan_commitments(task_id, week, user_id) values ($1, $2, $3)`, [tk, wk, U.foreman]));
+  const rq = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, next_step, task_id) values ('p1','ตรวจงานเหล็กเสริม',$1,$2,true,'เทพื้นชั้น 9',$3) returning id`, [U.pm, tomorrow, tk])).id;
+  ok((await one(U.pm, `select answer_inspection_request($1,'fail','ไม่ผ่านตามรายงาน · รอแก้ 1 รายการ') r`, [rq])).r === 'ok', 'signed report with a check to fix → failed');
+  ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'held', 'failed: the task is still held');
+  await fails(U.foreman, `select answer_inspection_request($1,'pass')`, [rq], 'the requester cannot pass it');
+  ok((await one(U.pm, `select answer_inspection_request($1,'pass','ผ่านหลังตรวจซ้ำครบตามรายงาน') r`, [rq])).r === 'ok', 'after the recheck the inspector\'s app passes the same request');
+  const row = await one(null, `select status, result_note from inspection_requests where id=$1`, [rq]);
+  ok(row.status === 'passed' && /รอแก้/.test(row.result_note) && /ผ่านหลังตรวจซ้ำ/.test(row.result_note), 'status passed, both results kept in the note');
+  ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'ok', 'passed: the hold on the task is released by itself');
+  ok((await rows(null, `select user_id, title from notifications where kind='request_result' and item_id=$1`, [rq])).some(n => n.title === 'ตรวจผ่าน' && n.user_id === U.foreman), 'requester is told it passed');
+  ok((await one(U.pm, `select answer_inspection_request($1,'pass') r`, [rq])).r === 'already', 'pass again → already');
+  ok((await one(U.pm, `select answer_inspection_request($1,'fail') r`, [rq])).r === 'closed', 'a passed request stays closed');
+  const rc = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','ตรวจยกเลิก',$1,$2) returning id`, [U.pm, tomorrow])).id;
+  await as(U.foreman, () => q(`select answer_inspection_request($1,'cancel')`, [rc]));
+  ok((await one(U.pm, `select answer_inspection_request($1,'pass') r`, [rc])).r === 'closed', 'a cancelled request cannot pass');
+  ok((await one(null, `select qc_schema() v`)).v >= 30, 'qc_schema() says 30 or later');
 }
 if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, checklist templates, project criteria, QC matrix
   console.log('\n[025 work types × checklists × criteria × matrix]');

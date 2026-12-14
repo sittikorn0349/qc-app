@@ -439,6 +439,16 @@ body.form-safety .m-wf{display:none}
 .wf-note{margin-top:8px;font-size:.88rem;color:var(--muted)}
 .wf-a3{margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);font-size:.9rem;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .wf-a3 label{display:flex;align-items:center;gap:8px;min-height:44px}
+.wf-pp,.wf-cs{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.wf-pp h3,.wf-cs h3{margin:0 0 6px;font-size:.95rem}
+.wf-pp-row{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px}
+.wf-pp-row.ok{color:var(--ok)}.wf-pp-row.bad{color:var(--bad);font-weight:600}
+.wf-cs-age{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.wf-cs-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}.wf-cs-h span{color:var(--muted);font-size:13px}
+.wf-cs-h .wf-cs-st{margin-left:auto;font-weight:700;font-size:13px;padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
+.wf-cs-h .wf-cs-st.ok{background:var(--ok-bg);color:var(--ok)}.wf-cs-h .wf-cs-st.bad{background:var(--bad-bg);color:var(--bad)}
+.wf-cs-v{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.wf-cs-v input{width:96px;min-height:44px}.wf-cs-u{color:var(--muted);font-size:13px}
+.wf-cs .btn,.wf-cs select{min-height:44px}.wf-cs .btn.sm{align-self:flex-start}
 .wft{width:100%;border-collapse:collapse;margin:6px 0 8px;font-size:12px}
 .wft td{border:1px solid #98a2b3;padding:3px 6px;vertical-align:top}.wft td.k{background:#f2f4f7;width:18%;font-weight:600}
 .wft-h{font-weight:700;margin:6px 0 2px;font-size:13px}.wft-miss{color:#b0261f;font-weight:600;font-size:12px;margin:2px 0 6px}
@@ -1675,7 +1685,7 @@ body.form-safety .m-wf{display:none}
       if(!drawn){msg.textContent='ยังไม่ได้เซ็น';return}
       state.sign[k]=Object.assign({},state.sign[k]||{name:'',date:''},{img:cv.toDataURL('image/png')});
       if(!state.sign[k].date){var t=new Date();state.sign[k].date=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');bindValues()}
-      save();close();renderSignPads();renderLock();setStatus('บันทึกลายเซ็น'+SIGNL[k]+'แล้ว');
+      save();close();renderSignPads();renderLock();if(wfOf(state))renderWF();setStatus('บันทึกลายเซ็น'+SIGNL[k]+'แล้ว');
     });
     back.appendChild(el('div',{class:'sp-card'},el('h2',{style:'margin:0;font-size:1.1rem'},'เซ็นชื่อ '+SIGNL[k]+(nm?' · '+nm:'')),cv,msg,
       el('div',{class:'row'},el('button',{type:'button',class:'btn',onclick:function(){cx.clearRect(0,0,cv.width,cv.height);drawn=false}},'ล้าง'),el('button',{type:'button',class:'btn',onclick:close},'ยกเลิก'),ok)));
@@ -3023,7 +3033,7 @@ body.form-safety .m-wf{display:none}
     if(ex.length){var og=el('optgroup',{label:'ยังไม่ใช่โซนของโครงการ'});ex.forEach(function(z){og.appendChild(el('option',{value:z},z))});zs.appendChild(og)}
     zs.value=m.zone||'';
     var tw=$('#m-task-w'),ok=!!(window.__qcApp&&window.__qcApp.planTasks);tw.hidden=!ok;
-    var rq=$('#m-req');if(rq){rq.hidden=!m.req;rq.textContent=m.req?'ตามใบขอตรวจ “'+(m.reqTitle||'')+'” · เมื่อทุกรายการมีผลและผู้ตรวจลงนาม ใบขอตรวจจะปิดตามผลรายงานนี้ (ผ่าน/ไม่ผ่าน)':''}
+    var rq=$('#m-req');if(rq){rq.hidden=!m.req;rq.textContent=m.req?'ตามใบขอตรวจ “'+(m.reqTitle||'')+'” · ผู้ตรวจลงนามแล้ว: ผ่านครบ → ใบขอตรวจผ่านและปลดจุดหยุดตรวจเอง · มีข้อต้องแก้ → ไม่ผ่าน รอแก้ แล้วผ่านเองเมื่อตรวจซ้ำผ่านครบ (ไม่ต้องกดผลที่ใบขอตรวจ)':''}
     $('#m-task').textContent=m.task?'เปลี่ยนงาน…':'เลือกงานจากแผนงาน…';
     $('#m-task-h').textContent=m.task?'ผูกกับงาน “'+(m.taskName||m.work||'')+'” ในแผนงาน':'รายงานจะผูกกับงานในแผน ใช้ปลดล็อก/อัปเดตแผนให้เอง';
   }
@@ -3033,14 +3043,15 @@ body.form-safety .m-wf{display:none}
     if(z&&wfDefaults())renderWF();
     save();renderItems();renderLink();if(z)useZone(z,function(){renderLink()});
   }
-  function setTask(t){
-    if(!t)return;var m=state.meta;m.task=t.id;m.taskName=t.name;m.work=t.name+(t.group?' ('+t.group+')':'');
+  /* o (optional, A1): {wf: the form the request asks for, stage: the request's stage — wins over the task name's} */
+  function setTask(t,o){
+    if(!t)return;o=o||{};var m=state.meta;m.task=t.id;m.taskName=t.name;m.work=t.name+(t.group?' ('+t.group+')':'');
     var tc=normCat(t.cat);m.taskCat=tc&&catsFor(state).indexOf(tc)>=0?tc:'';if(m.taskCat)state.items.forEach(function(it){if(!it.cat&&!isBlankItem(it))it.cat=m.taskCat});
-    var wf=(WF&&!isSafety(state))?WF.get(t.cat,t.name):null;
+    var wf=(WF&&!isSafety(state))?(o.wf||WF.get(t.cat,t.name)):null;
     function done(n){if(t.zone)applyZone(t.zone);else{save();renderItems()}
-      bindValues();renderBar();renderLink();wfRefresh();setStatus('ผูกรายงานกับงาน “'+t.name+'” ในแผนงานแล้ว'+(wf?' · '+wf.title+(m.stage?' ขั้นตอน “'+wfStageLabel(wf,m.stage)+'”':''):'')+(n?' · โหลดรายการตรวจ '+n+' รายการ':''))}
+      bindValues();renderBar();renderLink();wfRefresh();setStatus((o.req?'รายงานนี้ตามใบขอตรวจ “'+(o.req.title||'')+'” · ':'')+'ผูกรายงานกับงาน “'+t.name+'” ในแผนงานแล้ว'+(wf?' · '+wf.title+(m.stage?' ขั้นตอน “'+wfStageLabel(wf,m.stage)+'”':''):'')+(n?' · โหลดรายการตรวจ '+n+' รายการ':''))}
     /* design r3 10.4: a task whose category has a work form opens that form, at the task's stage */
-    if(wf&&!anySigned()){m.wf=wf.id;var sk=WF.stageFor(wf,t.name);if(sk||!WF.stage(wf,m.stage))m.stage=sk||'';licRecall('supervisor');
+    if(wf&&!anySigned()){m.wf=wf.id;var sk=(o.stage&&WF.stage(wf,o.stage))?o.stage:WF.stageFor(wf,t.name);if(sk||!WF.stage(wf,m.stage))m.stage=sk||'';licRecall('supervisor');
       if(reportEmpty()){if(m.stage){state.items=wfItems(wf,m.stage);done(state.items.length)}else wfPickStage(wf,t.name,function(k){m.stage=k;state.items=wfItems(wf,k);done(state.items.length)})}
       else done(0);
       return}
@@ -3051,10 +3062,14 @@ body.form-safety .m-wf{display:none}
   }
   /* item 7: a report opened from "เริ่มตรวจ" on an inspection request. meta.req is the request id; once every item has a
      result the online layer closes the request with this report's result, so the result is entered once (here). */
-  function setReq(r){
+  /* A1: t = the request's plan task (when it has one): one call links request + task + sub-item + the work form at the
+     request's stage, so the inspector starts on the right checklist without choosing anything */
+  function setReq(r,t){
     if(!r||!r.id)return;var m=state.meta;m.req=r.id;m.reqTitle=r.title||'';
     var rc=normCat(r.cat);
     if(rc&&!m.taskCat&&catsFor(state).indexOf(rc)>=0)m.taskCat=rc;
+    if(t){var wf0=(WF&&!isSafety(state)&&!anySigned())?(WF.get(r.cat,r.title)||WF.get(t.cat,t.name)):null;
+      setTask(t,{wf:wf0,stage:wf0?(WF.stageFor(wf0,r.title||'')||''):'',req:r});return}
     var wf=(WF&&rc&&!isSafety(state)&&!anySigned())?WF.get(r.cat,r.title):null;
     if(wf){m.wf=wf.id;var sk=WF.stageFor(wf,r.title||'');if(sk||!WF.stage(wf,m.stage))m.stage=sk||''}
     if(wf&&m.stage&&reportEmpty())state.items=wfItems(wf,m.stage,r.loc||'');
@@ -3181,6 +3196,8 @@ body.form-safety .m-wf{display:none}
     inp.value=v;
     var fn=function(){var x2=wfx();if(inp.value==='')delete x2[q.k];else x2[q.k]=inp.value;save()};
     inp.addEventListener('input',fn);inp.addEventListener('change',fn);
+    /* A2: strength, samples and pour time decide the tests box — redraw it once the value is committed */
+    if(/^(fc|cyl|tStart|tEnd)$/.test(q.k))inp.addEventListener('change',function(){var o=$('#wf-cs'),n=cubeBox();if(o&&n)o.replaceWith(n);else if(o)o.remove();else if(n){var a3=$('#wf-a3');if(a3)a3.parentNode.insertBefore(n,a3);else $('#wf-body').appendChild(n)}});
     return el('div',null,el('label',{class:'fl',for:id},q.l),q.u?el('div',{class:'wf-num'},inp,el('span',null,q.u)):inp);
   }
   function renderWF(){
@@ -3218,6 +3235,8 @@ body.form-safety .m-wf{display:none}
       if(miss.length)dl.appendChild(el('div',{class:'wf-warn',role:'status',id:'wf-miss'},'ยังไม่แนบ: '+miss.map(function(q){return q.l}).join(' · ')+' · ลงนามได้ แต่ PDF จะระบุว่ายังไม่แนบ'));
       body.appendChild(dl);
     }
+    var ppb=ppBox();if(ppb)body.appendChild(ppb);
+    var cbx=cubeBox();if(cbx)body.appendChild(cbx);
     if(a3Need()){
       var a3=el('div',{class:'wf-a3',id:'wf-a3'},el('span',null,a3On()?'จุดหยุดตรวจงานโครงสร้าง: ผู้ควบคุมงานต้องมีประเภทใบอนุญาตวิศวกรและเลขทะเบียนก่อนลงนาม':'โครงการนี้ไม่บังคับเลขทะเบียนวิศวกรที่จุดหยุดตรวจ'));
       var A=window.__qcApp;if(!A||!A.buildOn||A.buildOn()){
@@ -3227,6 +3246,69 @@ body.form-safety .m-wf{display:none}
       body.appendChild(a3);
     }
     if(viewing||signedLock())lockForm(true);
+  }
+  /* every report of this project this device knows: mine and (in the app shell, online) the team's */
+  function projDocs(){var out=[],seen={};
+    try{var A=window.__qcApp&&window.__qcApp.model&&window.__qcApp.model();if(A&&A.docs)A.docs.forEach(function(d){if(d&&d.data&&!seen[d.id]){seen[d.id]=1;out.push(Object.assign({},d.data,{id:d.id}))}})}catch(e){}
+    records.forEach(function(r){if(r&&r.data&&!seen[r.id]){seen[r.id]=1;out.push(Object.assign({},r.data,{id:r.id}))}});
+    return out.filter(function(d){return !d.deletedAt&&sameProject(d)})}
+  /* 3 (concrete, stage ก่อนเท): did the formwork and the rebar of this sub-item pass? From signed reports of those forms.
+     A warning only — saving and signing go on; the answer at signing time is kept in meta.pp and printed in the PDF. */
+  function ppNow(){var f=wfOf(state),m=state.meta;if(!f||f.id!=='คอนกรีต'||m.stage!=='pre')return null;
+    if(anySigned()||viewing)return m.pp&&m.pp.r?m.pp:null;
+    var z=String(m.zone||'').trim(),pp=z?{zone:z,at:today(),r:WF.prePour(projDocs(),z,state.id)}:{zone:'',at:today(),r:[]};
+    var a=JSON.stringify(m.pp&&{zone:m.pp.zone,r:m.pp.r}),b=JSON.stringify({zone:pp.zone,r:pp.r});
+    if(a!==b){m.pp=pp;save()}
+    return m.pp}
+  function ppText(q){return q.l+': '+(q.ok?'ผ่านแล้ว':q.signed?'ยังไม่ผ่าน (มีจุดค้าง)':q.docno?'ยังไม่ลงนามผล':'ยังไม่มีรายงานตรวจ')+(q.docno?' · '+q.docno+(q.date?' '+fmtD(q.date):''):'')}
+  function ppBox(){var pp=ppNow();if(!pp)return null;
+    var box=el('div',{class:'wf-pp',id:'wf-pp',role:'status'},el('h3',null,'ตรวจก่อนเท · ระบบตรวจจากรายงานที่ลงนามแล้ว'));
+    if(!pp.zone){box.appendChild(el('div',{class:'wf-warn'},'เลือกโซน / ข้อย่อยของรายงานก่อน ระบบจึงตรวจได้ว่าแบบหล่อและเหล็กเสริมผ่านแล้วหรือยัง'));return box}
+    pp.r.forEach(function(q){box.appendChild(el('div',{class:'wf-pp-row '+(q.ok?'ok':'bad'),'data-pp':q.k},QCU.ic(q.ok?'check':'warn',18),el('span',null,ppText(q))))});
+    var miss=pp.r.filter(function(q){return !q.ok});
+    if(miss.length)box.appendChild(el('div',{class:'wf-warn',id:'wf-pp-warn'},miss.map(function(q){return q.l}).join(' และ ')+'ของ “'+pp.zone+'” ยังไม่ผ่าน · ควรตรวจให้ผ่านก่อนเท (บันทึกต่อได้ PDF จะระบุไว้)'));
+    else box.appendChild(el('div',{class:'wf-note'},'แบบหล่อและเหล็กเสริมของ “'+pp.zone+'” ผ่านแล้ว · ตรวจเมื่อ '+fmtD(pp.at)));
+    return box}
+  /* A2: compressive test results 7 / 28 days of this pour (concrete, stage ระหว่างเท). Due once the inspector signs;
+     the results are written later (a later event like a recheck: open after signing, kept in meta.cs, synced with the header).
+     28 days below the ordered strength → a failed item (critical when allowed) to decide on, e.g. core tests. */
+  function cubeBox(){
+    var c=WF.cubes(state,today());if(!c)return null;var m=state.meta;
+    var box=el('div',{class:'wf-cs act',id:'wf-cs'},el('h3',null,'ผลทดสอบกำลังอัดคอนกรีต 7 / 28 วัน'),
+      el('div',{class:'wf-note'},'วันเท '+fmtD(c.pour)+' · กำลังอัดที่สั่ง '+(c.fc!=null?c.fc+' กก./ตร.ซม.':'(ยังไม่กรอก)')+' · ตัวอย่างตามฟอร์ม '+(c.n!=null?c.n+' ก้อน':'(ยังไม่กรอก)')));
+    if(!c.open){box.appendChild(el('div',{class:'wf-note',id:'wf-cs-wait'},'เมื่อผู้ตรวจลงนาม ระบบจะเปิดรายการรอผล: 7 วัน (ครบ '+fmtD(c.ages[0].due)+') และ 28 วัน (ครบ '+fmtD(c.ages[1].due)+')'));return box}
+    var ro=!!viewing;
+    c.ages.forEach(function(a){
+      var st=a.done?(a.age===28?(a.res==='ok'?['ok','ผ่าน']:a.res==='bad'?['bad','ไม่ผ่าน · วิกฤต']:['','กรอกแล้ว']):[a.res==='bad'?'bad':a.res==='ok'?'ok':'',(a.pct!=null?a.pct+'% ของที่สั่ง':'กรอกแล้ว')]):(a.late?['bad','เลยกำหนด · รอผล']:['wait','รอผล']);
+      var row=el('div',{class:'wf-cs-age','data-age':a.age},el('div',{class:'wf-cs-h'},el('b',null,'ผลกด '+a.age+' วัน'),el('span',null,'ครบกำหนด '+fmtD(a.due)),el('span',{class:'wf-cs-st '+st[0]},st[1])));
+      if(ro){row.appendChild(el('div',{class:'wf-note'},a.v.length?'ค่าที่วัด '+a.v.join(', ')+' · เฉลี่ย '+a.avg.toFixed(1)+' กก./ตร.ซม.':'ยังไม่มีผล · ผู้ตรวจเจ้าของรายงานเป็นผู้บันทึก'));box.appendChild(row);return}
+      var vals=a.raw.slice();while(vals.length<c.per)vals.push('');
+      var grid=el('div',{class:'wf-cs-v'});
+      function put(){var cs=wfObj(state.meta,'cs'),r=Object.assign({},cs['d'+a.age]||{}),ins=grid.querySelectorAll('input');
+        r.v=[].map.call(ins,function(n){return n.value.trim()}).filter(function(v){return v!==''});r.at=today();r.by=(state.sign.inspector&&state.sign.inspector.name)||'';
+        if(!r.v.length){delete cs['d'+a.age];if(r.item)cs['d'+a.age]={item:r.item}}else cs['d'+a.age]=r;
+        cubeFail();save();renderWF();
+        var c2=WF.cubes(state,today()),g=c2&&c2.ages.filter(function(x){return x.age===a.age})[0];
+        if(g&&g.done)setStatus('ผลกด '+a.age+' วัน: เฉลี่ย '+g.avg.toFixed(1)+' กก./ตร.ซม.'+(g.pct!=null?' = '+g.pct+'% ของที่สั่ง':'')+(a.age===28?(g.res==='ok'?' · ผ่าน':g.res==='bad'?' · ต่ำกว่าค่าที่สั่ง: เปิดรายการไม่ผ่าน (วิกฤต) ให้วิศวกรพิจารณา':''):''))}
+      vals.forEach(function(v,j){var inp=el('input',{type:'text',inputmode:'decimal','aria-label':'ผลกด '+a.age+' วัน ก้อนที่ '+(j+1),placeholder:'ก้อน '+(j+1),'data-cs':a.age+':'+j,autocomplete:'off'});inp.value=v;inp.addEventListener('change',put);grid.appendChild(inp)});
+      grid.appendChild(el('span',{class:'wf-cs-u'},'กก./ตร.ซม.'));
+      var more=el('button',{type:'button',class:'btn sm','aria-label':'เพิ่มก้อนตัวอย่าง '+a.age+' วัน',onclick:function(){var inp=el('input',{type:'text',inputmode:'decimal','aria-label':'ผลกด '+a.age+' วัน ก้อนที่ '+(grid.querySelectorAll('input').length+1),autocomplete:'off'});inp.addEventListener('change',put);grid.insertBefore(inp,grid.querySelector('.wf-cs-u'));inp.focus()}},'+ ก้อน');
+      row.append(grid,more);
+      if(a.done)row.appendChild(el('div',{class:'wf-note'},'เฉลี่ย '+a.avg.toFixed(1)+' กก./ตร.ซม.'+(a.pct!=null?' · '+a.pct+'% ของกำลังอัดที่สั่ง':'')+(a.age===7?' · ผล 7 วันเป็นแนวโน้ม ระบบไม่ตัดสินแทน':'')));
+      if(a.age===7){var sel=el('select',{'aria-label':'ผลกด 7 วัน (ผู้ตรวจเลือก)','data-cs7':'1'},el('option',{value:''},'ผลตามผู้ตรวจ: ยังไม่ระบุ'),el('option',{value:'ok'},'ผ่านตามแนวโน้ม'),el('option',{value:'bad'},'ต่ำกว่าแนวโน้ม · เฝ้าดู 28 วัน'));
+        sel.value=a.res;sel.addEventListener('change',function(){var cs=wfObj(state.meta,'cs'),r=Object.assign({},cs.d7||{});r.res=sel.value;cs.d7=r;save();renderWF()});row.appendChild(sel)}
+      box.appendChild(row)});
+    if(!ro){var fi=el('input',{type:'file',accept:'image/*',hidden:true,multiple:true});fi.addEventListener('change',function(){var q=(wfOf(state).docs.filter(function(x){return x.k==='cube'})[0]);if(q)wfAttach(q,fi.files);fi.value=''});
+      box.append(fi,el('button',{type:'button',class:'btn',id:'wf-cs-att',onclick:function(){fi.click()}},'แนบใบผลทดสอบ'))}
+    return box}
+  /* 28 days below the ordered strength: one failed item in this report (once), for the engineer to decide on */
+  function cubeFail(){var c=WF.cubes(state,today());if(!c||!c.open)return;var a=c.ages[1],cs=wfObj(state.meta,'cs'),r=cs.d28||{};
+    if(a.res!=='bad'||r.item&&state.items.some(function(it){return it.id===r.item}))return;
+    var x=state.meta.wfx||{},z=String(state.meta.zone||'').trim(),crit=mayCritical();
+    var it=normItem({chk:'ผลกดคอนกรีต 28 วัน ต่ำกว่ากำลังอัดที่สั่ง (เฉลี่ย '+a.avg.toFixed(1)+' / '+c.fc+' กก./ตร.ซม. = '+a.pct+'%) · ให้วิศวกรพิจารณา เช่น เจาะทดสอบ',
+      res:'bad',sev:crit?'critical':'major',cat:'คอนกรีต',loc:[z,x.elem||''].filter(Boolean).join(' · '),note:'วันเท '+fmtD(c.pour)+(crit?'':' · แจ้ง PM เพื่อยกระดับเป็นวิกฤต')});
+    var d=new Date();d.setDate(d.getDate()+1);it.due=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    state.items.push(it);r.item=it.id;cs.d28=r;renderItems();qcAction('cube-fail',{id:it.id});
   }
   $('#m-wf').addEventListener('change',function(){wfChange($('#m-wf').value)});
   document.querySelectorAll('[data-path^="sign.supervisor."]').forEach(function(n){
@@ -3244,6 +3326,16 @@ body.form-safety .m-wf{display:none}
     if(f.docs.length){var have=f.docs.filter(function(q){var e=w[q.k];return e&&(e.ok||(e.ph||[]).length)}).map(function(q){return q.l+((w[q.k].ph||[]).length?' ('+w[q.k].ph.length+' รูป)':'')}),miss=wfMissing(d);
       if(have.length)box.appendChild(el('div',{class:'wft-doc'},'เอกสารแนบ: '+have.join(' · ')));
       if(miss.length)box.appendChild(el('div',{class:'wft-miss'},'เอกสารที่ยังไม่แนบ: '+miss.map(function(q){return q.l}).join(' · ')))}
+    /* 3: what the system found before the pour (kept at signing) */
+    var pp=d.meta.pp;if(f.id==='คอนกรีต'&&d.meta.stage==='pre'&&pp&&pp.r){var pm=pp.r.filter(function(q){return !q.ok});
+      box.appendChild(el('div',{class:pm.length||!pp.zone?'wft-miss':'wft-doc',id:'wft-pp'},'ตรวจก่อนเท (ระบบตรวจจากรายงานที่ลงนามแล้ว'+(pp.zone?' · '+pp.zone:'')+'): '+(pp.zone?pp.r.map(ppText).join(' · '):'ไม่ได้ระบุโซน ตรวจไม่ได้')+(pm.length?' · เทก่อนผ่าน':'')))}
+    /* A2: the compressive tests of this pour */
+    var c=WF.cubes(d,today());if(c&&c.open){var tb2=el('tbody');
+      tb2.appendChild(el('tr',null,el('td',{class:'k'},'อายุ'),el('td',{class:'k'},'ครบกำหนด'),el('td',{class:'k'},'ค่าที่วัด (กก./ตร.ซม.)'),el('td',{class:'k'},'ผล')));
+      c.ages.forEach(function(a){tb2.appendChild(el('tr',{'data-age':a.age},el('td',null,a.age+' วัน'),el('td',null,fmtDate(a.due)),el('td',null,a.done?a.v.join(', ')+' · เฉลี่ย '+a.avg.toFixed(1)+(a.pct!=null?' ('+a.pct+'%)':''):'-'),
+        el('td',null,!a.done?'รอผล':a.age===28?(a.res==='ok'?'ผ่าน':a.res==='bad'?'ไม่ผ่าน · ต่ำกว่าค่าที่สั่ง':'-'):(a.res==='ok'?'ผ่านตามแนวโน้ม':a.res==='bad'?'ต่ำกว่าแนวโน้ม':'แนวโน้ม'))))});
+      box.appendChild(el('div',{class:'wft-h'},'ผลทดสอบกำลังอัด (กำลังอัดที่สั่ง '+(c.fc!=null?c.fc:'-')+' กก./ตร.ซม. · วันเท '+fmtDate(c.pour)+')'));box.appendChild(el('table',{class:'wft',id:'wft-cs'},tb2));
+      if(c.pending.length)box.appendChild(el('div',{class:'wft-miss'},'รอผลกด '+c.pending.map(function(a){return a.age+' วัน'}).join(' และ ')+' · รายงานนี้ยังไม่ปิดครบ'))}
     return box;
   }
   function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();renderLink();renderWF();renderLock();metaFold();restoreScroll()}
@@ -3442,7 +3534,10 @@ body.form-safety .m-wf{display:none}
     pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})}
   };
 
-  window.__qcForm={currentId:function(){return state&&state.id},applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t){setTask(t)},setReq:function(r){setReq(r)},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
+  window.__qcForm={currentId:function(){return state&&state.id},applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
+    /* P1-7: a new report from a step of the sub-item page — that work form, at that stage, in that zone */
+    setForm:function(id,sk,zone){if(viewing||anySigned()||!WF)return false;var f=WF.get(id);if(!f)return false;if(!wfOf(state)||wfOf(state).id!==f.id)wfChange(f.id);
+      if(sk&&WF.stage(f,sk)&&(state.meta.stage!==sk||reportEmpty()))wfSetStage(sk);if(zone){var zs=$('#m-zone');if(zs)zs.value=zone;applyZone(zone)}return true},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
     openDoc:function(id,iid){
       var own=records.filter(function(x){return x.id===id})[0],p;
       if(own)p=(viewing?(viewing=null,lockForm(false),Promise.resolve()):Promise.resolve()).then(function(){return openRecord(id)});
