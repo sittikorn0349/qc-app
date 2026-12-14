@@ -3126,6 +3126,16 @@ body.form-safety .m-wf{display:none}
      Per project, on by default; the project manager can turn it off (kept on this device: no database change) */
   function a3Key(){return 'qc-a3:'+String((state.meta&&state.meta.project)||'').trim()}
   function a3On(){return lsGet(a3Key())!=='off'}
+  /* online: the setting lives in the project calendar (synced to everyone); this device keeps a copy for offline use */
+  function a3Proj(){var W=window.__qcWS,O=window.__qcOnline,A=window.__qcApp,nm=String((state.meta&&state.meta.project)||'').trim();
+    if(!W||!W.calendar||!O||!O.project||!O.project()||!A||!A.zones||!A.zones(nm))return null;return O.project()}
+  var a3Read='';
+  function a3Pull(){var p=a3Proj();if(!p||a3Read===p)return;a3Read=p;
+    window.__qcWS.calendar(p).then(function(c){var off=!!(c&&c.a3==='off');if(off===(lsGet(a3Key())==='off'))return;
+      if(off)lsSet(a3Key(),'off');else lsDel(a3Key());if(wfOf(state)){renderWF();renderSignPads()}}).catch(function(){})}
+  function a3Push(off){var p=a3Proj();if(!p)return;var W=window.__qcWS;
+    W.calendar(p).then(function(c){c=Object.assign({},c||{});if(off)c.a3='off';else delete c.a3;return W.setCalendar(c,p)})
+      .catch(function(e){setStatus('บันทึกการตั้งค่าให้ทีมไม่สำเร็จ: '+((e&&e.message)||''))})}
   function a3Need(){var f=wfOf(state);return !!(f&&WF.needsEngineer(f,state.meta.stage))}
   function a3Missing(){if(!a3Need()||!a3On())return [];var g=(state.sign&&state.sign.supervisor)||{},out=[];
     if(!/วิศวกร/.test(String(g.lt||'')))out.push('ประเภทใบอนุญาตวิศวกร');if(!String(g.lic||'').trim())out.push('เลขทะเบียน');return out}
@@ -3169,6 +3179,7 @@ body.form-safety .m-wf{display:none}
     return el('div',null,el('label',{class:'fl',for:id},q.l),q.u?el('div',{class:'wf-num'},inp,el('span',null,q.u)):inp);
   }
   function renderWF(){
+    if(wfOf(state)&&a3Need())a3Pull();
     var card=$('#wf-card'),body=$('#wf-body'),sel=$('#m-wf'),help=$('#m-wf-h'),f=wfOf(state),m=state.meta||{};
     if(sel){sel.textContent='';sel.appendChild(el('option',{value:''},QC_NAME+' (ทั่วไป)'));
       if(WF)WF.groups.forEach(function(g){var og=el('optgroup',{label:g[1]});WF.forms.forEach(function(x){if(x.g===g[0])og.appendChild(el('option',{value:x.id},x.title))});sel.appendChild(og)});
@@ -3206,7 +3217,7 @@ body.form-safety .m-wf{display:none}
       var a3=el('div',{class:'wf-a3',id:'wf-a3'},el('span',null,a3On()?'จุดหยุดตรวจงานโครงสร้าง: ผู้ควบคุมงานต้องมีประเภทใบอนุญาตวิศวกรและเลขทะเบียนก่อนลงนาม':'โครงการนี้ไม่บังคับเลขทะเบียนวิศวกรที่จุดหยุดตรวจ'));
       var A=window.__qcApp;if(!A||!A.buildOn||A.buildOn()){
         var t=el('input',{type:'checkbox',id:'wf-a3-on',checked:a3On()?true:null});
-        t.addEventListener('change',function(){if(t.checked)lsDel(a3Key());else lsSet(a3Key(),'off');renderWF();renderSignPads();setStatus(t.checked?'บังคับเลขทะเบียนวิศวกรที่จุดหยุดตรวจงานโครงสร้างในโครงการนี้':'ปิดข้อบังคับเลขทะเบียนวิศวกรในโครงการนี้แล้ว (เฉพาะเครื่องนี้)')});
+        t.addEventListener('change',function(){if(t.checked)lsDel(a3Key());else lsSet(a3Key(),'off');a3Push(!t.checked);renderWF();renderSignPads();setStatus(t.checked?'บังคับเลขทะเบียนวิศวกรที่จุดหยุดตรวจงานโครงสร้างในโครงการนี้':'ปิดข้อบังคับเลขทะเบียนวิศวกรในโครงการนี้แล้ว (เฉพาะเครื่องนี้)')});
         a3.appendChild(el('label',null,t,'ตั้งค่าโครงการ: บังคับเลขทะเบียนวิศวกร'))}
       body.appendChild(a3);
     }
