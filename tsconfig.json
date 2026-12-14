@@ -31,6 +31,9 @@
     "pwa-app-chat.js",
     "pwa-app-zones.js",
     "pwa-app-notify.js",
+    "pwa-app-field.js",
+    "pwa-swipe.js",
+    "pwa-quick.js",
     "pwa-app.js"
   ]
 }

@@ -37,7 +37,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   console.log('\n[side menu: ตามพื้นที่ / ตามหมวดงาน]');
   const seg = await S(() => [...document.querySelectorAll('.qa-navby button')].map(b => b.textContent + '=' + b.getAttribute('aria-pressed')));
   /* design doc 14 Dec r3: the menu itself is grouped by work group now; the checklist-category view is the second choice */
-  ok(seg.join('|') === 'ตามหมวดงาน (ปกติ)=true|ตามหมวดรายการตรวจ=false', 'toggle above the zone groups, by work group is the default (' + seg.join(', ') + ')');
+  ok(seg.join('|') === 'ตามหมวดงาน (ปกติ)=true|ตามหมวดรายการตรวจ=false|ตามชั้น=false',   /* A7 added the by-floor choice */ 'toggle above the zone groups, by work group is the default (' + seg.join(', ') + ')');
   ok(await S(() => [...document.querySelectorAll('#qa a.qa-ch[href^="#/c/"]')].some(a => /ชั้น 1/.test(a.textContent))), 'by area: today\'s zone list');
   const minH = await S(() => Math.min(...[...document.querySelectorAll('.qa-navby button')].map(b => b.getBoundingClientRect().height)));
   ok(minH >= 44, 'toggle buttons ≥ 44 px (' + minH + ')');

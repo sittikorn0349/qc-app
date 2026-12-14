@@ -3112,13 +3112,20 @@ body.form-safety .m-wf{display:none}
     var bk=$('#phsheet'),b=$('#phsheet-b');b.textContent='';$('#phsheet-t').textContent=f.title+' · ขั้นตอนไหน';
     f.st.forEach(function(s){b.appendChild(el('button',{type:'button',class:'btn','data-wfstage':s.k,style:'width:100%;justify-content:flex-start;margin-bottom:6px;min-height:44px',onclick:function(){bk.hidden=true;cb(s.k)}},s.l+' · '+WF.PT[s.pt]+' · '+wfList(f,s.k).length+' รายการ'))});
     bk.hidden=false;$('#phsheet-x').onclick=function(){bk.hidden=true};bk.onclick=function(e){if(e.target===bk)bk.hidden=true}}
-  /* reports of the same work form in this project, newest first (by inspection date, then last change) */
-  function wfSrc(sameZone){var f=wfOf(state);if(!f)return null;var best=null,bk='';
+  /* reports of the same work form in this project, newest first (by inspection date, then last change).
+     A6 + A7: when this report's sub-item has a floor, the report of the nearest floor below comes first
+     (the floor is the sub-item's own data — QCU.FLOOR via the app — not a guess from the name or the date) */
+  function wfFloor(zone){zone=String(zone||'').trim();if(!zone)return null;var A=window.__qcApp;
+    if(A&&A.floorOf){var v=A.floorOf(zone);if(v!==undefined)return v}
+    return window.QCU&&QCU.FLOOR?QCU.FLOOR.parse(zone):null}
+  function wfSrc(sameZone){var f=wfOf(state);if(!f)return null;var best=null,bk='',lower=null,lk='',lf=null;
+    var cf=sameZone?null:wfFloor(state.meta.zone),useF=cf!=null&&cf>0&&cf<99;
     records.forEach(function(r){var d=r.data,m=d&&d.meta||{};if(r.id===state.id||!d||d.deletedAt||!sameProject(d)||!m.wf||WF.get(m.wf)!==f)return;
       if(sameZone&&(!state.meta.zone||(m.zone||'')!==state.meta.zone))return;
       var x=m.wfx||{};if(!f.f.some(function(q){return q.carry&&String(x[q.k]==null?'':x[q.k]).trim()}))return;
-      var k=(m.date||'')+'|'+(d.updatedAt||'');if(k>bk){bk=k;best=d}});
-    return best}
+      var k=(m.date||'')+'|'+(d.updatedAt||'');if(k>bk){bk=k;best=d}
+      if(useF){var fl=wfFloor(m.zone);if(fl!=null&&fl>=0&&fl<cf&&(lf===null||fl>lf||(fl===lf&&k>lk))){lf=fl;lk=k;lower=d}}});
+    return lower||best}
   /* fill only empty fields marked carry (never dates/times, delivery note, volume, grid line, sample count); never overwrite */
   function wfFill(src){var f=wfOf(state),x=wfx(),sx=(src&&src.meta&&src.meta.wfx)||{},n=0;if(!f)return 0;
     f.f.forEach(function(q){if(!q.carry)return;var v=sx[q.k]==null?'':String(sx[q.k]).trim();if(!v||String(x[q.k]==null?'':x[q.k]).trim())return;x[q.k]=sx[q.k];n++});return n}
@@ -3442,7 +3449,57 @@ body.form-safety .m-wf{display:none}
     pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})}
   };
 
-  window.__qcForm={currentId:function(){return state&&state.id},applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t){setTask(t)},setReq:function(r){setReq(r)},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
+  /* ---------- changes from the app shell without opening the form (P2-12 quick capture, P2-13 swipe) ----------
+     The report open in the form is changed in place (state → save), so nothing typed there is lost; any other own
+     report is read, changed and written back as a whole (the same serializer as a normal save). One at a time. */
+  var bgQ=Promise.resolve(),bgCache={};
+  function bgRun(fn){var p=bgQ.then(fn,fn);bgQ=p.catch(function(){});return p}
+  function bgReady(){if(mode!=='store'||!col||!booted)throw new Error('ยังบันทึกรายงานในเครื่องไม่ได้ · เปิดรายงานแล้วทำในฟอร์มแทน')}
+  function bgRec(id){var r=records.filter(function(x){return x.id===id})[0],c=bgCache[id];
+    if(c&&(!r||(+c.data.rev||0)>(+r.data.rev||0)))return c;return r||null}
+  function bgWrite(s){
+    var keep=state,now=new Date().toISOString(),rec;
+    s.rev=(s.rev||0)+1;s.updatedAt=now;if(!s.createdAt)s.createdAt=now;
+    state=s;try{rec=ser(true)}finally{state=keep}
+    bgCache[s.id]={id:s.id,data:rec};
+    return col.doc(s.id).set(rec).then(function(){renderBar();return s});
+  }
+  function docSigned(d){var g=(d&&d.sign)||{};return SIGNK.some(function(k){return g[k]&&g[k].img})}
+  /* P2-12: one draft report per day per sub-item (meta.quick = the day), made when missing; the photo and the result
+     go in as a new check item. The checklist and signatures are done later in the form. */
+  function quickAdd(o){return bgRun(function(){
+    return drain().then(function(){bgReady();
+      var day=today(),pj=String(o.project||'').trim(),zone=String(o.zone||'').trim();
+      if(!zone)throw new Error('เลือกข้อย่อยก่อน');if(['ok','fix','bad'].indexOf(o.res)<0)throw new Error('เลือกผลก่อน');
+      var mine=function(d){var m=(d&&d.meta)||{};return !!d&&!d.deletedAt&&m.quick===day&&String(m.zone||'')===zone&&String(m.project||'').trim()===pj&&!docSigned(d)};
+      var cur=!viewing&&mine(state),s=null;
+      if(!cur){var ids={};records.forEach(function(r){ids[r.id]=1});Object.keys(bgCache).forEach(function(k){ids[k]=1});
+        Object.keys(ids).some(function(id){var r=bgRec(id);if(r&&mine(r.data)){s=norm(r.data,id);return true}return false})}
+      var made=false;
+      if(!cur&&!s){var base=hasContent(state)?state:((records[0]&&records[0].data)||state);s=freshState(carryOf(base));fillMe(s);made=true;
+        Object.assign(s.meta,{project:pj,zone:zone,date:day,work:'บันทึกด่วน · '+zone,quick:day});s.items=[]}
+      var it=blankItem();it.loc=zone+' · ';it.res=o.res;it.note=String(o.note||'').trim();if(o.zid)it.zid=o.zid;
+      return (o.file?shrink(o.file).then(function(sh){var p={};return putImage(p,sh).then(function(){it.before=[p]})}):Promise.resolve()).then(function(){
+        if(cur){state.items=state.items.filter(function(x){return !isBlankItem(x)}).concat([it]);save();renderAll();return drain().then(function(){return {id:state.id,item:it.id,made:false,docno:state.meta.docno||''}})}
+        s.items=s.items.filter(function(x){return !isBlankItem(x)}).concat([it]);
+        return bgWrite(s).then(function(){return {id:s.id,item:it.id,made:made,docno:s.meta.docno||''}});
+      });
+    });
+  })}
+  /* P2-13: change one check item of an own report (recheck passed, assignee and due date) */
+  function patchItem(docId,itemId,patch){return bgRun(function(){
+    return drain().then(function(){bgReady();
+      var KEYS=['rres','rdate','rnote','asg','due'],p={};Object.keys(patch||{}).forEach(function(k){if(KEYS.indexOf(k)>=0)p[k]=patch[k]});
+      var apply=function(s){var it=s.items.filter(function(x){return x.id===itemId})[0];if(!it)throw new Error('ไม่พบรายการนี้');
+        if(isCarried(it))throw new Error('จุดนี้ตามต่อในรายงานฉบับใหม่แล้ว ทำต่อในฉบับใหม่');
+        if(p.rres&&!canRecheck(it))throw new Error('คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ');
+        Object.assign(it,p);return it};
+      if(docId===state.id&&!viewing){apply(state);save();renderAll();return drain().then(function(){return true})}
+      var r=bgRec(docId);if(!r)throw new Error('ไม่พบรายงานนี้ในเครื่อง');
+      var s=norm(r.data,docId);apply(s);return bgWrite(s).then(function(){return true});
+    });
+  })}
+  window.__qcForm={currentId:function(){return state&&state.id},quickAdd:quickAdd,patchItem:patchItem,applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t){setTask(t)},setReq:function(r){setReq(r)},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
     openDoc:function(id,iid){
       var own=records.filter(function(x){return x.id===id})[0],p;
       if(own)p=(viewing?(viewing=null,lockForm(false),Promise.resolve()):Promise.resolve()).then(function(){return openRecord(id)});
@@ -4156,6 +4213,9 @@ body.form-safety .m-wf{display:none}
 <script src="./pwa-app-plan.js"></script>
 <script src="./pwa-app-admin.js"></script>
 <script src="./pwa-app-docs.js"></script>
+<script src="./pwa-swipe.js"></script>
+<script src="./pwa-quick.js"></script>
+<script src="./pwa-app-field.js"></script>
 <script src="./pwa-app.js"></script>
 <script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){
   var had=!!navigator.serviceWorker.controller,shown=false;

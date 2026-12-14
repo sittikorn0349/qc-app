@@ -78,14 +78,17 @@
       deleteRole:function(id){lsSJ(P+'roles',lsJ(P+'roles',BUILTIN).filter(function(x){return x.id!==id||x.builtin}));return Promise.resolve()},
       channels:function(p){var n=nameOfPid(p||api.project()),z=zonesOf(n,api.docs()),meta=lsJ(P+'chmeta:'+n,{});
         var out=[{id:'L:'+n+'::ann',project_id:p,name:'ประกาศ',category:'ทั่วไป',kind:'announce',position:-1}];
-        z.forEach(function(x,i){var m=meta[x]||{};out.push({id:'L:'+n+'::'+x,project_id:p,name:x,category:m.category||'โซนงาน',kind:'zone',hold:m.hold||null,standard_ref:m.ref||'',position:m.pos!=null?+m.pos:i})});
+        z.forEach(function(x,i){var m=meta[x]||{},r={id:'L:'+n+'::'+x,project_id:p,name:x,category:m.category||'โซนงาน',kind:'zone',hold:m.hold||null,standard_ref:m.ref||'',position:m.pos!=null?+m.pos:i};
+          if('lv' in m)r.level=m.lv;out.push(r)});   /* A7: the floor once set (null = whole building); not set → read from the name */
         return Promise.resolve(out)},
       saveChannel:function(r){var n=nameOfPid(api.project()),z=zonesOf(n,api.docs()),meta=lsJ(P+'chmeta:'+n,{});
         var old=r.id&&r.id.indexOf('L:'+n+'::')===0?r.id.slice(('L:'+n+'::').length):'';
         if(old&&old!=='ann'&&r.name&&old!==r.name){renameAlias(n,old,r.name);var k=z.indexOf(old);if(k>=0)z.splice(k,1,r.name);if(meta[old]){meta[r.name]=meta[old];delete meta[old]}}
         if(r.name&&z.indexOf(r.name)<0)z.push(r.name);
         localStorage.setItem('qc-zones:'+n,JSON.stringify(z));
-        meta[r.name]={category:r.category||'โซนงาน',hold:r.hold||null,ref:r.standard_ref||'',pos:r.position!=null?+r.position:(meta[r.name]||{}).pos};lsSJ(P+'chmeta:'+n,meta);
+        var om=meta[r.name]||{},nm={category:r.category||'โซนงาน',hold:r.hold||null,ref:r.standard_ref||'',pos:r.position!=null?+r.position:om.pos};
+        if(r.level!==undefined)nm.lv=r.level===null||r.level===''?null:+r.level;else if('lv' in om)nm.lv=om.lv;
+        meta[r.name]=nm;lsSJ(P+'chmeta:'+n,meta);
         return Promise.resolve([Object.assign({id:'L:'+n+'::'+r.name},r)])},
       access:function(){return Promise.resolve([])},setAccess:function(){return Promise.resolve()},
       unread:function(){return Promise.resolve([])},markRead:function(){return Promise.resolve()},
@@ -289,12 +292,13 @@
     var gen=M.channels.filter(function(c){return c.kind==='announce'});
     if((M.byChannel['__nozone']||[]).length)gen.push(chById('__nozone'));
     var zch=M.channels.filter(function(c){return c.kind==='zone'&&!c.archived_at&&rooms.indexOf(c)<0});
-    var mng=can('ch_manage'),navBy=zch.length&&lsJ('qa-nav-by','zone')==='cat'?'cat':'zone';
+    var mng=can('ch_manage'),nb0=lsJ('qa-nav-by','zone'),navBy=zch.length&&(nb0==='cat'||nb0==='floor')?nb0:'zone';
     if(gen.length){var gb=el('div',null,el('div',{class:'qa-sec'},el('span',null,'ทั่วไป')));gen.forEach(function(c){gb.appendChild(chRow(c))});pad.appendChild(gb)}
     if(zch.length){var seg=el('div',{class:'qa-navby',role:'group','aria-label':'แสดงรายการ'});
-      [['zone','ตามหมวดงาน (ปกติ)'],['cat','ตามหมวดรายการตรวจ']].forEach(function(o){var b=el('button',{type:'button','data-by':o[0],'aria-pressed':navBy===o[0]?'true':'false'},o[1]);
+      [['zone','ตามหมวดงาน (ปกติ)'],['cat','ตามหมวดรายการตรวจ'],['floor','ตามชั้น']].forEach(function(o){var b=el('button',{type:'button','data-by':o[0],'aria-pressed':navBy===o[0]?'true':'false'},o[1]);
         b.addEventListener('click',function(){lsSJ('qa-nav-by',o[0]);renderSide()});seg.appendChild(b)});pad.appendChild(seg)}
     if(navBy==='cat')pad.appendChild(MODX.catNav());
+    else if(navBy==='floor')pad.appendChild(MODX.floorNav(zch));   /* A7: every sub-item of a floor, across work groups */
     else if(M.legacy){   /* a server without zone channels: one list as before, no work groups (item 4) */
       var lb=el('div',null),ls_=el('div',{class:'qa-sec'},el('span',null,'โซนงาน · ส่งรายงาน'));
       if(mng){var lab=el('button',{type:'button',class:'qa-ib','aria-label':'เพิ่มชั้นหรือโซน','aria-expanded':addingCh?'true':'false'},ic('plus'));lab.addEventListener('click',function(){addingCh=addingCh?false:'โซนงาน';renderSide()});ls_.appendChild(lab)}
@@ -366,6 +370,7 @@
       ab.addEventListener('click',function(){addingCh=addingCh===g.name?false:g.name;if(addingCh){var s=lsJ('qa-grp:'+M.project,{});s[g.name]=true;lsSJ('qa-grp:'+M.project,s)}renderSide()});hd.appendChild(ab)}
     box.appendChild(hd);
     var body=el('div',{id:bid,hidden:open?null:true});
+    if(mng&&g.name===QCU.ZCAT.none&&g.zones.length){var sb=MODX.sortBanner(true);if(sb)body.appendChild(sb)}   /* A4 */
     if(addingCh===g.name)body.appendChild(addChannelForm(g.name));
     g.zones.forEach(function(c){body.appendChild(chRow(c))});
     box.appendChild(body);return box}
@@ -431,7 +436,7 @@
   var VIEWS={};
   /* what the screen is drawn from: background refreshes that change none of it do not redraw (stability) */
   var lastSig='';
-  function modelSig(){try{return JSON.stringify([location.hash,M.project,M.preview&&M.preview.name,M.perms,M.channels.map(function(c){return [c.id,c.name,c.hold,c.category,c.position]}),M.unread,
+  function modelSig(){try{return JSON.stringify([location.hash,M.project,M.preview&&M.preview.name,M.perms,M.channels.map(function(c){return [c.id,c.name,c.hold,c.category,c.position,c.level]}),M.unread,
     M.docs.map(function(d){return [d.id,d.data.updatedAt||'',d.data.status||'',(d.data.items||[]).length]}),
     M.items.map(function(x){return [x.doc.id,x.it.id,x.st.k,x.it.asg||'',x.it.due||'',x.it.rres||'',x.ch]}),
     (window.__qcOnline&&window.__qcOnline.requests?(window.__qcOnline.requests()||[]).map(function(r){return r.id+r.status}):0),window.__qcOnline&&window.__qcOnline.rt?window.__qcOnline.rt():''])}catch(e){return String(Math.random())}}
@@ -458,12 +463,19 @@
     if(M.preview){var pb=el('div',{class:'qa-note warn',style:'margin:8px;display:flex;gap:8px;align-items:center'},el('span',{style:'flex:1'},'กำลังดูแอปในฐานะยศ “'+M.preview.name+'”'+(ONLINE?'':' · โหมดออฟไลน์: ทุกรายงานเป็นของคุณ ปุ่มของเจ้าของรายงานจึงยังเห็น')));
       var px=el('button',{type:'button',class:'qa-btn sm'},'กลับเป็นตัวเอง');px.addEventListener('click',function(){var hadFirm=M.preview&&M.preview.firm;M.preview=null;if(hadFirm)rebuild();render()});pb.appendChild(px);mainEl.appendChild(pb)}
     try{v.apply(null,route.args)}catch(e){mainEl.appendChild(el('p',{class:'qa-empty'},'แสดงหน้านี้ไม่สำเร็จ: '+(e&&e.message)));try{console.error(e)}catch(x){}}
+    mountQuick();
     if(sameView){mainEl.scrollTop=keep;putScroll(scrolls)}
     sticky={name:route.name,args:route.args.join('/')};
     startCard();
     try{tplPending()}catch(e){}
     if(route.name==='home'||route.name==='overview')offlineCard();
   }
+  /* P2-12: the floating camera of a sub-item (pwa-quick.js): photo → result + note → that day's draft report of the sub-item */
+  function mountQuick(){
+    if(!window.QCQuick||route.name!=='c'||!can('ins_create'))return;
+    var c=chById(route.args[0]),p=M.projects.filter(function(x){return x.id===M.project})[0];if(!c||c.kind!=='zone'||c.virtual||!p)return;
+    window.QCQuick.mount(mainEl,{zone:c.name,zid:ONLINE&&!M.legacy?c.id:'',project:p.name,
+      open:function(id,iid){openDoc(id,iid)},flash:flash})}
   /* item 6: reports made in offline mode on this device → offer to copy them into this project (once per report) */
   var offShown='';
   function offlineCard(){
@@ -771,6 +783,7 @@
     pad.appendChild(kp);
     var held=M.channels.filter(function(c){return c.hold==='H'&&itemsIn(c.id).some(function(x){return x.st.open})});
     held.forEach(function(c){pad.appendChild(el('a',{class:'qa-note bad',href:'#/c/'+encodeURIComponent(c.id),style:'text-decoration:none;color:inherit;display:flex;gap:10px'},ic('lock',22),el('span',null,el('b',null,'จุดหยุดตรวจยังไม่ผ่าน: #'+c.name),el('br'),txt('ยังมี '+itemsIn(c.id).filter(function(x){return x.st.open}).length+' รายการต้องแก้ · งานในแผนที่ผูกไว้ยังเริ่มไม่ได้'))))});
+    var a4=MODX.sortBanner(false);if(a4)pad.appendChild(a4);   /* A4: an old project not yet sorted into work groups */
     progressCard(pad);
     pad.appendChild(el('a',{class:'qa-row qa-card',href:'#/matrix',style:'text-decoration:none;color:inherit'},ic('zone',20),el('span',{style:'flex:1'},el('b',null,'ตารางสถานะ QC'),el('span',{style:'display:block;font-size:13px;color:var(--qa-mu)'},'ชั้น/โซน × หมวดงาน · จุดค้าง · รอตรวจ · ผ่าน')),ic('chev',18)));
     /* design doc 14 Dec item 2: open items by work group › sub-item (a server without zone channels: one list as before) */
@@ -798,14 +811,14 @@
 
   /* Plan module: table + Gantt like Microsoft Project, task details, plan ↔ zone ↔ report automation, S-curve: in pwa-app-plan.js */
   /* context handed to the feature modules (pwa-app-*.js): helpers by reference, shared state through getters */
-  var MODS=['QAchat','QAzones','QAnotify','QAplan','QAadmin','QAdocs'];
-  var A={el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,renderSide:function(){renderSide()}};
+  var MODS=['QAchat','QAzones','QAnotify','QAplan','QAadmin','QAdocs','QAfield'];
+  var A={chRow:chRow,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,renderSide:function(){renderSide()}};
   Object.defineProperties(A,{W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},asideEl:{get:function(){return asideEl}},ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}},root:{get:function(){return root}},sticky:{get:function(){return sticky}},liveFeed:{get:function(){return liveFeed},set:function(v){liveFeed=v}}});
   if(MODS.some(function(m){return !window[m]})){try{console.error('app modules missing: '+MODS.filter(function(m){return !window[m]}).join(', '))}catch(e){}return}
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
      forwarders, so the order the modules start in does not matter. */
   var MODX={};function fw(n){return function(){return MODX[n].apply(this,arguments)}}
-  ["actualPct", "actualPctAt", "catModel", "catNav", "catPlanLoad", "zoneBusy", "addPeople", "ancestorsOf", "answerRow", "assignSheet", "assignSheet_", "avatar", "baseTs", "blockOf", "calConf", "calOf", "calendarSheet", "canPost", "chatRoom", "chatRooms", "composer", "cpm", "dAdd", "dDiff", "dIso", "dObj", "detOf", "drawPlan", "emptyArt", "evRow", "fixSheet", "heldBy", "isUnread", "leafTs", "linkedReports", "loadDoc", "markSeen", "maxD", "monday", "msgView", "myHelpRole", "photoImg", "photoPicker", "photoRow", "planAuto", "planAutoSoon", "planData", "planMode", "planSummary", "planTasksMine", "planWeek", "plannedPct", "platform", "postCard", "progressCard", "qpSave", "qpState", "recheckSheet", "refName", "refPct", "renumber", "repCard", "repStats", "reqHolds", "ring", "rolePicker", "rowOf", "saveRows", "sched", "scurve", "seenMap", "shareSheet", "sheet", "shortD", "shrink", "sidOf", "sigOf", "sortTs", "stColor", "stKey", "taskCard", "taskInfo", "taskSheet", "tplModel", "tplPending", "tplRows", "weightOf", "zoneBoard", "zonePanel", "zoneStats"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
+  ["floorStore", "floorNav", "sortBanner", "sortSheet", "swipeCard", "actualPct", "actualPctAt", "catModel", "catNav", "catPlanLoad", "zoneBusy", "addPeople", "ancestorsOf", "answerRow", "assignSheet", "assignSheet_", "avatar", "baseTs", "blockOf", "calConf", "calOf", "calendarSheet", "canPost", "chatRoom", "chatRooms", "composer", "cpm", "dAdd", "dDiff", "dIso", "dObj", "detOf", "drawPlan", "emptyArt", "evRow", "fixSheet", "heldBy", "isUnread", "leafTs", "linkedReports", "loadDoc", "markSeen", "maxD", "monday", "msgView", "myHelpRole", "photoImg", "photoPicker", "photoRow", "planAuto", "planAutoSoon", "planData", "planMode", "planSummary", "planTasksMine", "planWeek", "plannedPct", "platform", "postCard", "progressCard", "qpSave", "qpState", "recheckSheet", "refName", "refPct", "renumber", "repCard", "repStats", "reqHolds", "ring", "rolePicker", "rowOf", "saveRows", "sched", "scurve", "seenMap", "shareSheet", "sheet", "shortD", "shrink", "sidOf", "sigOf", "sortTs", "stColor", "stKey", "taskCard", "taskInfo", "taskSheet", "tplModel", "tplPending", "tplRows", "weightOf", "zoneBoard", "zonePanel", "zoneStats"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
   MODS.forEach(function(m){var x=window[m](A);Object.keys(x).forEach(function(k){MODX[k]=x[k]})});
   var avatar=MODX.avatar,chatRooms=MODX.chatRooms,composer=MODX.composer,photoImg=MODX.photoImg,planAuto=MODX.planAuto,planAutoSoon=MODX.planAutoSoon,planData=MODX.planData,progressCard=MODX.progressCard,sheet=MODX.sheet,taskInfo=MODX.taskInfo,tplPending=MODX.tplPending;
   /* ---------- welcome / first run (M33) ---------- */
@@ -929,6 +942,8 @@
     window.addEventListener('resize',function(){var w=window.innerWidth>=900;if(w!==rWide){rWide=w;refresh()}});rWide=window.innerWidth>=900;
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
       sig:function(){rebuild();return modelSig()},
+      /* A7: the floor of a sub-item by name (undefined = no such sub-item in the open project) */
+      floorOf:function(n){n=String(n||'').trim();var c=M.channels.filter(function(z){return z.kind==='zone'&&!z.archived_at&&z.name===n})[0];return c?QCU.FLOOR.of(c):undefined},
       planAuto:function(){return planAuto()},
       previewAs:function(name,perms,firm){M.preview=perms?{name:name,perms:perms,firm:firm||null}:null;rebuild();render()},can:function(p){return can(p)},buildOn:function(){return buildOn()},render:render,go:go,reload:reloadAll,model:function(){return M},ws:function(){return W},open:openDoc,palette:palette,preview:function(p){M.preview=p||null;render()},reportForRequest:reportForRequest,ini:ini,
       /* finding 34: the report form's zone lists come from the project's zone channels (the same list as the sidebar),

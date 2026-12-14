@@ -33,7 +33,10 @@ window.QAnotify=function(A){
       if(!t.req.length)pad.appendChild(el('p',{class:'qa-empty'},'ไม่มีใบขอตรวจที่ค้าง'));return;
     }
     var list=/** @type {any[]} */((TABS.filter(function(x){return x[0]===tab})[0]||[])[2]||[]);
-    list.forEach(function(x){pad.appendChild(taskCard(x))});
+    /* P2-13: one hand — swipe left = assign, right = passed (undo for 5 s); the same as buttons for mouse / keyboard */
+    var sw=list.map(function(x){return A.swipeCard(x,taskCard(x))});
+    if(sw.some(function(n){return n.classList&&n.classList.contains('qs-item')}))pad.appendChild(el('p',{class:'qs-hint'},'ปัดซ้าย = มอบหมาย · ปัดขวา = ผ่าน (เลิกทำได้ 5 วินาที)'));
+    sw.forEach(function(n){pad.appendChild(n)});
     if(!list.length){var em={fix:'ไม่มีงานแก้ที่มอบให้คุณ',re:'ไม่มีรายการรอตรวจซ้ำ',mine:'ยังไม่ได้มอบงานแก้ให้ใคร',late:'ไม่มีงานเลยกำหนด',none:'ทุกรายการที่ต้องแก้มีผู้รับผิดชอบแล้ว'}[tab]||'';pad.appendChild(el('div',{class:'qa-happy',role:'status'},el('span',{class:'ic'+(/^ไม่มี/.test(em)?' ok':''),'aria-hidden':'true'},QCU.ic(/^ไม่มี/.test(em)?'check':'list',28)),el('b',null,em),/^ไม่มี/.test(em)?el('span',null,'เรียบร้อยดี · ไม่มีอะไรค้างในหมวดนี้'):null))}
   };
 

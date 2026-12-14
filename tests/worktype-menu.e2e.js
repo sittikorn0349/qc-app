@@ -244,7 +244,7 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   await S(() => { location.hash = '#/'; window.__qcHome.go('home'); }); await page.waitForTimeout(1000);
 
   console.log('\n[the checklist-category view stays reachable]');
-  ok(await S(() => [...document.querySelectorAll('.qa-navby button')].map(b => b.textContent + '=' + b.getAttribute('aria-pressed')).join('|') === 'ตามหมวดงาน (ปกติ)=true|ตามหมวดรายการตรวจ=false'), 'toggle: ตามหมวดงาน (ปกติ) / ตามหมวดรายการตรวจ');
+  ok(await S(() => [...document.querySelectorAll('.qa-navby button')].map(b => b.textContent + '=' + b.getAttribute('aria-pressed')).join('|') === 'ตามหมวดงาน (ปกติ)=true|ตามหมวดรายการตรวจ=false|ตามชั้น=false'), 'toggle: ตามหมวดงาน (ปกติ) / ตามหมวดรายการตรวจ / ตามชั้น (A7)');
   await page.click('.qa-navby button[data-by="cat"]'); await page.waitForTimeout(800);
   ok(await S(() => !!document.querySelector('#qa a.qa-ch[data-cat="งานก่ออิฐ / ฉาบ"]') && !document.querySelector('.qa-grp')), 'by checklist category: the old category is listed (under งานสถาปัตย์)');
   await page.click('.qa-navby button[data-by="zone"]'); await page.waitForTimeout(600);

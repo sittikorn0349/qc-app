@@ -317,5 +317,40 @@
       Object.keys(by).sort(cmp).forEach(function(g){out.push({name:g,zones:by[g].slice().sort(function(a,b){return (+a.position||0)-(+b.position||0)})})});return out}
     return {main:MAIN,none:NONE,norm:norm,cmp:cmp,groups:groups,stored:function(g){return g===NONE?'โซนงาน':g}};
   })();
-  window.QCU={errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  /* A7 (add-ons doc 14 Dec): the floor of a sub-item as data of its own, not only part of its name.
+     level: integer · null = whole building (ทั้งอาคาร) · 0 = foundation · 1..98 = floor N · 99 = roof · -1.. = basement.
+     Stored on the channel (channels.level, migration 029; offline: the project's channel meta). Read from the name only
+     while nothing is stored (one pattern: "ชั้น <n>", ฐานราก, หลังคา / โครงหลังคา / มุงหลังคา). */
+  var FLOOR=(function(){
+    var ROOF=99;
+    /* name → level; null = whole building (nothing to read) */
+    function parse(name){var s=String(name||''),m=/ชั้น\s*(\d{1,2})(?!\d)/.exec(s);if(m)return Math.min(98,+m[1]);
+      var b=/(?:ใต้ดิน)\s*(\d{1,2})(?!\d)|(?:^|\s)B(\d{1,2})(?!\d)/.exec(s);if(b)return -Math.max(1,+(b[1]||b[2]));
+      if(/ฐานราก|เสาเข็ม|ตอม่อ|คานคอดิน/.test(s))return 0;
+      if(/หลังคา|ดาดฟ้า/.test(s))return ROOF;
+      return null}
+    /* true when the name says which floor it is (the settings page warns when it does not) */
+    function readable(name){return parse(name)!==null}
+    function label(l){if(l===null||l===undefined||l==='')return 'ทั้งอาคาร';l=+l;if(l===0)return 'ฐานราก';if(l===ROOF)return 'หลังคา';if(l<0)return 'ชั้นใต้ดิน '+(-l);return 'ชั้น '+l}
+    /* a channel's level: the stored value when there is one (null stored = whole building), else read from the name */
+    function of(ch){if(!ch)return null;if(ch.level!==undefined&&ch.level!=='')return ch.level===null?null:+ch.level;return parse(ch.name)}
+    /* lower floors first; whole building last */
+    function cmp(a,b){var x=a===null||a===undefined?1e3:+a,y=b===null||b===undefined?1e3:+b;return x-y}
+    /* the choices of the settings page: whole building, basements, foundation, floors, roof */
+    function choices(max){var o=[['','ทั้งอาคาร (ไม่ระบุชั้น)']];for(var i=3;i>=1;i--)o.push([String(-i),label(-i)]);o.push(['0',label(0)]);
+      for(var j=1;j<=Math.max(10,Math.min(98,max||0));j++)o.push([String(j),label(j)]);o.push([String(ROOF),label(ROOF)]);return o}
+    return {ROOF:ROOF,parse:parse,readable:readable,label:label,of:of,cmp:cmp,choices:choices};
+  })();
+  /* a snackbar at the bottom: a message and one action (e.g. "เลิกทำ"), gone after ms. One at a time: a new one closes
+     the earlier one (its onClose runs). Returns {close}. Used by quick capture (pwa-quick.js) and swipe (P2-13). */
+  var snackCur=null;
+  function snack(msg,o){o=o||{};if(snackCur)snackCur.close();
+    var qa=document.getElementById('qa'),host=qa&&!qa.hidden?qa:document.body,box=document.createElement('div'),t=0,done=false;
+    box.className='qc-snack';box.setAttribute('role','status');box.setAttribute('aria-live','polite');
+    var tx=document.createElement('span');tx.textContent=msg;box.appendChild(tx);
+    function close(){if(done)return;done=true;clearTimeout(t);box.remove();if(snackCur===api)snackCur=null;if(o.onClose)try{o.onClose()}catch(e){}}
+    if(o.action){var b=document.createElement('button');b.type='button';b.textContent=o.action;b.addEventListener('click',function(){close();if(o.onAction)o.onAction()});box.appendChild(b)}
+    host.appendChild(box);t=setTimeout(close,o.ms||5000);
+    var api={close:close,el:box};snackCur=api;return api}
+  window.QCU={snack:snack,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 })();
