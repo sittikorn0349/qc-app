@@ -413,7 +413,7 @@ const ONLINE = MODE !== 'offline';
     console.log('\n[online: message sync, announce permission, unread, assigned fix]');
     ok(await until(() => window.__fake.S.w && window.__fake.S.w.msgs.some(m => m.body === 'ต่อทาบเหล็กไม่พอ 40d' && m.item_id), null, 12000), 'thread message reached the server with its item id');
     console.log('\n[chat: its own room, zones are for reports]');
-    ok(!(await S(() => { location.hash = '#/c/' + encodeURIComponent('ch_ชั้น 1'); return new Promise(r => setTimeout(() => r(!!document.querySelector('#qa-main .qa-send')), 600)); })), 'a zone has no chat box (reports only)');
+    ok(!(await S(() => { location.hash = '#/c/' + encodeURIComponent('ch_ชั้น 1'); return new Promise(r => setTimeout(() => r(!!document.querySelector('#qa-main .qa-send') && !document.querySelector('#qa-main .zb-chat .qa-send')), 600)); })), 'a zone has no room-style chat box; its own chat sits at the end of the sub-item page (P1-7)');
     await hash('#/chat'); await page.waitForTimeout(600);
     ok(await S(() => decodeURIComponent(location.hash) === '#/c/ch_room'), 'chat tab opens the project room');
     await page.fill('#qa-main textarea', 'นัดเทพื้นชั้น 2 พรุ่งนี้ 8 โมง'); await page.click('#qa-main .qa-send'); await page.waitForTimeout(600);

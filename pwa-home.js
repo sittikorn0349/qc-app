@@ -58,6 +58,8 @@
     '.qh-tile[aria-disabled=true]{opacity:.45}.qh-tile:active{transform:scale(.97)}',
     '.qh-in h1:focus{outline:none}',
     'body.qc-home-on{overflow:hidden}',
+    '.qh-grp{display:flex;flex-direction:column;gap:2px;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent)}',
+    '.qh-grp[data-grp=record]{border-left-color:var(--muted)}.qh-grp b{font-size:16px}.qh-grp span{font-size:13px;color:var(--muted);line-height:1.4}',
     '#qc-home .qh-slot{display:flex;flex-direction:column;gap:12px}#qc-home .qh-slot:empty{display:none}',
     /* form page bar */
     '#qc-formbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}',
@@ -297,6 +299,9 @@
       lib.addEventListener('click',function(){closeSheet();F.library()});nodes.push(lib);
     }
     var WFS=window.QCWF;
+    /* P1-8: one "+ สร้าง", two plain groups — inspections someone has to fix, and records kept as evidence */
+    function bigGroup(k,t,sub){return el('div',{class:'qh-grp','data-grp':k,role:'heading','aria-level':'3'},el('b',null,t),el('span',null,sub))}
+    if(!opts.formsFirst)nodes.push(bigGroup('inspect','ตรวจงาน · มีคนตามแก้','ข้อที่ไม่ผ่านมอบหมายผู้แก้ ตามแก้ ตรวจซ้ำ ลงนาม และปลดจุดหยุดตรวจในแผนงาน'));
     if(!opts.formsFirst&&WFS){
       /* design r3 10.4: work-specific forms first, by work group (each is the main form: assign, fix, recheck, sign) */
       nodes.push(el('div',{class:'qh-lbl qh-wfh',style:'margin:4px 0 -4px;font-weight:700;font-size:14px'},'ตรวจงานตามหมวด'));
@@ -310,6 +315,7 @@
     /* the record-only forms that a work form now covers move to the end (old documents still open from the library) */
     var OLD=WFS?{waterproof:1,pressure:1,elec:1,handover:1}:{};
     if(F){
+      nodes.push(bigGroup('record','บันทึก · เก็บเป็นหลักฐาน','บันทึกและพิมพ์ PDF · ไม่มีการมอบหมายหรือตรวจซ้ำ (แบบฟอร์มที่สร้างเองอยู่ในกลุ่มนี้)'));
       nodes.push(grp('แบบฟอร์มสำเร็จรูป'));
       nodes.push(el('div',{class:'qh-record-only',role:'note'},'บันทึกอย่างเดียว · ไม่ส่งมอบหมายงาน ไม่มีตรวจซ้ำ (ถ้าต้องตามแก้ ใช้ “ตรวจงานก่อสร้าง” หรือส่งข้อที่ไม่ผ่านไปที่นั่น)'));
       nodes.push(el('div',{class:'qh-kv',style:'font-size:13px'},'ใช้บันทึกและพิมพ์ PDF · ข้อที่ไม่ผ่านส่งต่อไป “ตรวจงาน” เพื่อมอบหมายผู้แก้และตรวจซ้ำได้'));
@@ -330,7 +336,7 @@
         nodes.push(el('div',{class:'qh-kv',style:'font-size:13px'},'มีแบบฟอร์มตรวจตามหมวดแทนแล้ว (ด้านบน) · ใช้ต่อได้ถ้าต้องการบันทึกแบบเดิม'));
         olds.forEach(function(f){var b=big(formIcon(f),f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);b.setAttribute('data-old','1');nodes.push(b)})}
     }
-    openSheet(opts.formsFirst?'รายงานแบบอื่น · เลือกแบบฟอร์ม':'สร้างรายงาน · เลือกแบบฟอร์ม',nodes);
+    openSheet(opts.formsFirst?'รายงานแบบอื่น · เลือกแบบฟอร์ม':'สร้าง · เลือกแบบฟอร์ม',nodes);
     var first=sheet&&sheet.querySelector('.qh-big');if(first)first.focus();
   }
 
@@ -502,7 +508,7 @@
     if(!$('.wrap')||!$('#status')){setTimeout(boot,50);return}
     build();
     /* item 25: start a report with the form used last, skipping the picker (one tap) */
-    window.__qcHome={lastForm:function(){var id=ls(FORM_K)||'',w=id.indexOf('wf:')===0&&window.QCWF?window.QCWF.get(id.slice(3)):null;if(w)return {id:id,name:w.title};return FORMS.filter(function(f){return f.id===id})[0]||null},quick:function(){if(!ls(FORM_K))return false;run('newRecord');return true},go:function(v){v==='form'?goForm():goHome()},view:function(){return view},picker:openPicker,settings:openSettings,backup:openBackup,importZip:openFile,dash:openDash,send:function(){click('#btn-send')}};
+    window.__qcHome={lastForm:function(){var id=ls(FORM_K)||'',w=id.indexOf('wf:')===0&&window.QCWF?window.QCWF.get(id.slice(3)):null;if(w)return {id:id,name:w.title};return FORMS.filter(function(f){return f.id===id})[0]||null},quick:function(){if(!ls(FORM_K))return false;run('newRecord');return true},start:function(id){if(!id)return false;lsSet(FORM_K,id);run('newRecord');return true},go:function(v){v==='form'?goForm():goHome()},view:function(){return view},picker:openPicker,settings:openSettings,backup:openBackup,importZip:openFile,dash:openDash,send:function(){click('#btn-send')}};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

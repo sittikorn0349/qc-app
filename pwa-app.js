@@ -215,6 +215,9 @@
       if(x.it.asg===me&&x.st.k!=='re')o.fix.push(x);
       if(x.it.sev==='critical')o.crit.push(x);   /* P3-14: “วิกฤต” on the Today page and #/tasks/crit (every open critical item) */
     });
+    /* A2: compressive tests due on my concrete reports (pour + 7 / + 28 days), soonest first */
+    o.cube=[];if(window.QCWF&&window.QCWF.cubes)M.docs.forEach(function(d){if(!isMine(d)||d.data.deletedAt)return;var c=window.QCWF.cubes(d.data,TODAY);if(c&&c.open&&c.next)o.cube.push({doc:d,c:c})});
+    o.cube.sort(function(a,b){return a.c.next.due<b.c.next.due?-1:1});
     if(ONLINE&&window.__qcOnline&&window.__qcOnline.requests)o.req=(window.__qcOnline.requests()||[]).filter(function(r){return ['done','passed','failed','cancelled'].indexOf(r.status)<0&&(r.inspector_id===me||r.requested_by===me)});
     return o;
   }
@@ -426,7 +429,7 @@
     var t=tasks(),cur=route.name;
     function item(h,key,label,icon,n){var on=cur===key||(key==='home'&&(cur==='c'||cur==='t'));
       var a=el('a',{href:h,'aria-current':on?'page':null},el('span',{style:'position:relative;display:flex'},ic(icon,26),n?el('span',{class:'qa-badge'},String(n)):null),label);return a}
-    var fab=el('button',{type:'button',class:'qa-fab','aria-label':'สร้างรายงาน'},ic('plus',26),el('span',null,'รายงาน'));
+    var fab=el('button',{type:'button',class:'qa-fab','aria-label':'สร้าง: ตรวจงาน หรือ บันทึก'},ic('plus',26),el('span',null,'สร้าง'));   /* P1-8: the one entry for every form */
     fab.addEventListener('click',function(){newReport(route.name==='c'?route.args[0]:null)});
     var chatN=chatOn()?chatRooms().reduce(function(n,c){return n+unreadOf(c.id)},0):0;
     var onChat=cur==='chat'||(cur==='c'&&(function(){var c=chById(route.args[0]);return c&&c.kind!=='zone'})());
@@ -510,7 +513,7 @@
     var old=document.getElementById('qa-start');if(old)old.remove();
     if(stGet('hide')||!M.project||route.name==='welcome'||route.name==='newproject'||M.preview)return;
     var steps=[];
-    if(can('ins_create'))steps.push(['report','ส่งรายงานตรวจฉบับแรก','แตะ “+ รายงาน” หรือเปิดโซนแล้วกด “ส่งรายงานในโซนนี้”',function(){newReport(null)}]);
+    if(can('ins_create'))steps.push(['report','ส่งรายงานตรวจฉบับแรก','แตะ “+ สร้าง” หรือเปิดโซนแล้วกด “ส่งรายงานในโซนนี้”',function(){newReport(null)}]);
     else steps.push(['tasks','ดูงานที่มอบให้คุณ','รายการที่ต้องแก้และนัดตรวจอยู่ใน “งานของฉัน”',function(){go('#/tasks')}]);
     if(ONLINE)steps.push(['thread','คุยกับทีมในจุดตรวจ','เปิดรายการในรายงาน แล้วพิมพ์คุยกับทีมที่จุดนั้น',function(){var it=M.items.filter(function(x){return x.st.open})[0]||M.items[0];if(it)go('#/t/'+encodeURIComponent(it.doc.id)+'/'+encodeURIComponent(it.it.id));else flash('ยังไม่มีรายการตรวจ · ส่งรายงานก่อน')}]);
     steps.push(['install','ติดตั้งเป็นแอปบนเครื่องนี้','เปิดเร็วจากไอคอน ใช้ได้ทั้งมือถือและคอมพิวเตอร์',function(){go('#/install')}]);
@@ -541,7 +544,7 @@
   function scroller(){var s=el('div',{class:'qa-scroll'});return s}
 
   /* ---------- engine hand-off: open / create reports ---------- */
-  var pendingZone=null,pendingTask=null,pendingReq=null,pendingNew=false,lastFormId=null,backTo='#/';
+  var pendingZone=null,pendingTask=null,pendingReq=null,pendingStep=null,pendingNew=false,lastFormId=null,backTo='#/';
   function openDoc(docId,itemId,opts){
     var A=window.__qcActions;if(!A)return;
     backTo=location.hash||'#/';
@@ -556,20 +559,27 @@
     });
   }
   /* a report for a plan task: zone, work name and category come from the task (report header shows the link) */
-  function newReportFor(t){var c=t.channel_id&&chById(t.channel_id);pendingTask=taskInfo(t);newReport(c?c.id:null);pendingTask=taskInfo(t)}
-  /* item 7: "เริ่มตรวจ" on an inspection request → a new report linked to it (and to its plan task / zone when known) */
+  /* step (optional, P1-7): {wf, stage} — the work form opens straight away at that stage (no form picker) */
+  function newReportFor(t,step){var c=t.channel_id&&chById(t.channel_id),ti=taskInfo(t),f=window.QCWF&&(step&&step.wf?window.QCWF.get(step.wf):window.QCWF.get(ti.cat,ti.name));
+    pendingTask=ti;newReport(c?c.id:null,false,f?{wf:f.id,stage:step&&step.stage||''}:null);pendingTask=ti;pendingStep=f?{wf:f.id,stage:step&&step.stage||''}:null}
+  /* item 7 / A1: "เริ่มตรวจ" on an inspection request → a new report linked to it (and to its plan task / zone when known);
+     a request whose work category has a work form opens that form at the request's stage, without the picker */
   function reportForRequest(r){
-    var go=function(t){pendingReq=r;if(t)newReportFor(t);else{var z=chByZoneName(r.loc);newReport(z?z.id:null)}pendingReq=r};
+    var f=window.QCWF&&window.QCWF.get(r.cat,r.title);
+    var go=function(t){var tf=!f&&t&&window.QCWF?window.QCWF.get(taskInfo(t).cat,taskInfo(t).name):null,wf=f||tf,step=wf?{wf:wf.id,stage:window.QCWF.stageFor(wf,r.title||'')||''}:null;
+      pendingReq=r;if(t)newReportFor(t,step);else{var z=chByZoneName(r.loc);newReport(z?z.id:null,false,step)}pendingReq=r};
     if(r.task_id&&planOn())planData().then(function(D){go(D.ts.filter(function(t){return t.id===r.task_id})[0]||null)},function(){go(null)});
     else go(null);
   }
   function chByZoneName(loc){loc=(loc||'').trim();if(!loc)return null;
     return (M.channels||[]).filter(function(c){return c.kind==='zone'&&!c.virtual&&(loc===c.name||loc.indexOf(c.name+' ')===0||loc.indexOf(c.name+'·')===0)})[0]||null}
-  function newReport(chId,quick){
+  function newReport(chId,quick,step){
     stSet('report');
     var c=chId&&chById(chId);pendingZone=c&&c.kind==='zone'&&!c.virtual?c.name:null;pendingNew=true;backTo=location.hash||'#/';
     lastFormId=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();
     setBackLabel();
+    pendingStep=step&&step.wf?step:null;
+    if(pendingStep&&window.__qcHome&&window.__qcHome.start&&window.__qcHome.start('wf:'+pendingStep.wf))return;
     if(quick&&window.__qcHome&&window.__qcHome.quick&&window.__qcHome.quick())return;
     if(window.__qcHome&&window.__qcHome.picker)window.__qcHome.picker();
   }
@@ -579,14 +589,15 @@
   function fillZone(){
     if(!pendingZone&&!pendingTask&&!pendingReq&&!pendingNew)return;
     var id=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();if(!id||id===lastFormId)return;
-    var z=pendingZone,pt=pendingTask,rq=pendingReq;pendingZone=null;pendingTask=null;pendingReq=null;pendingNew=false;
+    var z=pendingZone,pt=pendingTask,rq=pendingReq,ps=pendingStep,pendingStage=ps&&ps.stage;pendingZone=null;pendingTask=null;pendingReq=null;pendingStep=null;pendingNew=false;
     setTimeout(function(){
       /* every new report started in a project belongs to it (a plain "+ รายงาน" too, not only one opened from a zone or task):
          the project first, so the zones, checklist criteria and plan of that project apply to what follows */
       var proj=M.projects.filter(function(x){return x.id===M.project})[0],pf=/** @type {HTMLInputElement} */(document.getElementById('m-project'));
       if(proj&&pf&&!pf.value){pf.value=proj.name;pf.dispatchEvent(new Event('input',{bubbles:true}))}
-      if(pt&&window.__qcForm&&window.__qcForm.setTask){window.__qcForm.setTask(pt);z=null}
-      if(rq&&window.__qcForm&&window.__qcForm.setReq){window.__qcForm.setReq(rq);if(rq.loc)z=null}
+      if(rq&&window.__qcForm&&window.__qcForm.setReq){window.__qcForm.setReq(rq,pt||null);if(rq.loc||pt)z=null}   /* A1: request + its task in one step */
+      else if(pt&&window.__qcForm&&window.__qcForm.setTask){window.__qcForm.setTask(pt,ps&&window.QCWF?{wf:window.QCWF.get(ps.wf),stage:pendingStage||''}:null);z=null}
+      else if(ps&&window.__qcForm&&window.__qcForm.setForm){window.__qcForm.setForm(ps.wf,pendingStage||'',z||'');z=null}   /* P1-7: a step of the sub-item page */
       var t=/** @type {HTMLTextAreaElement} */(document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'));
       if(z&&t&&!t.value.trim()){t.value=z+' · ';t.dispatchEvent(new Event('input',{bubbles:true}))}
     },250);
@@ -665,6 +676,13 @@
     var acc=[row('#/profile','bell','การแจ้งเตือน · LINE · ตั้งค่า','ชื่อผู้ตรวจ ลายเซ็น และโหมดการใช้งาน'),row('#/company','building','บริษัทและรหัสเข้า',(M.company&&M.company.name)||''),
       row('#/members','people','สมาชิกโครงการ','เพิ่มคนและให้ยศ'),(can('ins_assign')||can('mem_manage'))?row('#/scores','chart','คะแนนผู้รับเหมา','ทันกำหนด · ผ่านรอบแรก · เลยกำหนดค้าง'):null,(can('ins_assign')||can('mem_manage')||can('pl_edit'))?row('#/weekly','doc','สรุปประจำสัปดาห์','สำหรับผู้บริหาร · ตรวจก่อนส่ง · พิมพ์ PDF'):null,(can('*')||!ONLINE)?row('#/roles','shield','ยศและสิทธิ์','ใครทำอะไรได้บ้าง'):null,row('#/install','download','ติดตั้งเป็นแอป','มือถือ แท็บเล็ต Windows Mac'),row('#/help','help','ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อนุญาตกล้อง/แจ้งเตือน')];
     pad.appendChild(group('บัญชี',acc));
+    /* P1-9: the rest of the old status-pill menu (online), so nothing is left only there */
+    var O=ONLINE&&window.__qcOnline;
+    if(O&&O.line){var dueSt=O.dueOn?O.dueOn():'unsupported';
+      pad.appendChild(group('ออนไลน์',[row(null,'chat','เชื่อม LINE รับแจ้งเตือน','รับงานที่มอบให้และผลตรวจทาง LINE แม้ปิดแอป',function(){O.line()}),
+        dueSt==='unsupported'?null:row(null,'bell','แจ้งเตือนกำหนดแก้ในเครื่องนี้',dueSt==='granted'?'เปิดอยู่ · เตือนวันละครั้ง':dueSt==='denied'?'เครื่องนี้ปิดไว้ · เปิดได้ที่การตั้งค่าเบราว์เซอร์':'ยังไม่เปิด · แตะเพื่อเปิด',
+          function(){O.askDue().then(function(p){flash(p==='granted'?'เปิดแจ้งเตือนกำหนดแก้ในเครื่องนี้แล้ว (วันละครั้ง)':p==='denied'?'เครื่องนี้ปิดการแจ้งเตือนไว้ เปิดได้ที่การตั้งค่าเบราว์เซอร์':'ยังไม่ได้เปิดแจ้งเตือน');render()})}),
+        row(null,'cloud','สลับไปโหมดออฟไลน์','ใช้คนเดียวในเครื่องนี้ · งานที่รอส่งยังเก็บไว้ในบัญชีนี้',function(){O.toOffline()})]))}
     if(ONLINE&&window.__qcOnline&&window.__qcOnline.signOut){   /* finding 35 */
       var so=el('button',{type:'button',class:'qa-btn ghost',style:'align-self:center;color:var(--qa-bad,#B42318)'},'ออกจากระบบ');
       so.addEventListener('click',function(){window.__qcOnline.signOut()});pad.appendChild(so)}
@@ -686,6 +704,10 @@
     var stat=el('div',{class:'qa-card',style:'padding:12px 14px;display:flex;flex-direction:column;gap:8px'});
     stat.append(el('b',{style:'font-size:16px'},syncLine()),el('span',{style:'font-size:13px;color:var(--qa-mu)'},ONLINE?'ส่งให้ทีมเองทุกครั้งที่มีสัญญาณ · ไม่มีสัญญาณก็ทำงานต่อได้ งานจะขึ้นว่า “รอส่ง”':'ข้อมูลอยู่ในเครื่องนี้เท่านั้น · สำรองเป็นไฟล์อย่างสม่ำเสมอ หรือเปลี่ยนเป็นโหมดออนไลน์เพื่อให้ทีมเห็น'));
     if(ONLINE){var sy=el('button',{type:'button',class:'qa-btn'},ic('refresh',18),'ส่งตอนนี้');sy.addEventListener('click',function(){window.__qcOnline.sync();flash('กำลังส่ง…');setTimeout(refresh,1500)});stat.appendChild(sy)}
+    /* P1-9: from the old status-pill menu — sign in again when the session ran out; recheck conflicts */
+    if(ONLINE&&s&&s.state==='auth'&&window.__qcOnline.relogin){var rl=el('button',{type:'button',class:'qa-btn pri',id:'qa-relogin'},'เข้าสู่ระบบใหม่');rl.addEventListener('click',function(){window.__qcOnline.relogin()});
+      stat.append(el('span',{style:'font-size:14px;color:var(--qa-bad,#B42318)'},'การเข้าสู่ระบบหมดอายุ · งานที่ทำไว้ยังอยู่ในเครื่องครบ '+(s.pending||0)+' รายการ และจะส่งหลังเข้าสู่ระบบใหม่'),rl)}
+    if(ONLINE&&s&&s.conflicts)stat.appendChild(el('span',{style:'font-size:14px'},'ผลตรวจซ้ำชนกับคนอื่น '+s.conflicts+' รายการ: ระบบใช้ผลที่ถึงก่อน ผลของคุณเก็บไว้ในประวัติ'));
     pad.appendChild(stat);
     /* problem log: copy and send to whoever looks after the app */
     var log=window.QCU&&QCU.errLog?QCU.errLog():[];
@@ -838,7 +860,7 @@
     var steps=[['ติดตั้งแอปลงเครื่อง','เปิดเร็วขึ้น ใช้ได้แม้ไม่มีสัญญาณ · Android: เมนู ⋮ › ติดตั้งแอป · iPhone: แชร์ › เพิ่มไปยังหน้าจอโฮม'],
       ['อนุญาตกล้อง','ใช้ถ่ายรูปก่อน/หลังแก้ · กดอนุญาตเมื่อเบราว์เซอร์ถาม'],
       [ONLINE?'อนุญาตการแจ้งเตือน':'สำรองข้อมูลเป็นไฟล์',ONLINE?'รู้ทันทีเมื่อมีงานแก้ ใบขอตรวจ หรือข้อความถึงคุณ':'ข้อมูลอยู่ในเครื่องนี้ · สำรองเป็น ZIP อย่างน้อยสัปดาห์ละครั้ง'],
-      ['ใช้แบบนี้','เลือกชั้นหรือโซนที่จะตรวจ · กด “+ รายงาน” เพื่อเริ่มตรวจ · แตะจุดที่ต้องแก้เพื่อคุยกับทีมและดูว่าแก้แล้วหรือยัง · “งานของฉัน” คือสิ่งที่คุณต้องทำต่อ']];
+      ['ใช้แบบนี้','เลือกชั้นหรือโซนที่จะตรวจ · กด “+ สร้าง” เพื่อเริ่มตรวจ · แตะจุดที่ต้องแก้เพื่อคุยกับทีมและดูว่าแก้แล้วหรือยัง · “งานของฉัน” คือสิ่งที่คุณต้องทำต่อ']];
     steps.forEach(function(s,i){pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 14px;display:flex;gap:12px'},el('b',{style:'width:28px;height:28px;border-radius:14px;background:var(--qa-pri);color:#fff;display:flex;align-items:center;justify-content:center'},String(i+1)),el('div',null,el('b',null,s[0]),el('p',{style:'margin:4px 0 0;color:var(--qa-mu)'},s[1]))))});
     if(ONLINE&&'Notification' in window&&Notification.permission==='default'){var nb=el('button',{type:'button',class:'qa-btn pri'},'อนุญาตการแจ้งเตือน');nb.addEventListener('click',function(){Notification.requestPermission().then(function(){render()})});pad.appendChild(nb)}
     var ok=el('button',{type:'button',class:'qa-btn pri big'},'เริ่มใช้งาน');ok.addEventListener('click',function(){lsSJ('qa-welcomed',1);go(MODX.landing())});pad.appendChild(ok);
@@ -946,6 +968,8 @@
     reloadAll();
     window.addEventListener('hashchange',function(){if(!root.hidden)render();else if(location.hash&&location.hash!=='#'){window.__qcHome.go('home')}});
     window.addEventListener('qc-change',refresh);window.addEventListener('qc-sync',refresh);
+    /* a new report started while the form is already on screen (no switch of view): link it like any other */
+    document.addEventListener('qc-action',function(e){var dt=/** @type {CustomEvent} */(e).detail;if(dt&&dt.type==='new'&&root.hidden)fillZone()});
     if(W.onMessages)W.onMessages(refresh);
     /* backup for networks that block the live connection (websocket): the open chat/thread re-reads every 15 s while the page is visible */
     if(ONLINE)setInterval(function(){if(liveFeed&&!document.hidden&&navigator.onLine&&root&&!root.hidden)try{liveFeed()}catch(e){}},15000);
