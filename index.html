@@ -435,6 +435,7 @@ body.form-safety .m-wf{display:none}
 .wf-doc .btn{min-height:44px}
 .wf-doc img{width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
 .wf-doc .wf-ph{position:relative;display:inline-flex}
+.wf-doc .wf-file{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:100%;min-width:0}.wf-doc .wf-file .act{display:inline-flex;max-width:100%;min-width:0}.wf-doc .wf-file .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;justify-content:flex-start;font-size:14px;height:auto;padding-block:6px}
 .wf-warn{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:.9rem;font-weight:600}
 .wf-note{margin-top:8px;font-size:.88rem;color:var(--muted)}
 .wf-a3{margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);font-size:.9rem;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -710,6 +711,7 @@ body.form-safety .m-wf{display:none}
 
 <script src="./pwa-util.js"></script>
 <script src="./pwa-workforms.js"></script>
+<script src="./pwa-matlib.js"></script>
 <script>
 /* storage shell: offline (default, this device only) or online (?mode=online, Supabase). The choice is remembered. */
 (function(){
@@ -1199,7 +1201,7 @@ body.form-safety .m-wf{display:none}
     trashRecs.forEach(function(r){if(photosOf(r.data).indexOf(id)>=0)hit=true});
     Object.keys(subDocs).forEach(function(u){subDocs[u].forEach(function(r){if(photosOf(r.data).indexOf(id)>=0)hit=true})});
     if(!hit)state.items.forEach(function(it){it.before.concat(it.after).forEach(function(p){if(p.a===id)hit=true})});
-    if(!hit&&wfPhotos(state).indexOf(id)>=0)hit=true;
+    if(!hit&&(wfPhotos(state).indexOf(id)>=0||wfFiles(state).indexOf(id)>=0))hit=true;
     if(!hit)(state.bin||[]).forEach(function(e){(e.t==='item'?e.item.before.concat(e.item.after):[e.p]).forEach(function(p){if(p&&p.a===id)hit=true})});
     return hit;
   }
@@ -3120,7 +3122,11 @@ body.form-safety .m-wf{display:none}
   /* 10.3: values typed in the previous report of the same zone are the defaults */
   function wfDefaults(){return wfOf(state)?wfFill(wfSrc(true)):0}
   function wfMissing(d){var f=wfOf(d);if(!f)return [];var w=(d.meta&&d.meta.wfdocs)||{};
-    return f.docs.filter(function(q){var e=w[q.k];return !q.opt&&!(e&&(e.ok||(e.ph||[]).length))})}
+    return f.docs.filter(function(q){return !q.opt&&!wfHas(w[q.k])})}
+  /* an attachment counts when ticked, or with a photo, a file (PDF) or a library document (A5) */
+  function wfHas(e){return !!(e&&(e.ok||(e.ph||[]).length||(e.f||[]).length||(e.lib||[]).length))}
+  /* asset ids of files (PDF) attached straight to the report's required attachments */
+  function wfFiles(d){var out=[],w=d&&d.meta&&d.meta.wfdocs;if(w&&typeof w==='object')Object.keys(w).forEach(function(k){((w[k]||{}).f||[]).forEach(function(x){if(x&&x.a)out.push(x.a)})});return out}
   function wfPhotos(d){var out=[],w=d&&d.meta&&d.meta.wfdocs;if(w&&typeof w==='object')Object.keys(w).forEach(function(k){((w[k]||{}).ph||[]).forEach(function(a){if(typeof a==='string'&&a)out.push(a)})});return out}
   /* A3: a structural work form at a hold point — the supervising engineer's licence type and number before signing.
      Per project, on by default; the project manager can turn it off (kept on this device: no database change) */
@@ -3169,6 +3175,36 @@ body.form-safety .m-wf{display:none}
     [].slice.call(files||[]).forEach(function(file){chain=chain.then(function(){return shrink(file).then(function(s){var p={};return putImage(p,s).then(function(){e.ph=(e.ph||[]).concat([p.a||p.d]);e.ok=true;save();renderWF()})})}).catch(uploadErr)});
     return chain;
   }
+  /* A5: PDF files and the project's material library (pwa-matlib.js). A library pick is a reference
+     {id, l (label when picked)}: the file is never copied, and the label survives removal from the library. */
+  function wfLibKey(){return window.QCLIB?QCLIB.keyFor(state.meta&&state.meta.project):''}
+  function wfLibRef(e){return {id:e.id,l:QCLIB.label(e)||e.title||'เอกสาร'}}
+  function wfPick(q,e){if(viewing||signedLock())return;var w=wfObj(state.meta,'wfdocs'),x=w[q.k]=Object.assign({ok:false,ph:[]},w[q.k]||{});
+    x.lib=(x.lib||[]).filter(function(r){return r.id!==e.id}).concat([wfLibRef(e)]);x.ok=true;save();renderWF();setStatus('แนบ “'+(e.title||q.l)+'” จากคลังแล้ว (ไม่ได้อัปโหลดซ้ำ)')}
+  function wfUnpick(q,id){if(viewing||signedLock())return;var w=wfObj(state.meta,'wfdocs'),x=w[q.k];if(!x)return;x.lib=(x.lib||[]).filter(function(r){return r.id!==id});
+    if(!(x.lib.length||(x.ph||[]).length||(x.f||[]).length))x.ok=false;save();renderWF()}
+  function wfLib(q){var L=window.QCLIB,f=wfOf(state);if(!L||!f)return;var key=wfLibKey();
+    if(!key){setStatus('ใส่ชื่อโครงการในรายงานก่อน แล้วจึงเลือกจากคลังเอกสาร');return}
+    var e=(state.meta.wfdocs||{})[q.k]||{};
+    L.picker({key:key,formId:f.id,docKey:q.k,docLabel:q.l,picked:(e.lib||[]).map(function(r){return r.id}),flash:setStatus,
+      onPick:function(x){wfPick(q,x)},onUnpick:function(id){wfUnpick(q,id)}})}
+  function wfLibOpen(x){var L=window.QCLIB,key=wfLibKey();if(!L)return;
+    var go=function(e){if(!e){setStatus('ไม่พบเอกสารนี้ในคลังของเครื่องนี้ (อาจยังไม่ได้ซิงก์)');return}if(e.files&&e.files.length===1)L.open(e.files[0]).catch(function(er){setStatus((er&&er.message)||'เปิดไฟล์ไม่สำเร็จ')});else L.detail({key:key,entry:e,canEdit:false,flash:setStatus})};
+    var c=L.cached(key,x.id);if(c)go(c);else L.list(key,true).then(function(l){go(l.filter(function(e){return e.id===x.id})[0])})}
+  function wfOpen(x){if(window.QCLIB)QCLIB.open(x).catch(function(er){setStatus((er&&er.message)||'เปิดไฟล์ไม่สำเร็จ')})}
+  function wfAddFile(q,fs){var w=wfObj(state.meta,'wfdocs'),x=w[q.k]=Object.assign({ok:false,ph:[]},w[q.k]||{});x.f=(x.f||[]).concat(fs);x.ok=true;save();renderWF()}
+  /* "แนบไฟล์ PDF": choose the file, then keep it in the library (other reports reuse it) or for this report only */
+  function wfPdf(q){var L=window.QCLIB,f=wfOf(state);if(!L||!f||viewing||signedLock())return;
+    var fi=el('input',{type:'file',accept:'application/pdf,.pdf',multiple:true,hidden:true});document.body.appendChild(fi);
+    fi.addEventListener('change',function(){var fs=[].slice.call(fi.files||[]);fi.remove();if(!fs.length)return;var key=wfLibKey();
+      function only(){var out=[],ch=Promise.resolve();fs.forEach(function(file){ch=ch.then(function(){return L.upload(file)}).then(function(m){out.push(m)})});
+        return ch.then(function(){wfAddFile(q,out);setStatus('แนบไฟล์ '+out.length+' ไฟล์แล้ว')},function(er){setStatus(er&&er.code==='too_large'?'ไฟล์ใหญ่เกิน 20 MB':'แนบไฟล์ไม่สำเร็จ: '+((er&&er.message)||''))})}
+      L.avail(key).then(function(a){
+        if(!a.ok||a.stale){if(a.why)setStatus(a.why);return only()}
+        L.editor({key:key,attach:true,files:fs,preset:{kind:L.kindFor(q.k,q.l),mat:L.matsFor(f.id)[0]||'',title:q.l},flash:setStatus,
+          onSave:function(e){wfPick(q,e);setStatus('แนบแล้ว · เก็บ “'+(e.title||q.l)+'” เข้าคลังเอกสารวัสดุด้วย รายงานอื่นเลือกใช้ได้')},
+          onOnly:function(out){wfAddFile(q,out);setStatus('แนบไฟล์ '+out.length+' ไฟล์ในรายงานนี้แล้ว')}})})});
+    fi.click()}
   function wfField(q){
     var x=wfx(),v=x[q.k]==null?'':String(x[q.k]),id='wf-'+q.k,inp;
     if(q.t==='choice'){inp=el('select',{id:id,'data-wf':q.k},el('option',{value:''},'— เลือก —'));q.o.forEach(function(o){inp.appendChild(el('option',{value:o},o))});if(v&&q.o.indexOf(v)<0)inp.appendChild(el('option',{value:v},v))}
@@ -3204,10 +3240,19 @@ body.form-safety .m-wf{display:none}
         cb.addEventListener('change',function(){var ww=wfObj(state.meta,'wfdocs');ww[q.k]=Object.assign({ph:[]},ww[q.k]||{},{ok:cb.checked});save();renderWF()});
         var fi=el('input',{type:'file',accept:'image/*',hidden:true,multiple:true});fi.addEventListener('change',function(){wfAttach(q,fi.files);fi.value=''});
         var row=el('div',{class:'wf-doc'},el('label',null,cb,el('span',null,q.l)),fi,
-          el('button',{type:'button',class:'btn sm','aria-label':'แนบรูป '+q.l,onclick:function(){fi.click()}},'แนบรูป'));
+          el('button',{type:'button',class:'btn sm','aria-label':'แนบรูป '+q.l,onclick:function(){fi.click()}},'แนบรูป'),
+          el('button',{type:'button',class:'btn sm','data-wfpdf':q.k,'aria-label':'แนบไฟล์ PDF '+q.l,onclick:function(){wfPdf(q)}},'แนบไฟล์ PDF'),
+          el('button',{type:'button',class:'btn sm','data-wflib':q.k,'aria-label':'เลือกจากคลัง '+q.l,onclick:function(){wfLib(q)}},'เลือกจากคลัง'));
         (e.ph||[]).forEach(function(a,j){var p=a.indexOf('data:')===0?{d:a}:{a:a};
           row.appendChild(el('span',{class:'wf-ph'},el('img',{src:photoSrc(p),alt:q.l+' รูปที่ '+(j+1)}),
             el('button',{type:'button',class:'btn sm','aria-label':'ลบรูป '+q.l+' รูปที่ '+(j+1),onclick:function(){var ww=wfObj(state.meta,'wfdocs'),ee=ww[q.k];if(!ee)return;ee.ph=(ee.ph||[]).filter(function(x){return x!==a});if(p.a)queueDel(p.a);save();renderWF()}},'ลบ')))});
+        (e.f||[]).forEach(function(x,j){row.appendChild(el('span',{class:'wf-file','data-wffile':q.k},
+            el('span',{class:'act'},el('button',{type:'button',class:'btn sm','aria-label':'เปิดไฟล์ '+x.n,onclick:function(){wfOpen(x)}},'ไฟล์: '+(x.n||('ที่ '+(j+1))))),
+            el('button',{type:'button',class:'btn sm','aria-label':'ลบไฟล์ '+(x.n||''),onclick:function(){var ww=wfObj(state.meta,'wfdocs'),ee=ww[q.k];if(!ee)return;ee.f=(ee.f||[]).filter(function(y){return y!==x&&y.a!==x.a});queueDel(x.a);save();renderWF()}},'ลบ')))});
+        (e.lib||[]).forEach(function(x){var L=window.QCLIB,cur=L&&L.cached(wfLibKey(),x.id),gone=cur&&cur.del;
+          row.appendChild(el('span',{class:'wf-file wf-lib','data-wflibref':x.id},
+            el('span',{class:'act'},el('button',{type:'button',class:'btn sm','aria-label':'เปิดเอกสารคลัง '+x.l,onclick:function(){wfLibOpen(x)}},'คลัง: '+(x.l||'เอกสาร')+(gone?' (ลบจากคลังแล้ว)':''))),
+            el('button',{type:'button',class:'btn sm','aria-label':'เอาเอกสารคลังออก '+x.l,onclick:function(){wfUnpick(q,x.id)}},'เอาออก')))});
         dl.appendChild(row)});
       var miss=wfMissing(state);
       if(miss.length)dl.appendChild(el('div',{class:'wf-warn',role:'status',id:'wf-miss'},'ยังไม่แนบ: '+miss.map(function(q){return q.l}).join(' · ')+' · ลงนามได้ แต่ PDF จะระบุว่ายังไม่แนบ'));
@@ -3236,8 +3281,12 @@ body.form-safety .m-wf{display:none}
     f.f.forEach(function(q){var v=x[q.k]==null?'':String(x[q.k]);if(v&&q.t==='dt')v=v.replace('T',' ');if(v&&q.t==='date')v=fmtDate(v);cells.push([q.l,v?(v+(q.u?' '+q.u:'')):'-'])});
     var tb=el('tbody');for(var i=0;i<cells.length;i+=2){var a=cells[i],b=cells[i+1];tb.appendChild(el('tr',null,el('td',{class:'k'},a[0]),el('td',null,a[1]),el('td',{class:'k'},b?b[0]:''),el('td',null,b?b[1]:'')))}
     var box=el('div',{class:'wft-box'},el('div',{class:'wft-h'},'ข้อมูลเฉพาะงาน'+(d.meta.stage&&WF.stage(f,d.meta.stage)?' · ขั้นตอน: '+wfStageLabel(f,d.meta.stage):'')),el('table',{class:'wft'},tb));
-    if(f.docs.length){var have=f.docs.filter(function(q){var e=w[q.k];return e&&(e.ok||(e.ph||[]).length)}).map(function(q){return q.l+((w[q.k].ph||[]).length?' ('+w[q.k].ph.length+' รูป)':'')}),miss=wfMissing(d);
+    if(f.docs.length){var have=f.docs.filter(function(q){return wfHas(w[q.k])}).map(function(q){var e=w[q.k],n=[];
+        if((e.ph||[]).length)n.push(e.ph.length+' รูป');(e.f||[]).forEach(function(x){n.push('ไฟล์ '+(x.n||'PDF'))});if((e.lib||[]).length)n.push('อ้างอิงคลัง '+e.lib.length+' ฉบับ');
+        return q.l+(n.length?' ('+n.join(', ')+')':'')}),miss=wfMissing(d),refs=[];
+      f.docs.forEach(function(q){((w[q.k]||{}).lib||[]).forEach(function(x){refs.push(q.l+': '+(x.l||'เอกสาร'))})});
       if(have.length)box.appendChild(el('div',{class:'wft-doc'},'เอกสารแนบ: '+have.join(' · ')));
+      if(refs.length)box.appendChild(el('div',{class:'wft-doc wft-lib'},'เอกสารอ้างอิงจากคลังวัสดุ: ',el('ul',{style:'margin:2px 0 4px;padding-left:18px'},refs.map(function(t){return el('li',null,t)}))));
       if(miss.length)box.appendChild(el('div',{class:'wft-miss'},'เอกสารที่ยังไม่แนบ: '+miss.map(function(q){return q.l}).join(' · ')))}
     return box;
   }

@@ -18,6 +18,7 @@
   "files": [
     "types/globals.d.ts",
     "pwa-util.js",
+    "pwa-matlib.js",
     "pwa-plan.js",
     "pwa-extras.js",
     "pwa-shell.js",
