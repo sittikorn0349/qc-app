@@ -25,4 +25,8 @@ print('inline-errors',bad)
 PY
 )
 echo "$ih" | grep -v '^inline-errors' ; echo "inline scripts: $(echo "$ih" | grep -o 'inline-errors [0-9]*' | cut -d' ' -f2) errors"
-in=$(echo "$ih" | grep -o 'inline-errors [0-9]*' | cut -d' ' -f2); [ "$ok" = 0 ] && [ "$in" = 0 ]
+in=$(echo "$ih" | grep -o 'inline-errors [0-9]*' | cut -d' ' -f2); [ "$ok" = 0 ] && [ "$in" = 0 ]; ok=$?
+# the version shown in the app (index.html qc-ver) must be the service worker's (sw.js V)
+sv=$(sed -n "1s/.*V='\([^']*\)'.*/\1/p" "$(dirname "$0")/../sw.js"); iv=$(grep -o 'name="qc-ver" content="[^"]*"' "$(dirname "$0")/../index.html" | sed 's/.*content="//;s/"//')
+[ "$sv" = "$iv" ] || { echo "version mismatch: sw.js $sv, index.html qc-ver $iv"; ok=1; }
+[ "$ok" = 0 ]
