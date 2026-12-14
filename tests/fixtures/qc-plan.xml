@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Project xmlns="http://schemas.microsoft.com/project"><Name>test</Name><MinutesPerDay>480</MinutesPerDay>
+<Tasks>
+<Task><UID>0</UID><ID>0</ID><Name>test</Name><OutlineLevel>0</OutlineLevel><Duration>PT80H0M0S</Duration></Task>
+<Task><UID>1</UID><ID>1</ID><Name>งานฐานราก</Name><OutlineLevel>1</OutlineLevel><Summary>1</Summary><Duration>PT40H0M0S</Duration><Start>2027-01-04T08:00:00</Start></Task>
+<Task><UID>2</UID><ID>2</ID><Name>ขุดดิน</Name><OutlineLevel>2</OutlineLevel><Duration>PT16H0M0S</Duration><Start>2027-01-04T08:00:00</Start><PercentComplete>50</PercentComplete><Cost>20000</Cost></Task>
+<Task><UID>3</UID><ID>3</ID><Name>เทฐานราก</Name><OutlineLevel>2</OutlineLevel><Duration>PT24H0M0S</Duration><Cost>80000</Cost><PredecessorLink><PredecessorUID>2</PredecessorUID><Type>1</Type><LinkLag>4800</LinkLag></PredecessorLink></Task>
+<Task><UID>4</UID><ID>4</ID><Name>ส่งมอบฐานราก</Name><OutlineLevel>1</OutlineLevel><Milestone>1</Milestone><Duration>PT0H0M0S</Duration><PredecessorLink><PredecessorUID>3</PredecessorUID><Type>3</Type></PredecessorLink></Task>
+</Tasks></Project>
