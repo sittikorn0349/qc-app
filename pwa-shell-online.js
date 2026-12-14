@@ -1743,7 +1743,9 @@
     setMemberRoles:function(p,u,ids){return WS.setMemberRoles(p||CUR,u,ids)},
     audit:function(){return WS.audit()},
     channels:function(p){p=p||CUR;return cached('ch:'+p,function(){return WS.ensureChannels(p).then(function(){return WS.channels(p)})})},
-    saveChannel:function(r){return WS.saveChannel(Object.assign({project_id:CUR},r))},
+    /* A7: the floor (channels.level) goes to servers that have the column (029); older ones keep reading it from the name */
+    saveChannel:function(r){var row=Object.assign({project_id:CUR},r);if(!('level' in row))return WS.saveChannel(row);
+      return schemaNow().then(function(v){if(!(v>=29))delete row.level;return WS.saveChannel(row)},function(){delete row.level;return WS.saveChannel(row)})},
     access:function(ch){return WS.access(ch)},setAccess:function(rows){return WS.setAccess(rows)},
     unread:function(p){p=p||CUR;return cached('un:'+p,function(){return WS.unread(p)})},
     markRead:function(ch){return WS&&!wsNo?WS.markRead(ch).catch(function(){}):Promise.resolve()},

@@ -1212,5 +1212,22 @@ if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, che
   ok((await one(null, `select text from checklist_template_items where template_id=(select id from checklist_templates where company_id=1 and work_type_id='wt_S5' and stage='ก่อนเท' and version=2)`)).text.startsWith('แบบหล่อ เหล็กเสริม และ'), 'company edits survive a re-run');
   await run('b');
 }
+if (readdirSync(migDir).some(f => f.startsWith('20261214000029'))) { // 029: channels.level (A7 "ชั้น" as data of its own; 025/026 were re-run above, so qc_schema() is not the guide here)
+  console.log('\n[029 channels.level]');
+  const lv = async (sql, p) => (await one(null, sql, p)).v;
+  ok(await lv(`select qc_level_of('เสา-คาน-พื้น ชั้น 2') v`) === 2 && await lv(`select qc_level_of('ชั้น12') v`) === 12 && await lv(`select qc_level_of('ฐานราก') v`) === 0
+    && await lv(`select qc_level_of('มุงหลังคา') v`) === 99 && await lv(`select qc_level_of('ชั้นใต้ดิน 1') v`) === -1 && await lv(`select qc_level_of('ฝ้า / พื้น / สี') v`) === null, '029: names read the same way as QCU.FLOOR.parse');
+  const mk = (n) => one(U.pm, `insert into channels(project_id, name, category, kind) values ('p1',$1,'งานสถาปัตย์','zone') returning id, level`, [n]);
+  const a = await mk('ก่ออิฐ ชั้น 7'), b = await mk('ฝ้า / พื้น / สี ทั้งหลัง');
+  ok(a.level === 7 && b.level === null, '029: a new zone gets its floor from its name (none → whole building)');
+  await as(U.pm, () => q(`update channels set name='ก่ออิฐ ชั้น 8' where id=$1`, [a.id]));
+  ok((await one(U.pm, `select level from channels where id=$1`, [a.id])).level === 7, '029: a rename does not change the floor');
+  await as(U.pm, () => q(`insert into channels(id, project_id, name, category, kind, level) values ($1,'p1','ก่ออิฐ ชั้น 8','งานสถาปัตย์','zone',null)
+    on conflict (id) do update set level = excluded.level`, [a.id]));
+  ok((await one(U.pm, `select level from channels where id=$1`, [a.id])).level === null, '029: an upsert of an existing zone keeps a chosen "whole building" (null)');
+  ok((await rows(U.foreman, `update channels set level=3 where id=$1 returning id`, [a.id])).length === 0
+    && (await one(U.pm, `select level from channels where id=$1`, [a.id])).level === null, '029: only ch_manage changes the floor (RLS as before)');
+  await fails(U.pm, `update channels set level=150 where id=$1`, [a.id], '029: level out of range refused');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

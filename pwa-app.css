@@ -746,3 +746,76 @@ button.qp-k-note{background:none;border:0;padding:0;text-align:left;cursor:point
 .qa-sample-bar b{font-size:15px}.qa-sample-bar span{flex:1;min-width:140px}
 #qa .qa-sample-bar .qa-btn{min-height:44px;background:#fff;color:#7A2E0E;border-color:#fff}
 body.qa-sample-on #qa-back-bar::after{content:'ตัวอย่าง';margin-left:auto;padding:4px 10px;border-radius:12px;background:#B54708;color:#fff;font-size:13px;font-weight:700}
+
+/* ===== field work (A4 sort old project · A7 floor · P2-12 quick capture · P2-13 one hand) ===== */
+.qa-main{position:relative}
+/* A7: side menu by floor, settings */
+#qa .qa-flg-h{display:flex;align-items:center;gap:8px}
+#qa .qa-flg-h span:first-child{flex:1}
+#qa .qa-flg-g{font-size:13px;color:var(--qa-mu)}
+#qa .qa-flg-wi{display:inline-flex;color:var(--qa-ora);margin-left:4px}
+#qa .qa-cs-lvh{display:block;font-size:13px;color:var(--qa-mu);margin-top:4px}
+#qa .qa-cs-lvh.warn{color:var(--qa-ora)}
+#qa .qa-navby button{line-height:1.25;padding:4px 6px}
+/* A4 */
+#qa .qa-a4{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#qa .qa-a4 .qa-btn{min-height:48px}
+#qa .qa-a4-row{padding:4px 8px 6px}
+#qa .qa-a4-row .qa-btn{min-height:44px;width:100%;justify-content:flex-start;font-size:14px}
+#qa .qa-a4-intro,#qa .qa-a4-note{margin:0;font-size:14px;line-height:1.5;color:var(--qa-mu)}
+#qa .qa-a4-list{display:flex;flex-direction:column;gap:8px}
+#qa .qa-a4-r{border:1px solid var(--qa-bd);border-radius:10px;padding:10px 12px;background:var(--qa-card);display:flex;flex-direction:column;gap:8px}
+#qa .qa-a4-n{display:flex;flex-direction:column;gap:2px}
+#qa .qa-a4-n b{font-size:16px}
+#qa .qa-a4-n span{font-size:13px;color:var(--qa-mu)}
+#qa .qa-a4-c{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+#qa .qa-a4-c select{width:100%;min-height:48px}
+#qa .qa-a4-mix{margin:0;font-size:13px;color:var(--qa-ora)}
+#qa .qa-a4-acts{position:sticky;bottom:-16px;display:flex;gap:8px;padding:8px 0;background:var(--qa-sheet)}
+#qa .qa-a4-acts .qa-btn{flex:1}
+/* P2-12: floating camera + its sheet */
+.qa-main:has(> .qq-fab-box) .qa-scroll{padding-bottom:88px}
+.qq-fab-box{position:absolute;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:30}
+.qq-fab{width:60px;height:60px;border-radius:30px;border:0;background:var(--qa-pri,#2F5D9A);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(15,30,60,.35);cursor:pointer}
+.qq-fab:focus-visible{outline:3px solid var(--qa-blu,#1F5FA8);outline-offset:3px}
+.qq-sheet{position:fixed;inset:0;z-index:75;background:rgba(15,20,25,.55);display:flex;align-items:flex-end;justify-content:center}
+.qq-sb{background:var(--qa-sheet,#F7F8FA);color:var(--qa-tx,#0B1220);width:100%;max-width:560px;max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;box-sizing:border-box}
+@media (min-width:700px){.qq-sheet{align-items:center}.qq-sb{border-radius:12px}}
+.qq-sb h2{margin:0;font-size:18px;line-height:1.35}
+.qq-z{color:var(--qa-mu,#5B6B7F);font-weight:600}
+.qq-img{width:100%;max-height:36vh;object-fit:contain;border-radius:10px;background:#0B0F14}
+.qq-note{width:100%;box-sizing:border-box;min-height:56px;padding:10px 12px;border-radius:8px;border:1px solid var(--qa-inbd,#C9D2DC);background:var(--qa-inbg,#fff);color:var(--qa-tx,#0B1220);font:inherit;font-size:16px;resize:vertical}
+.qq-res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.qq-r{min-height:60px;border-radius:12px;border:2px solid transparent;font:inherit;font-size:16px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;color:#fff}
+.qq-r:disabled{opacity:.55;cursor:progress}
+.qq-r:focus-visible{outline:3px solid var(--qa-tx,#0B1220);outline-offset:2px}
+.qq-ok{background:#1E7A46}.qq-fix{background:#9A5B00}.qq-bad{background:#B42318}
+.qq-help{margin:0;font-size:13px;color:var(--qa-mu,#5B6B7F);line-height:1.5}
+.qq-err{margin:0;font-size:14px;color:var(--qa-red,#C2372E)}
+.qq-row{display:flex;gap:8px}
+.qq-btn{flex:1;min-height:48px;border-radius:8px;border:1px solid var(--qa-bd,#DDE3EA);background:var(--qa-card,#fff);color:var(--qa-tx,#0B1220);font:inherit;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+/* snackbar (QCU.snack) */
+.qc-snack{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:6px 6px 6px 16px;border-radius:10px;background:#1B2533;color:#F2F5F8;font-size:14px;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.qc-snack span{flex:1;min-width:0}
+.qc-snack button{min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#9CCBFF;font:inherit;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
+.qc-snack button:focus-visible{outline:2px solid #9CCBFF}
+@media (min-width:900px){.qc-snack{bottom:24px}}
+/* P2-13: swipe cards */
+.qs-item{display:flex;flex-direction:column;gap:4px}
+.qs-item.qs-gone{display:none}
+.qs-wrap{position:relative;border-radius:8px;overflow:hidden}
+.qs-card{position:relative;z-index:1;touch-action:pan-y;transition:transform .18s ease}
+.qs-card.qs-drag{transition:none;user-select:none;-webkit-user-select:none}
+.qs-bg{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:15px;font-weight:700;color:#fff}
+.qs-bg span{opacity:0}
+.qs-wrap.qs-goR .qs-bg{background:#1E7A46}.qs-wrap.qs-goR .qs-r{opacity:calc(.35 + .65*var(--qs-k,0))}
+.qs-wrap.qs-goL .qs-bg{background:#1F5FA8}.qs-wrap.qs-goL .qs-l{opacity:calc(.35 + .65*var(--qs-k,0))}
+.qs-wrap.qs-arm .qs-bg span{text-decoration:underline}
+.qs-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#qa .qs-acts .qa-btn{min-height:44px;font-size:14px}
+.qs-hint{margin:0;font-size:13px;color:var(--qa-mu)}
+@media (hover:none) and (pointer:coarse){.qs-acts{display:none}}
+@media (hover:hover) and (pointer:fine){.qs-hint{display:none}}
+/* P2-13: the actions of a check item stay at the bottom of the screen on a phone (one thumb) */
+@media (max-width:899px){#qa .qa-feed>.qa-actions{position:sticky;bottom:0;z-index:2;background:var(--qa-bg);padding:8px 0 10px;margin:0 -2px;box-shadow:0 -6px 12px -10px rgba(0,0,0,.35)}}
+/* ===== end field work ===== */
