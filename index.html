@@ -1527,6 +1527,10 @@ body.typing .qc-next{display:none}
      shown apart as "not a zone of the project yet" so picking one never files the item under another zone. */
   function appZones(){try{return window.__qcApp&&window.__qcApp.zones?window.__qcApp.zones((state.meta&&state.meta.project)||''):null}catch(e){return null}}
   function zonesFor(){var a=appZones();return a?a.names.slice():localZones()}
+  /* design doc 14 Dec item 3: the project's sub-items in their work groups (the side menu's order) as optgroups */
+  function zoneOpts(sel,list){var a=appZones(),G=a&&a.groups;
+    if(!G||!G.length){list.forEach(function(z){sel.appendChild(el('option',{value:z},z))});return}
+    G.forEach(function(g){var og=el('optgroup',{label:g.name});g.names.forEach(function(z){og.appendChild(el('option',{value:z},z))});sel.appendChild(og)})}
   function extraZones(){var a=appZones();if(!a)return [];var out=[];
     localZones().concat((state.items||[]).map(function(it){var m=/^(.+?) · /.exec(it.loc||'');return m?m[1].trim():''})).forEach(function(z){if(z&&a.names.indexOf(z)<0&&out.indexOf(z)<0)out.push(z)});return out}
   function useZone(z,done){var a=appZones();if(!a||!z||a.names.indexOf(z)>=0){done();return}
@@ -1536,8 +1540,9 @@ body.typing .qc-next{display:none}
   function zonePick(it,i){
     var zs=zonesFor(),ex=extraZones(),cur=zoneOf(it.loc,zs.concat(ex));
     if(!zs.length&&!ex.length)return i===0?el('button',{type:'button',class:'zsel zadd',onclick:zoneEditor},'+ ตั้งรายชื่อโซน / ชั้นของโครงการ'):document.createTextNode('');
-    var sel=el('select',{class:'zsel','aria-label':'โซน/ชั้นมาตรฐาน รายการที่ '+(i+1)},el('option',{value:''},zs.length?'เลือกโซน / ชั้น…':'+ ตั้งรายชื่อโซน / ชั้นของโครงการ'));
-    zs.forEach(function(z){sel.appendChild(el('option',{value:z},z))});
+    var grp=!!(appZones()&&appZones().groups);
+    var sel=el('select',{class:'zsel','aria-label':(grp?'เลือกข้อย่อย (หมวดงาน / ข้อย่อย)':'โซน/ชั้นมาตรฐาน')+' รายการที่ '+(i+1)},el('option',{value:''},zs.length?(grp?'เลือกหมวดงาน / ข้อย่อย…':'เลือกโซน / ชั้น…'):'+ ตั้งรายชื่อโซน / ชั้นของโครงการ'));
+    zoneOpts(sel,zs);
     if(ex.length){var og=el('optgroup',{label:'ยังไม่ใช่โซนของโครงการ'});ex.forEach(function(z){og.appendChild(el('option',{value:z},z))});sel.appendChild(og)}
     sel.appendChild(el('option',{value:'__edit'},appZones()?'โซนของโครงการ…':'แก้รายชื่อโซน…'));
     sel.value=cur;
@@ -2468,7 +2473,8 @@ body.typing .qc-next{display:none}
     'เหล็กเสริม':['ชนิด ขนาด และจำนวนเหล็กเสริมตรงตามแบบ','ระยะห่างเหล็กปลอก/เหล็กลูกตั้งตรงตามแบบ','ระยะหุ้มคอนกรีต (ลูกปูน) เพียงพอ','ระยะต่อทาบและระยะฝังตรงตามมาตรฐาน','ผูกเหล็กแน่นหนา ไม่เคลื่อนที่','เหล็กสะอาด ไม่มีสนิมขุยหรือคราบน้ำมัน'],
     'แบบหล่อ / นั่งร้าน':['ขนาดและระดับแบบหล่อตรงตามแบบ','แบบหล่อแข็งแรง ค้ำยันมั่นคง ไม่รั่วซึม','ระยะดิ่งและแนวฉากถูกต้อง','ทาน้ำมันหรือสารกันติดแบบหล่อแล้ว','นั่งร้านมั่นคง มีราวกันตกและตาข่ายกันของตก','ภายในแบบหล่อสะอาดก่อนเท'],
     'คอนกรีต':['ใบส่งของ กำลังอัดและค่ายุบตัวตรงตามกำหนด','เก็บตัวอย่างก้อนคอนกรีต / ทดสอบค่ายุบตัว','เท และจี้เขย่าคอนกรีตถูกวิธี','ผิวคอนกรีตเรียบ ไม่เป็นรวงผึ้ง','บ่มคอนกรีตตามกำหนด','รอยต่อก่อสร้างและระดับผิวสำเร็จถูกต้อง','แบบหล่อและเหล็กเสริมตรวจผ่านแล้วก่อนเท'],
-    'งานก่ออิฐ / ฉาบ':['แนวและระดับผนังตรงตามแบบ','ตำแหน่งและขนาดช่องเปิดประตู-หน้าต่างตรงตามแบบ','ระยะดิ่งและความเรียบของผนัง','เสาเอ็น/ทับหลังตามแบบ ฝังเหล็กเดือยครบ','ความชื้นของอิฐก่อนก่อ-ฉาบ','ความหนาและส่วนผสมปูนฉาบ','ผิวฉาบเรียบ ไม่แตกร้าว ไม่กลวง'],
+    'งานก่ออิฐ':['ชนิดอิฐและปูนก่อตามสเปก','ความชื้นของอิฐก่อนก่อ','แนวและระดับผนังตรงตามแบบ','ตำแหน่งและขนาดช่องเปิดประตู-หน้าต่างตรงตามแบบ','ดิ่งของผนังก่อ','เสาเอ็น/ทับหลังตามแบบ ฝังเหล็กเดือยครบ','อุดรอยต่อใต้ท้องคานและข้างเสา'],
+    'งานฉาบ':['งานท่อในผนังตรวจผ่านก่อนฉาบ','บ่มน้ำผนังก่อนฉาบ','ตาข่ายกันร้าวที่รอยต่อผนัง-โครงสร้างและมุมช่องเปิด','ความหนาและส่วนผสมปูนฉาบ','ระยะดิ่งและความเรียบของผนัง','ผิวฉาบเรียบ ไม่แตกร้าว ไม่กลวง'],
     'งานไฟฟ้า':['ขนาดสายไฟและท่อร้อยสายตรงตามแบบ','ตำแหน่งกล่องสวิตช์ ปลั๊ก ดวงโคม','เดินท่อ ยึดท่อ และข้อต่อเรียบร้อย','ต่อลงดินและวัดค่าความต้านทานฉนวน','ตู้ควบคุม เบรกเกอร์ และป้ายระบุวงจรครบ','ทดสอบการทำงานของวงจรทั้งหมด'],
     'งานสุขาภิบาล':['ชนิดและขนาดท่อ/ข้อต่อตรงตามแบบ','ความลาดเอียงท่อน้ำทิ้งตามกำหนด','การเชื่อมต่อท่อไม่รั่วซึม','ทดสอบแรงดันท่อน้ำดี','ทดสอบการไหล/อุดตันของท่อน้ำทิ้ง','ตำแหน่งและระดับสุขภัณฑ์ ตะแกรงระบายน้ำถูกต้อง'],
     'งานสถาปัตย์ / อื่นๆ':['ขนาดและตำแหน่งตรงตามแบบสถาปัตย์','ระดับพื้นและความลาดเอียงถูกต้อง','วัสดุและสีตรงตามที่กำหนด','ประตู-หน้าต่างใช้งานได้ ปิดสนิท','ผิวงานและรอยต่อเรียบร้อย','ความสะอาดและการป้องกันความเสียหาย'],
@@ -2487,14 +2493,12 @@ body.typing .qc-next{display:none}
      not on checks that can only be done days later (curing). Categories without stages load as one list. */
   var TPL_STAGE={
     'คอนกรีต':[['ก่อนเท',[6,0]],['ระหว่างเท',[1,2,5]],['หลังเท',[3,4]]],
-    'งานก่ออิฐ / ฉาบ':[['ก่ออิฐ (ก่อนฉาบ)',[0,1,2,3,4]],['ฉาบ',[5,6]]],
     'งานไฟฟ้า':[['ก่อนปิดผนัง / ฝ้า',[0,1,2]],['หลังเดินสาย',[3,4,5]]],
     'งานสุขาภิบาล':[['ก่อนฝัง / ปิด',[0,1,2,3]],['หลังติดตั้ง',[4,5]]],
     'งานฝ้าเพดาน':[['ก่อนปิดแผ่น',[0,1,2,3]],['หลังปิดแผ่น',[4,5]]],
     'งานเสาเข็ม':[['ก่อนทำ',[0,1]],['ระหว่างทำ',[2,3]],['หลังทำ (ก่อนทำฐานราก)',[4,5]]]};
   function stageIndex(cat,hint){var h=String(hint||'');if(!TPL_STAGE[cat]||!h)return null;
     if(cat==='คอนกรีต')return /บ่ม|หลังเท|ถอดแบบ|กดก้อน/.test(h)?2:/เท/.test(h)?0:null;
-    if(cat==='งานก่ออิฐ / ฉาบ')return /ฉาบ/.test(h)&&!/ก่อ/.test(h)?1:/ก่อ/.test(h)&&!/ฉาบ/.test(h)?0:null;
     return /ก่อน/.test(h)?0:/หลัง/.test(h)?TPL_STAGE[cat].length-1:null}
   function stageItems(cat,k){var all=TPL[cat]||[];return k==null?all.slice():TPL_STAGE[cat][k][1].map(function(n){return all[n]}).filter(Boolean)}
   function stageList(cat,hint){return stageItems(cat,stageIndex(cat,hint))}
@@ -2968,7 +2972,8 @@ body.typing .qc-next{display:none}
   /* report header ↔ zone ↔ plan task (meta.zone, meta.task / taskName stay in the report's meta) */
   function renderLink(){
     var zs=$('#m-zone'),m=state.meta||{},list=zonesFor(),ex=extraZones();if(!zs)return;
-    zs.textContent='';zs.appendChild(el('option',{value:''},list.length?'— ไม่ระบุโซน —':'ยังไม่มีรายชื่อโซน'));list.forEach(function(z){zs.appendChild(el('option',{value:z},z))});
+    zs.textContent='';zs.appendChild(el('option',{value:''},list.length?'— ไม่ระบุโซน —':'ยังไม่มีรายชื่อโซน'));zoneOpts(zs,list);
+    var zl=document.querySelector('label[for="m-zone"]');if(zl)zl.textContent=appZones()&&appZones().groups?'หมวดงาน / ข้อย่อย':'โซนของรายงาน';
     if(m.zone&&list.indexOf(m.zone)<0&&ex.indexOf(m.zone)<0)ex.push(m.zone);
     if(ex.length){var og=el('optgroup',{label:'ยังไม่ใช่โซนของโครงการ'});ex.forEach(function(z){og.appendChild(el('option',{value:z},z))});zs.appendChild(og)}
     zs.value=m.zone||'';

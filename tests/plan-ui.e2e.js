@@ -29,7 +29,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
     const pk = Object.keys(localStorage).find(k => /^qc-loc-plan:/.test(k)); localStorage.setItem('qc-loc-cal:' + pk.slice(12), JSON.stringify({ start })); });
 
   console.log('\n[A0 % with no BOQ values]');
-  await editPlan(() => { const k = Object.keys(localStorage).find(k => /^qc-loc-plan:/.test(k)); const a = JSON.parse(localStorage.getItem(k)); const t = a.filter(x => String(x.id).indexOf('pcal_') < 0)[1]; t.pct = 60; const u = a.filter(x => String(x.id).indexOf('pcal_') < 0)[2]; const d3 = new Date(); d3.setDate(d3.getDate() - 3); u.astart = d3.toISOString().slice(0, 10); u.pct = 0; localStorage.setItem(k, JSON.stringify(a)); });
+  await editPlan(() => { const k = Object.keys(localStorage).find(k => /^qc-loc-plan:/.test(k)); const a = JSON.parse(localStorage.getItem(k)); const L = a.filter(x => String(x.id).indexOf('pcal_') < 0), mx = Math.max(...L.map(x => +x.lvl || 0)), leaf = L.filter(x => (+x.lvl || 0) === mx); /* the first two tasks (the template has 3 levels since 14 Dec r3) */ const t = leaf[0]; t.pct = 60; const u = leaf[1]; const d3 = new Date(); d3.setDate(d3.getDate() - 3); u.astart = d3.toISOString().slice(0, 10); u.pct = 0; localStorage.setItem(k, JSON.stringify(a)); });
   await hash('#/plan'); await page.waitForTimeout(800);
   const ac = await S(() => parseFloat(document.querySelector('[data-k="actual"] b').textContent));
   ok(ac > 0, 'one task at 60% → ทำได้จริง > 0% (' + ac + '%)');

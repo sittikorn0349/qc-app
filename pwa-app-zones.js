@@ -166,12 +166,14 @@ window.QAzones=function(A){
       var sig=JSON.stringify(rows.map(function(r){return [r.t.id,r.cat,r.zone,r.pct]})),changed=CATP.pj!==pj||sig!==CATP.sig;
       CATP={pj:pj,rows:rows,sig:sig,at:Date.now(),busy:false};if(changed&&done)done();return D},
       function(){CATP.busy=false;return null})}
+  /* zones with plan work under way (0 < % < 100), from the same cache: the side menu opens their work groups */
+  function zoneBusy(){var o={};if(CATP.pj!==A.M.project)return o;CATP.rows.forEach(function(r){if(r.pct>0&&r.pct<100&&r.t.channel_id)o[r.t.channel_id]=1});return o}
   function catModel(){var W=QCU.WORK,M=A.M,by={},rows=CATP.pj===M.project?CATP.rows:[];
     function get(c){return by[c]=by[c]||{cat:c,code:W.code(c),items:[],tasks:[],open:0,late:0}}
     M.items.forEach(function(x){var c=W.norm(x.it.cat);if(!c||x.st.k==='carried'||x.st.k==='none')return;var o=get(c);o.items.push(x);if(x.st.open){o.open++;if(x.st.late)o.late++}});
     rows.forEach(function(r){get(r.cat).tasks.push(r)});
     var out=W.groups.map(function(g){return {code:g.code,name:g.name,cats:g.cats.map(function(c){return by[c[1]]}).filter(Boolean)}}),
-      other=Object.keys(by).filter(function(c){return W.cats.indexOf(c)<0}).sort(function(a,b){return a.localeCompare(b,'th')}).map(function(c){return by[c]});
+      other=Object.keys(by).filter(function(c){return W.all.indexOf(c)<0}).sort(function(a,b){return a.localeCompare(b,'th')}).map(function(c){return by[c]});
     if(other.length)out.push({code:'',name:'อื่นๆ',cats:other});
     return out.filter(function(g){return g.cats.length})}
   /* side menu, “ตามหมวดงาน”: one row per category (icon of its group, code + name, open count — red when late) */
@@ -223,5 +225,5 @@ window.QAzones=function(A){
     catPlanLoad(null,true).then(function(D2){if(D2){D=D2;draw()}});
   };
 
-  return {catModel:catModel,catNav:catNav,catPlanLoad:catPlanLoad,emptyArt:emptyArt,isUnread:isUnread,markSeen:markSeen,postCard:postCard,repStats:repStats,ring:ring,seenMap:seenMap,sigOf:sigOf,stColor:stColor,stKey:stKey,taskCard:taskCard,zoneBoard:zoneBoard,zonePanel:zonePanel,zoneStats:zoneStats};
+  return {zoneBusy:zoneBusy,catModel:catModel,catNav:catNav,catPlanLoad:catPlanLoad,emptyArt:emptyArt,isUnread:isUnread,markSeen:markSeen,postCard:postCard,repStats:repStats,ring:ring,seenMap:seenMap,sigOf:sigOf,stColor:stColor,stKey:stKey,taskCard:taskCard,zoneBoard:zoneBoard,zonePanel:zonePanel,zoneStats:zoneStats};
 };

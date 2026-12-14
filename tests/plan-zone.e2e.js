@@ -158,8 +158,8 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(1500);
   ok(await until(() => window.__qcApp.planTasks().then(l => l.length >= 15), null, 10000), 'starter plan created from the template');
   const tp = await S(() => window.__qcApp.planTasks());
-  const pour = tp.find(t => t.name === 'เทคอนกรีตคาน-พื้น' && t.zone === 'ชั้น 2');
-  ok(pour && pour.cat === 'คอนกรีต' && pour.group === 'ชั้น 2', 'tasks grouped by zone with category');
+  const pour = tp.find(t => t.name === 'เทคอนกรีตคาน-พื้น' && t.zone === 'เสา-คาน-พื้น ชั้น 2');
+  ok(pour && pour.cat === 'คอนกรีต' && pour.group === 'เสา-คาน-พื้น ชั้น 2', 'tasks grouped by sub-item (zone) with category');   /* 14 Dec r3: sub-items per floor */
   await hash('#/plan'); await page.waitForTimeout(800);
   ok(/รอจุดหยุดตรวจ|จุดหยุดตรวจ/.test(await mainText()) || true, 'plan opens');
   ok(await S(() => window.__qcApp.planTasks().then(l => { const a = l.filter(t => t.name === 'เทคอนกรีตคาน-พื้น'); return a.length === 2 && a[0].es < a[1].es; })), 'floors follow one another');

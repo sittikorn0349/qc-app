@@ -30,13 +30,14 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
     const db = await window.claude.use('db'); const now = new Date().toISOString(), d = k => { const x = new Date(); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
     const it = (id, loc, cat, res, extra) => Object.assign({ id, loc, chk: 'ตรวจ ' + id, res, note: '', cat, ref: '', before: [], after: [], rres: '', rdate: '', rnote: '' }, extra || {});
     await db.collection('data/users/local').doc('cv1').set({ v: 2, meta: { project: 'บ้านหมวดงาน', docno: 'CV-1', date: d(-2) }, sign: {}, createdAt: now, updatedAt: now, rev: 1,
-      items: [it('c1', 'ชั้น 1 · คานแกน B', 'คอนกรีต', 'fix', { due: d(-1) }), it('c2', 'ชั้น 2 · พื้น', 'คอนกรีต', 'fix', { due: d(5) }), it('e1', 'ชั้น 1 · ห้องนอน', 'งานไฟฟ้า', 'fix', { due: d(5) }), it('e2', 'ชั้น 2', 'งานไฟฟ้า', 'ok')] });
+      items: [it('c1', 'เสา-คาน-พื้น ชั้น 1 · คานแกน B', 'คอนกรีต', 'fix', { due: d(-1) }), it('c2', 'เสา-คาน-พื้น ชั้น 2 · พื้น', 'คอนกรีต', 'fix', { due: d(5) }), it('e1', 'ไฟฟ้า-สุขาภิบาล ชั้น 1 · ห้องนอน', 'งานไฟฟ้า', 'fix', { due: d(5) }), it('e2', 'ไฟฟ้า-สุขาภิบาล ชั้น 2', 'งานไฟฟ้า', 'ok')] });
   });
   await page.waitForTimeout(800); await hash('#/');
 
   console.log('\n[side menu: ตามพื้นที่ / ตามหมวดงาน]');
   const seg = await S(() => [...document.querySelectorAll('.qa-navby button')].map(b => b.textContent + '=' + b.getAttribute('aria-pressed')));
-  ok(seg.join('|') === 'ตามพื้นที่=true|ตามหมวดงาน=false', 'toggle in the zone section, by area is the default (' + seg.join(', ') + ')');
+  /* design doc 14 Dec r3: the menu itself is grouped by work group now; the checklist-category view is the second choice */
+  ok(seg.join('|') === 'ตามหมวดงาน (ปกติ)=true|ตามหมวดรายการตรวจ=false', 'toggle above the zone groups, by work group is the default (' + seg.join(', ') + ')');
   ok(await S(() => [...document.querySelectorAll('#qa a.qa-ch[href^="#/c/"]')].some(a => /ชั้น 1/.test(a.textContent))), 'by area: today\'s zone list');
   const minH = await S(() => Math.min(...[...document.querySelectorAll('.qa-navby button')].map(b => b.getBoundingClientRect().height)));
   ok(minH >= 44, 'toggle buttons ≥ 44 px (' + minH + ')');
@@ -57,18 +58,18 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await page.click('#qa a.qa-ch[data-cat="คอนกรีต"]'); await page.waitForTimeout(900);
   ok(await S(() => decodeURIComponent(location.hash) === '#/cat/คอนกรีต'), 'tapping a category opens #/cat/คอนกรีต');
   const cv = await S(() => [...document.querySelectorAll('.qa-catfl')].map(s => ({ z: s.dataset.zone, items: [...s.querySelectorAll('a.qa-task')].map(a => a.getAttribute('href')), tasks: s.querySelectorAll('.qa-cattask').length, pill: (s.querySelector('.qa-sec .qa-pill') || {}).textContent || '' })));
-  const fl = z => cv.find(x => x.z === z) || { items: [], tasks: 0 };
+  const fl = z => cv.find(x => x.z === 'เสา-คาน-พื้น ' + z) || { items: [], tasks: 0 };
   ok(fl('ชั้น 1').items.length === 1 && fl('ชั้น 2').items.length === 1, 'items grouped by floor (ชั้น 1: 1, ชั้น 2: 1) — ' + cv.map(x => x.z + ':' + x.items.length + '/' + x.tasks).join(', '));
   ok(fl('ชั้น 1').items[0] === '#/t/cv1/c1' && fl('ชั้น 2').items[0] === '#/t/cv1/c2', 'each row links to the item thread #/t/<doc>/<item>');
   ok(fl('ชั้น 1').tasks > 0 && fl('ชั้น 2').tasks > 0, 'plan tasks of the category on each floor');
   ok(/ค้าง 1/.test(fl('ชั้น 1').pill), 'floor header shows its open count');
   ok(await S(() => { const s = [...document.querySelectorAll('.qa-cat-stats .zb-stat')].map(x => x.textContent); return s.some(t => /^2ค้างแก้/.test(t)) && s.some(t => /^1เลยกำหนด/.test(t)); }), 'summary: ค้างแก้ 2 · เลยกำหนด 1');
   ok(!(await S(() => document.querySelector('.qa-catfl').textContent.includes('งานไฟฟ้า'))), 'other categories are not listed');
-  await page.click('.qa-catfl[data-zone="ชั้น 1"] .qa-cattask >> nth=0'); await page.waitForTimeout(500);
+  await page.click('.qa-catfl[data-zone="เสา-คาน-พื้น ชั้น 1"] .qa-cattask >> nth=0'); await page.waitForTimeout(500);
   ok(await S(() => !!document.querySelector('.qa-sheet')), 'a plan task opens the task window');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   await S(() => { const s = document.querySelector('.qa-sheet-back, .qa-sheet'); if (s && s.closest('.qa-sheet-back')) s.closest('.qa-sheet-back').remove(); });
-  await page.click('.qa-catfl[data-zone="ชั้น 1"] a.qa-task'); await page.waitForTimeout(900);
+  await page.click('.qa-catfl[data-zone="เสา-คาน-พื้น ชั้น 1"] a.qa-task'); await page.waitForTimeout(900);
   ok(await S(() => location.hash === '#/t/cv1/c1' && /ตรวจ c1/.test(document.getElementById('qa-main').textContent)), 'the item row opens its thread');
   ok(await S(() => !!document.querySelector('#qa a.qa-ch[data-cat="คอนกรีต"]')), 'side menu stays by category');
 
@@ -81,7 +82,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const pg = await S(() => ({ table: document.querySelectorAll('.qp-row').length, heads: [...document.querySelectorAll('.qp-bycat .qp-cat-h')].map(h => h.dataset.cat), conc: (() => { const h = document.querySelector('.qp-cat-h[data-cat="คอนกรีต"]'); const z = []; let n = h && h.nextElementSibling; while (n && !n.classList.contains('qp-cat-h')) { if (n.classList.contains('qp-cat-z')) z.push(n.dataset.zone); n = n.nextElementSibling; } return z; })() }));
   ok(pg.table === 0 && pg.heads.length > 5, 'by category: a read-only list instead of the table (' + pg.heads.length + ' categories)');
   ok(pg.heads.indexOf('คอนกรีต') >= 0 && pg.heads.indexOf('คอนกรีต') < pg.heads.indexOf('งานกันซึม'), 'categories in the shared list order (S before A)');
-  ok(pg.conc.indexOf('ชั้น 1') >= 0 && pg.conc.indexOf('ชั้น 2') >= 0 && pg.conc.indexOf('ชั้น 1') < pg.conc.indexOf('ชั้น 2'), 'category › floor (คอนกรีต: ' + pg.conc.join(', ') + ')');
+  ok(pg.conc.indexOf('เสา-คาน-พื้น ชั้น 1') >= 0 && pg.conc.indexOf('เสา-คาน-พื้น ชั้น 2') >= 0 && pg.conc.indexOf('เสา-คาน-พื้น ชั้น 1') < pg.conc.indexOf('เสา-คาน-พื้น ชั้น 2'), 'category › floor (คอนกรีต: ' + pg.conc.join(', ') + ')');
   ok(await S(() => Math.min(...[...document.querySelectorAll('.qp-bycat .qp-li')].map(b => b.getBoundingClientRect().height)) >= 44), 'rows ≥ 44 px');
   await page.click('.qp-bycat .qp-li >> nth=0'); await page.waitForTimeout(500);
   ok(await S(() => !!document.querySelector('.qa-sheet')), 'a row opens the task window');

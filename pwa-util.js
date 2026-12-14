@@ -253,26 +253,43 @@
   var WORK=(function(){
     var G=[
       {code:'S',name:'งานโครงสร้าง',cats:[['S1','งานเสาเข็ม'],['S2','งานดิน / ฐานราก'],['S3','แบบหล่อ / นั่งร้าน'],['S4','เหล็กเสริม'],['S5','คอนกรีต'],['S6','งานโครงสร้างเหล็ก']]},
-      {code:'A',name:'งานสถาปัตย์',cats:[['A1','งานก่ออิฐ / ฉาบ'],['A3','งานกันซึม'],['A4','งานพื้น / กระเบื้อง'],['A5','งานฝ้าเพดาน'],['A6','งานประตู-หน้าต่าง'],['A7','งานสี'],['A8','งานหลังคา'],['A','งานสถาปัตย์ / อื่นๆ']]},
+      {code:'A',name:'งานสถาปัตย์',cats:[['A1','งานก่ออิฐ'],['A2','งานฉาบ'],['A1/A2','งานก่ออิฐ / ฉาบ',1],['A3','งานกันซึม'],['A4','งานพื้น / กระเบื้อง'],['A5','งานฝ้าเพดาน'],['A6','งานประตู-หน้าต่าง'],['A7','งานสี'],['A8','งานหลังคา'],['A','งานสถาปัตย์ / อื่นๆ']]},
       {code:'M',name:'งานระบบ',cats:[['M1','งานไฟฟ้า'],['M2','งานสุขาภิบาล']]},
       {code:'X',name:'ส่งมอบ',cats:[['X1','ตรวจรับก่อนส่งมอบ']]}];
-    var cats=[],codeOf={},groupOf={};
-    G.forEach(function(g){g.cats.forEach(function(c){cats.push(c[1]);codeOf[c[1]]=c[0];groupOf[c[1]]=g.name})});
+    /* a third element 1 = kept for old reports only: valid, shown on old items, not offered for new ones
+       (design doc 14 Dec 3.1.1: งานก่ออิฐ / ฉาบ became งานก่ออิฐ A1 + งานฉาบ A2) */
+    var cats=[],all=[],codeOf={},groupOf={};
+    G.forEach(function(g){g.cats.forEach(function(c){all.push(c[1]);if(!c[2])cats.push(c[1]);codeOf[c[1]]=c[0];groupOf[c[1]]=g.name})});
     var ALIAS={'งานดิน / เสาเข็ม':'งานดิน / ฐานราก','งานดิน':'งานดิน / ฐานราก','ฐานราก':'งานดิน / ฐานราก','เสาเข็ม':'งานเสาเข็ม',
       'แบบหล่อ':'แบบหล่อ / นั่งร้าน','นั่งร้าน':'แบบหล่อ / นั่งร้าน','งานคอนกรีต':'คอนกรีต','งานเหล็กเสริม':'เหล็กเสริม',
-      'โครงสร้างเหล็ก':'งานโครงสร้างเหล็ก','งานก่ออิฐ':'งานก่ออิฐ / ฉาบ','งานฉาบ':'งานก่ออิฐ / ฉาบ','ก่ออิฐ':'งานก่ออิฐ / ฉาบ','ฉาบ':'งานก่ออิฐ / ฉาบ',
+      'โครงสร้างเหล็ก':'งานโครงสร้างเหล็ก','ก่ออิฐ':'งานก่ออิฐ','งานก่อผนัง':'งานก่ออิฐ','ฉาบ':'งานฉาบ','ฉาบปูน':'งานฉาบ','งานฉาบปูน':'งานฉาบ',
       'กันซึม':'งานกันซึม','กระเบื้อง':'งานพื้น / กระเบื้อง','งานพื้น':'งานพื้น / กระเบื้อง','ฝ้าเพดาน':'งานฝ้าเพดาน','งานฝ้า':'งานฝ้าเพดาน',
       'ประตู-หน้าต่าง':'งานประตู-หน้าต่าง','งานประตูหน้าต่าง':'งานประตู-หน้าต่าง','สี':'งานสี','งานทาสี':'งานสี','หลังคา':'งานหลังคา','มุงหลังคา':'งานหลังคา',
       'ไฟฟ้า':'งานไฟฟ้า','งานระบบไฟฟ้า':'งานไฟฟ้า','สุขาภิบาล':'งานสุขาภิบาล','ประปา':'งานสุขาภิบาล','งานประปา':'งานสุขาภิบาล','งานประปา / สุขาภิบาล':'งานสุขาภิบาล',
       'ส่งมอบ':'ตรวจรับก่อนส่งมอบ','ตรวจรับงานก่อนส่งมอบ':'ตรวจรับก่อนส่งมอบ','งานสถาปัตย์':'งานสถาปัตย์ / อื่นๆ'};
     /* text → a category of the list; unknown text is kept as it is (nothing is dropped silently) */
-    function norm(c){c=String(c||'').trim();if(!c||cats.indexOf(c)>=0)return c;if(ALIAS[c])return ALIAS[c];
-      var k=c.replace(/\s+/g,'');for(var i=0;i<cats.length;i++)if(cats[i].replace(/\s+/g,'')===k)return cats[i];return c}
+    function norm(c){c=String(c||'').trim();if(!c||all.indexOf(c)>=0)return c;if(ALIAS[c])return ALIAS[c];
+      var k=c.replace(/\s+/g,'');for(var i=0;i<all.length;i++)if(all[i].replace(/\s+/g,'')===k)return all[i];return c}
     /* fill a <select> with the list in its groups (+ any extra values not in the list, e.g. an old report's own text) */
     function options(sel,extra){G.forEach(function(g){var og=document.createElement('optgroup');og.label=g.code+' · '+g.name;
-        g.cats.forEach(function(c){var o=document.createElement('option');o.value=c[1];o.textContent=c[1];og.appendChild(o)});sel.appendChild(og)});
-      (extra||[]).forEach(function(x){x=String(x||'');if(x&&cats.indexOf(x)<0){var o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o)}})}
-    return {groups:G,cats:cats,norm:norm,options:options,code:function(c){return codeOf[norm(c)]||''},group:function(c){return groupOf[norm(c)]||''}};
+        g.cats.forEach(function(c){if(c[2]&&(extra||[]).indexOf(c[1])<0)return;var o=document.createElement('option');o.value=String(c[1]);o.textContent=String(c[1]);og.appendChild(o)});sel.appendChild(og)});
+      (extra||[]).forEach(function(x){x=String(x||'');if(x&&all.indexOf(x)<0){var o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o)}})}
+    return {groups:G,cats:cats,all:all,norm:norm,options:options,code:function(c){return codeOf[norm(c)]||''},group:function(c){return groupOf[norm(c)]||''}};
   })();
-  window.QCU={WORK:WORK,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  /* Work groups of the project menu (design doc 14 Dec 2.1): a zone channel's category is its group. The three main
+     groups first, then other names alphabetically, then "ยังไม่จัดหมวด" (old projects: category 'โซนงาน' or empty).
+     Old free-text categories show under the matching group without changing the data. */
+  var ZCAT=(function(){
+    var MAIN=['งานโครงสร้าง','งานสถาปัตย์','งานระบบ'],NONE='ยังไม่จัดหมวด',
+      MAP={'โครงสร้าง':'งานโครงสร้าง','สถาปัตย์':'งานสถาปัตย์','สถาปัตยกรรม':'งานสถาปัตย์','งานสถาปัตยกรรม':'งานสถาปัตย์','ระบบ':'งานระบบ',
+        'ไฟฟ้า':'งานระบบ','สุขาภิบาล':'งานระบบ','ป้องกันอัคคีภัย':'งานระบบ','งานไฟฟ้า':'งานระบบ','งานสุขาภิบาล':'งานระบบ'};
+    function norm(c){c=String(c||'').trim();if(!c||c==='โซนงาน'||c===NONE)return NONE;return MAP[c]||c}
+    function rank(g){var i=MAIN.indexOf(g);return i>=0?i:g===NONE?9:5}
+    function cmp(a,b){return rank(a)-rank(b)||(rank(a)===5?a.localeCompare(b,'th'):0)}
+    /* zone channels → [{name, zones:[channel…]}] in menu order; zones inside a group by position */
+    function groups(chs){var by={},out=[];(chs||[]).forEach(function(c){var g=norm(c.category);(by[g]=by[g]||[]).push(c)});
+      Object.keys(by).sort(cmp).forEach(function(g){out.push({name:g,zones:by[g].slice().sort(function(a,b){return (+a.position||0)-(+b.position||0)})})});return out}
+    return {main:MAIN,none:NONE,norm:norm,cmp:cmp,groups:groups,stored:function(g){return g===NONE?'โซนงาน':g}};
+  })();
+  window.QCU={WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 })();
