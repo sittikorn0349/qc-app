@@ -141,6 +141,16 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   await page.click('[data-wflibref] .act button'); await page.waitForTimeout(600);
   ok(await S(() => window.__qclibOpened === 1), 'its file still opens');
 
+  console.log('\n[material receiving records (บันทึกตรวจรับวัสดุ) are in the library]');
+  await S(async () => { const d = await window.__qcForms.newDoc('material'); window.__qcForms.close(); const h = d.form.widgets.find(w => w.type === 'fields'), L = h.fields.map(f => f.label);
+    d.values[h.id][L.indexOf('โครงการ')] = 'บ้านคลังวัสดุ'; d.values[h.id][L.indexOf('ชื่อวัสดุ')] = 'เหล็กเสริม'; d.values[h.id][L.indexOf('เลขที่ใบส่งของ')] = 'DN-55';
+    d.updatedAt = new Date().toISOString(); await window.__qcForms.putDocs([d]); });
+  ok(await S(() => window.QCLIB.list(window.QCLIB.keyFor('บ้านคลังวัสดุ')).then(l => l.some(e => e.src === 'mr' && e.lot === 'DN-55' && e.mat === 'เหล็กเสริม'))), 'a material receiving record of the project is listed (read-only)');
+  ok(await S(() => window.QCLIB.list(window.QCLIB.keyFor('โครงการอื่น')).then(l => !l.length)), 'not in another project\'s library');
+  await page.click('[data-wflib="millCert"]'); await page.waitForTimeout(600);
+  ok(await S(() => [...document.querySelectorAll('#qlb-pick [data-lib^="mr:"]')].some(n => /DN-55/.test(n.textContent))), 'and can be picked in a rebar form');
+  await S(() => document.querySelector('#qlb-pick .qlb-x').click());
+
   console.log('\n[dark mode]');
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.click('[data-wflib="millCert"]'); await page.waitForTimeout(500);
