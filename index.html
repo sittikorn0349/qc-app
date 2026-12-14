@@ -413,6 +413,35 @@ body.typing .qc-next{display:none}
 .m-link .fhelp{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .m-link .m-req{grid-column:1/-1;color:#1849a9;background:#eff8ff;border:1px solid #b2ddff;border-radius:8px;padding:6px 8px;font-weight:600}
 .m-link .m-req[hidden]{display:none}
+/* work-specific forms (design r3 §10): the "ข้อมูลเฉพาะงาน" box */
+.m-wf .fhelp{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+body.form-safety .m-wf{display:none}
+.wf-card[hidden]{display:none}
+.wf-card .fl,.m-wf .fl,.m-wf .fhelp{font-size:13px}.wf-card .wf-stl{font-size:14px;color:var(--fg);margin-bottom:4px}
+.wf-stages{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.wf-stages .btn{min-height:44px;display:inline-flex;align-items:center;gap:6px;text-align:left}
+.wf-stages .btn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.wf-pt{display:inline-block;font-size:13px;font-weight:700;border:1px solid currentColor;border-radius:6px;padding:0 5px;line-height:18px}
+.wf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.wf-grid input,.wf-grid select{width:100%;min-height:44px}
+.wf-num{display:flex;align-items:center;gap:6px}.wf-num span{color:var(--muted);font-size:13px;white-space:nowrap}
+.wf-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 0}
+.wf-tools .btn{min-height:44px}
+.wf-docs{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.wf-docs h3{margin:0 0 6px;font-size:.95rem}
+.wf-doc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 0}
+.wf-doc label{display:flex;align-items:center;gap:8px;min-height:44px;flex:1;min-width:180px}
+.wf-doc input[type=checkbox]{width:22px;height:22px;flex:0 0 auto}
+.wf-doc .btn{min-height:44px}
+.wf-doc img{width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.wf-doc .wf-ph{position:relative;display:inline-flex}
+.wf-warn{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:.9rem;font-weight:600}
+.wf-note{margin-top:8px;font-size:.88rem;color:var(--muted)}
+.wf-a3{margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);font-size:.9rem;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wf-a3 label{display:flex;align-items:center;gap:8px;min-height:44px}
+.wft{width:100%;border-collapse:collapse;margin:6px 0 8px;font-size:12px}
+.wft td{border:1px solid #98a2b3;padding:3px 6px;vertical-align:top}.wft td.k{background:#f2f4f7;width:18%;font-weight:600}
+.wft-h{font-weight:700;margin:6px 0 2px;font-size:13px}.wft-miss{color:#b0261f;font-weight:600;font-size:12px;margin:2px 0 6px}
 .tp-list{display:flex;flex-direction:column;gap:4px;max-height:55vh;overflow:auto;margin-top:8px}
 .tp-g{font-weight:700;font-size:13px;color:var(--muted);margin:8px 0 2px}
 .tp-row{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font:inherit;min-height:48px;cursor:pointer}
@@ -532,12 +561,18 @@ body.typing .qc-next{display:none}
       <div><label class="fl" for="m-inspector">ผู้ตรวจ</label><input type="text" id="m-inspector" data-path="meta.inspector"></div>
       <div><label class="fl" for="m-contractor">ผู้รับเหมา</label><input type="text" id="m-contractor" data-path="meta.contractor"></div>
       <div><label class="fl" for="m-weather">สภาพอากาศ</label><input type="text" id="m-weather" data-path="meta.weather"></div>
+      <div class="m-wf" id="m-wf-w"><label class="fl" for="m-wf">ชนิดแบบฟอร์ม</label><select id="m-wf" aria-describedby="m-wf-h"></select><span class="fhelp" id="m-wf-h"></span></div>
       <div class="m-link" id="m-link">
         <div><label class="fl" for="m-zone">โซนของรายงาน</label><select id="m-zone" aria-describedby="m-zone-h"><option value="">— ไม่ระบุโซน —</option></select><span class="fhelp" id="m-zone-h">ใส่ให้ทุกรายการที่ยังไม่มีโซน</span></div>
         <div id="m-task-w"><span class="fl">งานจากแผนงาน</span><button type="button" class="btn" id="m-task">เลือกงานจากแผนงาน…</button><span class="fhelp" id="m-task-h"></span></div>
         <div class="fhelp m-req" id="m-req" role="note" hidden></div>
       </div>
     </div>
+  </section>
+
+  <section class="card wf-card" id="wf-card" hidden aria-labelledby="wf-h">
+    <h2 class="meta-h" id="wf-h">ข้อมูลเฉพาะงาน</h2>
+    <div id="wf-body"></div>
   </section>
 
   <section class="card table cols">
@@ -674,6 +709,7 @@ body.typing .qc-next{display:none}
 <div id="pdfroot" aria-hidden="true"></div>
 
 <script src="./pwa-util.js"></script>
+<script src="./pwa-workforms.js"></script>
 <script>
 /* storage shell: offline (default, this device only) or online (?mode=online, Supabase). The choice is remembered. */
 (function(){
@@ -906,7 +942,7 @@ body.typing .qc-next{display:none}
     ['ไฟฟ้าชั่วคราว / เครื่องจักร',['สายไฟชั่วคราวไม่ชำรุด ยกพ้นพื้นเปียก มีเบรกเกอร์กันไฟรั่ว','เครื่องจักร/ปั้นจั่น ผ่านการตรวจ มีผู้ให้สัญญาณ']]
   ];
   function isSafety(d){return !!(d&&d.meta&&d.meta.form==='safety')}
-  function formName(d){return isSafety(d)?SAFETY_NAME:QC_NAME}
+  function formName(d){var f=wfOf(d);return isSafety(d)?SAFETY_NAME:(f?f.title:QC_NAME)}
   function catsFor(d){return isSafety(d)?SCATS:CATS}
   function safetyItems(){
     var out=[];SAFETY_TPL.forEach(function(g){g[1].forEach(function(c){var it=blankItem();it.cat=g[0];it.chk=c;out.push(it)})});return out;
@@ -1095,6 +1131,7 @@ body.typing .qc-next{display:none}
     (d&&d.items||[]).forEach(function(it){(it.before||[]).concat(it.after||[]).forEach(add)});
     (d&&d.bin||[]).forEach(function(e){if(e.t==='item'&&e.item)(e.item.before||[]).concat(e.item.after||[]).forEach(add);else if(e.t==='ph')add(e.p)});   /* deleted but restorable: still in use */
     (d&&d.plan&&d.plan.sheets||[]).forEach(function(x){if(x&&x.a)out.push(x.a)});   /* plan images are in use too (never collected as orphans) */
+    wfPhotos(d).forEach(add);   /* work form attachments (meta.wfdocs) */
     return out;
   }
 
@@ -1162,6 +1199,7 @@ body.typing .qc-next{display:none}
     trashRecs.forEach(function(r){if(photosOf(r.data).indexOf(id)>=0)hit=true});
     Object.keys(subDocs).forEach(function(u){subDocs[u].forEach(function(r){if(photosOf(r.data).indexOf(id)>=0)hit=true})});
     if(!hit)state.items.forEach(function(it){it.before.concat(it.after).forEach(function(p){if(p.a===id)hit=true})});
+    if(!hit&&wfPhotos(state).indexOf(id)>=0)hit=true;
     if(!hit)(state.bin||[]).forEach(function(e){(e.t==='item'?e.item.before.concat(e.item.after):[e.p]).forEach(function(p){if(p&&p.a===id)hit=true})});
     return hit;
   }
@@ -1583,7 +1621,9 @@ body.typing .qc-next{display:none}
   }
   /* ---------- finger signatures (8.6): drawn on screen, stored with the document (sign.<role>.img, PNG) ---------- */
   var SIGNK=['inspector','supervisor','contractor'],SIGNL={inspector:'ผู้ตรวจ',supervisor:'ผู้ควบคุมงาน',contractor:'ผู้รับเหมา'};
+  var a3Last=null;
   function renderSignPads(){
+    try{a3Last=a3Missing().join('|');var ws=$('#m-wf');if(ws&&!viewing){ws.disabled=anySigned();var wh=$('#m-wf-h');if(wh)wh.textContent=ws.disabled?'ลงนามแล้ว เปลี่ยนชนิดแบบฟอร์มไม่ได้':'เปลี่ยนได้จนกว่าจะลงนาม · ข้อมูลที่กรอกไว้ไม่หาย'}}catch(e){}
     document.querySelectorAll('.sign .box').forEach(function(box,i){
       var k=SIGNK[i],line=box.querySelector('.line');if(!k||!line)return;
       var g=(state.sign&&state.sign[k])||{};line.textContent='';line.classList.toggle('has',!!g.img);
@@ -1591,12 +1631,15 @@ body.typing .qc-next{display:none}
         line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){signPad(k)}},'เซ็นใหม่'));
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){delete state.sign[k].img;save();renderSignPads()}},'ลบลายเซ็น'));
+      }else if(k==='supervisor'&&!viewing&&a3Missing().length){var ms=a3Missing();
+        line.appendChild(el('button',{type:'button',class:'sp-btn','data-a3':'1',disabled:true,'aria-label':'ลงนามผู้ควบคุมงานไม่ได้ ยังไม่กรอก'+ms.join(' และ ')},'ยังลงนามไม่ได้ · กรอก'+ms.join(' และ ')+'ก่อน'));
       }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&!signedLock())line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
     });
   }
   /* item 22: ask the supervisor / contractor to sign through a one-time link (no account needed). They see a summary of
      this report only; their signature comes back into this box by itself when it syncs. */
   function remoteSign(k){
+    if(k==='supervisor'){var ms=a3Missing();if(ms.length){setStatus('ขอลายเซ็นผู้ควบคุมงานไม่ได้: ยังไม่กรอก'+ms.join(' และ ')+' (จุดหยุดตรวจงานโครงสร้าง)');return}}
     var its=state.items.filter(function(it){return !isBlankItem(it)}),m=state.meta||{};
     var summary={docno:m.docno||'',date:m.date||'',project:m.project||'',work:m.work||'',site:m.site||'',role:SIGNL[k],n:its.length,
       ok:its.filter(function(it){return it.res==='ok'}).length,fix:its.filter(function(it){return it.res==='fix'}).length,bad:its.filter(function(it){return it.res==='bad'}).length,
@@ -1611,6 +1654,7 @@ body.typing .qc-next{display:none}
     },function(e){setStatus('สร้างลิงก์ไม่ได้: '+((e&&e.message)||'')+' (ต้องออนไลน์ และรายงานต้องส่งขึ้นเซิร์ฟเวอร์แล้ว)')});
   }
   function signPad(k){
+    if(k==='supervisor'&&!(state.sign[k]&&state.sign[k].img)){var ms=a3Missing();if(ms.length){setStatus('ลงนามผู้ควบคุมงานไม่ได้: ยังไม่กรอก'+ms.join(' และ ')+' (จุดหยุดตรวจงานโครงสร้าง)');renderSignPads();return}}
     var cv=el('canvas',{width:'600',height:'240','aria-label':'ช่องเซ็นชื่อ ลากนิ้วเพื่อเซ็น'}),cx=cv.getContext('2d'),drawn=false,down=false,last=null;
     cx.lineWidth=3;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#111';
     function pt(e){var r=cv.getBoundingClientRect();return [(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]}
@@ -2981,13 +3025,20 @@ body.typing .qc-next{display:none}
   function applyZone(z){
     state.meta.zone=z||'';
     if(z){var zs=zonesFor().concat(extraZones(),[z]);state.items.forEach(function(it){if(!isBlankItem(it)&&!zoneOf(it.loc,zs)){it.loc=z+' · '+(it.loc||'');it.zid=''}})}
+    if(z&&wfDefaults())renderWF();
     save();renderItems();renderLink();if(z)useZone(z,function(){renderLink()});
   }
   function setTask(t){
     if(!t)return;var m=state.meta;m.task=t.id;m.taskName=t.name;m.work=t.name+(t.group?' ('+t.group+')':'');
     var tc=normCat(t.cat);m.taskCat=tc&&catsFor(state).indexOf(tc)>=0?tc:'';if(m.taskCat)state.items.forEach(function(it){if(!it.cat&&!isBlankItem(it))it.cat=m.taskCat});
+    var wf=(WF&&!isSafety(state))?WF.get(t.cat,t.name):null;
     function done(n){if(t.zone)applyZone(t.zone);else{save();renderItems()}
-      bindValues();renderBar();renderLink();setStatus('ผูกรายงานกับงาน “'+t.name+'” ในแผนงานแล้ว'+(n?' · โหลดรายการตรวจ “'+m.taskCat+'” '+n+' รายการ':''))}
+      bindValues();renderBar();renderLink();wfRefresh();setStatus('ผูกรายงานกับงาน “'+t.name+'” ในแผนงานแล้ว'+(wf?' · '+wf.title+(m.stage?' ขั้นตอน “'+wfStageLabel(wf,m.stage)+'”':''):'')+(n?' · โหลดรายการตรวจ '+n+' รายการ':''))}
+    /* design r3 10.4: a task whose category has a work form opens that form, at the task's stage */
+    if(wf&&!anySigned()){m.wf=wf.id;var sk=WF.stageFor(wf,t.name);if(sk||!WF.stage(wf,m.stage))m.stage=sk||'';licRecall('supervisor');
+      if(reportEmpty()){if(m.stage){state.items=wfItems(wf,m.stage);done(state.items.length)}else wfPickStage(wf,t.name,function(k){m.stage=k;state.items=wfItems(wf,k);done(state.items.length)})}
+      else done(0);
+      return}
     /* design doc 13 Dec, step A2: a report linked to a plan task starts from that task's checklist (as from a request) —
        when the report is still empty (a row holding only the zone prefix counts as empty) */
     if(m.taskCat&&TPL[m.taskCat]&&reportEmpty())pickStage(m.taskCat,t.name,function(list){state.items=list.map(function(x){return itpItem(x,m.taskCat)});done(list.length)});
@@ -2999,7 +3050,10 @@ body.typing .qc-next{display:none}
     if(!r||!r.id)return;var m=state.meta;m.req=r.id;m.reqTitle=r.title||'';
     var rc=normCat(r.cat);
     if(rc&&!m.taskCat&&catsFor(state).indexOf(rc)>=0)m.taskCat=rc;
-    if(rc&&TPL[rc]&&reportEmpty()){
+    var wf=(WF&&rc&&!isSafety(state)&&!anySigned())?WF.get(r.cat,r.title):null;
+    if(wf){m.wf=wf.id;var sk=WF.stageFor(wf,r.title||'');if(sk||!WF.stage(wf,m.stage))m.stage=sk||''}
+    if(wf&&m.stage&&reportEmpty())state.items=wfItems(wf,m.stage,r.loc||'');
+    else if(rc&&TPL[rc]&&reportEmpty()){
       /* the request names a work category: start from that category's ITP checks, all at the request's location
          (the checks of the stage the request is about when the category has stages, e.g. ก่อนเท) */
       state.items=stageList(rc,r.title||'').map(function(x){var n=itpItem(x,rc);if(r.loc)n.loc=r.loc;return n});
@@ -3007,7 +3061,7 @@ body.typing .qc-next{display:none}
       var it=state.items[0];if(it&&r.loc&&!(it.loc||'').trim())it.loc=r.loc;
       if(it&&r.title&&!(it.chk||'').trim())it.chk=r.title;
     }
-    save();renderItems();renderLink();setStatus('รายงานนี้ตามใบขอตรวจ “'+(r.title||'')+'” · ผลของรายงานจะปิดใบขอตรวจเอง');
+    save();renderItems();renderLink();wfRefresh();setStatus('รายงานนี้ตามใบขอตรวจ “'+(r.title||'')+'” · ผลของรายงานจะปิดใบขอตรวจเอง');
   }
   function taskPicker(){
     var bk=$('#phsheet'),b=$('#phsheet-b');b.textContent='';$('#phsheet-t').textContent='เลือกงานจากแผนงาน';bk.hidden=false;
@@ -3030,7 +3084,153 @@ body.typing .qc-next{display:none}
   }
   $('#m-zone').addEventListener('change',function(){applyZone($('#m-zone').value)});
   $('#m-task').addEventListener('click',taskPicker);
-  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();renderLink();renderLock();metaFold();restoreScroll()}
+  /* ---------- work-specific forms (design r3 §10 · add-ons A3, A6): definitions in pwa-workforms.js ----------
+     The main form with a title per category, a "ข้อมูลเฉพาะงาน" box, stages (H/W/R), required attachments.
+     Stored in the report header that already syncs: meta.wf (form id) · meta.wfx {key:value} · meta.stage ·
+     meta.wfdocs {docKey:{ok, ph:[photo ids]}}. Switching the form keeps every value already typed. */
+  var WF=window.QCWF||null;
+  function wfOf(d){var k=d&&d.meta&&d.meta.wf;return (k&&WF&&!isSafety(d))?WF.get(k):null}
+  function wfObj(m,k){if(!m[k]||typeof m[k]!=='object'||Array.isArray(m[k]))m[k]={};return m[k]}
+  function wfx(){return wfObj(state.meta,'wfx')}
+  function anySigned(){var g=state.sign||{};return SIGNK.some(function(k){return g[k]&&g[k].img})}
+  /* the checklist of a stage: the main form's checklists (TPL / TPL_STAGE), first source category that exists */
+  function wfList(f,sk){var s=WF.stage(f,sk);if(!s)return [];
+    for(var i=0;i<s.src.length;i++){var c=s.src[i],all=TPL[c.c],idx=null;if(!all)continue;
+      if(c.ts&&TPL_STAGE[c.c])TPL_STAGE[c.c].forEach(function(x){if(x[0]===c.ts)idx=x[1]});
+      if(!idx&&c.ix)idx=c.ix;
+      return (idx?idx.map(function(n){return all[n]}).filter(Boolean):all.slice()).map(function(x){return {chk:x,cat:c.c}})}
+    return []}
+  function wfItems(f,sk,loc){return wfList(f,sk).map(function(x){var it=itpItem(x.chk,x.cat);if(loc)it.loc=loc;return it})}
+  function wfStageLabel(f,sk){var s=WF.stage(f,sk);return s?s.l+' · '+WF.PT[s.pt]:''}
+  /* which stage: from the task / request name, or asked (same sheet as the checklist stages) */
+  function wfPickStage(f,hint,cb){var k0=WF.stageFor(f,hint);if(k0){cb(k0);return}
+    var bk=$('#phsheet'),b=$('#phsheet-b');b.textContent='';$('#phsheet-t').textContent=f.title+' · ขั้นตอนไหน';
+    f.st.forEach(function(s){b.appendChild(el('button',{type:'button',class:'btn','data-wfstage':s.k,style:'width:100%;justify-content:flex-start;margin-bottom:6px;min-height:44px',onclick:function(){bk.hidden=true;cb(s.k)}},s.l+' · '+WF.PT[s.pt]+' · '+wfList(f,s.k).length+' รายการ'))});
+    bk.hidden=false;$('#phsheet-x').onclick=function(){bk.hidden=true};bk.onclick=function(e){if(e.target===bk)bk.hidden=true}}
+  /* reports of the same work form in this project, newest first (by inspection date, then last change) */
+  function wfSrc(sameZone){var f=wfOf(state);if(!f)return null;var best=null,bk='';
+    records.forEach(function(r){var d=r.data,m=d&&d.meta||{};if(r.id===state.id||!d||d.deletedAt||!sameProject(d)||!m.wf||WF.get(m.wf)!==f)return;
+      if(sameZone&&(!state.meta.zone||(m.zone||'')!==state.meta.zone))return;
+      var x=m.wfx||{};if(!f.f.some(function(q){return q.carry&&String(x[q.k]==null?'':x[q.k]).trim()}))return;
+      var k=(m.date||'')+'|'+(d.updatedAt||'');if(k>bk){bk=k;best=d}});
+    return best}
+  /* fill only empty fields marked carry (never dates/times, delivery note, volume, grid line, sample count); never overwrite */
+  function wfFill(src){var f=wfOf(state),x=wfx(),sx=(src&&src.meta&&src.meta.wfx)||{},n=0;if(!f)return 0;
+    f.f.forEach(function(q){if(!q.carry)return;var v=sx[q.k]==null?'':String(sx[q.k]).trim();if(!v||String(x[q.k]==null?'':x[q.k]).trim())return;x[q.k]=sx[q.k];n++});return n}
+  /* 10.3: values typed in the previous report of the same zone are the defaults */
+  function wfDefaults(){return wfOf(state)?wfFill(wfSrc(true)):0}
+  function wfMissing(d){var f=wfOf(d);if(!f)return [];var w=(d.meta&&d.meta.wfdocs)||{};
+    return f.docs.filter(function(q){var e=w[q.k];return !q.opt&&!(e&&(e.ok||(e.ph||[]).length))})}
+  function wfPhotos(d){var out=[],w=d&&d.meta&&d.meta.wfdocs;if(w&&typeof w==='object')Object.keys(w).forEach(function(k){((w[k]||{}).ph||[]).forEach(function(a){if(typeof a==='string'&&a)out.push(a)})});return out}
+  /* A3: a structural work form at a hold point — the supervising engineer's licence type and number before signing.
+     Per project, on by default; the project manager can turn it off (kept on this device: no database change) */
+  function a3Key(){return 'qc-a3:'+String((state.meta&&state.meta.project)||'').trim()}
+  function a3On(){return lsGet(a3Key())!=='off'}
+  function a3Need(){var f=wfOf(state);return !!(f&&WF.needsEngineer(f,state.meta.stage))}
+  function a3Missing(){if(!a3Need()||!a3On())return [];var g=(state.sign&&state.sign.supervisor)||{},out=[];
+    if(!/วิศวกร/.test(String(g.lt||'')))out.push('ประเภทใบอนุญาตวิศวกร');if(!String(g.lic||'').trim())out.push('เลขทะเบียน');return out}
+  /* licence numbers remembered per person on this device (and my own from the settings) */
+  function licBook(){try{return JSON.parse(lsGet('qc-lic-book')||'{}')||{}}catch(e){return {}}}
+  function licRemember(k){var g=state.sign&&state.sign[k],nm=g&&String(g.name||'').trim();if(!nm||!String(g.lic||'').trim())return;
+    var b=licBook();b[nm]={lt:g.lt||'',lic:String(g.lic).trim()};lsSet('qc-lic-book',JSON.stringify(b))}
+  function licRecall(k){var g=state.sign&&state.sign[k],nm=g&&String(g.name||'').trim();if(!nm||viewing||(g.lic&&g.lt))return false;
+    var r=licBook()[nm];if(!r&&nm===(lsGet('qc-sender-name')||'').trim()&&lsGet('qc-lic'))r={lt:lsGet('qc-lic-type')||'',lic:lsGet('qc-lic')||''};
+    if(!r)return false;var ch=false;if(!g.lic&&r.lic){g.lic=r.lic;ch=true}if(!g.lt&&r.lt){g.lt=r.lt;ch=true}return ch}
+  function wfRefresh(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);renderWF();renderSignPads()}
+  function wfSetStage(sk){
+    var f=wfOf(state);if(!f||viewing||anySigned())return;state.meta.stage=sk;
+    var add=wfItems(f,sk),lab=wfStageLabel(f,sk);
+    if(reportEmpty()){state.items=add.length?add:[blankItem()];if(flt!=='all'){flt='all';$('#flt').value='all'}renderItems();save();setStatus('ขั้นตอน “'+lab+'” · โหลดรายการตรวจ '+add.length+' รายการ')}
+    else{var have={};state.items.forEach(function(it){have[String(it.chk||'').trim()]=1});add=add.filter(function(it){return !have[it.chk]});
+      if(add.length)appendItems(add,'ขั้นตอน “'+lab+'” · เพิ่มรายการตรวจของขั้นตอนนี้ '+add.length+' รายการ');else{save();setStatus('ขั้นตอน “'+lab+'”')}}
+    wfRefresh();
+  }
+  function wfChange(id){
+    if(viewing||anySigned()){renderWF();return}
+    var m=state.meta,f=id&&WF?WF.get(id):null;
+    if(!f){delete m.wf;delete m.stage}
+    else{m.wf=f.id;if(!WF.stage(f,m.stage))m.stage=WF.stageFor(f,m.taskName||m.work||'');wfDefaults();licRecall('supervisor');
+      if(m.stage&&reportEmpty())state.items=wfItems(f,m.stage)}
+    save();renderItems();bindValues();wfRefresh();
+    setStatus(f?'เปลี่ยนเป็น “'+f.title+'” · ข้อมูลที่กรอกไว้ยังอยู่ครบ':'เปลี่ยนเป็นแบบฟอร์มตรวจงานก่อสร้าง (ทั่วไป) · ข้อมูลเฉพาะงานที่กรอกไว้ยังเก็บอยู่');
+  }
+  function wfAttach(q,files){
+    var w=wfObj(state.meta,'wfdocs'),e=w[q.k]=Object.assign({ok:false,ph:[]},w[q.k]||{}),chain=Promise.resolve();
+    [].slice.call(files||[]).forEach(function(file){chain=chain.then(function(){return shrink(file).then(function(s){var p={};return putImage(p,s).then(function(){e.ph=(e.ph||[]).concat([p.a||p.d]);e.ok=true;save();renderWF()})})}).catch(uploadErr)});
+    return chain;
+  }
+  function wfField(q){
+    var x=wfx(),v=x[q.k]==null?'':String(x[q.k]),id='wf-'+q.k,inp;
+    if(q.t==='choice'){inp=el('select',{id:id,'data-wf':q.k},el('option',{value:''},'— เลือก —'));q.o.forEach(function(o){inp.appendChild(el('option',{value:o},o))});if(v&&q.o.indexOf(v)<0)inp.appendChild(el('option',{value:v},v))}
+    else inp=el('input',{id:id,'data-wf':q.k,type:{date:'date',time:'time',dt:'datetime-local'}[q.t]||'text',inputmode:q.t==='num'?'decimal':null,autocomplete:'off'});
+    inp.value=v;
+    var fn=function(){var x2=wfx();if(inp.value==='')delete x2[q.k];else x2[q.k]=inp.value;save()};
+    inp.addEventListener('input',fn);inp.addEventListener('change',fn);
+    return el('div',null,el('label',{class:'fl',for:id},q.l),q.u?el('div',{class:'wf-num'},inp,el('span',null,q.u)):inp);
+  }
+  function renderWF(){
+    var card=$('#wf-card'),body=$('#wf-body'),sel=$('#m-wf'),help=$('#m-wf-h'),f=wfOf(state),m=state.meta||{};
+    if(sel){sel.textContent='';sel.appendChild(el('option',{value:''},QC_NAME+' (ทั่วไป)'));
+      if(WF)WF.groups.forEach(function(g){var og=el('optgroup',{label:g[1]});WF.forms.forEach(function(x){if(x.g===g[0])og.appendChild(el('option',{value:x.id},x.title))});sel.appendChild(og)});
+      sel.value=f?f.id:'';var lockT=anySigned();sel.disabled=lockT||!!viewing;
+      if(help)help.textContent=lockT?'ลงนามแล้ว เปลี่ยนชนิดแบบฟอร์มไม่ได้':'เปลี่ยนได้จนกว่าจะลงนาม · ข้อมูลที่กรอกไว้ไม่หาย'}
+    if(!card||!body)return;card.hidden=!f;body.textContent='';if(!f)return;
+    var h=$('#wf-h');if(h)h.textContent='ข้อมูลเฉพาะงาน · '+f.name;
+    var stw=el('div',{class:'wf-stages',role:'group','aria-label':'ขั้นตอนที่ตรวจ'});
+    f.st.forEach(function(s){stw.appendChild(el('button',{type:'button',class:'btn','data-wfstage':s.k,'aria-pressed':m.stage===s.k?'true':'false',title:'โหลดรายการตรวจของขั้นตอนนี้',onclick:function(){if(m.stage!==s.k||reportEmpty())wfSetStage(s.k)}},el('span',null,s.l),el('span',{class:'wf-pt'},s.pt)))});
+    body.appendChild(el('div',{class:'wf-stl'},m.stage?'ขั้นตอน: '+wfStageLabel(f,m.stage):'เลือกขั้นตอนที่ตรวจ เพื่อโหลดรายการตรวจของขั้นตอนนั้น'));
+    body.appendChild(stw);
+    body.appendChild(el('div',{class:'wf-grid'},f.f.map(wfField)));
+    /* A6: use the data of the newest report of this form in the project (any zone) */
+    var src=wfSrc(false),tools=el('div',{class:'wf-tools'});
+    if(src){var sm=src.meta||{},dd=String(sm.date||'').split('-'),lbl=[sm.zone||sm.docno||'',dd.length===3?dd[2]+'/'+dd[1]:''].filter(Boolean).join(' · ');
+      tools.appendChild(el('button',{type:'button',class:'btn',id:'wf-carry',onclick:function(){var n=wfFill(wfSrc(false));if(n)save();renderWF();setStatus(n?'เติมข้อมูลจาก “'+lbl+'” '+n+' ช่อง (เฉพาะช่องที่ยังว่าง)':'ไม่มีช่องว่างที่เติมได้ ช่องที่กรอกแล้วไม่ถูกแทน')}},'ใช้ข้อมูลจาก '+lbl))}
+    if(tools.childNodes.length)body.appendChild(tools);
+    /* required attachments: tick, or attach a photo; signing is still allowed, the PDF lists what is missing */
+    if(f.docs.length){
+      var w=(m.wfdocs&&typeof m.wfdocs==='object')?m.wfdocs:{},dl=el('div',{class:'wf-docs'},el('h3',null,'เอกสารแนบที่ต้องมี'));
+      f.docs.forEach(function(q){var e=w[q.k]||{},cb=el('input',{type:'checkbox','data-wfdoc':q.k,checked:e.ok?true:null});
+        cb.addEventListener('change',function(){var ww=wfObj(state.meta,'wfdocs');ww[q.k]=Object.assign({ph:[]},ww[q.k]||{},{ok:cb.checked});save();renderWF()});
+        var fi=el('input',{type:'file',accept:'image/*',hidden:true,multiple:true});fi.addEventListener('change',function(){wfAttach(q,fi.files);fi.value=''});
+        var row=el('div',{class:'wf-doc'},el('label',null,cb,el('span',null,q.l)),fi,
+          el('button',{type:'button',class:'btn sm','aria-label':'แนบรูป '+q.l,onclick:function(){fi.click()}},'แนบรูป'));
+        (e.ph||[]).forEach(function(a,j){var p=a.indexOf('data:')===0?{d:a}:{a:a};
+          row.appendChild(el('span',{class:'wf-ph'},el('img',{src:photoSrc(p),alt:q.l+' รูปที่ '+(j+1)}),
+            el('button',{type:'button',class:'btn sm','aria-label':'ลบรูป '+q.l+' รูปที่ '+(j+1),onclick:function(){var ww=wfObj(state.meta,'wfdocs'),ee=ww[q.k];if(!ee)return;ee.ph=(ee.ph||[]).filter(function(x){return x!==a});if(p.a)queueDel(p.a);save();renderWF()}},'ลบ')))});
+        dl.appendChild(row)});
+      var miss=wfMissing(state);
+      if(miss.length)dl.appendChild(el('div',{class:'wf-warn',role:'status',id:'wf-miss'},'ยังไม่แนบ: '+miss.map(function(q){return q.l}).join(' · ')+' · ลงนามได้ แต่ PDF จะระบุว่ายังไม่แนบ'));
+      body.appendChild(dl);
+    }
+    if(a3Need()){
+      var a3=el('div',{class:'wf-a3',id:'wf-a3'},el('span',null,a3On()?'จุดหยุดตรวจงานโครงสร้าง: ผู้ควบคุมงานต้องมีประเภทใบอนุญาตวิศวกรและเลขทะเบียนก่อนลงนาม':'โครงการนี้ไม่บังคับเลขทะเบียนวิศวกรที่จุดหยุดตรวจ'));
+      var A=window.__qcApp;if(!A||!A.buildOn||A.buildOn()){
+        var t=el('input',{type:'checkbox',id:'wf-a3-on',checked:a3On()?true:null});
+        t.addEventListener('change',function(){if(t.checked)lsDel(a3Key());else lsSet(a3Key(),'off');renderWF();renderSignPads();setStatus(t.checked?'บังคับเลขทะเบียนวิศวกรที่จุดหยุดตรวจงานโครงสร้างในโครงการนี้':'ปิดข้อบังคับเลขทะเบียนวิศวกรในโครงการนี้แล้ว (เฉพาะเครื่องนี้)')});
+        a3.appendChild(el('label',null,t,'ตั้งค่าโครงการ: บังคับเลขทะเบียนวิศวกร'))}
+      body.appendChild(a3);
+    }
+    if(viewing||signedLock())lockForm(true);
+  }
+  $('#m-wf').addEventListener('change',function(){wfChange($('#m-wf').value)});
+  document.querySelectorAll('[data-path^="sign.supervisor."]').forEach(function(n){
+    /* re-drawn only when the rule's answer changes: a blur re-draw would swallow the click on the sign button */
+    function fn(){if(/\.name$/.test(n.getAttribute('data-path'))&&licRecall('supervisor'))bindValues();licRemember('supervisor');
+      var k=a3Missing().join('|');if(k!==a3Last){a3Last=k;renderSignPads()}}
+    n.addEventListener('change',fn);if(n.tagName!=='SELECT')n.addEventListener('blur',fn);
+  });
+  /* PDF: the work-specific box under the project table, and the attachments still missing */
+  function wfTable(d){
+    var f=wfOf(d);if(!f||d.batch)return null;var x=(d.meta&&d.meta.wfx)||{},cells=[],w=(d.meta&&d.meta.wfdocs)||{};
+    f.f.forEach(function(q){var v=x[q.k]==null?'':String(x[q.k]);if(v&&q.t==='dt')v=v.replace('T',' ');if(v&&q.t==='date')v=fmtDate(v);cells.push([q.l,v?(v+(q.u?' '+q.u:'')):'-'])});
+    var tb=el('tbody');for(var i=0;i<cells.length;i+=2){var a=cells[i],b=cells[i+1];tb.appendChild(el('tr',null,el('td',{class:'k'},a[0]),el('td',null,a[1]),el('td',{class:'k'},b?b[0]:''),el('td',null,b?b[1]:'')))}
+    var box=el('div',{class:'wft-box'},el('div',{class:'wft-h'},'ข้อมูลเฉพาะงาน'+(d.meta.stage&&WF.stage(f,d.meta.stage)?' · ขั้นตอน: '+wfStageLabel(f,d.meta.stage):'')),el('table',{class:'wft'},tb));
+    if(f.docs.length){var have=f.docs.filter(function(q){var e=w[q.k];return e&&(e.ok||(e.ph||[]).length)}).map(function(q){return q.l+((w[q.k].ph||[]).length?' ('+w[q.k].ph.length+' รูป)':'')}),miss=wfMissing(d);
+      if(have.length)box.appendChild(el('div',{class:'wft-doc'},'เอกสารแนบ: '+have.join(' · ')));
+      if(miss.length)box.appendChild(el('div',{class:'wft-miss'},'เอกสารที่ยังไม่แนบ: '+miss.map(function(q){return q.l}).join(' · ')))}
+    return box;
+  }
+  function renderAll(){var h1=document.querySelector('.top h1');if(h1)h1.textContent=formName(state);document.body.classList.toggle('form-safety',isSafety(state));bindValues();renderItems();renderSignPads();renderBar();renderList();renderLink();renderWF();renderLock();metaFold();restoreScroll()}
   /* on a phone the report header folds to one line once project, number and date are filled, so the checklist
      is on the first screen (review #4); tap the line to edit */
   var metaOpen={};
@@ -3122,9 +3322,11 @@ body.typing .qc-next{display:none}
       state=freshState(carryOf(base));touched=false;dirty=false;
       fillMe(state);
       if(lsGet('qc-form')==='safety'){state.meta.form='safety';state.meta.work='ตรวจความปลอดภัยประจำวัน';state.items=safetyItems()}
+      var wk=String(lsGet('qc-form')||''),wf=wk.indexOf('wf:')===0&&WF?WF.get(wk.slice(3)):null;
+      if(wf){state.meta.wf=wf.id;if(wf.st.length===1){state.meta.stage=wf.st[0].k;state.items=wfItems(wf,wf.st[0].k)}}
       if(mode==='local')lsDel(KEY);
       renderAll();closeList();window.scrollTo({top:0});
-      setStatus(isSafety(state)?'เริ่มฉบับใหม่ (แบบตรวจความปลอดภัย) พร้อมเช็กลิสต์นั่งร้าน ราวกันตก และการประชุมก่อนเริ่มงาน':'เริ่มฉบับใหม่ ยกข้อมูลโครงการ ผู้ตรวจ ผู้รับเหมา และชื่อผู้ลงนามมาให้แล้ว');
+      setStatus(isSafety(state)?'เริ่มฉบับใหม่ (แบบตรวจความปลอดภัย) พร้อมเช็กลิสต์นั่งร้าน ราวกันตก และการประชุมก่อนเริ่มงาน':wf?'เริ่ม “'+wf.title+'” ฉบับใหม่'+(state.meta.stage?'':' · เลือกขั้นตอนในกล่องข้อมูลเฉพาะงาน'):'เริ่มฉบับใหม่ ยกข้อมูลโครงการ ผู้ตรวจ ผู้รับเหมา และชื่อผู้ลงนามมาให้แล้ว');
       var f=$('#m-docno');if(f&&!(window.matchMedia&&matchMedia('(pointer:coarse)').matches))f.focus({preventScroll:true});   /* I1: no keyboard popping up on phones */
       qcAction('new');return true;
     });
@@ -3277,7 +3479,7 @@ body.typing .qc-next{display:none}
     renderAll();showLegacy();
     if(dirty)flush();
   }
-  function contentKey(d){var m=d.meta||{},o=[];Object.keys(m).sort().forEach(function(k){if(m[k]!==''&&m[k]!=null)o.push(k+'='+m[k])});
+  function contentKey(d){var m=d.meta||{},o=[];Object.keys(m).sort().forEach(function(k){if(m[k]!==''&&m[k]!=null)o.push(k+'='+(typeof m[k]==='object'?JSON.stringify(m[k]):m[k]))});   /* objects (meta.wfx, meta.wfdocs) by value */
     return JSON.stringify([o,(d.items||[]).map(function(it){return [it.id,it.loc||'',it.chk||'',it.res||'',it.note||'',it.rres||'',it.rnote||'',it.rdate||'',it.asg||'',it.due||'',it.cat||'',it.ref||'',it.cto||'',JSON.stringify(normMs(it.ms)),
       (it.before||[]).map(function(p){return p&&(p.a||p.id||p)}).join(','),(it.after||[]).map(function(p){return p&&(p.a||p.id||p)}).join(',')]}),d.remarks||'',d.summary||'',d.status||'',signKey(d.sign)])}
   function signKey(g){g=g||{};return ['inspector','supervisor','contractor'].map(function(k){var x=g[k]||{};return [x.name||'',x.date||'',x.lic||'',x.lt||'',(x.img||'').length].join('|')}).join('#')}
@@ -3694,7 +3896,7 @@ body.typing .qc-next{display:none}
     root.textContent='';
     function newSheet(first){
       var s=el('div',{class:'sheet'}),sb=el('div',{class:'sb'});
-      if(first){sb.appendChild(el('h1',null,ttl));sb.appendChild(metaTable(d))}
+      if(first){sb.appendChild(el('h1',null,ttl));sb.appendChild(metaTable(d));var wt=wfTable(d);if(wt)sb.appendChild(wt)}
       else sb.appendChild(el('div',{class:'runhead'},el('span',null,d.meta.project||ttl),el('span',null,(d.batch?'รวม ':'เลขที่ ')+(d.meta.docno||'-'))));
       s.appendChild(sb);root.appendChild(s);sheets.push(s);
       cur={s:s,sb:sb,tbody:null};
