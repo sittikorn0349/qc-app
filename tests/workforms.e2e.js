@@ -70,6 +70,13 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const rid = await S(() => window.__qcForm.cur());
   const stored = await S(id => { const d = window.__qcGetDoc(id); return d && d.meta; }, rid);
   ok(stored && stored.wf === 'เหล็กเสริม' && stored.stage === 'pre' && stored.wfx.steelGr === 'SD40' && stored.wfx.cover === '40', 'saved in the report header: meta.wf, meta.stage, meta.wfx');
+  const bk = await S(async id => {   /* backup → data.json keeps the work-form fields; import rebuilds them */
+    const d = window.__qcGetDoc(id);
+    const r = await QC.buildBackup({ records: [{ id, data: d }], folders: [], trashRecs: [], trashFolders: [], getPhoto: () => null });
+    const z = await QC.readZip(r.blob), data = JSON.parse(await (await z.read('data.json')).text());
+    const x = data.inspections[0].metaX || {}; return { wf: x.wf, stage: x.stage, gr: x.wfx && x.wfx.steelGr, dup: 'project' in x };
+  }, rid);
+  ok(bk.wf === 'เหล็กเสริม' && bk.stage === 'pre' && bk.gr === 'SD40' && !bk.dup, 'backup keeps form type, stage and work fields ' + JSON.stringify(bk));
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(1500);
   await S(id => window.__qcActions.openRecord(id).then(() => window.__qcHome.go('form')), rid); await page.waitForTimeout(800);
   ok((await page.textContent('.top h1')).trim() === 'แบบฟอร์มตรวจงานเหล็กเสริม' && await wfv('steelGr') === 'SD40' && await wfv('cover') === '40' && await wfv('grid') === 'C/2-3', 'after reload: title and work fields back');

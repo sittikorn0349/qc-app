@@ -202,7 +202,7 @@
         var p='data/users/'+UID+'/'+r.id,ex=docs.get(p);
         if(ex&&(ex.updatedAt||'')>(r.updatedAt||'')){n.skipped++;return}
         var pr=prj[r.projectId]||{},ip=ppl[r.inspectorId]||{},cn=ppl[r.contractorId]||{};
-        r.meta={project:pr.name||'',docno:r.docno||'',site:r.site||pr.site||'',date:r.date||'',work:r.work||'',inspector:ip.name||'',contractor:cn.name||'',weather:r.weather||''};
+        r.meta=Object.assign({},r.metaX&&typeof r.metaX==='object'?r.metaX:{},{project:pr.name||'',docno:r.docno||'',site:r.site||pr.site||'',date:r.date||'',work:r.work||'',inspector:ip.name||'',contractor:cn.name||'',weather:r.weather||''});delete r.metaX;
         var its=(items[r.id]||[]).sort(function(a,b){return a.order-b.order});
         var d=QC.implode(r,its);d.kind='inspection';
         n.inspections++;

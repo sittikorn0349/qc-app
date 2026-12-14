@@ -831,7 +831,7 @@ body.form-safety .m-wf{display:none}
           return x;
         }).filter(Boolean);
       })});
-      var e=explode(d,r.id);delete e.inspection.meta;
+      var e=explode(d,r.id),mx={};Object.keys(e.inspection.meta||{}).forEach(function(k){if(['project','docno','site','date','work','inspector','contractor','weather'].indexOf(k)<0)mx[k]=e.inspection.meta[k]});delete e.inspection.meta;if(Object.keys(mx).length)e.inspection.metaX=mx;   /* zone, task, form type, work-form fields (wf/wfx/stage/wfdocs) survive backup + restore */
       inspections.push(e.inspection);Array.prototype.push.apply(items,e.items);
       if(e.project)projects[e.project.id]=e.project;
       e.parties.forEach(function(p){parties[p.id]=p});
