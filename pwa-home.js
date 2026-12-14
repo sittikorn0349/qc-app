@@ -299,9 +299,9 @@
     var WFS=window.QCWF;
     if(!opts.formsFirst&&WFS){
       /* design r3 10.4: work-specific forms first, by work group (each is the main form: assign, fix, recheck, sign) */
-      nodes.push(el('div',{class:'qh-lbl qh-wfh',style:'margin:4px 0 -4px;font-weight:700'},'ตรวจงานตามหมวด'));
+      nodes.push(el('div',{class:'qh-lbl qh-wfh',style:'margin:4px 0 -4px;font-weight:700;font-size:14px'},'ตรวจงานตามหมวด'));
       WFS.groups.forEach(function(g){var fs=WFS.forms.filter(function(f){return f.g===g[0]});if(!fs.length)return;
-        nodes.push(el('div',{class:'qh-lbl','data-wfgroup':g[0],style:'margin:2px 0 -6px'},g[1]));
+        nodes.push(el('div',{class:'qh-lbl','data-wfgroup':g[0],style:'margin:2px 0 -6px;font-size:13px'},g[1]));
         fs.forEach(function(f){var b=big(f.icon,f.title.replace(/^แบบฟอร์ม/,''),f.st.map(function(s){return s.l.split(':')[0]+' ('+s.pt+')'}).join(' · '),function(){lsSet(FORM_K,'wf:'+f.id);closeSheet();run('newRecord')});
           b.setAttribute('data-form','wf:'+f.id);nodes.push(b)})});
     }

@@ -417,10 +417,11 @@ body.typing .qc-next{display:none}
 .m-wf .fhelp{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 body.form-safety .m-wf{display:none}
 .wf-card[hidden]{display:none}
+.wf-card .fl,.m-wf .fl,.m-wf .fhelp{font-size:13px}.wf-card .wf-stl{font-size:14px;color:var(--fg);margin-bottom:4px}
 .wf-stages{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
 .wf-stages .btn{min-height:44px;display:inline-flex;align-items:center;gap:6px;text-align:left}
 .wf-stages .btn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
-.wf-pt{display:inline-block;font-size:11px;font-weight:700;border:1px solid currentColor;border-radius:6px;padding:0 5px;line-height:18px}
+.wf-pt{display:inline-block;font-size:13px;font-weight:700;border:1px solid currentColor;border-radius:6px;padding:0 5px;line-height:18px}
 .wf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .wf-grid input,.wf-grid select{width:100%;min-height:44px}
 .wf-num{display:flex;align-items:center;gap:6px}.wf-num span{color:var(--muted);font-size:13px;white-space:nowrap}
@@ -3176,7 +3177,7 @@ body.form-safety .m-wf{display:none}
     var h=$('#wf-h');if(h)h.textContent='ข้อมูลเฉพาะงาน · '+f.name;
     var stw=el('div',{class:'wf-stages',role:'group','aria-label':'ขั้นตอนที่ตรวจ'});
     f.st.forEach(function(s){stw.appendChild(el('button',{type:'button',class:'btn','data-wfstage':s.k,'aria-pressed':m.stage===s.k?'true':'false',title:'โหลดรายการตรวจของขั้นตอนนี้',onclick:function(){if(m.stage!==s.k||reportEmpty())wfSetStage(s.k)}},el('span',null,s.l),el('span',{class:'wf-pt'},s.pt)))});
-    body.appendChild(el('div',{class:'fl'},m.stage?'ขั้นตอน: '+wfStageLabel(f,m.stage):'เลือกขั้นตอนที่ตรวจ เพื่อโหลดรายการตรวจของขั้นตอนนั้น'));
+    body.appendChild(el('div',{class:'wf-stl'},m.stage?'ขั้นตอน: '+wfStageLabel(f,m.stage):'เลือกขั้นตอนที่ตรวจ เพื่อโหลดรายการตรวจของขั้นตอนนั้น'));
     body.appendChild(stw);
     body.appendChild(el('div',{class:'wf-grid'},f.f.map(wfField)));
     /* A6: use the data of the newest report of this form in the project (any zone) */
