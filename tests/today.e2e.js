@@ -82,7 +82,7 @@ const PATCH = `(function(){var A=window.__qcOnlineApi,S=window.__fake.S,ws=A.ws;
     await page.click('#qa-today-req'); ok(await until(() => !!document.querySelector('.qo-ov, .dlg-back, [role="dialog"]')), 'it opens the request form');
     await S(() => document.querySelectorAll('.qo-ov, .dlg-back').forEach(n => n.remove()));
     const nv = await nav(); ok(nv.join(',') === 'วันนี้,โครงการ,แชท,ฉัน', 'contractor main menu: 4 tabs, no report button (' + nv.join(',') + ')');
-    await hash('#/'); const ch = await chips(); ok(ch.join(',') === 'ใบขอตรวจ', 'project shortcuts: only ใบขอตรวจ (' + ch.join(',') + ')');
+    await hash('#/'); const ch = await chips(); ok(ch.join(',') === 'ใบขอตรวจ,แผนงาน', 'project shortcuts: ใบขอตรวจ + แผนงาน (contractor reports progress, rule 3.1) (' + ch.join(',') + ')');
     await hash('#/me'); ok(await S(() => ['#/today', '#/tasks', '#/tasks/req', '#/overview', '#/drawings', '#/members'].every(h => !!document.querySelector('#qa-main a[href="' + h + '"]'))), 'hidden pages are still under “ฉัน”');
     await hash('#/today'); await page.click('[data-today="fix"] .qa-task'); await page.waitForTimeout(500);
     ok(await S(() => /^#\/t\/r1\//.test(location.hash)), 'tapping a row opens that item');

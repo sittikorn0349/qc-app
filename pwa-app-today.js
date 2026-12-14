@@ -93,6 +93,7 @@ window.QAtoday=function(A){
     if(r==='pm')return true;
     if(h==='#/members')return A.can('mem_manage');
     if(r==='qc')return true;
+    if(/^#\/plan/.test(h))return A.can('pl_progress');   /* rule 3.1: a contractor who reports progress keeps the plan */
     return h==='#/tasks/req'&&A.ONLINE&&A.can('req_create');
   }
   /* where opening the app lands: Today online (the team's work); offline the project page as before */
