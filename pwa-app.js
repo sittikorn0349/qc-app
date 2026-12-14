@@ -646,7 +646,7 @@
     if(ONLINE&&window.__qcOnline&&window.__qcOnline.signOut){   /* finding 35 */
       var so=el('button',{type:'button',class:'qa-btn ghost',style:'align-self:center;color:var(--qa-bad,#B42318)'},'ออกจากระบบ');
       so.addEventListener('click',function(){window.__qcOnline.signOut()});pad.appendChild(so)}
-    pad.appendChild(el('p',{style:'text-align:center;font-size:12px;color:var(--qa-mu)'},'QC App · '+(ONLINE?'โหมดออนไลน์':'โหมดออฟไลน์ (เครื่องนี้)')+(function(){var m=/** @type {HTMLMetaElement} */(document.querySelector('meta[name="qc-build"]'));return m&&m.content&&m.content!=='dev'?' · รุ่น '+m.content:''})()));   /* P0-5: which version this phone runs */
+    pad.appendChild(el('p',{style:'text-align:center;font-size:13px;color:var(--qa-mu)'},'QC App · '+(ONLINE?'โหมดออนไลน์':'โหมดออฟไลน์ (เครื่องนี้)')+(function(){var m=/** @type {HTMLMetaElement} */(document.querySelector('meta[name="qc-build"]'));return m&&m.content&&m.content!=='dev'?' · รุ่น '+m.content:''})()));   /* P0-5: which version this phone runs */
     if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){var chk=el('button',{type:'button',class:'qa-btn ghost',style:'align-self:center'},'ตรวจหาแอปรุ่นใหม่');
       chk.addEventListener('click',function(){chk.disabled=true;navigator.serviceWorker.getRegistration().then(function(r){return r&&r.update().then(function(){return r})}).then(function(r){chk.disabled=false;flash(r&&(r.installing||r.waiting)?'กำลังโหลดรุ่นใหม่ · จะมีแถบให้แตะเมื่อพร้อม':'ใช้รุ่นล่าสุดอยู่แล้ว')},function(){chk.disabled=false;flash('ตรวจไม่ได้ตอนนี้ · ลองเมื่อมีสัญญาณ')})});pad.appendChild(chk)}
   };
@@ -704,7 +704,7 @@
     for(var i=0;i<7;i++){(function(i){var d=new Date(mon.getTime()+i*864e5),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),on=k===sel,has=!!ev[k];
       var b=el('a',{role:'tab',href:'#/cal/'+k,'aria-selected':on?'true':'false','aria-label':d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'short'})+(has?' มี '+ev[k].length+' รายการ':''),
         style:'min-height:64px;border-radius:8px;text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;'+(on?'background:var(--qa-on-bg);color:var(--qa-on-tx)':'color:var(--qa-tx)')},
-        el('span',{style:'font-size:12px'},WD[i]),el('b',{style:'font-size:18px'},String(d.getDate())),el('span',{style:'width:6px;height:6px;border-radius:3px;background:'+(has?(on?'var(--qa-on-tx)':'var(--qa-blu)'):'transparent')}));
+        el('span',{style:'font-size:13px'},WD[i]),el('b',{style:'font-size:18px'},String(d.getDate())),el('span',{style:'width:6px;height:6px;border-radius:3px;background:'+(has?(on?'var(--qa-on-tx)':'var(--qa-blu)'):'transparent')}));
       strip.appendChild(b)})(i)}
     mainEl.appendChild(strip);
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
@@ -712,7 +712,7 @@
     pad.appendChild(el('h3',{style:'margin:0 4px;font-size:15px;color:var(--qa-mu)'},new Date(sel).toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'short'})+' · '+list.length+' รายการ'));
     list.forEach(function(e){pad.appendChild(el('a',{class:'qa-task',href:e.href,style:'border-left-color:var(--qa-blu)'},el('span',{class:'qa-pill qa-p-re'},e.time+' · '+e.state),el('b',null,e.title),el('span',{class:'m'},el('span',null,e.sub),el('span',null,''))))});
     if(!list.length)pad.appendChild(el('p',{class:'qa-empty'},'ไม่มีนัดตรวจหรือกำหนดส่งงานวันนี้'));
-    pad.appendChild(el('p',{style:'font-size:12px;color:var(--qa-mu)'},'H = จุดหยุดตรวจ ขั้นต่อไปเริ่มไม่ได้จนกว่าจะผ่าน · W = จุดเชิญตรวจ ไม่มาตามนัดทำต่อได้'));
+    pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'H = จุดหยุดตรวจ ขั้นต่อไปเริ่มไม่ได้จนกว่าจะผ่าน · W = จุดเชิญตรวจ ไม่มาตามนัดทำต่อได้'));
   };
 
   /* ---------- view: drawings (M13 / D-Drawings) ---------- */
@@ -783,7 +783,7 @@
       g.zones.forEach(function(c){var r=cnt(c);zs.appendChild(el('a',{href:'#/c/'+encodeURIComponent(c.id),class:'qa-ov-z','data-zone':c.name,'aria-label':(g.name?g.name+' › ':'')+c.name+' · ค้าง '+r[0]+(r[1]?' เลยกำหนด '+r[1]:''),style:'min-height:44px;display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit'},
         el('span',{style:'width:42%;max-width:220px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap',title:(g.name?g.name+' › ':'')+c.name},c.name),
         el('span',{style:'flex:1;height:10px;border-radius:5px;background:var(--qa-soft);overflow:hidden;display:flex'},el('span',{style:'height:100%;background:var(--qa-blu);width:'+((r[0]-r[1])/max*100)+'%'}),el('span',{style:'height:100%;background:#C2372E;width:'+(r[1]/max*100)+'%'})),el('b',{style:'width:28px;text-align:right'},String(r[0]))))})});
-    zs.appendChild(el('span',{style:'font-size:12px;color:var(--qa-mu)'},'แถบแดง = เลยกำหนด'));pad.appendChild(zs);
+    zs.appendChild(el('span',{style:'font-size:13px;color:var(--qa-mu)'},'แถบแดง = เลยกำหนด'));pad.appendChild(zs);
     /* who holds the open work: open / overdue / waiting for a recheck, per person, plus nobody yet (review 4) */
     var who={},none=0;openAll.forEach(function(x){var u=x.it.asg;if(!u){none++;return}var w=who[u]=who[u]||{n:0,late:0,re:0};w.n++;if(x.st.late)w.late++;if(x.st.k==='re')w.re++});
     var ids=Object.keys(who).sort(function(a,b){return who[b].late-who[a].late||who[b].n-who[a].n});

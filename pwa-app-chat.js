@@ -76,7 +76,7 @@ window.QAchat=function(A){
         loadDoc(d.id).then(function(){return window.__qcActions.pdfBlob('full')}).then(function(b){return A.W.share(d.id,b,days)}).then(function(url){
           go_.hidden=true;var inp=el('input',{value:url,readonly:true,'aria-label':'ลิงก์','style':'min-height:48px;padding:0 10px;border-radius:8px;border:1px solid #C9D2DC'});
           var cp=el('button',{type:'button',class:'qa-btn pri'},'คัดลอกลิงก์');cp.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){flash('คัดลอกแล้ว · หมดอายุใน '+days+' วัน')},function(){inp.select()})});
-          out.append(inp,cp,el('span',{style:'font-size:12px;color:var(--qa-mu)'},'หมดอายุ '+fmtDate(new Date(Date.now()+days*864e5).toISOString())));
+          out.append(inp,cp,el('span',{style:'font-size:13px;color:var(--qa-mu)'},'หมดอายุ '+fmtDate(new Date(Date.now()+days*864e5).toISOString())));
           if(navigator.share){var ns=el('button',{type:'button',class:'qa-btn'},'แชร์ผ่านแอปอื่น');ns.addEventListener('click',function(){navigator.share({title:docTitle(d.data),url:url}).catch(function(){})});out.appendChild(ns)}
         },function(e){go_.disabled=false;go_.textContent='สร้างลิงก์';flash('สร้างลิงก์ไม่สำเร็จ: '+((e&&e.message)||'ลองใหม่เมื่อมีสัญญาณ'))})});
       box.append(go_,out);
@@ -178,7 +178,7 @@ window.QAchat=function(A){
   function chatRooms(){return A.M.channels.filter(function(c){return c.kind==='topic'||c.kind==='announce'})}
   /* ---------- view: check-item thread (M3): the item, its history and the team's chat ---------- */
   function evRow(color,who,what,at,extra){
-    var r=el('div',{class:'qa-ev'},el('span',{class:'dot',style:'background:'+color}),el('div',{style:'flex:1;min-width:0'},el('b',null,who),txt(' '+what),at?el('span',{style:'margin-left:6px;font-size:12px'},fmtDay(at)+' '+fmtTime(at)):null));
+    var r=el('div',{class:'qa-ev'},el('span',{class:'dot',style:'background:'+color}),el('div',{style:'flex:1;min-width:0'},el('b',null,who),txt(' '+what),at?el('span',{style:'margin-left:6px;font-size:13px'},fmtDay(at)+' '+fmtTime(at)):null));
     if(extra)r.lastChild.appendChild(extra);return r;
   }
   function photoRow(ids,label){if(!(ids||[]).length)return null;var p=el('div',{class:'qa-photos'},el('span',{class:'lbl'},label));ids.forEach(function(id){p.appendChild(photoImg(id,label))});return p}

@@ -11,9 +11,9 @@ window.QAadmin=function(A){
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(!A.ONLINE){pad.appendChild(el('div',{class:'qa-note info'},'โหมดออฟไลน์ใช้คนเดียวในเครื่องนี้ · บริษัท รหัสเข้า และการเพิ่มคน ใช้ได้ในโหมดออนไลน์ (เปลี่ยนได้ที่ ฉัน › ตั้งค่า)'));}
     pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center'},
-      el('div',null,el('b',{style:'font-size:22px;display:block'},String(co.members||1)),el('span',{style:'font-size:12px;color:var(--qa-mu)'},'คนในบริษัท')),
-      el('div',null,el('b',{style:'font-size:22px;display:block'},String(A.M.projects.length)),el('span',{style:'font-size:12px;color:var(--qa-mu)'},'โครงการที่คุณอยู่')),
-      el('div',null,el('b',{style:'font-size:22px;display:block'},{free:'ฟรี',team:'ทีม',org:'องค์กร',local:'เครื่องนี้'}[co.plan]||co.plan||'—'),el('span',{style:'font-size:12px;color:var(--qa-mu)'},'แพ็กเกจ'))));
+      el('div',null,el('b',{style:'font-size:22px;display:block'},String(co.members||1)),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'คนในบริษัท')),
+      el('div',null,el('b',{style:'font-size:22px;display:block'},String(A.M.projects.length)),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'โครงการที่คุณอยู่')),
+      el('div',null,el('b',{style:'font-size:22px;display:block'},{free:'ฟรี',team:'ทีม',org:'องค์กร',local:'เครื่องนี้'}[co.plan]||co.plan||'—'),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'แพ็กเกจ'))));
     if(A.ONLINE&&co.is_admin){
       var codeBox=el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('b',null,'รหัสเข้าบริษัท'),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'คนที่ได้รหัสนี้เข้าบริษัทได้ (ยังไม่เห็นโครงการจนกว่า PM จะเพิ่ม) · ใช้ฟรีสำหรับผู้ถูกชวน'));
       var codeEl=el('div',{style:'font-size:28px;font-weight:700;letter-spacing:.12em'},'…');codeBox.appendChild(codeEl);
@@ -230,7 +230,7 @@ window.QAadmin=function(A){
     var A={insert_role:'สร้างยศ',update_role:'แก้ยศ',delete_role:'ลบยศ',set_roles:'ให้ยศ',remove_member:'นำออกจากโครงการ',approve_baseline:'อนุมัติแผนฐาน'};
     A.W.audit().then(function(rows){(rows||[]).forEach(function(r){var d=r.detail||{};var what=A[r.action]||r.action;
       var det=r.action==='set_roles'?(d.roles||[]).join(', '):r.action==='update_role'&&d.after?(d.after.name||''):'';
-      pad.appendChild(el('div',{class:'qa-ev'},el('span',{class:'dot'}),el('div',null,el('b',null,A.W.nameOf(r.actor)),txt(' '+what+' '+(r.action==='set_roles'||r.action==='remove_member'?A.W.nameOf(r.target):'')+(det?' · '+det:'')),el('span',{style:'margin-left:6px;font-size:12px'},fmtDay(r.at)+' '+fmtTime(r.at)))))});
+      pad.appendChild(el('div',{class:'qa-ev'},el('span',{class:'dot'}),el('div',null,el('b',null,A.W.nameOf(r.actor)),txt(' '+what+' '+(r.action==='set_roles'||r.action==='remove_member'?A.W.nameOf(r.target):'')+(det?' · '+det:'')),el('span',{style:'margin-left:6px;font-size:13px'},fmtDay(r.at)+' '+fmtTime(r.at)))))});
       if(!(rows||[]).length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีการเปลี่ยนแปลง'))},function(e){pad.appendChild(el('p',{class:'qa-empty'},e.message))});
   };
 
@@ -265,7 +265,7 @@ window.QAadmin=function(A){
       [[up,-1],[dn,1]].forEach(function(x){x[0].addEventListener('click',function(){x[0].disabled=true;moveZone(c,x[1]).then(function(){flash('ย้ายลำดับแล้ว');render()},function(e){x[0].disabled=false;flash('ย้ายไม่สำเร็จ: '+((e&&e.message)||''))})})});
       card.appendChild(el('div',{class:'qa-field'},el('span',null,'ลำดับในหมวด '+curG+(k>=0?' · ข้อที่ '+(all.filter(function(z){return Z.norm(z.category)===curG}).indexOf(all[k])+1):'')),el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},up,dn)))}
     card.append(el('label',{class:'qa-field'},el('span',null,'มาตรฐานอ้างอิง'),ref),el('div',{class:'qa-field'},el('span',null,'จุดตรวจ'),tri),
-      el('p',{style:'margin:0;font-size:12px;color:var(--qa-mu)'},'H = ห้ามทำขั้นต่อไปจนกว่าจะตรวจผ่าน (ผูกกับแผนงาน) · W = แจ้งผู้ตรวจ ถ้าไม่มาตามนัดทำต่อได้'));
+      el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'H = ห้ามทำขั้นต่อไปจนกว่าจะตรวจผ่าน (ผูกกับแผนงาน) · W = แจ้งผู้ตรวจ ถ้าไม่มาตามนัดทำต่อได้'));
     pad.appendChild(card);
     var rows=[];
     if(A.ONLINE&&!c.virtual){

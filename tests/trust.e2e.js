@@ -35,6 +35,13 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const me = await S(() => document.querySelector('#qa-main').innerText);
   ok(/QC App ·/.test(me), 'version line on ฉัน');
   ok(/ตรวจหาแอปรุ่นใหม่/.test(me) || !('serviceWorker' in navigator), 'check-for-update button');
+  console.log('\n[P2-10 text size]');
+  for (const h of ['#/me', '#/overview', '#/tasks']) {
+    await S(x => { location.hash = x }, h); await page.waitForTimeout(600);
+    const small = await S(() => [...document.querySelectorAll('#qa-main *')].filter(e => e.offsetParent && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) &&
+      !e.closest('.qa-badge,.qa-av,.qa-nav,.qp,svg') && parseFloat(getComputedStyle(e).fontSize) < 13).map(e => e.className + ':' + getComputedStyle(e).fontSize).slice(0, 3));
+    ok(!small.length, h + ': no text under 13px ' + (small.length ? JSON.stringify(small) : ''));
+  }
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs[0] : ''));
   console.log(`\ntrust: ${pass} passed, ${fail} failed`); await browser.close(); process.exit(fail ? 1 : 0);
 })();
