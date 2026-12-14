@@ -23,7 +23,7 @@ jobs:
         run: cp supabase/tests/rls.test.mjs tests/ && cd tests && MIG_DIR=../supabase/migrations node rls.test.mjs | tail -3
       - name: browser tests
         run: |
-          cp tests/fixtures/qc-* /tmp/   # sample photo + plan files the tests upload
+          cp -r tests/fixtures/qc-* /tmp/   # sample photos + plan files the tests upload
           (python3 -m http.server 8911 >/dev/null 2>&1 &) ; sleep 2
           cd tests && QC_REPO=.. bash runall.sh "" 2>&1 | tee /tmp/suite.log
           ! grep -E "failed|Error" /tmp/suite.log | grep -vE " 0 failed|eslint 0 errors"
