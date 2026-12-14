@@ -708,3 +708,16 @@ button.qp-k-note{background:none;border:0;padding:0;text-align:left;cursor:point
 #qa input.qdc-url{flex:1 1 200px;min-width:0;font-size:12px}
 @media (min-width:900px){.qdc-bar{flex-direction:row;align-items:center}.qdc-chips{flex:1}#qa input.qdc-q{width:260px;flex:none}}
 /* ===== end construction documents ===== */
+/* P3-14 Today page · P3-16 sample project band */
+.qa-today{display:flex;flex-direction:column;gap:12px}
+.qa-today-sec{display:flex;flex-direction:column;gap:8px}
+.qa-today-h{display:flex;align-items:center;gap:8px;min-height:44px}
+.qa-today-h h3{margin:0;font-size:16px;flex:1;min-width:0}
+.qa-today-n{min-width:32px;height:28px;padding:0 8px;border-radius:14px;background:var(--qa-soft);color:var(--qa-tx);display:inline-flex;align-items:center;justify-content:center;font-size:15px}
+.qa-today-n.bad{background:var(--qa-red);color:#fff}
+.qa-today-h .qa-btn{min-height:44px}
+.qa-today-none{margin:0;padding:10px 12px;border-radius:8px;background:var(--qa-card);border:1px dashed var(--qa-bd);color:var(--qa-mu);font-size:14px;display:flex;gap:8px;align-items:center}
+.qa-sample-bar{position:sticky;top:0;z-index:5;margin:8px;padding:6px 8px 6px 12px;border-radius:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#B54708;color:#fff;font-size:14px}
+.qa-sample-bar b{font-size:15px}.qa-sample-bar span{flex:1;min-width:140px}
+#qa .qa-sample-bar .qa-btn{min-height:44px;background:#fff;color:#7A2E0E;border-color:#fff}
+body.qa-sample-on #qa-back-bar::after{content:'ตัวอย่าง';margin-left:auto;padding:4px 10px;border-radius:12px;background:#B54708;color:#fff;font-size:13px;font-weight:700}

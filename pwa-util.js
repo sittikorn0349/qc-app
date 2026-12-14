@@ -301,4 +301,20 @@
     if(th&&k>0)return s.slice(0,k).trim()+' · '+errText(s.slice(k+1));
     return errText(s)}
   window.QCU={errText:errText,humanize:humanize,WORK:WORK,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+
+  /* sample data, one copy: demo mode (?mode=demo, item 29) and the sample project (review P3-16) both use it.
+     sampleReports(project, idOf) → [{id, data}] reports dated around today (one item late, one critical, one waiting
+     for a result); idOf(k) names each report ('demo1', 'demo2' in demo mode). SAMPLE_ZONES: the zones they use
+     (ชั้น 3 is a hold point, so the PM's “Hold ที่ค้าง” has something to show). */
+  var SAMPLE_ZONES=[{name:'ชั้น 2',hold:null},{name:'ชั้น 3',hold:'H'}];
+  function sampleReports(project,idOf){
+    var d=new Date(),iso=function(k){var x=new Date(d);x.setDate(x.getDate()+k);return x.toISOString().slice(0,10)},now=d.toISOString();
+    var it=function(id,loc,chk,res,note,cat,extra){return Object.assign({id:id,loc:loc,chk:chk,res:res,note:note||'',cat:cat,ref:'',before:[],after:[],rres:'',rdate:'',rnote:''},extra||{})};
+    var mk=function(no,date,work,items){return {v:2,meta:{project:project,site:'ตัวอย่าง',docno:no,date:date,work:work},sign:{},summary:'',remarks:'ข้อมูลสมมติสำหรับสาธิต',items:items,createdAt:now,updatedAt:now,rev:1}};
+    return [
+      {id:idOf(1),data:mk('DEMO-001',iso(-6),'โครงสร้างชั้น 3',[it('a1','ชั้น 3 · เสา C-3','ระยะหุ้มคอนกรีต (ลูกปูน) เพียงพอ','fix','ลูกปูนหลุด 2 จุด','เหล็กเสริม',{sev:'major',due:iso(-2)}),it('a2','ชั้น 3 · คาน B-2','ระยะต่อทาบและระยะฝังตรงตามมาตรฐาน','ok','','เหล็กเสริม'),it('a3','ชั้น 3 · พื้น S-2','ภายในแบบหล่อสะอาดก่อนเท','bad','มีเศษไม้และลวด','แบบหล่อ / นั่งร้าน',{sev:'minor',due:iso(3)}),it('a4','ชั้น 3 · นั่งร้านด้านทิศเหนือ','นั่งร้านมั่นคง มีราวกันตกและตาข่ายกันของตก','bad','ไม่มีราวกันตกช่วงบันได','แบบหล่อ / นั่งร้าน',{sev:'critical',due:iso(1)})])},
+      {id:idOf(2),data:mk('DEMO-002',iso(-1),'งานระบบชั้น 2',[it('b1','ชั้น 2 · ห้อง 201','ขนาดสายไฟและท่อร้อยสายตรงตามแบบ','ok','','งานไฟฟ้า'),it('b2','ชั้น 2 · ห้องน้ำรวม','ความลาดเอียงท่อน้ำทิ้งตามกำหนด','fix','ลาดเอียงไม่พอ','งานสุขาภิบาล',{sev:'major',due:iso(2)}),it('b3','ชั้น 2 · ทางเดิน','ระดับพื้นและความลาดเอียงถูกต้อง','','','งานสถาปัตย์ / อื่นๆ')])}
+    ];
+  }
+  window.QCU.sampleReports=sampleReports;window.QCU.SAMPLE_ZONES=SAMPLE_ZONES;
 })();
