@@ -1,0 +1,28 @@
+# Every push / pull request: lint + types, every migration on a throw-away Postgres (PGlite) + RLS tests, browser tests.
+# No secrets are used: the browser tests run against a fake server, never the live database.
+name: tests
+on:
+  push: { branches: [online-backend, main, 'agent-*'] }
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: install test tools
+        working-directory: tests
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: lint + types
+        run: LINT_DIR=tests bash tests/lint.sh
+      - name: database (all migrations + RLS)
+        if: hashFiles('supabase/tests/rls.test.mjs') != ''
+        run: cp supabase/tests/rls.test.mjs tests/ && cd tests && MIG_DIR=../supabase/migrations node rls.test.mjs | tail -3
+      - name: browser tests
+        run: |
+          (python3 -m http.server 8911 >/dev/null 2>&1 &) ; sleep 2
+          cd tests && QC_REPO=.. bash runall.sh "" | tee /tmp/suite.log
+          ! grep -E "failed|Error" /tmp/suite.log | grep -vE " 0 failed|eslint 0 errors"

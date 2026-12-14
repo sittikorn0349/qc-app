@@ -8,7 +8,7 @@ t=$("$L/tsc" -p tsconfig.json 2>&1); tn=$(echo "$t" | grep -c 'error TS')
 echo "lint: eslint $en errors, tsc $tn errors"
 [ "$en" = 0 ] || echo "$e" | head -30
 [ "$tn" = 0 ] || echo "$t" | head -30
-[ "$en" = 0 ] && [ "$tn" = 0 ]
+[ "$en" = 0 ] && [ "$tn" = 0 ]; ok=$?
 # inline <script> blocks of the pages: a syntax error there stops the whole app, and eslint does not read them
 ih=$(python3 - <<'PY'
 import re,subprocess,tempfile,os
@@ -25,3 +25,4 @@ print('inline-errors',bad)
 PY
 )
 echo "$ih" | grep -v '^inline-errors' ; echo "inline scripts: $(echo "$ih" | grep -o 'inline-errors [0-9]*' | cut -d' ' -f2) errors"
+in=$(echo "$ih" | grep -o 'inline-errors [0-9]*' | cut -d' ' -f2); [ "$ok" = 0 ] && [ "$in" = 0 ]
