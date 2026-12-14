@@ -163,8 +163,8 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await pickForm('qc-inspection');
   await S(() => { document.getElementById('m-task-w').hidden = false; document.getElementById('m-task').click(); });
   await until(() => !!document.querySelector('#phsheet-b .tp-row'));
-  await page.click('#phsheet-b .tp-row:has-text("ตรวจผนังก่อและช่องเปิดก่อนฉาบ") >> nth=0'); await page.waitForTimeout(900);
-  ok((await page.textContent('.top h1')).trim() === 'แบบฟอร์มตรวจงานก่ออิฐ', 'task “ตรวจผนังก่อ…” → แบบฟอร์มตรวจงานก่ออิฐ');
+  await page.click('#phsheet-b .tp-row:has-text("ตรวจแนวผนัง ช่องเปิด เสาเอ็น-ทับหลัง") >> nth=0'); await page.waitForTimeout(900);
+  ok((await page.textContent('.top h1')).trim() === 'แบบฟอร์มตรวจงานก่ออิฐ', 'task “ตรวจแนวผนัง ช่องเปิด…” (template since step 1) → แบบฟอร์มตรวจงานก่ออิฐ');
   const mc = await chks();
   ok(mc.length >= 5 && mc.some(x => /แนวและระดับผนัง/.test(x)) && !mc.some(x => /ผิวฉาบ/.test(x)), 'masonry checklist (' + mc.length + ' checks, no plastering checks)');
 
