@@ -34,7 +34,7 @@
   function lsMust(k,v){if(!lsSJ(k,v))throw new Error('บันทึกในเครื่องไม่สำเร็จ: พื้นที่เก็บข้อมูลของเบราว์เซอร์เต็ม · สำรองข้อมูลแล้วลบโครงการเก่าที่ไม่ใช้');return true}
   function uid(p){return (p||'')+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
   var flashT=0;
-  function flash(msg){var t=$('#qa-flash');if(!t)return;t.textContent=msg;t.hidden=false;clearTimeout(flashT);flashT=setTimeout(function(){t.hidden=true},3500)}
+  function flash(msg){var t=$('#qa-flash');if(!t)return;t.textContent=QCU.humanize(msg);t.hidden=false;clearTimeout(flashT);flashT=setTimeout(function(){t.hidden=true},3500)}
 
   /* ---------- offline fallback: the same calls, answered from this device ---------- */
   var BUILTIN=[
@@ -611,7 +611,9 @@
     if(ONLINE&&window.__qcOnline&&window.__qcOnline.signOut){   /* finding 35 */
       var so=el('button',{type:'button',class:'qa-btn ghost',style:'align-self:center;color:var(--qa-bad,#B42318)'},'ออกจากระบบ');
       so.addEventListener('click',function(){window.__qcOnline.signOut()});pad.appendChild(so)}
-    pad.appendChild(el('p',{style:'text-align:center;font-size:12px;color:var(--qa-mu)'},'QC App · '+(ONLINE?'โหมดออนไลน์':'โหมดออฟไลน์ (เครื่องนี้)')));
+    pad.appendChild(el('p',{style:'text-align:center;font-size:12px;color:var(--qa-mu)'},'QC App · '+(ONLINE?'โหมดออนไลน์':'โหมดออฟไลน์ (เครื่องนี้)')+(function(){var m=/** @type {HTMLMetaElement} */(document.querySelector('meta[name="qc-build"]'));return m&&m.content&&m.content!=='dev'?' · รุ่น '+m.content:''})()));   /* P0-5: which version this phone runs */
+    if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){var chk=el('button',{type:'button',class:'qa-btn ghost',style:'align-self:center'},'ตรวจหาแอปรุ่นใหม่');
+      chk.addEventListener('click',function(){chk.disabled=true;navigator.serviceWorker.getRegistration().then(function(r){return r&&r.update().then(function(){return r})}).then(function(r){chk.disabled=false;flash(r&&(r.installing||r.waiting)?'กำลังโหลดรุ่นใหม่ · จะมีแถบให้แตะเมื่อพร้อม':'ใช้รุ่นล่าสุดอยู่แล้ว')},function(){chk.disabled=false;flash('ตรวจไม่ได้ตอนนี้ · ลองเมื่อมีสัญญาณ')})});pad.appendChild(chk)}
   };
   function libOpen(){var A=window.__qcActions;if(A){A.openList();}}
   VIEWS.profile=function(){

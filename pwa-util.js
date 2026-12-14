@@ -274,5 +274,31 @@
       (extra||[]).forEach(function(x){x=String(x||'');if(x&&cats.indexOf(x)<0){var o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o)}})}
     return {groups:G,cats:cats,norm:norm,options:options,code:function(c){return codeOf[norm(c)]||''},group:function(c){return groupOf[norm(c)]||''}};
   })();
-  window.QCU={WORK:WORK,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  
+  /* P0-4: server / browser error text → Thai that says what happened and what to do. Used by every on-screen
+     message (flash / status), so a raw "new row violates row-level security…" never reaches the person.
+     The original text goes to the error log (หน้า "ข้อมูลในเครื่อง") for support. */
+  /** @type {Array<[RegExp,string]>} */
+  var ERR_TH=[
+    [/row-level security|permission denied|42501|not allowed|only [a-z_]+|without the right|no permission|ไม่มีสิทธิ์/i,'ไม่มีสิทธิ์ทำรายการนี้ · ขอให้ PM เพิ่มสิทธิ์ในยศของคุณ'],
+    [/JWT|token.*expired|not authenticated|invalid claim|refresh token/i,'การเข้าสู่ระบบหมดอายุ · ออกจากระบบแล้วเข้าใหม่ ข้อมูลในเครื่องยังอยู่'],
+    [/Failed to fetch|NetworkError|network|timeout|timed out|ERR_|offline|Load failed/i,'สัญญาณไม่พอ · บันทึกไว้ในเครื่องแล้ว จะส่งเองเมื่อมีสัญญาณ'],
+    [/duplicate key|23505|already exists/i,'มีรายการนี้อยู่แล้ว · ตรวจชื่อหรือเลขที่ซ้ำ'],
+    [/foreign key|23503|not found|gone|does not exist/i,'รายการที่อ้างถึงถูกลบหรือย้ายไปแล้ว · โหลดหน้าใหม่แล้วลองอีกครั้ง'],
+    [/check constraint|23514|invalid input|22P02|violates/i,'ข้อมูลบางช่องไม่ถูกต้อง · ตรวจช่องที่กรอกแล้วลองใหม่'],
+    [/quota|storage.*full|QuotaExceeded/i,'พื้นที่ในเครื่องเต็ม · สำรองข้อมูลแล้วลบฉบับเก่าในถังขยะ'],
+    [/too large|payload|413/i,'ไฟล์ใหญ่เกินไป · ลองรูปที่เล็กลง'],
+    [/a (comment|reason) is required|required/i,'ต้องกรอกเหตุผล / หมายเหตุก่อน'],
+    [/self|own (document|request)|cannot approve/i,'อนุมัติเอกสารของตัวเองไม่ได้ · ให้ผู้มีสิทธิ์คนอื่นอนุมัติ']];
+  function errText(e){var m=typeof e==='string'?e:(e&&(e.message||e.error_description||e.hint||e.code))||'';m=String(m);
+    for(var i=0;i<ERR_TH.length;i++)if(ERR_TH[i][0].test(m))return ERR_TH[i][1];
+    return 'ทำไม่สำเร็จ · ข้อมูลในเครื่องยังอยู่ ลองอีกครั้ง'}
+  /* a message for the screen: Thai parts stay; a technical (Latin-letter) tail after ":" or the whole text is replaced */
+  function humanize(msg){var s=String(msg==null?'':msg);if(!/[A-Za-z]{4,}/.test(s))return s;
+    var th=/[฀-๿]/.test(s),k=s.search(/:\s*[^฀-๿]*[A-Za-z]{4,}/);
+    if(th&&k<0)return s;   /* Thai with a code word (e.g. "LINE", "PDF", "Excel") */
+    try{var a=JSON.parse(localStorage.getItem('qa-errlog')||'[]');a.push({t:new Date().toISOString(),m:s.slice(0,300),s:'ui'});localStorage.setItem('qa-errlog',JSON.stringify(a.slice(-50)))}catch(e){}   /* quiet: the message itself is the note */
+    if(th&&k>0)return s.slice(0,k).trim()+' · '+errText(s.slice(k+1));
+    return errText(s)}
+  window.QCU={errText:errText,humanize:humanize,WORK:WORK,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 })();

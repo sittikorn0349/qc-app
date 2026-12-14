@@ -1029,6 +1029,7 @@ body.typing .qc-next{display:none}
   /* explicit action signal for the home shell (pwa-home.js) - do not infer navigation from status text */
   function qcAction(type,extra){try{document.dispatchEvent(new CustomEvent('qc-action',{detail:Object.assign({type:type},extra||{})}))}catch(e){}}
   function setStatus(t){
+    t=window.QCU&&QCU.humanize?QCU.humanize(t):t;   /* P0-4: no raw server / browser errors on screen */
     $('#status').textContent=t+(suffix?' · '+suffix:'');
     if(dlg&&!dlg.hidden){var dm=$('#dlg-msg');if(dm){dm.textContent=t;dm.className='dlg-msg'}}
   }
