@@ -944,7 +944,7 @@
     window.addEventListener('hashchange',function(){if(!root.hidden)render();else if(location.hash&&location.hash!=='#'){window.__qcHome.go('home')}});
     window.addEventListener('qc-change',refresh);window.addEventListener('qc-sync',refresh);
     /* a new report started while the form is already on screen (no switch of view): link it like any other */
-    document.addEventListener('qc-action',function(e){if(e.detail&&e.detail.type==='new'&&root.hidden)fillZone()});
+    document.addEventListener('qc-action',function(e){var dt=/** @type {CustomEvent} */(e).detail;if(dt&&dt.type==='new'&&root.hidden)fillZone()});
     if(W.onMessages)W.onMessages(refresh);
     /* backup for networks that block the live connection (websocket): the open chat/thread re-reads every 15 s while the page is visible */
     if(ONLINE)setInterval(function(){if(liveFeed&&!document.hidden&&navigator.onLine&&root&&!root.hidden)try{liveFeed()}catch(e){}},15000);

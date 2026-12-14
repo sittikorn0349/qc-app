@@ -113,7 +113,7 @@ window.QAzones=function(A){
     function primary(ST){ctaHost.textContent='';
       var re=itemsIn(chId).filter(function(x){return x.st.open&&x.st.k==='re'&&(!A.ONLINE||isMine(x.doc)||can('ins_recheck'))});
       var mineReq=openReq.filter(function(r){return r.inspector_id===me||can('*')})[0];
-      var cur=ST.filter(function(o){return o.st!=='ok'})[0]||null,b=null,lf=null;
+      var cur=ST.filter(function(o){return o.st==='todo'||o.st==='req'||o.st==='doing'})[0]||null,b=null,lf=null;
       function btn(label,icon,mode,fn,extra){b=el('button',Object.assign({type:'button',class:'qa-btn pri big zb-cta','data-mode':mode},extra||{}),ic(icon,20),label);b.addEventListener('click',fn);ctaHost.appendChild(b)}
       if(re.length&&(can('ins_recheck')||can('ins_create')||!A.ONLINE))btn('ตรวจซ้ำ · '+re.length+' จุดแก้แล้ว รอตรวจ','refresh','recheck',function(){goItem(re[0])});
       else if(mineReq&&(can('req_answer')||can('ins_create')))btn('เริ่มตรวจ · '+mineReq.title,'clipboard-check','request',function(){startReq(mineReq)});

@@ -53,11 +53,12 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
   console.log('\n[zone = reports only, with its plan tasks]');
   const ch2 = await chHref('ชั้น 2'); await hash(ch2); await page.waitForTimeout(500);
-  ok(await S(() => !document.querySelector('#qa-main .qa-send') && !document.querySelector('.zb-old')), 'zone has no chat (no composer, no old messages)');
+  /* P1-7 (usability review 14 Dec) changed this deliberately: one page per sub-item, its chat at the end of the page */
+  ok(await S(() => !!document.querySelector('#qa-main .zb-chat .qa-send') && !document.querySelector('.zb-old')), 'zone page ends with the sub-item chat (P1-7), no old feed');
   ok(await until(() => /งานตามแผนในโซนนี้/.test(document.querySelector('#qa-main').innerText) && /ผูกเหล็กพื้นชั้น 2/.test(document.querySelector('.zb-plan').innerText)), 'zone lists its plan task');
-  await page.click('.zb-plan button:has-text("ส่งรายงานงานนี้")');
-  ok(await until(() => !!document.querySelector('#qh-sheet button[data-form]')), 'form picker opens');
-  await page.click('#qh-sheet button[data-form="qc-inspection"]'); await page.waitForTimeout(900);
+  await page.click('.zb-plan button:has-text("ส่งรายงานงานนี้")'); await page.waitForTimeout(900);
+  /* design r3 10.4 / A1: a task whose category has a work form opens that form directly (the picker used to open here) */
+  ok(await until(() => !document.querySelector('#qh-sheet') && (document.querySelector('.top h1') || {}).textContent === 'แบบฟอร์มตรวจงานเหล็กเสริม'), 'task with a work form opens it directly (no picker)');
   ok(await until(() => /ผูกกับงาน “ผูกเหล็กพื้นชั้น 2”/.test(document.getElementById('m-task-h').textContent)), 'report linked to the task');
   ok(await S(() => document.getElementById('m-zone').value === 'ชั้น 2' && /ผูกเหล็กพื้นชั้น 2/.test(document.getElementById('m-work').value)), 'zone and work filled from the task');
 
