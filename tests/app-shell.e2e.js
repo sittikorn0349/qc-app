@@ -56,7 +56,7 @@ const ONLINE = MODE !== 'offline';
   await hash(ch2);
   await page.click('.qa-aside .qa-zh .qa-btn.pri'); // สร้างรายงาน in the zone panel
   ok(await until(() => !!document.querySelector('#qh-sheet button[data-form]')), 'form picker opens over the shell');
-  await page.click('#qh-sheet button[data-form]'); await page.waitForTimeout(900);
+  await page.click('#qh-sheet button[data-form="qc-inspection"]'); await page.waitForTimeout(900);
   ok(await S(() => document.getElementById('qa').hidden && getComputedStyle(document.getElementById('qa-back-bar')).display !== 'none'), 'form engine shown with the back bar');
   ok(await until(() => { const t = document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'); return t && t.value.startsWith('ชั้น 2 · ') }), 'location starts with the channel zone');
   ok(await S(() => /Tower/.test(document.getElementById('m-project').value)), 'project field filled');
@@ -345,7 +345,7 @@ const ONLINE = MODE !== 'offline';
     ok(await S(() => !document.querySelector('.qo-ov .qo-fromrep')), 'no report yet: manual pass/fail still offered');
     await page.click('[data-req-start]');
     ok(await until(() => !!document.querySelector('#qh-sheet button[data-form]'), null, 6000), 'form picker opens');
-    await page.click('#qh-sheet button[data-form]'); await page.waitForTimeout(1200);
+    await page.click('#qh-sheet button[data-form="qc-inspection"]'); await page.waitForTimeout(1200);
     ok(await until(() => { const e = document.getElementById('m-req'); return e && !e.hidden && /ตรวจเหล็กพื้นชั้น 5/.test(e.textContent); }, null, 6000), 'report header says it follows the request');
     ok(await S(() => /เทพื้นชั้น 5/.test(document.getElementById('m-task-h').textContent)), 'report linked to the request\'s plan task');
     console.log('\n[severity (item 12)]');
