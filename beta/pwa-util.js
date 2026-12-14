@@ -186,11 +186,93 @@
     var box=document.createElement('div');box.className='qcu-link';
     var inp=document.createElement('input');inp.readOnly=true;inp.value=url;inp.setAttribute('aria-label','ลิงก์');inp.className='qcu-link-url';
     var cp=document.createElement('button');cp.type='button';cp.className='btn';cp.textContent='คัดลอกลิงก์';
-    cp.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){cp.textContent='คัดลอกแล้ว ✓'},function(){inp.select()})});
+    cp.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){cp.textContent='คัดลอกแล้ว'},function(){inp.select()})});
     box.append(inp,cp);
     if(navigator.share){var sh=document.createElement('button');sh.type='button';sh.className='btn';sh.textContent='แชร์ (LINE ฯลฯ)';sh.addEventListener('click',function(){navigator.share({title:title||'QC App',url:url}).catch(function(){})});box.appendChild(sh)}
     qr(url).then(function(img){box.insertBefore(img,box.firstChild)},function(){});
     return box;
   }
-  window.QCU={qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+    /* the app's one icon set (24-unit grid, round caps). Icons I4–I12 (IT doc 13 Dec 2569); several follow Lucide (ISC licence) */
+  var IP={
+    home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+    list:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+    plus:'<path d="M5 12h14M12 5v14"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',back:'<path d="m15 18-6-6 6-6"/>',chev:'<path d="m9 18 6-6-6-6"/>',
+    search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',send:'<path d="M14.5 20.7a.5.5 0 0 0 .9 0l5.6-16.4a.5.5 0 0 0-.6-.6L4 9.3a.5.5 0 0 0 0 .9l6.8 2.7a2 2 0 0 1 1 1z"/><path d="m20.8 3.2-9.9 9.9"/>',camera:'<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    doc:'<path d="M15 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 3v4a1 1 0 0 0 1 1h4"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',cloud:'<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.6 1.5A3.5 3.5 0 0 0 7 18z"/>',
+    gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    people:'<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="16.5" cy="9" r="2.3"/><path d="M16 14.6c2.6 0 4.5 1.6 4.5 4.4"/>',
+    shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',plan:'<path d="M4 4v14a2 2 0 0 0 2 2h14"/><path d="M8 7h7M11 12h7M9 16h5"/>',
+    pin:'<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>',share:'<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v7h14v-7"/>',
+    building:'<path d="M4 21V5l8-2v18M12 9h8v12M8 8v.01M8 12v.01M8 16v.01M16 13v.01M16 17v.01"/>',out:'<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+    download:'<path d="M12 4v11M7 10l5 5 5-5M4 19h16"/>',    help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17v.01"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+    lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',check:'<path d="M20 6 9 17l-5-5"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',
+    warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',flag:'<path d="M5 21V3"/><path d="M5 4h13v9H5"/>',drawing:'<path d="M14.1 5.6a2 2 0 0 0 1.8 0l3.1-1.6a1 1 0 0 1 1.5.9v11.8a1 1 0 0 1-.6.9l-4 2a2 2 0 0 1-1.8 0l-4.2-2.1a2 2 0 0 0-1.8 0L5 19.1a1 1 0 0 1-1.5-.9V6.4a1 1 0 0 1 .6-.9l4-2a2 2 0 0 1 1.8 0z"/><path d="M15 5.8v14M9 3.4v14"/>',
+    trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',zip:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M10 6h1M10 9h1M10 12h1"/><rect x="9" y="14" width="3" height="4" rx="1"/>',
+    chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+    refresh:'<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 21v-5h-5"/>',
+    key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',card:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>',hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+    'zone':'<path d="M12 3 3 7.5l9 4.5 9-4.5z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
+    'megaphone':'<path d="m3 11 16-6v14L3 13z"/><path d="M11 15.5a3 3 0 1 1-5.6-1.8"/>',
+    'clock':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    'chev-down':'<path d="m6 9 6 6 6-6"/>',
+    'chev-up':'<path d="m18 15-6-6-6 6"/>',
+    'arrow-up':'<path d="m5 12 7-7 7 7M12 19V5"/>',
+    'arrow-down':'<path d="M12 5v14m7-7-7 7-7-7"/>',
+    'arrow-left':'<path d="m12 19-7-7 7-7M19 12H5"/>',
+    'arrow-right':'<path d="M5 12h14m-7-7 7 7-7 7"/>',
+    'undo':'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    'redo':'<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+    'rotate':'<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>',
+    'pencil':'<path d="M17 3.5a2.1 2.1 0 0 1 3 3L7 19.5 3 21l1.5-4z"/><path d="m15 5.5 3 3"/>',
+    'square':'<rect x="4" y="4" width="16" height="16" rx="2"/>',
+    'square-check':'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    'diamond':'<path d="M3.4 10.6a2 2 0 0 0 0 2.8l7.2 7.2a2 2 0 0 0 2.8 0l7.2-7.2a2 2 0 0 0 0-2.8l-7.2-7.2a2 2 0 0 0-2.8 0z"/>',
+    'circle':'<circle cx="12" cy="12" r="8"/>',
+    'type':'<path d="M5 6V5h14v1M12 5v14M9 19h6"/>',
+    'more':'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    'clipboard-check':'<rect x="8" y="2.5" width="8" height="4" rx="1"/><path d="M16 4.5h2a2 2 0 0 1 2 2V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    'hard-hat':'<path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M14 6a6 6 0 0 1 6 6v3M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/>',
+    'calendar-days':'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>',
+    'truck':'<path d="M14 17V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h2M15 17H9M19 17h2a1 1 0 0 0 1-1v-3.6a1 1 0 0 0-.2-.6l-3.5-4.4A1 1 0 0 0 17.5 7H14"/><circle cx="17" cy="17.5" r="2"/><circle cx="7" cy="17.5" r="2"/>',
+    'package':'<path d="M11 21.7a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7z"/><path d="M12 22V12M3.3 7l8.7 5 8.7-5"/>',
+    'droplet':'<path d="M12 21.5a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 10.6 5 12.5 5 14.5a7 7 0 0 0 7 7z"/>',
+    'construction':'<rect x="2" y="6" width="20" height="8" rx="1"/><path d="M17 14v7M7 14v7M17 3v3M7 3v3M10 14 2.3 6.3M14 6l7.7 7.7M8 6l8 8"/>',
+    'gauge':'<path d="m12 14 4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/>',
+    'zap':'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+    'door-open':'<path d="M11 20H3M21 20h-3M11 4.5v16.2a1 1 0 0 0 1.2 1L19 20V5.6a2 2 0 0 0-1.5-1.9l-4-1A2 2 0 0 0 11 4.5z"/><path d="M11 4H8a2 2 0 0 0-2 2v14M14 12h.01"/>'
+  };
+  /* I5: thinner lines (2 at ≤16 px, 1.75 above) · cls 'mu' for secondary icons (muted colour) */
+  function ic(n,s,cls){var w=s||22,d=document.createElement('span');d.style.display='inline-flex';
+    d.innerHTML='<svg width="'+w+'" height="'+w+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(w<=16?2:1.75)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'+(cls?' class="'+cls+'"':'')+'>'+(IP[n]||'')+'</svg>';return d.firstChild}
+  
+  /* One list of work categories for the plan, the report form, filters and checklists (design doc 13 Dec 2569,
+     "หมวดงาน × พื้นที่"). Grouped like a BOQ: S structure · A architecture · M building services · X handover.
+     The names are the ones reports already carry, so old reports keep their category; other spellings map onto them. */
+  var WORK=(function(){
+    var G=[
+      {code:'S',name:'งานโครงสร้าง',cats:[['S1','งานเสาเข็ม'],['S2','งานดิน / ฐานราก'],['S3','แบบหล่อ / นั่งร้าน'],['S4','เหล็กเสริม'],['S5','คอนกรีต'],['S6','งานโครงสร้างเหล็ก']]},
+      {code:'A',name:'งานสถาปัตย์',cats:[['A1','งานก่ออิฐ / ฉาบ'],['A3','งานกันซึม'],['A4','งานพื้น / กระเบื้อง'],['A5','งานฝ้าเพดาน'],['A6','งานประตู-หน้าต่าง'],['A7','งานสี'],['A8','งานหลังคา'],['A','งานสถาปัตย์ / อื่นๆ']]},
+      {code:'M',name:'งานระบบ',cats:[['M1','งานไฟฟ้า'],['M2','งานสุขาภิบาล']]},
+      {code:'X',name:'ส่งมอบ',cats:[['X1','ตรวจรับก่อนส่งมอบ']]}];
+    var cats=[],codeOf={},groupOf={};
+    G.forEach(function(g){g.cats.forEach(function(c){cats.push(c[1]);codeOf[c[1]]=c[0];groupOf[c[1]]=g.name})});
+    var ALIAS={'งานดิน / เสาเข็ม':'งานดิน / ฐานราก','งานดิน':'งานดิน / ฐานราก','ฐานราก':'งานดิน / ฐานราก','เสาเข็ม':'งานเสาเข็ม',
+      'แบบหล่อ':'แบบหล่อ / นั่งร้าน','นั่งร้าน':'แบบหล่อ / นั่งร้าน','งานคอนกรีต':'คอนกรีต','งานเหล็กเสริม':'เหล็กเสริม',
+      'โครงสร้างเหล็ก':'งานโครงสร้างเหล็ก','งานก่ออิฐ':'งานก่ออิฐ / ฉาบ','งานฉาบ':'งานก่ออิฐ / ฉาบ','ก่ออิฐ':'งานก่ออิฐ / ฉาบ','ฉาบ':'งานก่ออิฐ / ฉาบ',
+      'กันซึม':'งานกันซึม','กระเบื้อง':'งานพื้น / กระเบื้อง','งานพื้น':'งานพื้น / กระเบื้อง','ฝ้าเพดาน':'งานฝ้าเพดาน','งานฝ้า':'งานฝ้าเพดาน',
+      'ประตู-หน้าต่าง':'งานประตู-หน้าต่าง','งานประตูหน้าต่าง':'งานประตู-หน้าต่าง','สี':'งานสี','งานทาสี':'งานสี','หลังคา':'งานหลังคา','มุงหลังคา':'งานหลังคา',
+      'ไฟฟ้า':'งานไฟฟ้า','งานระบบไฟฟ้า':'งานไฟฟ้า','สุขาภิบาล':'งานสุขาภิบาล','ประปา':'งานสุขาภิบาล','งานประปา':'งานสุขาภิบาล','งานประปา / สุขาภิบาล':'งานสุขาภิบาล',
+      'ส่งมอบ':'ตรวจรับก่อนส่งมอบ','ตรวจรับงานก่อนส่งมอบ':'ตรวจรับก่อนส่งมอบ','งานสถาปัตย์':'งานสถาปัตย์ / อื่นๆ'};
+    /* text → a category of the list; unknown text is kept as it is (nothing is dropped silently) */
+    function norm(c){c=String(c||'').trim();if(!c||cats.indexOf(c)>=0)return c;if(ALIAS[c])return ALIAS[c];
+      var k=c.replace(/\s+/g,'');for(var i=0;i<cats.length;i++)if(cats[i].replace(/\s+/g,'')===k)return cats[i];return c}
+    /* fill a <select> with the list in its groups (+ any extra values not in the list, e.g. an old report's own text) */
+    function options(sel,extra){G.forEach(function(g){var og=document.createElement('optgroup');og.label=g.code+' · '+g.name;
+        g.cats.forEach(function(c){var o=document.createElement('option');o.value=c[1];o.textContent=c[1];og.appendChild(o)});sel.appendChild(og)});
+      (extra||[]).forEach(function(x){x=String(x||'');if(x&&cats.indexOf(x)<0){var o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o)}})}
+    return {groups:G,cats:cats,norm:norm,options:options,code:function(c){return codeOf[norm(c)]||''},group:function(c){return groupOf[norm(c)]||''}};
+  })();
+  window.QCU={WORK:WORK,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 })();

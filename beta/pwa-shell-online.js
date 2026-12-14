@@ -163,6 +163,24 @@
             .then(function(r){return sb.from('share_links').insert(row).then(chk).then(function(){return r.signedUrl})})},
         subscribe:function(p,cb){return liveChannel('qcw-'+p,[{table:'messages',filter:'project_id=eq.'+p},{table:'channels',filter:'project_id=eq.'+p}],cb)}
       },
+      /* 019–023 Part B construction documents (docs/PLAN-CONSTRUCTION.md): plain reads/writes on the Part B tables
+         (row-level security decides what each person may do) and the state functions, both from fixed lists */
+      pb:(function(){
+        var T=['submittals','rfis','variations','pay_claims','pay_claim_lines','meetings','meeting_items','delay_events','pour_permits','concrete_samples','daily_logs',
+          'safety_incidents','work_permits','toolbox_talks','equipment','transmittals','warranty_links','warranty_defects','doc_events'];
+        var F=['submittal_act','rfi_act','vo_act','claim_snapshot','claim_act','meeting_issue','action_update','meeting_carry_forward','delay_act','delay_summary',
+          'pour_act','cast_cylinders','daily_log_act','incident_act','permit_act','active_work_permits','transmittal_act','warranty_act'];
+        function ok(t){if(T.indexOf(t)<0)throw new Error('unknown table '+t)}
+        function where(q,m){Object.keys(m||{}).forEach(function(k){q=q.eq(k,m[k])});return q}
+        return {
+          list:function(t,f){ok(t);f=f||{};var q=where(sb.from(t).select('*'),f.eq);if(f.inn)q=q.in(f.inn[0],f.inn[1]);
+            if(f.order!==false)q=q.order(f.order||'created_at',{ascending:!!f.asc});return q.limit(f.limit||500).then(chk)},
+          insert:function(t,row){ok(t);return sb.from(t).insert(row).select('*').then(chk).then(function(r){return (r||[])[0]||null})},
+          update:function(t,m,patch){ok(t);return where(sb.from(t).update(patch),m).select('*').then(chk).then(function(r){if(!r||!r.length)throw new Error('not allowed');return r[0]})},
+          remove:function(t,m){ok(t);return where(sb.from(t).delete(),m).then(chk)},
+          rpc:function(fn,args){if(F.indexOf(fn)<0)return Promise.reject(new Error('unknown function '+fn));return sb.rpc(fn,args||{}).then(chk)}
+        };
+      })(),
       subscribe:function(p,cb){return liveChannel('qc-'+p,[{table:'inspections',filter:'project_id=eq.'+p},{table:'inspection_items',filter:'project_id=eq.'+p},{table:'inspection_requests',filter:'project_id=eq.'+p}],cb)}
     };
     /* review 1.1–1.2: realtime that heals itself. Each live channel is watched: when it drops (error, timeout, closed),
@@ -1408,7 +1426,7 @@
     function close(){clearInterval(poll);v.close()}
     function linked(){
       body.textContent='';
-      body.append(el('p',{style:'font-weight:600;color:#05603a'},'✓ เชื่อม LINE แล้ว'),
+      body.append(el('p',{style:'font-weight:600;color:#05603a'},QCU.ic('check',16),' เชื่อม LINE แล้ว'),
         el('button',{class:'btn',type:'button',onclick:function(){api.lineUnlink().then(show,function(e){err.textContent=e.message})}},'ยกเลิกการเชื่อม'));
     }
     function show(){
@@ -1611,6 +1629,8 @@
       if(blob.size>MAXB)return Promise.reject({code:'too_large'});
       var id=newAssetId();uploads.add(id);
       return persist([['blobs',id,blob],['uploads',id,1]]).then(function(){
+        /* the page already holds this photo: show it at once, not a blank placeholder until the local read (same as offline) */
+        if(blob.type&&/^image\//.test(blob.type))try{urlCache[id]=URL.createObjectURL(blob)}catch(e){}
         schedule();return {id:id,url:'./_blob/'+id,sizeBytes:blob.size,contentType:blob.type||'image/jpeg'};
       },function(){uploads.delete(id);return Promise.reject({code:'quota_or_state'})});
     },
@@ -1745,7 +1765,8 @@
       msgQ().forEach(function(m){if(m.item_id&&m.channel_id===ch){n[m.item_id]=(n[m.item_id]||0)+1;n['~'+m.item_id]=1}});return n})},
     itemEvents:function(ids){return cached('ev:'+ids.join(',').slice(0,120),function(){return WS.itemEvents(ids)})},
     /* plan rows: new fields go to their own columns (008) or ride inside preds on an older server */
-    plan:function(p){p=p||CUR;return cached('plan:'+p,function(){return WS.plan(p)}).then(function(rows){
+    plan:function(p){p=p||CUR;if(!p)return Promise.resolve([]);   /* no project chosen yet: nothing to ask (was project_id=eq.null) */
+      return cached('plan:'+p,function(){return WS.plan(p)}).then(function(rows){
       return (rows||[]).filter(function(r){return String(r.id).indexOf('pcal_')!==0}).map(detFromCols).map(window.QCPlan?QCPlan.unpack:function(r){return r})})},
     savePlanTask:function(r){var row=Object.assign({project_id:CUR},r),Q=window.QCPlan;
       if(!Q)return WS.savePlanTask(row);
@@ -1762,7 +1783,7 @@
       return (WS.setProjectCalendar?WS.setProjectCalendar(p,c):Promise.reject(new Error('function set_project_calendar not found'))).catch(function(e){
         if(!/set_project_calendar|function|PGRST202/i.test((e&&(e.message||e.code))||''))throw e;
         return WS.savePlanTask({id:'pcal_'+p,project_id:p,name:'ปฏิทินโครงการ',position:-1,dur:0,preds:[{$cal:c}]})})},deletePlanTask:function(id){return WS.deletePlanTask(id)},
-    baselines:function(p){p=p||CUR;return cached('bl:'+p,function(){return WS.baselines(p)})},
+    baselines:function(p){p=p||CUR;if(!p)return Promise.resolve([]);return cached('bl:'+p,function(){return WS.baselines(p)})},
     /* 016: announcement acknowledgements (item 21); null when the server is older */
     acks:function(ids){ids=(ids||[]).filter(function(x){return x!=null&&!isNaN(+x)});if(!ids.length)return Promise.resolve(null);
       return schemaNow().then(function(v){if(!(v>=16)||!WS.acks)return null;return WS.acks(ids).then(function(rows){var o={};ids.forEach(function(i){o[i]={n:0,mine:false}});
@@ -1789,6 +1810,24 @@
   window.__qcWS=wsApi;
   window.addEventListener('online',function(){schedule(0)});
 
+  /* Part B construction documents for pwa-app-docs.js: the open project's rows, the state functions, history and files.
+     Online only (document numbers and approvals come from the server). Files go up like photos ({uid}/…) and the
+     path is what a row keeps. */
+  var docsApi={
+    available:function(){return !!api.pb},
+    schema:function(){return schemaNow().then(function(v){return v},function(){return SCHEMA})},
+    project:function(){return CUR},uid:function(){return UID},
+    list:function(t,f){f=Object.assign({},f||{});if(!f.noProject)f.eq=Object.assign({project_id:CUR},f.eq||{});return api.pb.list(t,f)},
+    insert:function(t,row){return api.pb.insert(t,Object.assign({project_id:CUR},row))},
+    update:function(t,m,patch){return api.pb.update(t,typeof m==='string'?{id:m}:m,patch)},
+    remove:function(t,m){return api.pb.remove(t,typeof m==='string'?{id:m}:m)},
+    act:function(fn,args){return api.pb.rpc(fn,args)},
+    events:function(type,id){return api.pb.list('doc_events',{eq:{doc_type:type,doc_id:id},order:'id',asc:true})},
+    attach:function(blob){return assets.upload(blob).then(function(r){return idToPath(r.id)||r.id})},
+    file:function(path){return getBlob(pathToId(path)).then(function(b){if(!b)return null;
+      return b.slice(0,4).text().then(function(h){return h==='%PDF'&&b.type!=='application/pdf'?new Blob([b],{type:'application/pdf'}):b},function(){return b})})}
+  };
+
   window.__qcDocs=ownDocs;
   window.__qcGetDoc=function(id){var d=cache.get(PFX+id);if(d)return clone(d);var s=shared.get(id);return s?clone(s.data):null};
   window.__qcBlob=function(id){return getBlob(id)};
@@ -1800,7 +1839,9 @@
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
     assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},
-    tasks:function(t){tasksPanel(t)},dueSoon:dueSoon,dueCheck:dueCheck,saveZones:saveZones,formSync:function(){return formSync()},lists:lists,search:function(q){searchPanel(q)},requestForm:function(o){requestForm(o)},requests:function(){return REQS.slice()},parseQuery:parseQuery,onMessage:function(f){actListeners.push(f)}};
+    tasks:function(t){tasksPanel(t)},dueSoon:dueSoon,dueCheck:dueCheck,saveZones:saveZones,
+    /* finding 35: the app's own "ฉัน" page signs out here (asks first while anything is still waiting to send) */
+    signOut:function(){return confirmLeave().then(function(y){if(!y)return false;return api.signOut().then(function(){location.reload();return true})})},formSync:function(){return formSync()},lists:lists,search:function(q){searchPanel(q)},requestForm:function(o){requestForm(o)},requests:function(){return REQS.slice()},parseQuery:parseQuery,onMessage:function(f){actListeners.push(f)},docs:docsApi};
 
   var caps={db:db,user:user,assets:assets,downloads:downloads};
   window.claude={use:function(n){return ready.then(function(){return caps[n]||null},function(){return null})}};

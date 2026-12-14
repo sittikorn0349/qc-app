@@ -271,7 +271,7 @@
       body.appendChild(el('div',{class:'rb-actions',style:'margin-top:10px'},el('button',{class:'btn',type:'button',onclick:closeModal},'ปิด')));return;
     }
     var todo=pl.items.filter(function(x){return x.kind!=='same'});
-    body.appendChild(para('ไฟล์ผ่านการตรวจครบทุกรายการ ✓'));
+    body.appendChild(para('ไฟล์ผ่านการตรวจครบทุกรายการ'));
     body.appendChild(para('ผู้ส่ง: '+(pl.from||'ไม่ระบุ')+(pl.createdAt?' · สร้างเมื่อ '+fmtShort(pl.createdAt):'')));
     body.appendChild(el('p',{style:'margin:6px 0'},'รหัสยืนยัน ',el('b',null,pl.code),' (เทียบกับรหัสที่ผู้ส่งเห็น ต้องตรงกัน)'));
     var ul=el('div',{style:'display:grid;gap:6px;margin:8px 0'});
@@ -301,7 +301,7 @@
         if(bad.length)throw new Error('ตรวจย้อนหลังไม่ผ่าน: '+bad.join(', '));
         var log=jget(RECV_K,[]);log.unshift({at:new Date().toISOString(),code:pl.code,from:pl.from,n:todo.length});lsSet(RECV_K,JSON.stringify(log.slice(0,50)));
         body.textContent='';
-        body.appendChild(para('นำเข้าสำเร็จ ✓ '+todo.length+' ฉบับ · รูป '+pl.blobs.length+' รูป · ตรวจย้อนหลังแล้วข้อมูลครบ'));
+        body.appendChild(para('นำเข้าสำเร็จ · '+todo.length+' ฉบับ · รูป '+pl.blobs.length+' รูป · ตรวจย้อนหลังแล้วข้อมูลครบ'));
         body.appendChild(el('p',{style:'margin:6px 0'},'รหัสยืนยัน ',el('b',null,pl.code)));
         /* receipt back to the sender, checked in the sender's app (not by reading digits aloud) */
         var rName=el('input',{type:'text',id:'rc-name',value:ls(NAME_K)||'',placeholder:'ชื่อผู้รับ',autocomplete:'name'});
@@ -342,7 +342,7 @@
       var fr=null;try{fr=await QC.restoreForms(z,data)}catch(e){dmsg('นำเข้าฉบับตรวจงานแล้ว แต่รายงานแบบอื่นในไฟล์สำรองนำเข้าไม่ได้ ('+e.message+')',true);return}
       var listed={};(data.photos||[]).forEach(function(p){listed[p.id]=1});
       var miss=0,seen={};(data.items||[]).forEach(function(it){(it.before||[]).concat(it.after||[]).forEach(function(x){if(x&&!listed[x]&&!seen[x]){seen[x]=1;miss++}})});
-      dmsg('นำเข้าแล้ว '+n.inspections+' ฉบับ'+(n.skipped?' (ข้าม '+n.skipped+' ฉบับที่ในเครื่องใหม่กว่า)':'')+' · รูปใหม่ '+n.photos+(n.badPhotos?' · รูปที่ไฟล์เสีย '+n.badPhotos+' รูป':'')+(miss?' · ⚠ ไฟล์สำรองนี้ไม่มีรูปอยู่แล้ว '+miss+' รูป (ขาดมาตั้งแต่ตอนสำรอง)':'')+(fr&&(fr.docs||fr.forms)?' · รายงานแบบอื่น '+fr.docs+' ฉบับ แบบฟอร์ม '+fr.forms+' แบบ':''),!!(miss||n.badPhotos));
+      dmsg('นำเข้าแล้ว '+n.inspections+' ฉบับ'+(n.skipped?' (ข้าม '+n.skipped+' ฉบับที่ในเครื่องใหม่กว่า)':'')+' · รูปใหม่ '+n.photos+(n.badPhotos?' · รูปที่ไฟล์เสีย '+n.badPhotos+' รูป':'')+(miss?' · ระวัง: ไฟล์สำรองนี้ไม่มีรูปอยู่แล้ว '+miss+' รูป (ขาดมาตั้งแต่ตอนสำรอง)':'')+(fr&&(fr.docs||fr.forms)?' · รายงานแบบอื่น '+fr.docs+' ฉบับ แบบฟอร์ม '+fr.forms+' แบบ':''),!!(miss||n.badPhotos));
     }catch(e){dmsg('นำเข้าไม่สำเร็จ ข้อมูลเดิมไม่ถูกแก้ ลองอีกครั้ง',true)}
   }
   window.__qcImport=async function(file,dmsg){
@@ -459,7 +459,7 @@
   function showReady(body,pkg,ext){
     body.textContent='';
     var nDocs=pkg.manifest.docs.length+(pkg.manifest.forms||[]).length,fname=('ส่งงาน_'+(nDocs===1?((pkg.manifest.docs[0]&&pkg.manifest.docs[0].docno)||'1ฉบับ'):nDocs+'ฉบับ')+'_'+stamp()).replace(/[\\\/:*?"<>|\s]+/g,'_')+'.'+ext;
-    body.appendChild(para('สร้างไฟล์และตรวจแล้ว ✓ ครบ '+nDocs+' ฉบับ · รูป '+pkg.photos+' รูป · ขนาด '+mb(pkg.size)+' MB'));
+    body.appendChild(para('สร้างไฟล์และตรวจแล้ว · ครบ '+nDocs+' ฉบับ · รูป '+pkg.photos+' รูป · ขนาด '+mb(pkg.size)+' MB'));
     body.appendChild(el('p',{style:'margin:6px 0'},'รหัสยืนยัน ',el('b',null,pkg.manifest.code),' (หลังผู้รับนำเข้า แอปผู้รับจะสร้าง “ใบตอบรับ” ให้ส่งกลับ แล้วกด ส่งเอกสาร > ยืนยันว่าผู้รับได้ไฟล์ครบ เพื่อตรวจในแอป)'));
     body.appendChild(el('p',{style:'margin:6px 0;color:var(--muted)'},'ไฟล์: '+fname));
     if(pkg.size>BIG)body.appendChild(errBox('ไฟล์ใหญ่ '+mb(pkg.size)+' MB อีเมลหรือ LINE อาจรับไม่ได้ แนะนำให้กลับไปเลือกส่งทีละฉบับ'));

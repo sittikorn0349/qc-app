@@ -37,7 +37,7 @@ window.QAadmin=function(A){
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     pad.appendChild(el('div',{class:'qa-note info'},'รายการประกอบแบบของโครงการเป็นเอกสารตามสัญญา จึงมาก่อน · ถ้าไม่ได้ระบุไว้ ใช้ มยผ. สำหรับงานโครงสร้างและสถาปัตย์ และ วสท. สำหรับงานไฟฟ้าและระบบ'));
     var box=el('div',{class:'qa-card'});pad.appendChild(box);
-    function draw(){box.textContent='';list.forEach(function(s,i){var up=el('button',{type:'button',class:'qa-ib','aria-label':'เลื่อน '+s+' ขึ้น',disabled:i===0?true:null},'↑');
+    function draw(){box.textContent='';list.forEach(function(s,i){var up=el('button',{type:'button',class:'qa-ib','aria-label':'เลื่อน '+s+' ขึ้น',disabled:i===0?true:null},QCU.ic('arrow-up',16));
       up.addEventListener('click',function(){var t=list[i-1];list[i-1]=list[i];list[i]=t;draw()});box.appendChild(el('div',{class:'qa-row',style:'cursor:default'},el('b',{style:'width:24px'},String(i+1)),el('span',{class:'qa-rt'},el('b',null,s)),up))})}
     draw();
     var editable=!A.ONLINE||co.is_admin;
@@ -278,14 +278,18 @@ window.QAadmin=function(A){
   function tplTasks(id,zones){var out=[];
     function g(zone,list){out.push({zone:zone,list:list})}
     zones.forEach(function(z){
-      if(z==='ฐานราก')g(z,[['งานดิน / เสาเข็ม','งานดิน / ฐานราก',8],['ตรวจเหล็กฐานราก / คานคอดิน','เหล็กเสริม',2,'insp'],['เทคอนกรีตฐานราก / คานคอดิน','คอนกรีต',4,'hold']]);
-      else if(z==='หลังคา')g(z,id==='shed'?[['โครงหลังคาเหล็ก','งานโครงสร้างเหล็ก',10],['ตรวจรอยเชื่อม / สลักเกลียว','งานโครงสร้างเหล็ก',2,'insp'],['มุงหลังคาและผนัง','งานหลังคา',8,'hold']]:
-        [['โครงหลังคา','งานหลังคา',6],['ตรวจโครงหลังคา','งานหลังคา',1,'insp'],['มุงหลังคา','งานหลังคา',5,'hold']]);
-      else if(id==='shed')g(z,[['เสาและผนังรับแรง','คอนกรีต',8],['ตรวจเหล็กพื้น','เหล็กเสริม',2,'insp'],['เทพื้นโรงงาน','คอนกรีต',5,'hold'],['งานระบบไฟฟ้า / ประปา','งานไฟฟ้า',10]]);
+      if(z==='ฐานราก')g(z,[['งานดิน / เสาเข็ม','งานดิน / ฐานราก',8],['ตรวจหลุมฐานรากก่อนวางเหล็ก','งานดิน / ฐานราก',1,'insp'],['ตรวจเหล็กฐานราก / คานคอดิน','เหล็กเสริม',2,'insp'],['เทคอนกรีตฐานราก / คานคอดิน','คอนกรีต',4,'hold']]);
+      else if(z==='หลังคา')g(z,id==='shed'?[['โครงหลังคาเหล็ก','งานโครงสร้างเหล็ก',10],['ตรวจรอยเชื่อม / สลักเกลียว','งานโครงสร้างเหล็ก',2,'insp'],['มุงหลังคาและผนัง','งานหลังคา',8,'hold'],['ตรวจมุงหลังคา / ทดสอบน้ำรั่ว','งานหลังคา',1,'insp']]:
+        [['โครงหลังคา','งานหลังคา',6],['ตรวจโครงหลังคา','งานหลังคา',1,'insp'],['มุงหลังคา','งานหลังคา',5,'hold'],['ตรวจมุงหลังคา / ทดสอบน้ำรั่ว','งานหลังคา',1,'insp']]);
+      else if(id==='shed')g(z,[['เสาและผนังรับแรง','คอนกรีต',8],['ตรวจเหล็กพื้น','เหล็กเสริม',2,'insp'],['เทพื้นโรงงาน','คอนกรีต',5,'hold'],['งานระบบไฟฟ้า','งานไฟฟ้า',8],['งานระบบประปา / สุขาภิบาล','งานสุขาภิบาล',6]]);
       else g(z,[['แบบหล่อและเหล็กเสา','เหล็กเสริม',3],['เทคอนกรีตเสา','คอนกรีต',1],['แบบหล่อ / นั่งร้าน คาน-พื้น','แบบหล่อ / นั่งร้าน',4],['ตรวจเหล็กคาน-พื้น','เหล็กเสริม',2,'insp'],
-        ['เทคอนกรีตคาน-พื้น','คอนกรีต',1,'hold'],['ก่ออิฐ / ฉาบ','งานก่ออิฐ / ฉาบ',id==='house'?8:10],['งานระบบไฟฟ้า / สุขาภิบาล','งานไฟฟ้า',id==='house'?6:8]]);
+        ['เทคอนกรีตคาน-พื้น','คอนกรีต',1,'hold'],['ก่ออิฐ','งานก่ออิฐ / ฉาบ',id==='house'?6:8],['ตรวจผนังก่อและช่องเปิดก่อนฉาบ','งานก่ออิฐ / ฉาบ',1,'insp'],
+        ['ฝังท่อไฟฟ้าในผนัง / ฝ้า','งานไฟฟ้า',id==='house'?4:6],['ฝังท่อประปา / สุขาภิบาล','งานสุขาภิบาล',id==='house'?3:5],['ตรวจท่อก่อนฉาบ / ทดสอบแรงดันท่อ','งานสุขาภิบาล',1,'insp'],
+        ['ฉาบผนัง','งานก่ออิฐ / ฉาบ',id==='house'?5:7],
+        /* design doc step A4: architectural work belongs to a floor (it used to be one group with no zone) */
+        ['กันซึมห้องน้ำ','งานกันซึม',2],['ทดสอบขังน้ำกันซึม','งานกันซึม',2,'insp'],['ปูกระเบื้องพื้น-ผนัง','งานพื้น / กระเบื้อง',id==='house'?5:7],
+        ['ฝ้าเพดาน','งานฝ้าเพดาน',id==='house'?4:6],['ประตู-หน้าต่าง','งานประตู-หน้าต่าง',3],['ทาสี','งานสี',4],['ตรวจรับก่อนส่งมอบ','ตรวจรับก่อนส่งมอบ',1,'insp']]);
     });
-    if(id==='house')out.push({zone:null,group:'งานสถาปัตย์และส่งมอบ',list:[['ฝ้า / พื้น / สี','งานสถาปัตย์ / อื่นๆ',12],['ตรวจรับงานก่อนส่งมอบ','งานสถาปัตย์ / อื่นๆ',2,'insp']]});
     return out}
   /* turn a template into plan rows: one summary per zone, tasks linked finish-to-start, each zone after the previous one's structure */
   function tplRows(id,zones,chOf){var rows=[],pos=10,prevStruct=null,groups=tplTasks(id,zones);
@@ -466,7 +470,7 @@ window.QAadmin=function(A){
     var tplHelp=el('span',{style:'font-size:13px;color:var(--qa-mu)'});function tplNote(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];tplHelp.textContent=t.note}
     tpl.addEventListener('change',function(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];if(t.floors!=null){floors.value=t.floors;base.checked=t.base;roof.checked=t.roof}tplNote();draw()});tplNote();
     function zones(){var z=[];if(base.checked)z.push('ฐานราก');for(var i=1;i<=Math.min(80,+floors.value||0);i++)z.push('ชั้น '+i);if(roof.checked)z.push('หลังคา');return z}
-    function draw(){prev.textContent='';zones().forEach(function(z){prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'#'+z))});prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'! ประกาศ'))}
+    function draw(){prev.textContent='';zones().forEach(function(z){prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},z))});prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'ประกาศ'))}
     [floors,base,roof].forEach(function(i){i.addEventListener('input',draw);i.addEventListener('change',draw)});draw();
     pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('label',{class:'qa-field'},el('span',null,'ชื่อโครงการ'),name),el('label',{class:'qa-field'},el('span',null,'สถานที่'),site),
       el('label',{class:'qa-field'},el('span',null,'จำนวนชั้น'),floors),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},base,txt('มีฐานราก')),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},roof,txt('มีหลังคา')),
