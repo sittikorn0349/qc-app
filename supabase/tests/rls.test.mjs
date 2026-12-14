@@ -1028,6 +1028,54 @@ if ((await one(null, `select qc_schema() v`)).v >= 24) { // 024: an item moved t
   await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · โถง ฝั่งทิศใต้' where id='r24.b'`));
   ok((await item('r24.b')).zone_id === zA, 'a renamed zone still keeps items written with its old name');
 }
+if ((await one(null, `select qc_schema() v`)).v >= 27) { // 027: material document library (A5) + work-form attachment files
+  console.log('\n[027 material library]');
+  const P = 'p27';
+  await as(U.admin, () => q(`insert into projects(id, name) values ($1,'Site 27')`, [P]));
+  await as(U.admin, () => q(`insert into project_members(project_id, user_id, role) values ($1,$2,'pm'),($1,$3,'foreman'),($1,$4,'headman'),($1,$5,'viewer')`, [P, U.pm, U.foreman, U.headman, U.viewer]));
+  const path = U.foreman + '/ab12cd34ef56', aid = 'u' + U.foreman.replace(/-/g, '') + '_ab12cd34ef56';
+  const ins = `insert into material_docs(project_id, kind, material, title, lot, maker, received_on, status, files)
+               values ($1,'cert','เหล็กเสริม','ใบรับรอง SD40','L-01','TATA','2026-12-10',$2,$3) returning *`;
+  const files = JSON.stringify([{ p: path, n: 'mill.pdf', t: 'application/pdf', s: 1200 }]);
+  const r = await one(U.foreman, ins, [P, 'approved', files]);
+  ok(r && r.created_by === U.foreman && r.status === 'pending' && !r.decided_by, 'foreman (ins_create) adds a document; status forced to pending (not a reviewer); created_by = me');
+  await fails(U.headman, ins, [P, 'pending', '[]'], 'headman (no ins_create / sm_submit) cannot add');
+  await fails(U.viewer, ins, [P, 'pending', '[]'], 'viewer cannot add');
+  await fails(U.outsider, ins, [P, 'pending', '[]'], 'outsider cannot add');
+  await fails(U.foreman, `insert into material_docs(project_id, title) values ($1,'')`, [P], 'a document needs a title, material or lot');
+  await fails(U.foreman, `insert into material_docs(project_id, title, kind) values ($1,'x','nope')`, [P], 'unknown kind refused');
+  ok((await rows(U.viewer, `select id from material_docs where project_id=$1`, [P])).length === 1 && (await rows(U.headman, `select id from material_docs where project_id=$1`, [P])).length === 1, 'every member reads the library (viewer, headman)');
+  ok((await rows(U.outsider, `select id from material_docs where project_id=$1`, [P])).length === 0, 'outsider reads none');
+  ok((await rows(U.foreman, `update material_docs set lot='L-01A' where id=$1 returning id`, [r.id])).length === 1, 'uploader edits their row');
+  await fails(U.foreman, `update material_docs set status='approved' where id=$1`, [r.id], 'uploader without sm_review cannot approve');
+  ok((await rows(U.headman, `update material_docs set lot='x' where id=$1 returning id`, [r.id])).length === 0, 'another member (no review right) cannot edit it');
+  await fails(U.foreman, `update material_docs set created_by=$2 where id=$1`, [r.id, U.pm], 'uploader column cannot be changed');
+  await fails(U.foreman, `update material_docs set project_id='p1' where id=$1`, [r.id], 'project cannot be changed');
+  const ap = await one(U.pm, `update material_docs set status='approved' where id=$1 returning status, decided_by, decided_at`, [r.id]);
+  ok(ap && ap.status === 'approved' && ap.decided_by === U.pm && !!ap.decided_at, 'PM approves; decided_by / decided_at recorded by the server');
+  const r2 = await one(U.pm, ins, [P, 'rejected', '[]']);
+  ok(r2.status === 'rejected' && r2.decided_by === U.pm, 'a reviewer may add an already decided document');
+  await fails(U.pm, `delete from material_docs where id=$1`, [r2.id], 'no hard delete, not even a PM (soft delete only)');
+  ok((await rows(U.foreman, `update material_docs set deleted_at=now() where id=$1 returning id`, [r.id])).length === 1, 'uploader removes it from the library (deleted_at)');
+  ok((await rows(U.viewer, `select id from material_docs where id=$1 and deleted_at is not null`, [r.id])).length === 1, 'removed rows stay readable (reports keep their reference)');
+  // files: library file + work-form attachments in a report header
+  const see = (u, p) => as(u, () => q(`select count(*)::int n from storage.objects where bucket_id='inspection-photos' and name=$1`, [p])).then(x => x.rows[0].n === 1);
+  await as(U.foreman, () => q(`insert into storage.objects(bucket_id, name) values ('inspection-photos',$1)`, [path]));
+  ok(await see(U.headman, path) && await see(U.viewer, path), 'a library file opens for every member (even after removal from the library)');
+  ok(!(await see(U.outsider, path)), 'outsider cannot open a library file');
+  const pdf = U.foreman + '/feed0001', ph = U.foreman + '/feed0002', loose = U.foreman + '/feed0003';
+  const id = p => 'u' + U.foreman.replace(/-/g, '') + '_' + p.split('/')[1];
+  for (const x of [pdf, ph, loose]) await as(U.foreman, () => q(`insert into storage.objects(bucket_id, name) values ('inspection-photos',$1)`, [x]));
+  await as(U.foreman, () => q(`insert into inspections(id, project_id, docno, meta) values ('i27',$1,'QC-27',$2)`, [P, JSON.stringify({ wf: 'เหล็กเสริม', wfdocs: { millCert: { ok: true, ph: [id(ph)], f: [{ a: id(pdf), n: 'cert.pdf', t: 'application/pdf' }], lib: [{ id: r.id, l: 'ใบรับรอง SD40' }] } } })]));
+  ok(await see(U.headman, pdf) && await see(U.viewer, ph), 'work-form attachment file and photo open for members who see the report');
+  ok(!(await see(U.headman, loose)), 'a file of the same person that no report uses stays private');
+  ok(!(await see(U.outsider, pdf)), 'outsider cannot open work-form attachments');
+  ok((await one(null, `select asset_id_of($1) a`, [path])).a === aid, 'asset_id_of maps a storage path to the app\'s asset id');
+  // re-run
+  const f027 = readdirSync(migDir).find(f => f.startsWith('20261214000027'));
+  await db.exec(readFileSync(join(migDir, f027), 'utf8'));
+  ok((await one(null, `select count(*)::int n from material_docs where project_id=$1`, [P])).n === 2 && (await one(null, `select qc_schema() v`)).v >= 27, '027 re-runs without losing rows; qc_schema() ≥ 27');
+}
 if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, checklist templates, project criteria, QC matrix
   console.log('\n[025 work types × checklists × criteria × matrix]');
   const root = join(migDir, '..', '..');

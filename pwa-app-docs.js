@@ -351,9 +351,12 @@ window.QAdocs=function(A){
 
   /* ---------- #/docs: the menu ---------- */
   VIEWS.docs=function(key,id){
+    if(key==='matlib'&&window.QCLIB)return window.QCLIB.page(A,id);   /* A5 library (pwa-matlib.js): offline too */
     if(key&&D[key])return listView(D[key],id);
     A.mainEl.appendChild(header('เอกสารก่อสร้าง','ขออนุมัติ · คำถามเรื่องแบบ · รายงานประจำวัน · คอนกรีต · ความปลอดภัย',{back:'#/me'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad qdc'});sc.appendChild(pad);A.mainEl.appendChild(sc);
+    if(window.QCLIB)pad.appendChild(A.group('คลังเอกสาร',[el('a',{class:'qa-row',href:'#/docs/matlib','data-mod':'matlib'},el('span',{class:'qa-ico'},ic('package',20)),
+      el('span',{class:'qa-rt'},el('b',null,'คลังเอกสารวัสดุ'),el('span',null,'ใบรับรอง · ผลทดสอบ · อนุมัติวัสดุ · ใช้ซ้ำในหลายรายงาน')),ic('chev',20))]));
     gate(pad,0,function(v){
       [['site','หน้างาน'],['doc','เอกสารโครงการ'],['safe','ความปลอดภัย']].forEach(function(g){
         var rows=ORDER.map(function(k){return D[k]}).filter(function(m){return m.group===g[0]&&(!m.see||m.see())}).map(function(m){
