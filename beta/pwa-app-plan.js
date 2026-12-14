@@ -11,7 +11,7 @@ window.QAplan=function(A){
   function monday(iso){var d=new Date((iso||today())+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return dIso(d)}
   var QP=window.QCPlan;
   /* project calendar settings: {work:[1..6], th:true, off:[{d,n}], on:[dates], start} */
-  function calConf(c){c=c||{};return {work:Array.isArray(c.work)&&c.work.length?c.work:[1,2,3,4,5,6],th:c.th!==false,off:(c.off||[]).filter(function(x){return x&&x.d}),on:(c.on||[]).slice(),start:c.start||''}}
+  function calConf(c){c=c||{};return {a3:c.a3==='off'?'off':undefined,work:Array.isArray(c.work)&&c.work.length?c.work:[1,2,3,4,5,6],th:c.th!==false,off:(c.off||[]).filter(function(x){return x&&x.d}),on:(c.on||[]).slice(),start:c.start||''}}
   function calOf(c){c=calConf(c);var hol=c.th?Object.assign({},QP.TH_HOL):{};c.off.forEach(function(x){hol[x.d]=x.n||'วันหยุดโครงการ'});
     try{return QP.Calendar({work:c.work,hol:hol,on:c.on})}catch(e){return QP.Calendar({})}}
   function sortTs(ts){return (ts||[]).filter(function(t){return t&&String(t.id).indexOf('pcal_')!==0}).slice().sort(function(a,b){return (a.position||0)-(b.position||0)})}
@@ -149,7 +149,7 @@ window.QAplan=function(A){
           pv.appendChild(el('b',null,r.source+': '+r.rows.length+' งาน'+(r.rows.some(function(x){return x._preds.length})?' · มีความสัมพันธ์งานก่อนหน้า':'')));
           pv.appendChild(el('ul',{style:'margin:6px 0;padding-left:18px;font-size:13px'},r.rows.slice(0,8).map(function(x){return el('li',{style:'padding-left:'+(x.lvl*12)+'px'},x.name+' · '+x.dur+' วัน')})));
           if(r.rows.length>8)pv.appendChild(el('div',{class:'qa-sm'},'… และอีก '+(r.rows.length-8)+' งาน'));
-          if(r.warnings.length)pv.appendChild(el('div',{class:'qa-note warn',style:'font-size:12px'},r.warnings.slice(0,5).join(' · ')));
+          if(r.warnings.length)pv.appendChild(el('div',{class:'qa-note warn',style:'font-size:13px'},r.warnings.slice(0,5).join(' · ')));
           go.disabled=!r.rows.length;go.textContent='เพิ่ม '+r.rows.length+' งานต่อท้ายแผน';
         },function(e){pv.textContent='อ่านไฟล์ไม่ได้: '+((e&&e.message)||'')})});
       go.addEventListener('click',function(){if(!got)return;go.disabled=true;go.textContent='กำลังบันทึก…';
@@ -174,7 +174,7 @@ window.QAplan=function(A){
       box.append(el('div',{style:'display:flex;gap:16px;flex-wrap:wrap'},el('span',null,refName(D)+' ',el('b',null,pl.toFixed(1)+'%')),el('span',null,'ทำได้ ',el('b',null,ac.toFixed(1)+'%')),
         el('span',{style:'color:'+(gap<-5?'var(--qa-red)':gap<0?'var(--qa-ora)':'var(--qa-grn)')},(gap>=0?'เร็วกว่า':'ช้ากว่า')+refName(D)+' '+Math.abs(gap).toFixed(1)+'%')),
         el('span',{style:'font-size:13px'},'คาดว่าเสร็จ '+fmtDate(D.S.finish)+(D.BS?' · แผนฐาน '+fmtDate(D.BS.finish)+(D.S.finish>D.BS.finish?' (ช้ากว่า '+(calOf(D.conf).diff(D.BS.finish,D.S.finish))+' วันทำงาน)':''):'')),
-        el('span',{style:'font-size:12px;color:var(--qa-mu)'},'คิด % จาก'+(effMode(ts,D.S,mode)!==mode?' (ยังไม่มีมูลค่างาน) ':'')+(effMode(ts,D.S,mode)==='days'?'จำนวนวันทำงาน':'มูลค่าตาม BOQ')+(D.base?' · แผนฐานอนุมัติ '+fmtDate(D.base.approved_at):' · ยังไม่มีแผนฐาน')));
+        el('span',{style:'font-size:13px;color:var(--qa-mu)'},'คิด % จาก'+(effMode(ts,D.S,mode)!==mode?' (ยังไม่มีมูลค่างาน) ':'')+(effMode(ts,D.S,mode)==='days'?'จำนวนวันทำงาน':'มูลค่าตาม BOQ')+(D.base?' · แผนฐานอนุมัติ '+fmtDate(D.base.approved_at):' · ยังไม่มีแผนฐาน')));
       var sv=scurve(D,mode);if(sv)box.appendChild(sv);
       if(planOn())box.appendChild(el('a',{href:'#/plan',class:'qa-btn sm'},'เปิดแผนงาน'));
     }).catch(function(){box.appendChild(el('span',{style:'color:var(--qa-mu)'},'โหลดแผนงานไม่สำเร็จ'))});
@@ -796,7 +796,7 @@ window.QAplan=function(A){
     A.W.commitments(cand.map(function(t){return t.id})).then(function(cm){cm=(cm||[]).filter(function(c){return c.week===wk});
       var by={};cm.forEach(function(c){by[c.task_id]=c});
       var ppc=cm.length?Math.round(cm.filter(function(c){return c.state==='done'}).length/cm.length*100):null;
-      if(ppc!=null)pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 14px'},el('b',null,'ทำตามที่รับปาก (PPC) '+ppc+'%'),el('span',{style:'display:block;font-size:12px;color:var(--qa-mu)'},'งานที่เสร็จ ÷ งานที่รับปากสัปดาห์นี้')));
+      if(ppc!=null)pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 14px'},el('b',null,'ทำตามที่รับปาก (PPC) '+ppc+'%'),el('span',{style:'display:block;font-size:13px;color:var(--qa-mu)'},'งานที่เสร็จ ÷ งานที่รับปากสัปดาห์นี้')));
       cand.forEach(function(t){var c=by[t.id],h=heldBy(t);
         var card=el('div',{class:'qa-card',style:'padding:10px 12px;display:flex;flex-direction:column;gap:6px'},el('b',null,t.name),
           el('span',{style:'font-size:13px;color:var(--qa-mu)'},fmtDate(C.R[t.id].es)+' – '+fmtDate(C.R[t.id].ef)+' · '+Math.round(+t.pct||0)+'%'+(c?' · '+A.W.nameOf(c.user_id)+': '+(CM_TH[c.state]||c.state):' · ยังไม่มอบ')));

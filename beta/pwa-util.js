@@ -253,26 +253,85 @@
   var WORK=(function(){
     var G=[
       {code:'S',name:'งานโครงสร้าง',cats:[['S1','งานเสาเข็ม'],['S2','งานดิน / ฐานราก'],['S3','แบบหล่อ / นั่งร้าน'],['S4','เหล็กเสริม'],['S5','คอนกรีต'],['S6','งานโครงสร้างเหล็ก']]},
-      {code:'A',name:'งานสถาปัตย์',cats:[['A1','งานก่ออิฐ / ฉาบ'],['A3','งานกันซึม'],['A4','งานพื้น / กระเบื้อง'],['A5','งานฝ้าเพดาน'],['A6','งานประตู-หน้าต่าง'],['A7','งานสี'],['A8','งานหลังคา'],['A','งานสถาปัตย์ / อื่นๆ']]},
+      {code:'A',name:'งานสถาปัตย์',cats:[['A1','งานก่ออิฐ'],['A2','งานฉาบ'],['A1/A2','งานก่ออิฐ / ฉาบ',1],['A3','งานกันซึม'],['A4','งานพื้น / กระเบื้อง'],['A5','งานฝ้าเพดาน'],['A6','งานประตู-หน้าต่าง'],['A7','งานสี'],['A8','งานหลังคา'],['A','งานสถาปัตย์ / อื่นๆ']]},
       {code:'M',name:'งานระบบ',cats:[['M1','งานไฟฟ้า'],['M2','งานสุขาภิบาล']]},
       {code:'X',name:'ส่งมอบ',cats:[['X1','ตรวจรับก่อนส่งมอบ']]}];
-    var cats=[],codeOf={},groupOf={};
-    G.forEach(function(g){g.cats.forEach(function(c){cats.push(c[1]);codeOf[c[1]]=c[0];groupOf[c[1]]=g.name})});
+    /* a third element 1 = kept for old reports only: valid, shown on old items, not offered for new ones
+       (design doc 14 Dec 3.1.1: งานก่ออิฐ / ฉาบ became งานก่ออิฐ A1 + งานฉาบ A2) */
+    var cats=[],all=[],codeOf={},groupOf={};
+    G.forEach(function(g){g.cats.forEach(function(c){all.push(c[1]);if(!c[2])cats.push(c[1]);codeOf[c[1]]=c[0];groupOf[c[1]]=g.name})});
     var ALIAS={'งานดิน / เสาเข็ม':'งานดิน / ฐานราก','งานดิน':'งานดิน / ฐานราก','ฐานราก':'งานดิน / ฐานราก','เสาเข็ม':'งานเสาเข็ม',
       'แบบหล่อ':'แบบหล่อ / นั่งร้าน','นั่งร้าน':'แบบหล่อ / นั่งร้าน','งานคอนกรีต':'คอนกรีต','งานเหล็กเสริม':'เหล็กเสริม',
-      'โครงสร้างเหล็ก':'งานโครงสร้างเหล็ก','งานก่ออิฐ':'งานก่ออิฐ / ฉาบ','งานฉาบ':'งานก่ออิฐ / ฉาบ','ก่ออิฐ':'งานก่ออิฐ / ฉาบ','ฉาบ':'งานก่ออิฐ / ฉาบ',
+      'โครงสร้างเหล็ก':'งานโครงสร้างเหล็ก','ก่ออิฐ':'งานก่ออิฐ','งานก่อผนัง':'งานก่ออิฐ','ฉาบ':'งานฉาบ','ฉาบปูน':'งานฉาบ','งานฉาบปูน':'งานฉาบ',
       'กันซึม':'งานกันซึม','กระเบื้อง':'งานพื้น / กระเบื้อง','งานพื้น':'งานพื้น / กระเบื้อง','ฝ้าเพดาน':'งานฝ้าเพดาน','งานฝ้า':'งานฝ้าเพดาน',
       'ประตู-หน้าต่าง':'งานประตู-หน้าต่าง','งานประตูหน้าต่าง':'งานประตู-หน้าต่าง','สี':'งานสี','งานทาสี':'งานสี','หลังคา':'งานหลังคา','มุงหลังคา':'งานหลังคา',
       'ไฟฟ้า':'งานไฟฟ้า','งานระบบไฟฟ้า':'งานไฟฟ้า','สุขาภิบาล':'งานสุขาภิบาล','ประปา':'งานสุขาภิบาล','งานประปา':'งานสุขาภิบาล','งานประปา / สุขาภิบาล':'งานสุขาภิบาล',
       'ส่งมอบ':'ตรวจรับก่อนส่งมอบ','ตรวจรับงานก่อนส่งมอบ':'ตรวจรับก่อนส่งมอบ','งานสถาปัตย์':'งานสถาปัตย์ / อื่นๆ'};
     /* text → a category of the list; unknown text is kept as it is (nothing is dropped silently) */
-    function norm(c){c=String(c||'').trim();if(!c||cats.indexOf(c)>=0)return c;if(ALIAS[c])return ALIAS[c];
-      var k=c.replace(/\s+/g,'');for(var i=0;i<cats.length;i++)if(cats[i].replace(/\s+/g,'')===k)return cats[i];return c}
+    function norm(c){c=String(c||'').trim();if(!c||all.indexOf(c)>=0)return c;if(ALIAS[c])return ALIAS[c];
+      var k=c.replace(/\s+/g,'');for(var i=0;i<all.length;i++)if(all[i].replace(/\s+/g,'')===k)return all[i];return c}
     /* fill a <select> with the list in its groups (+ any extra values not in the list, e.g. an old report's own text) */
     function options(sel,extra){G.forEach(function(g){var og=document.createElement('optgroup');og.label=g.code+' · '+g.name;
-        g.cats.forEach(function(c){var o=document.createElement('option');o.value=c[1];o.textContent=c[1];og.appendChild(o)});sel.appendChild(og)});
-      (extra||[]).forEach(function(x){x=String(x||'');if(x&&cats.indexOf(x)<0){var o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o)}})}
-    return {groups:G,cats:cats,norm:norm,options:options,code:function(c){return codeOf[norm(c)]||''},group:function(c){return groupOf[norm(c)]||''}};
+        g.cats.forEach(function(c){if(c[2]&&(extra||[]).indexOf(c[1])<0)return;var o=document.createElement('option');o.value=String(c[1]);o.textContent=String(c[1]);og.appendChild(o)});sel.appendChild(og)});
+      (extra||[]).forEach(function(x){x=String(x||'');if(x&&all.indexOf(x)<0){var o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o)}})}
+    return {groups:G,cats:cats,all:all,norm:norm,options:options,code:function(c){return codeOf[norm(c)]||''},group:function(c){return groupOf[norm(c)]||''}};
   })();
-  window.QCU={WORK:WORK,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  
+  /* P0-4: server / browser error text → Thai that says what happened and what to do. Used by every on-screen
+     message (flash / status), so a raw "new row violates row-level security…" never reaches the person.
+     The original text goes to the error log (หน้า "ข้อมูลในเครื่อง") for support. */
+  /** @type {Array<[RegExp,string]>} */
+  var ERR_TH=[
+    [/row-level security|permission denied|42501|not allowed|only [a-z_]+|without the right|no permission|ไม่มีสิทธิ์/i,'ไม่มีสิทธิ์ทำรายการนี้ · ขอให้ PM เพิ่มสิทธิ์ในยศของคุณ'],
+    [/JWT|token.*expired|not authenticated|invalid claim|refresh token/i,'การเข้าสู่ระบบหมดอายุ · ออกจากระบบแล้วเข้าใหม่ ข้อมูลในเครื่องยังอยู่'],
+    [/Failed to fetch|NetworkError|network|timeout|timed out|ERR_|offline|Load failed/i,'สัญญาณไม่พอ · บันทึกไว้ในเครื่องแล้ว จะส่งเองเมื่อมีสัญญาณ'],
+    [/duplicate key|23505|already exists/i,'มีรายการนี้อยู่แล้ว · ตรวจชื่อหรือเลขที่ซ้ำ'],
+    [/foreign key|23503|not found|gone|does not exist/i,'รายการที่อ้างถึงถูกลบหรือย้ายไปแล้ว · โหลดหน้าใหม่แล้วลองอีกครั้ง'],
+    [/check constraint|23514|invalid input|22P02|violates/i,'ข้อมูลบางช่องไม่ถูกต้อง · ตรวจช่องที่กรอกแล้วลองใหม่'],
+    [/quota|storage.*full|QuotaExceeded/i,'พื้นที่ในเครื่องเต็ม · สำรองข้อมูลแล้วลบฉบับเก่าในถังขยะ'],
+    [/too large|payload|413/i,'ไฟล์ใหญ่เกินไป · ลองรูปที่เล็กลง'],
+    [/a (comment|reason) is required|required/i,'ต้องกรอกเหตุผล / หมายเหตุก่อน'],
+    [/self|own (document|request)|cannot approve/i,'อนุมัติเอกสารของตัวเองไม่ได้ · ให้ผู้มีสิทธิ์คนอื่นอนุมัติ']];
+  function errText(e){var m=typeof e==='string'?e:(e&&(e.message||e.error_description||e.hint||e.code))||'';m=String(m);
+    for(var i=0;i<ERR_TH.length;i++)if(ERR_TH[i][0].test(m))return ERR_TH[i][1];
+    return 'ทำไม่สำเร็จ · ข้อมูลในเครื่องยังอยู่ ลองอีกครั้ง'}
+  /* a message for the screen: Thai parts stay; a technical (Latin-letter) tail after ":" or the whole text is replaced */
+  function humanize(msg){var s=String(msg==null?'':msg);if(!/[A-Za-z]{4,}/.test(s))return s;
+    var th=/[฀-๿]/.test(s),k=s.search(/:\s*[^฀-๿]*[A-Za-z]{4,}/);
+    if(th&&k<0)return s;   /* Thai with a code word (e.g. "LINE", "PDF", "Excel") */
+    try{var a=JSON.parse(localStorage.getItem('qa-errlog')||'[]');a.push({t:new Date().toISOString(),m:s.slice(0,300),s:'ui'});localStorage.setItem('qa-errlog',JSON.stringify(a.slice(-50)))}catch(e){}   /* quiet: the message itself is the note */
+    if(th&&k>0)return s.slice(0,k).trim()+' · '+errText(s.slice(k+1));
+    return errText(s)}
+  /* Work groups of the project menu (design doc 14 Dec 2.1): a zone channel's category is its group. The three main
+     groups first, then other names alphabetically, then "ยังไม่จัดหมวด" (old projects: category 'โซนงาน' or empty).
+     Old free-text categories show under the matching group without changing the data. */
+  var ZCAT=(function(){
+    var MAIN=['งานโครงสร้าง','งานสถาปัตย์','งานระบบ'],NONE='ยังไม่จัดหมวด',
+      MAP={'โครงสร้าง':'งานโครงสร้าง','สถาปัตย์':'งานสถาปัตย์','สถาปัตยกรรม':'งานสถาปัตย์','งานสถาปัตยกรรม':'งานสถาปัตย์','ระบบ':'งานระบบ',
+        'ไฟฟ้า':'งานระบบ','สุขาภิบาล':'งานระบบ','ป้องกันอัคคีภัย':'งานระบบ','งานไฟฟ้า':'งานระบบ','งานสุขาภิบาล':'งานระบบ'};
+    function norm(c){c=String(c||'').trim();if(!c||c==='โซนงาน'||c===NONE)return NONE;return MAP[c]||c}
+    function rank(g){var i=MAIN.indexOf(g);return i>=0?i:g===NONE?9:5}
+    function cmp(a,b){return rank(a)-rank(b)||(rank(a)===5?a.localeCompare(b,'th'):0)}
+    /* zone channels → [{name, zones:[channel…]}] in menu order; zones inside a group by position */
+    function groups(chs){var by={},out=[];(chs||[]).forEach(function(c){var g=norm(c.category);(by[g]=by[g]||[]).push(c)});
+      Object.keys(by).sort(cmp).forEach(function(g){out.push({name:g,zones:by[g].slice().sort(function(a,b){return (+a.position||0)-(+b.position||0)})})});return out}
+    return {main:MAIN,none:NONE,norm:norm,cmp:cmp,groups:groups,stored:function(g){return g===NONE?'โซนงาน':g}};
+  })();
+  window.QCU={errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+
+  /* sample data, one copy: demo mode (?mode=demo, item 29) and the sample project (review P3-16) both use it.
+     sampleReports(project, idOf) → [{id, data}] reports dated around today (one item late, one critical, one waiting
+     for a result); idOf(k) names each report ('demo1', 'demo2' in demo mode). SAMPLE_ZONES: the zones they use
+     (ชั้น 3 is a hold point, so the PM's “Hold ที่ค้าง” has something to show). */
+  var SAMPLE_ZONES=[{name:'ชั้น 2',hold:null},{name:'ชั้น 3',hold:'H'}];
+  function sampleReports(project,idOf){
+    var d=new Date(),iso=function(k){var x=new Date(d);x.setDate(x.getDate()+k);return x.toISOString().slice(0,10)},now=d.toISOString();
+    var it=function(id,loc,chk,res,note,cat,extra){return Object.assign({id:id,loc:loc,chk:chk,res:res,note:note||'',cat:cat,ref:'',before:[],after:[],rres:'',rdate:'',rnote:''},extra||{})};
+    var mk=function(no,date,work,items){return {v:2,meta:{project:project,site:'ตัวอย่าง',docno:no,date:date,work:work},sign:{},summary:'',remarks:'ข้อมูลสมมติสำหรับสาธิต',items:items,createdAt:now,updatedAt:now,rev:1}};
+    return [
+      {id:idOf(1),data:mk('DEMO-001',iso(-6),'โครงสร้างชั้น 3',[it('a1','ชั้น 3 · เสา C-3','ระยะหุ้มคอนกรีต (ลูกปูน) เพียงพอ','fix','ลูกปูนหลุด 2 จุด','เหล็กเสริม',{sev:'major',due:iso(-2)}),it('a2','ชั้น 3 · คาน B-2','ระยะต่อทาบและระยะฝังตรงตามมาตรฐาน','ok','','เหล็กเสริม'),it('a3','ชั้น 3 · พื้น S-2','ภายในแบบหล่อสะอาดก่อนเท','bad','มีเศษไม้และลวด','แบบหล่อ / นั่งร้าน',{sev:'minor',due:iso(3)}),it('a4','ชั้น 3 · นั่งร้านด้านทิศเหนือ','นั่งร้านมั่นคง มีราวกันตกและตาข่ายกันของตก','bad','ไม่มีราวกันตกช่วงบันได','แบบหล่อ / นั่งร้าน',{sev:'critical',due:iso(1)})])},
+      {id:idOf(2),data:mk('DEMO-002',iso(-1),'งานระบบชั้น 2',[it('b1','ชั้น 2 · ห้อง 201','ขนาดสายไฟและท่อร้อยสายตรงตามแบบ','ok','','งานไฟฟ้า'),it('b2','ชั้น 2 · ห้องน้ำรวม','ความลาดเอียงท่อน้ำทิ้งตามกำหนด','fix','ลาดเอียงไม่พอ','งานสุขาภิบาล',{sev:'major',due:iso(2)}),it('b3','ชั้น 2 · ทางเดิน','ระดับพื้นและความลาดเอียงถูกต้อง','','','งานสถาปัตย์ / อื่นๆ')])}
+    ];
+  }
+  window.QCU.sampleReports=sampleReports;window.QCU.SAMPLE_ZONES=SAMPLE_ZONES;
 })();

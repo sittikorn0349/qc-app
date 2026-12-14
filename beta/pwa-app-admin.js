@@ -11,9 +11,9 @@ window.QAadmin=function(A){
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(!A.ONLINE){pad.appendChild(el('div',{class:'qa-note info'},'โหมดออฟไลน์ใช้คนเดียวในเครื่องนี้ · บริษัท รหัสเข้า และการเพิ่มคน ใช้ได้ในโหมดออนไลน์ (เปลี่ยนได้ที่ ฉัน › ตั้งค่า)'));}
     pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center'},
-      el('div',null,el('b',{style:'font-size:22px;display:block'},String(co.members||1)),el('span',{style:'font-size:12px;color:var(--qa-mu)'},'คนในบริษัท')),
-      el('div',null,el('b',{style:'font-size:22px;display:block'},String(A.M.projects.length)),el('span',{style:'font-size:12px;color:var(--qa-mu)'},'โครงการที่คุณอยู่')),
-      el('div',null,el('b',{style:'font-size:22px;display:block'},{free:'ฟรี',team:'ทีม',org:'องค์กร',local:'เครื่องนี้'}[co.plan]||co.plan||'—'),el('span',{style:'font-size:12px;color:var(--qa-mu)'},'แพ็กเกจ'))));
+      el('div',null,el('b',{style:'font-size:22px;display:block'},String(co.members||1)),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'คนในบริษัท')),
+      el('div',null,el('b',{style:'font-size:22px;display:block'},String(A.M.projects.length)),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'โครงการที่คุณอยู่')),
+      el('div',null,el('b',{style:'font-size:22px;display:block'},{free:'ฟรี',team:'ทีม',org:'องค์กร',local:'เครื่องนี้'}[co.plan]||co.plan||'—'),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'แพ็กเกจ'))));
     if(A.ONLINE&&co.is_admin){
       var codeBox=el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('b',null,'รหัสเข้าบริษัท'),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'คนที่ได้รหัสนี้เข้าบริษัทได้ (ยังไม่เห็นโครงการจนกว่า PM จะเพิ่ม) · ใช้ฟรีสำหรับผู้ถูกชวน'));
       var codeEl=el('div',{style:'font-size:28px;font-weight:700;letter-spacing:.12em'},'…');codeBox.appendChild(codeEl);
@@ -230,25 +230,46 @@ window.QAadmin=function(A){
     var A={insert_role:'สร้างยศ',update_role:'แก้ยศ',delete_role:'ลบยศ',set_roles:'ให้ยศ',remove_member:'นำออกจากโครงการ',approve_baseline:'อนุมัติแผนฐาน'};
     A.W.audit().then(function(rows){(rows||[]).forEach(function(r){var d=r.detail||{};var what=A[r.action]||r.action;
       var det=r.action==='set_roles'?(d.roles||[]).join(', '):r.action==='update_role'&&d.after?(d.after.name||''):'';
-      pad.appendChild(el('div',{class:'qa-ev'},el('span',{class:'dot'}),el('div',null,el('b',null,A.W.nameOf(r.actor)),txt(' '+what+' '+(r.action==='set_roles'||r.action==='remove_member'?A.W.nameOf(r.target):'')+(det?' · '+det:'')),el('span',{style:'margin-left:6px;font-size:12px'},fmtDay(r.at)+' '+fmtTime(r.at)))))});
+      pad.appendChild(el('div',{class:'qa-ev'},el('span',{class:'dot'}),el('div',null,el('b',null,A.W.nameOf(r.actor)),txt(' '+what+' '+(r.action==='set_roles'||r.action==='remove_member'?A.W.nameOf(r.target):'')+(det?' · '+det:'')),el('span',{style:'margin-left:6px;font-size:13px'},fmtDay(r.at)+' '+fmtTime(r.at)))))});
       if(!(rows||[]).length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีการเปลี่ยนแปลง'))},function(e){pad.appendChild(el('p',{class:'qa-empty'},e.message))});
   };
 
   /* ---------- view: channel settings (D-ChannelSettings / M9) ---------- */
+  /* zones in menu order (work group, then position); moving one renumbers the list so positions stay distinct */
+  function zoneOrder(){return QCU.ZCAT.groups(A.M.channels.filter(function(z){return z.kind==='zone'&&!z.archived_at})).reduce(function(a,g){return a.concat(g.zones)},[])}
+  function chRowSave(z,patch){return saveCh(Object.assign({id:z.id,project_id:z.project_id,name:z.name,category:z.category||'โซนงาน',kind:z.kind,hold:z.hold||null,standard_ref:z.standard_ref||'',position:+z.position||0},patch||{}),z.name)}
+  function moveZone(c,dir){var all=zoneOrder(),i=all.map(function(z){return z.id}).indexOf(c.id),j=i+dir,Z=QCU.ZCAT;
+    if(i<0||j<0||j>=all.length||Z.norm(all[j].category)!==Z.norm(c.category))return Promise.resolve(false);
+    var t=all[i];all[i]=all[j];all[j]=t;var p=Promise.resolve();
+    all.forEach(function(z,k){if(+z.position!==k)p=p.then(function(){return chRowSave(z,{position:k})})});
+    return p.then(function(){return reloadChannels()}).then(function(){return true})}
   VIEWS.cs=function(chId){
     var c=chById(chId);if(!c){A.mainEl.appendChild(el('p',{class:'qa-empty'},'ไม่พบโซนนี้'));return}
-    A.mainEl.appendChild(header('ตั้งค่า #'+c.name,'ใครเห็น ใครโพสต์ได้',{back:'#/c/'+encodeURIComponent(chId)}));
+    var isZone=c.kind==='zone'&&!c.virtual,Z=QCU.ZCAT,grouped=isZone&&!A.M.legacy;
+    A.mainEl.appendChild(header('ตั้งค่า '+c.name,grouped?'หมวดงาน ลำดับ ใครเห็น ใครโพสต์ได้':'ใครเห็น ใครโพสต์ได้',{back:'#/c/'+encodeURIComponent(chId)}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
-    var nm=el('input',{value:c.name,'aria-label':'ชื่อชั้นหรือโซน'}),cat=el('input',{value:c.category||'','aria-label':'หมวด',list:'qa-cats'}),ref=el('input',{value:c.standard_ref||'','aria-label':'มาตรฐานอ้างอิง',placeholder:'เช่น มยผ. 1103'});
-    var dl=el('datalist',{id:'qa-cats'});['โซนงาน','โครงสร้าง','สถาปัตย์','ไฟฟ้า','สุขาภิบาล','ป้องกันอัคคีภัย'].forEach(function(x){dl.appendChild(el('option',{value:x}))});
+    var nm=el('input',{value:c.name,'aria-label':'ชื่อชั้นหรือโซน'}),ref=el('input',{value:c.standard_ref||'','aria-label':'มาตรฐานอ้างอิง',placeholder:'เช่น มยผ. 1103'});
+    /* item 2: the work group is picked from a list (3 main groups + the project's others + ยังไม่จัดหมวด + a new one),
+       so a typo never makes a new group; the old free text maps onto its group (โครงสร้าง → งานโครงสร้าง) */
+    var curG=Z.norm(c.category),cat=el('select',{'aria-label':'หมวดงาน',id:'qa-cs-cat'}),catNew=el('input',{'aria-label':'ชื่อหมวดงานใหม่',placeholder:'เช่น งานภายนอก',hidden:true});
+    var others=[];A.M.channels.forEach(function(z){var g=Z.norm(z.category);if(z.kind==='zone'&&Z.main.indexOf(g)<0&&g!==Z.none&&others.indexOf(g)<0)others.push(g)});others.sort(Z.cmp);
+    Z.main.concat(others,[Z.none]).forEach(function(g){cat.appendChild(el('option',{value:g},g))});cat.appendChild(el('option',{value:'__new'},'หมวดใหม่…'));
+    cat.value=curG;cat.addEventListener('change',function(){catNew.hidden=cat.value!=='__new';if(!catNew.hidden)catNew.focus()});
     var hold=c.hold||'';var tri=el('div',{class:'qa-tri',role:'radiogroup','aria-label':'ชนิดจุดตรวจ'});
     [['','ปกติ'],['W','W เชิญตรวจ'],['H','H หยุดตรวจ']].forEach(function(h){var b=el('button',{type:'button',role:'radio','aria-checked':hold===h[0]?'true':'false'},h[1]);b.addEventListener('click',function(){hold=h[0];tri.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false')})});tri.appendChild(b)});
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('label',{class:'qa-field'},el('span',null,'ชื่อชั้นหรือโซน'),nm),el('label',{class:'qa-field'},el('span',null,'หมวด'),cat,dl),
-      el('label',{class:'qa-field'},el('span',null,'มาตรฐานอ้างอิง'),ref),el('div',{class:'qa-field'},el('span',null,'จุดตรวจ'),tri),
-      el('p',{style:'margin:0;font-size:12px;color:var(--qa-mu)'},'H = ห้ามทำขั้นต่อไปจนกว่าจะตรวจผ่าน (ผูกกับแผนงาน) · W = แจ้งผู้ตรวจ ถ้าไม่มาตามนัดทำต่อได้')));
+    var card=el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('label',{class:'qa-field'},el('span',null,grouped?'ชื่อข้อย่อย (ระบุชั้นหรือขอบเขต)':'ชื่อชั้นหรือโซน'),nm));
+    if(grouped){card.appendChild(el('label',{class:'qa-field'},el('span',null,'หมวดงาน'),cat,catNew));
+      /* order inside the group: up / down at once (reports and plan tasks stay with the sub-item: they point at its id) */
+      var all=zoneOrder(),k=all.map(function(z){return z.id}).indexOf(c.id),sameUp=k>0&&Z.norm(all[k-1].category)===curG,sameDn=k>=0&&k<all.length-1&&Z.norm(all[k+1].category)===curG;
+      var up=el('button',{type:'button',class:'qa-btn',id:'qa-cs-up',disabled:sameUp?null:true},ic('arrow-up',18),'เลื่อนขึ้น'),dn=el('button',{type:'button',class:'qa-btn',id:'qa-cs-down',disabled:sameDn?null:true},ic('arrow-down',18),'เลื่อนลง');
+      [[up,-1],[dn,1]].forEach(function(x){x[0].addEventListener('click',function(){x[0].disabled=true;moveZone(c,x[1]).then(function(){flash('ย้ายลำดับแล้ว');render()},function(e){x[0].disabled=false;flash('ย้ายไม่สำเร็จ: '+((e&&e.message)||''))})})});
+      card.appendChild(el('div',{class:'qa-field'},el('span',null,'ลำดับในหมวด '+curG+(k>=0?' · ข้อที่ '+(all.filter(function(z){return Z.norm(z.category)===curG}).indexOf(all[k])+1):'')),el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},up,dn)))}
+    card.append(el('label',{class:'qa-field'},el('span',null,'มาตรฐานอ้างอิง'),ref),el('div',{class:'qa-field'},el('span',null,'จุดตรวจ'),tri),
+      el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'H = ห้ามทำขั้นต่อไปจนกว่าจะตรวจผ่าน (ผูกกับแผนงาน) · W = แจ้งผู้ตรวจ ถ้าไม่มาตามนัดทำต่อได้'));
+    pad.appendChild(card);
     var rows=[];
     if(A.ONLINE&&!c.virtual){
-      var acc=el('div',{class:'qa-card',style:'padding:6px 14px'});acc.appendChild(el('div',{class:'qa-sec',style:'padding-left:0'},el('span',null,'ใครเห็นและพิมพ์ในโซนนี้ได้ · อนุญาต / ตามยศ / ห้าม')));pad.appendChild(acc);
+      var acc=el('div',{class:'qa-card',style:'padding:6px 14px'});acc.appendChild(el('div',{class:'qa-sec',style:'padding-left:0'},el('span',null,'ใครเห็นและพิมพ์ในข้อย่อยนี้ได้ · อนุญาต / ตามยศ / ห้าม')));pad.appendChild(acc);
       Promise.all([A.W.roles(),A.W.access(chId)]).then(function(r){var rs=(r[0]||[]).filter(function(x){return x.id!=='owner'&&x.id!=='admin'}),cur={};(r[1]||[]).forEach(function(a){cur[a.role_id]=a});
         rs.forEach(function(role){var a=cur[role.id]||{see:'inherit',post:'inherit'},o={role_id:role.id,channel_id:chId,see:a.see,post:a.post};rows.push(o);
           function tri3(k,lbl){var t=el('div',{class:'qa-tri',role:'radiogroup','aria-label':lbl+' '+role.name});[['allow','อนุญาต'],['inherit','ตามยศ'],['deny','ห้าม']].forEach(function(v){var b=el('button',{type:'button',role:'radio','aria-checked':o[k]===v[0]?'true':'false'},v[1]);b.addEventListener('click',function(){o[k]=v[0];t.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false')})});t.appendChild(b)});return t}
@@ -256,60 +277,125 @@ window.QAadmin=function(A){
             el('div',{style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center'},el('span',{style:'width:56px;font-size:13px'},'เห็น'),tri3('see','ใครเห็น')),el('div',{style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center'},el('span',{style:'width:56px;font-size:13px'},'โพสต์'),tri3('post','ใครโพสต์'))))})});
     }
     var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึก');
-    sv.addEventListener('click',function(){sv.disabled=true;var rename=nm.value.trim()&&nm.value.trim()!==c.name;
-      saveCh({id:A.M.legacy?undefined:c.id,project_id:c.project_id,name:nm.value.trim()||c.name,category:cat.value.trim()||'โซนงาน',kind:c.kind,hold:hold||null,standard_ref:ref.value.trim(),position:c.position||0},c.name)
+    sv.addEventListener('click',function(){var nv=nm.value.trim()||c.name,rename=nv!==c.name;
+      if(rename&&isZone&&A.M.channels.some(function(z){return z.kind==='zone'&&z.id!==c.id&&!z.archived_at&&z.name===nv})){flash('มีข้อย่อยชื่อ “'+nv+'” แล้ว · ตั้งชื่อให้ต่างกัน');nm.focus();return}
+      var g=!grouped?null:cat.value==='__new'?Z.norm(catNew.value):cat.value;if(grouped&&cat.value==='__new'&&!catNew.value.trim()){catNew.focus();return}
+      var category=!grouped?(c.category||'โซนงาน'):(g===curG?(c.category||'โซนงาน'):Z.stored(g)),pos=+c.position||0;
+      if(grouped&&g!==curG)pos=A.M.channels.reduce(function(m,z){return z.kind==='zone'?Math.max(m,+z.position||0):m},-1)+1;   /* moved: at the end of its new group */
+      sv.disabled=true;
+      saveCh({id:A.M.legacy?undefined:c.id,project_id:c.project_id,name:nv,category:category,kind:c.kind,hold:hold||null,standard_ref:ref.value.trim(),position:pos},c.name)
         .then(function(r){return rows.length?A.W.setAccess(rows).then(function(){return r}):r}).then(function(r){
-          flash('บันทึกแล้ว');var nm_=nm.value.trim()||c.name;
-          var nid=A.ONLINE&&!A.M.legacy?chId:(A.M.legacy?'Z:'+nm_:(r&&r[0]&&r[0].id)||chId);
+          flash(grouped&&g!==curG?'ย้ายไปหมวด '+g+' แล้ว · รายงานและงานในแผนยังผูกอยู่':'บันทึกแล้ว');
+          var nid=A.ONLINE&&!A.M.legacy?chId:(A.M.legacy?'Z:'+nv:(r&&r[0]&&r[0].id)||chId);
           return reloadChannels().then(function(){if(rename&&A.ONLINE)syncZones();return nid});
         }).then(function(nid){go('#/c/'+encodeURIComponent(nid))},function(e){sv.disabled=false;flash(e.message)})});
     pad.appendChild(sv);
   };
 
-  /* ---------- view: new project (M6 / D-NewProject): channels from floors, forms by work category ---------- */
-  /* review 3.3: ready-made starting points. Zones as before; the plan gets one group per zone with the usual
-     sequence, categories and hold points (concrete waits for the rebar inspection of that zone). Durations are
-     working days to adjust; the PM edits everything afterwards. */
+  /* ---------- view: new project (M6 / D-NewProject): templates build work groups, sub-items and a 3-level plan ----------
+     Design doc 14 Dec 2569 (r3) items 1 and 3.1–3.5. A template gives
+       subs  [{name, cat, hold}]: the sub-items (zone channels) in menu order; cat = the work group (channels.category);
+             hold = 'H' when a task waits for this sub-item's inspection
+       tasks [{k, sub, name, cat, dur, insp, hold, preds:[{k, lag}]}]: hold = the sub-item whose open items block the task
+             (its own or another one: "ฉาบ ชั้น 2" waits for "ก่ออิฐ ชั้น 2"); preds are finish-to-start links (3.4)
+     Durations and the prop-removal wait are starting values to adjust; the PM edits everything afterwards. */
   var TEMPLATES=[
-    {id:'bldg',name:'อาคาร คสล. หลายชั้น',floors:5,base:true,roof:true,note:'ฐานราก · ต่อชั้น: เสา คาน-พื้น (รอตรวจเหล็กก่อนเท) ก่อฉาบ งานระบบ · หลังคา'},
-    {id:'house',name:'บ้านพักอาศัย 1–2 ชั้น',floors:2,base:true,roof:true,note:'ฐานราก · โครงสร้างต่อชั้น · ก่อฉาบ · หลังคา · งานระบบและสถาปัตย์'},
-    {id:'shed',name:'โรงงาน / โกดัง ชั้นเดียว',floors:1,base:true,roof:true,note:'ฐานราก · พื้นและเสา · โครงหลังคาเหล็ก · มุงหลังคาและผนัง · งานระบบ'},
+    {id:'bldg',name:'อาคาร คสล. หลายชั้น',floors:5,base:true,roof:true,lag:true,note:'งานโครงสร้าง งานสถาปัตย์ งานระบบ แยกข้อย่อยต่อชั้น · ฝ้า / พื้น / สี และตรวจรับก่อนส่งมอบแยกต่อชั้น · แผนงานพร้อมลำดับงานและจุดหยุดตรวจ'},
+    {id:'house',name:'บ้านพักอาศัย',floors:2,base:true,roof:true,lag:true,note:'งานโครงสร้าง งานสถาปัตย์ งานระบบ แยกข้อย่อยต่อชั้น · แผนงานพร้อมลำดับงานและจุดหยุดตรวจ'},
+    {id:'shed',name:'โรงงาน / โกดัง ชั้นเดียว',floors:1,base:true,roof:true,note:'ฐานราก · เสาและพื้นโรงงาน · โครงหลังคาเหล็ก · มุงหลังคาและผนัง · ไฟฟ้า-ประปา'},
     {id:'none',name:'ว่าง (สร้างแผนเอง)',floors:null,note:'มีแค่ชั้นและโซน ไม่สร้างแผนงานให้'}];
-  function tplTasks(id,zones){var out=[];
-    function g(zone,list){out.push({zone:zone,list:list})}
-    zones.forEach(function(z){
-      if(z==='ฐานราก')g(z,[['งานดิน / เสาเข็ม','งานดิน / ฐานราก',8],['ตรวจหลุมฐานรากก่อนวางเหล็ก','งานดิน / ฐานราก',1,'insp'],['ตรวจเหล็กฐานราก / คานคอดิน','เหล็กเสริม',2,'insp'],['เทคอนกรีตฐานราก / คานคอดิน','คอนกรีต',4,'hold']]);
-      else if(z==='หลังคา')g(z,id==='shed'?[['โครงหลังคาเหล็ก','งานโครงสร้างเหล็ก',10],['ตรวจรอยเชื่อม / สลักเกลียว','งานโครงสร้างเหล็ก',2,'insp'],['มุงหลังคาและผนัง','งานหลังคา',8,'hold'],['ตรวจมุงหลังคา / ทดสอบน้ำรั่ว','งานหลังคา',1,'insp']]:
-        [['โครงหลังคา','งานหลังคา',6],['ตรวจโครงหลังคา','งานหลังคา',1,'insp'],['มุงหลังคา','งานหลังคา',5,'hold'],['ตรวจมุงหลังคา / ทดสอบน้ำรั่ว','งานหลังคา',1,'insp']]);
-      else if(id==='shed')g(z,[['เสาและผนังรับแรง','คอนกรีต',8],['ตรวจเหล็กพื้น','เหล็กเสริม',2,'insp'],['เทพื้นโรงงาน','คอนกรีต',5,'hold'],['งานระบบไฟฟ้า','งานไฟฟ้า',8],['งานระบบประปา / สุขาภิบาล','งานสุขาภิบาล',6]]);
-      else g(z,[['แบบหล่อและเหล็กเสา','เหล็กเสริม',3],['เทคอนกรีตเสา','คอนกรีต',1],['แบบหล่อ / นั่งร้าน คาน-พื้น','แบบหล่อ / นั่งร้าน',4],['ตรวจเหล็กคาน-พื้น','เหล็กเสริม',2,'insp'],
-        ['เทคอนกรีตคาน-พื้น','คอนกรีต',1,'hold'],['ก่ออิฐ','งานก่ออิฐ / ฉาบ',id==='house'?6:8],['ตรวจผนังก่อและช่องเปิดก่อนฉาบ','งานก่ออิฐ / ฉาบ',1,'insp'],
-        ['ฝังท่อไฟฟ้าในผนัง / ฝ้า','งานไฟฟ้า',id==='house'?4:6],['ฝังท่อประปา / สุขาภิบาล','งานสุขาภิบาล',id==='house'?3:5],['ตรวจท่อก่อนฉาบ / ทดสอบแรงดันท่อ','งานสุขาภิบาล',1,'insp'],
-        ['ฉาบผนัง','งานก่ออิฐ / ฉาบ',id==='house'?5:7],
-        /* design doc step A4: architectural work belongs to a floor (it used to be one group with no zone) */
-        ['กันซึมห้องน้ำ','งานกันซึม',2],['ทดสอบขังน้ำกันซึม','งานกันซึม',2,'insp'],['ปูกระเบื้องพื้น-ผนัง','งานพื้น / กระเบื้อง',id==='house'?5:7],
-        ['ฝ้าเพดาน','งานฝ้าเพดาน',id==='house'?4:6],['ประตู-หน้าต่าง','งานประตู-หน้าต่าง',3],['ทาสี','งานสี',4],['ตรวจรับก่อนส่งมอบ','ตรวจรับก่อนส่งมอบ',1,'insp']]);
-    });
-    return out}
-  /* turn a template into plan rows: one summary per zone, tasks linked finish-to-start, each zone after the previous one's structure */
-  function tplRows(id,zones,chOf){var rows=[],pos=10,prevStruct=null,groups=tplTasks(id,zones);
-    function nid(){return uid('pt_')}
-    groups.forEach(function(gp){var c=gp.zone?chOf(gp.zone):null;rows.push({id:nid(),name:gp.group||gp.zone,lvl:0,dur:1,position:pos,preds:[],pct:0,weight:0,cons:{type:'ASAP'},channel_id:c?c.id:null});pos+=10;
-      var prev=null,struct=null;
-      gp.list.forEach(function(/** @type {any[]} */t){var r={id:nid(),name:t[0],lvl:1,dur:t[2],position:pos,pct:0,weight:0,cons:{type:'ASAP'},channel_id:c?c.id:null,hold_channel_id:t[3]==='hold'&&c?c.id:null,
-          preds:[],det:{cat:t[1],auto:t[3]==='insp'?'insp':''}};pos+=10;
-        var p=prev||(struct===null&&prevStruct?prevStruct:null);if(p)r.preds.push({id:p,type:'FS',lag:0});
-        r.preds=r.preds.concat(detOf(r)?[{$d:detOf(r)}]:[]);delete r.det;
-        if(/เท|มุง/.test(t[0])&&struct===null)struct=r.id;prev=r.id;rows.push(r)});
-      if(struct)prevStruct=struct});
+  var GS='งานโครงสร้าง',GA='งานสถาปัตย์',GM='งานระบบ';
+  function tplModel(id,o){
+    var n=Math.max(0,Math.min(80,Math.round(+o.floors||0))),lag=o.lag==null||o.lag===''?7:Math.max(0,Math.round(+o.lag||0)),subs=[],tasks=[],byK={},H=id==='house',fl=[];
+    for(var i=1;i<=n;i++)fl.push(i);
+    if(id==='none'){if(o.base)subs.push({name:'ฐานราก',cat:''});fl.forEach(function(i){subs.push({name:'ชั้น '+i,cat:''})});if(o.roof)subs.push({name:'หลังคา',cat:''});return {subs:subs,tasks:[]}}
+    function sub(cat,name,list){subs.push({name:name,cat:cat});var prev=null;
+      list.forEach(function(/** @type {any[]} */t){var r={k:name+' › '+t[0],sub:name,name:t[0],cat:t[1],dur:t[2],insp:t[3]==='insp',hold:t[3]==='self'?name:(t[3]&&t[3]!=='insp'?t[3]:null),preds:prev?[{k:prev,lag:0}]:[]};
+        tasks.push(r);byK[r.k]=r;prev=r.k})}
+    function has(s){return subs.some(function(x){return x.name===s})}
+    function first(s){return tasks.filter(function(t){return t.sub===s})[0]}
+    function last(s){var l=tasks.filter(function(t){return t.sub===s});return l[l.length-1]}
+    function link(to,from,lg){if(to&&from)to.preds.push({k:from.k,lag:lg||0})}
+    function tk(s,nm){return byK[s+' › '+nm]}
+    var base=[['งานดิน / เสาเข็ม','งานดิน / ฐานราก',8],['ตรวจเหล็กฐานราก / คานคอดิน','เหล็กเสริม',2,'insp'],['เทคอนกรีตฐานราก / คานคอดิน','คอนกรีต',4,'self']];
+    if(id==='shed'){
+      if(o.base)sub(GS,'ฐานราก',base);
+      sub(GS,'เสาและพื้นโรงงาน',[['เสาและผนังรับแรง','คอนกรีต',8],['ตรวจเหล็กพื้น','เหล็กเสริม',2,'insp'],['เทพื้นโรงงาน','คอนกรีต',5,'self']]);
+      if(o.roof){sub(GS,'โครงหลังคาเหล็ก',[['โครงหลังคาเหล็ก','งานโครงสร้างเหล็ก',10],['ตรวจรอยเชื่อม / สลักเกลียว','งานโครงสร้างเหล็ก',2,'insp']]);
+        sub(GA,'มุงหลังคาและผนัง',[['มุงหลังคาและผนัง','งานหลังคา',8,'โครงหลังคาเหล็ก'],['ตรวจมุงหลังคา / ทดสอบน้ำรั่ว','งานหลังคา',1,'insp']])}
+      sub(GM,'ไฟฟ้า-ประปา',[['งานระบบไฟฟ้า','งานไฟฟ้า',8],['งานระบบประปา / สุขาภิบาล','งานสุขาภิบาล',6]]);
+      var st=subs.filter(function(s){return s.cat===GS}).map(function(s){return s.name});
+      for(var a=1;a<st.length;a++)link(first(st[a]),last(st[a-1]));
+      link(first('มุงหลังคาและผนัง'),tk('โครงหลังคาเหล็ก','ตรวจรอยเชื่อม / สลักเกลียว'));
+      link(first('ไฟฟ้า-ประปา'),tk('เสาและพื้นโรงงาน','เทพื้นโรงงาน'));
+    }else{
+      if(o.base)sub(GS,'ฐานราก',base);
+      fl.forEach(function(i){sub(GS,'เสา-คาน-พื้น ชั้น '+i,[['แบบหล่อและเหล็กเสา','เหล็กเสริม',3],['เทคอนกรีตเสา','คอนกรีต',1],['แบบหล่อ / นั่งร้าน คาน-พื้น','แบบหล่อ / นั่งร้าน',4],['ตรวจเหล็กคาน-พื้น','เหล็กเสริม',2,'insp'],['เทคอนกรีตคาน-พื้น','คอนกรีต',1,'self']])});
+      if(o.roof)sub(GS,'โครงหลังคา',[['โครงหลังคา','งานหลังคา',6],['ตรวจโครงหลังคา','งานหลังคา',1,'insp']]);
+      fl.forEach(function(i){sub(GA,'ก่ออิฐ ชั้น '+i,[['ก่ออิฐ','งานก่ออิฐ',H?4:5],['ตรวจแนวผนัง ช่องเปิด เสาเอ็น-ทับหลัง','งานก่ออิฐ',1,'insp']])});
+      fl.forEach(function(i){sub(GA,'ฉาบ ชั้น '+i,[['ฉาบ','งานฉาบ',H?4:5,'ก่ออิฐ ชั้น '+i],['ตรวจงานฉาบ','งานฉาบ',1,'insp']])});
+      if(o.roof)sub(GA,'มุงหลังคา',[['มุงหลังคา','งานหลังคา',5,'โครงหลังคา']]);
+      var fin=function(s){sub(GA,'ฝ้า / พื้น / สี'+s,[['กันซึมและทดสอบขังน้ำ','งานกันซึม',2,'insp'],['ฝ้า / พื้น / สี','งานสถาปัตย์ / อื่นๆ',10,'self']])},
+        hand=function(s){sub(GA,'ตรวจรับก่อนส่งมอบ'+s,[['ตรวจรับงานก่อนส่งมอบ','ตรวจรับก่อนส่งมอบ',2,'insp']])};
+      if(H){fin('');hand('')}else{fl.forEach(function(i){fin(' ชั้น '+i)});fl.forEach(function(i){hand(' ชั้น '+i)})}
+      fl.forEach(function(i){sub(GM,'ไฟฟ้า-สุขาภิบาล ชั้น '+i,[['เดินท่อร้อยสาย / ท่อน้ำในผนัง','งานไฟฟ้า',H?3:4],['ตรวจท่อและทดสอบแรงดันก่อนปิดผนัง','งานสุขาภิบาล',1,'insp'],['เดินสายและติดตั้งอุปกรณ์','งานไฟฟ้า',H?3:4]])});
+      /* 3.4: (1) structure one after another */
+      var ss=subs.filter(function(s){return s.cat===GS}).map(function(s){return s.name});
+      for(var b=1;b<ss.length;b++)link(first(ss[b]),last(ss[b-1]));
+      fl.forEach(function(i){var F=' ชั้น '+i;
+        link(first('ก่ออิฐ'+F),tk('เสา-คาน-พื้น'+F,'เทคอนกรีตคาน-พื้น'),lag);                        /* (2) + prop-removal wait */
+        link(first('ไฟฟ้า-สุขาภิบาล'+F),tk('ก่ออิฐ'+F,'ก่ออิฐ'));                                    /* (3) */
+        link(tk('ฉาบ'+F,'ฉาบ'),tk('ก่ออิฐ'+F,'ตรวจแนวผนัง ช่องเปิด เสาเอ็น-ทับหลัง'));                  /* (4) */
+        link(tk('ฉาบ'+F,'ฉาบ'),tk('ไฟฟ้า-สุขาภิบาล'+F,'ตรวจท่อและทดสอบแรงดันก่อนปิดผนัง'));
+        if(!H){link(first('ฝ้า / พื้น / สี'+F),tk('ฉาบ'+F,'ตรวจงานฉาบ'));link(first('ตรวจรับก่อนส่งมอบ'+F),last('ฝ้า / พื้น / สี'+F))}});   /* (5)(7) building: same floor */
+      if(H){fl.forEach(function(i){link(first('ฝ้า / พื้น / สี'),tk('ฉาบ ชั้น '+i,'ตรวจงานฉาบ'))});   /* (5) house: every floor + roofing */
+        if(has('มุงหลังคา'))link(first('ฝ้า / พื้น / สี'),tk('มุงหลังคา','มุงหลังคา'));
+        link(first('ตรวจรับก่อนส่งมอบ'),last('ฝ้า / พื้น / สี'))}                                      /* (7) */
+      link(first('มุงหลังคา'),tk('โครงหลังคา','ตรวจโครงหลังคา'));                                     /* (6) */
+    }
+    tasks.forEach(function(t){if(t.hold)subs.forEach(function(s){if(s.name===t.hold)s.hold='H'})});
+    return {subs:subs,tasks:tasks}}
+  /* a template → plan rows in 3 levels: work group (summary, no zone) › sub-item (summary, its zone) › tasks */
+  function tplRows(md,chOf){var rows=[],pos=10,ids={};
+    md.tasks.forEach(function(t){ids[t.k]=uid('pt_')});
+    var groups=[];md.subs.forEach(function(s){if(groups.indexOf(s.cat)<0)groups.push(s.cat)});groups.sort(QCU.ZCAT.cmp);
+    function base(name,lvl,ch){var r={id:uid('pt_'),name:name,lvl:lvl,dur:1,position:pos,preds:[],pct:0,weight:0,cons:{type:'ASAP'},channel_id:ch?ch.id:null};pos+=10;return r}
+    groups.forEach(function(g){rows.push(base(g,0,null));
+      md.subs.filter(function(s){return s.cat===g}).forEach(function(s){var c=chOf(s.name);rows.push(base(s.name,1,c));
+        md.tasks.filter(function(t){return t.sub===s.name}).forEach(function(t){var hc=t.hold?chOf(t.hold):null;
+          var r={id:ids[t.k],name:t.name,lvl:2,dur:t.dur,position:pos,pct:0,weight:0,cons:{type:'ASAP'},channel_id:c?c.id:null,hold_channel_id:hc?hc.id:null,
+            preds:t.preds.filter(function(p){return ids[p.k]}).map(function(p){return {id:ids[p.k],type:'FS',lag:p.lag||0}}),det:{cat:t.cat,auto:t.insp?'insp':''}};pos+=10;
+          r.preds=r.preds.concat(detOf(r)?[{$d:detOf(r)}]:[]);delete r.det;rows.push(r)})})});
     return rows}
-  /* after the project is created: when its zones exist, add the starter plan once (by someone who may edit the plan) */
-  function tplPending(){var p=lsJ('qa-newproj-plan',null);if(!p||p.id!==A.M.project||A.M.chProject!==A.M.project||!can('pl_edit'))return;
-    var zs=A.M.channels.filter(function(c){return c.kind==='zone'});if(!zs.length)return;
-    try{localStorage.removeItem('qa-newproj-plan')}catch(e){}
-    var chOf=function(n){return zs.filter(function(c){return c.name===n})[0]||null};
-    A.W.plan().then(function(ex){if((ex||[]).filter(function(t){return String(t.id).indexOf('pcal_')!==0}).length)return;
-      saveRows(tplRows(p.tpl,p.zones,chOf)).then(function(){flash('สร้างแผนงานเริ่มต้นจากแม่แบบแล้ว · ปรับวันและระยะเวลาได้ที่ “แผนงาน”');if(A.route.name==='plan'||A.route.name==='overview')render()},function(e){flash('สร้างแผนจากแม่แบบไม่สำเร็จ: '+e.message)})}).catch(function(){})}
+  /* 3.5 — after the project is created, once its zones exist: set each sub-item's work group and order (saveChannel)
+     first, then make the plan once (by someone who may edit the plan). Anything that fails (no signal) stays pending
+     and is tried again later; the zones work meanwhile, under "ยังไม่จัดหมวด". */
+  var tplBusy=false,tplAt=0,tplWarned=false;
+  function tplPending(){var p=lsJ('qa-newproj-plan',null);if(!p||p.id!==A.M.project||A.M.chProject!==A.M.project||!can('pl_edit')||tplBusy)return;
+    if(!p.subs&&!p.opts){try{localStorage.removeItem('qa-newproj-plan')}catch(e){}return}   /* a job of an older version: nothing to finish */
+    if(Date.now()-tplAt<15000)return;   /* after a failure: try again a little later */
+    var md=tplModel(p.tpl,p.opts||{}),Z=QCU.ZCAT;
+    var zs=function(){return A.M.channels.filter(function(c){return c.kind==='zone'&&!c.archived_at})};
+    if(!A.ONLINE&&!zs().length)return;
+    tplBusy=true;
+    var chOf=function(n){return zs().filter(function(c){return c.name===n})[0]||null};
+    var step=/** @type {Promise<any>} */(Promise.resolve()),manage=can('ch_manage')||!A.ONLINE;
+    if(manage&&!A.M.legacy)md.subs.forEach(function(s,i){step=step.then(function(){var c=chOf(s.name),hold=s.hold||(c&&c.hold)||null;
+      if(c&&Z.norm(c.category)===Z.norm(s.cat)&&+c.position===i&&(c.hold||null)===hold)return;
+      return saveCh(c?{id:c.id,project_id:c.project_id,name:c.name,category:s.cat||'โซนงาน',kind:'zone',hold:hold,standard_ref:c.standard_ref||'',position:i}
+        :{project_id:A.M.project,name:s.name,category:s.cat||'โซนงาน',kind:'zone',hold:hold,position:i})})});
+    /* online, a new project's channels were made before its zone list arrived: an empty stray zone goes away */
+    if(manage&&A.ONLINE&&!A.M.legacy)step=step.then(function(){return Promise.all(zs().filter(function(c){return !md.subs.some(function(s){return s.name===c.name})&&!A.itemsIn(c.id).length&&(!c.category||c.category==='โซนงาน')&&c.name==='ทั่วไป'})
+      .map(function(c){return saveCh({id:c.id,project_id:c.project_id,name:c.name,category:c.category,kind:'zone',position:c.position||0,archived_at:new Date().toISOString()}).catch(function(){})}))});
+    step.then(function(){return reloadChannels()}).then(function(){
+      var miss=md.subs.filter(function(s){return !chOf(s.name)});if(miss.length)throw new Error('ยังไม่มีข้อย่อย '+miss[0].name);
+      syncZones();
+      if(!md.tasks.length)return false;
+      return A.W.plan().then(function(ex){if((ex||[]).filter(function(t){return String(t.id).indexOf('pcal_')!==0}).length)return false;
+        return saveRows(tplRows(md,chOf)).then(function(){return true})})
+    }).then(function(made){try{localStorage.removeItem('qa-newproj-plan')}catch(e){}tplBusy=false;
+      if(made){flash('สร้างแผนงานเริ่มต้นจากแม่แบบแล้ว · ปรับวันและระยะเวลาได้ที่ “แผนงาน”');A.catPlanLoad(function(){A.renderSide()},true);if(A.route.name==='plan'||A.route.name==='overview')render()}
+    },function(e){tplBusy=false;tplAt=Date.now();if(!tplWarned){tplWarned=true;flash('จัดหมวดงานและสร้างแผนจากแม่แบบยังไม่เสร็จ · จะลองใหม่เอง ('+((e&&e.message)||'ไม่มีสัญญาณ')+')')}})}
   /* review 3.4: help by role — short, step by step, for PM / QC engineer / contractor; opens on the reader's own role */
   var HELP={
     pm:{name:'PM / ผู้จัดการโครงการ',steps:[
@@ -460,36 +546,49 @@ window.QAadmin=function(A){
     try{localStorage.removeItem(startKey('hide'))}catch(e){}
   };
   VIEWS.newproject=function(){
-    A.mainEl.appendChild(header('สร้างโครงการ','ใส่จำนวนชั้น แล้วแอปแบ่งชั้นให้',{back:'#/'}));
+    A.mainEl.appendChild(header('สร้างโครงการ','ใส่จำนวนชั้น แล้วแอปแบ่งหมวดงานและข้อย่อยให้',{back:'#/'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(A.ONLINE&&!(A.M.me&&A.M.me.org_role==='admin')){pad.appendChild(el('div',{class:'qa-note info'},'สร้างโครงการได้เฉพาะแอดมินบริษัท · ขอให้แอดมินสร้าง แล้วเพิ่มคุณเป็น PM'));return}
     var name=el('input',{'aria-label':'ชื่อโครงการ',placeholder:'เช่น อาคารพักอาศัย 8 ชั้น'}),site=el('input',{'aria-label':'สถานที่',placeholder:'เช่น บางนา'});
     var floors=el('input',{type:'number',min:'0',max:'80',value:'5','aria-label':'จำนวนชั้น'}),base=el('input',{type:'checkbox',checked:true,id:'qa-np-b'}),roof=el('input',{type:'checkbox',checked:true,id:'qa-np-r'});
-    var prev=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});
+    /* 3.5: the wait for props to come out before brickwork; a starting value, remembered on this device for the next project */
+    var lag=el('input',{type:'number',min:'0',max:'90',value:String(lsJ('qa-prop-lag',7)),'aria-label':'ระยะรอถอดค้ำยันก่อนก่ออิฐ (วัน)',id:'qa-np-lag',inputmode:'numeric'});
+    var lagBox=el('label',{class:'qa-field'},el('span',null,'ระยะรอถอดค้ำยันก่อนก่ออิฐ (วัน)'),lag,el('span',{style:'font-size:13px;color:var(--qa-mu)'},'ค่าเริ่มต้น ปรับตามรายการประกอบแบบ แก้ทีละชั้นได้ในแผนงาน'));
+    var prev=el('div',{class:'qa-np-prev',id:'qa-np-prev'});
     var tpl=el('select',{'aria-label':'แม่แบบแผนงาน'});TEMPLATES.forEach(function(t){tpl.appendChild(el('option',{value:t.id},t.name))});tpl.value='bldg';
-    var tplHelp=el('span',{style:'font-size:13px;color:var(--qa-mu)'});function tplNote(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];tplHelp.textContent=t.note}
-    tpl.addEventListener('change',function(){var t=TEMPLATES.filter(function(x){return x.id===tpl.value})[0];if(t.floors!=null){floors.value=t.floors;base.checked=t.base;roof.checked=t.roof}tplNote();draw()});tplNote();
-    function zones(){var z=[];if(base.checked)z.push('ฐานราก');for(var i=1;i<=Math.min(80,+floors.value||0);i++)z.push('ชั้น '+i);if(roof.checked)z.push('หลังคา');return z}
-    function draw(){prev.textContent='';zones().forEach(function(z){prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},z))});prev.appendChild(el('span',{class:'qa-pill qa-p-mu'},'ประกาศ'))}
+    var tplHelp=el('span',{style:'font-size:13px;color:var(--qa-mu)'});
+    function T(){return TEMPLATES.filter(function(x){return x.id===tpl.value})[0]}
+    function tplNote(){tplHelp.textContent=T().note;lagBox.hidden=!T().lag}
+    tpl.addEventListener('change',function(){var t=T();if(t.floors!=null){floors.value=t.floors;base.checked=t.base;roof.checked=t.roof}tplNote();draw()});tplNote();
+    function opts(){return {floors:+floors.value||0,base:base.checked,roof:roof.checked,lag:T().lag?Math.max(0,Math.round(+lag.value||0)):null}}
+    function model(){return tplModel(tpl.value,opts())}
+    /* preview: the sub-items in their work groups, as the menu will show them */
+    function draw(){prev.textContent='';var md=model();
+      QCU.ZCAT.groups(md.subs.map(function(s,i){return {name:s.name,category:s.cat,position:i}})).forEach(function(g){
+        var w=el('div',{class:'qa-np-g','data-group':g.name},el('b',null,g.name+' · '+g.zones.length+' ข้อย่อย'));
+        var pills=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});g.zones.forEach(function(z){pills.appendChild(el('span',{class:'qa-pill qa-p-mu'},z.name))});w.appendChild(pills);prev.appendChild(w)});
+      prev.appendChild(el('div',{class:'qa-np-g'},el('b',null,'ทั่วไป'),el('div',null,el('span',{class:'qa-pill qa-p-mu'},'ประกาศ'))))}
     [floors,base,roof].forEach(function(i){i.addEventListener('input',draw);i.addEventListener('change',draw)});draw();
     pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('label',{class:'qa-field'},el('span',null,'ชื่อโครงการ'),name),el('label',{class:'qa-field'},el('span',null,'สถานที่'),site),
-      el('label',{class:'qa-field'},el('span',null,'จำนวนชั้น'),floors),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},base,txt('มีฐานราก')),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},roof,txt('มีหลังคา')),
       el('label',{class:'qa-field'},el('span',null,'เริ่มจากแม่แบบ'),tpl,tplHelp),
-      el('div',{class:'qa-field'},el('span',null,'ชั้นและโซนที่จะมี'),prev)));
-    pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'เพิ่มหรือแก้ชั้นและโซนภายหลังได้ · แบบฟอร์มตรวจงานทุกแบบใช้ได้ทุกโครงการ'));
+      el('label',{class:'qa-field'},el('span',null,'จำนวนชั้น'),floors),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},base,txt('มีฐานราก')),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},roof,txt('มีหลังคา')),
+      lagBox,
+      el('div',{class:'qa-field'},el('span',null,'หมวดงานและข้อย่อยที่จะมี'),prev)));
+    pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'เพิ่ม ย้าย หรือแก้ข้อย่อยภายหลังได้ · แบบฟอร์มตรวจงานทุกแบบใช้ได้ทุกโครงการ'));
     var go_=el('button',{type:'button',class:'qa-btn pri big'},'สร้างโครงการ');
-    go_.addEventListener('click',function(){var n=name.value.trim();if(!n){name.focus();return}go_.disabled=true;var z=zones();
+    go_.addEventListener('click',function(){var n=name.value.trim();if(!n){name.focus();return}go_.disabled=true;var o=opts(),md=model(),z=md.subs.map(function(s){return s.name});
+      if(o.lag!=null)lsSJ('qa-prop-lag',o.lag);
       try{localStorage.setItem('qc-zones:'+n,JSON.stringify(z))}catch(e){}
       A.W.createProject(n,site.value.trim()).then(function(r){
-        if(tpl.value!=='none'&&r&&r.id)lsSJ('qa-newproj-plan',{id:r.id,tpl:tpl.value,zones:z});   /* starter plan is made once the project's zones exist */
+        /* work groups, order and the starter plan are set once the project's zones exist (tplPending) */
+        if(r&&r.id)lsSJ('qa-newproj-plan',{id:r.id,tpl:tpl.value,opts:o});
         if(!A.ONLINE){A.W.switchProject(r.id);flash('สร้างโครงการแล้ว');go('#/');return}
-        /* online: zones on the project, then the PM opens it (channels are made on first visit) */
-        var api=window.__qcOnline;var pid=r&&r.id;
+        var pid=r&&r.id;
         flash('สร้างโครงการแล้ว · เพิ่มคนเข้าโครงการได้ที่ “สมาชิก”');
-        lsSJ('qa-newproj-zones',{id:pid,zones:z});setTimeout(function(){A.W.switchProject(pid)},600);
+        setTimeout(function(){A.W.switchProject(pid)},600);
       },function(e){go_.disabled=false;flash('สร้างไม่สำเร็จ: '+e.message)})});
     pad.appendChild(go_);
   };
 
-  return {myScoreBadge:myScoreBadge,addPeople:addPeople,myHelpRole:myHelpRole,platform:platform,rolePicker:rolePicker,tplPending:tplPending,tplRows:tplRows,tplTasks:tplTasks};
+  return {myScoreBadge:myScoreBadge,addPeople:addPeople,myHelpRole:myHelpRole,platform:platform,rolePicker:rolePicker,tplPending:tplPending,tplRows:tplRows,tplModel:tplModel};
 };
