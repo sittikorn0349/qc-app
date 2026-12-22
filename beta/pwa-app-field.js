@@ -153,5 +153,28 @@ window.QAfield=function(A){
     wrap.appendChild(acts);
     return wrap}
 
-  return {floorStore:floorStore,floorNav:floorNav,sortBanner:sortBanner,sortSheet:sortSheet,swipeCard:swipeCard};
+  /* ---------- floor filter (overview, defect map on a drawing) ----------
+     The floor of an open item = the floor of its sub-item (QCU.FLOOR.of(channel): stored level, else read from the
+     name); an item outside any sub-item, or a sub-item with no floor, counts as “ทั้งอาคาร / ไม่ระบุชั้น” ('w').
+     One choice per project on this device (localStorage qa-floor:<project>), shared by both pages. */
+  function floorKeyOfCh(c){var l=c?FL.of(c):null;return l===null||l===undefined?'w':String(l)}
+  function floorKeyOf(x){return floorKeyOfCh(x&&x.ch&&x.ch!=='__nozone'?A.chById(x.ch):null)}
+  function floorLabelOf(k){return k==='w'?'ทั้งอาคาร / ไม่ระบุชั้น':FL.label(+k)}
+  function floorPick(){return String(A.lsJ('qa-floor:'+(A.M.project||''),'')||'')}
+  function floorSet(k){A.lsSJ('qa-floor:'+(A.M.project||''),k||'')}
+  /** floorBar(keys, onPick, note) → a chip row (ทั้งหมด + one chip per floor, lower floors first) or null when there is
+   *  only one floor. A stored choice that is not among keys is dropped (shows everything). */
+  function floorBar(keys,onPick,note){
+    var ks=[],seen={};(keys||[]).forEach(function(k){if(!seen[k]){seen[k]=1;ks.push(k)}});
+    ks.sort(function(a,b){return FL.cmp(a==='w'?null:+a,b==='w'?null:+b)});
+    var cur=floorPick();if(cur&&ks.indexOf(cur)<0){floorSet('');cur=''}
+    if(ks.length<2)return null;
+    var bar=el('div',{class:'qa-chips qa-flbar',role:'group','aria-label':'กรองตามชั้น',style:'flex-wrap:wrap'});
+    [''].concat(ks).forEach(function(k){var b=el('button',{type:'button',class:'qa-chip','data-floor':k||'all','aria-pressed':cur===k?'true':'false',style:'min-height:44px;font-size:14px'},k?floorLabelOf(k):'ทุกชั้น');
+      b.addEventListener('click',function(){floorSet(k);onPick(k)});bar.appendChild(b)});
+    return el('div',{class:'qa-flfilter'},bar,note?el('p',{class:'qa-flnote',style:'margin:2px 4px 0;font-size:13px;color:var(--qa-mu)'},note):null)}
+  function floorMatch(x,k){return !k||floorKeyOf(x)===k}
+
+  return {floorStore:floorStore,floorNav:floorNav,sortBanner:sortBanner,sortSheet:sortSheet,swipeCard:swipeCard,
+    floorKeyOf:floorKeyOf,floorKeyOfCh:floorKeyOfCh,floorLabelOf:floorLabelOf,floorPick:floorPick,floorBar:floorBar,floorMatch:floorMatch};
 };

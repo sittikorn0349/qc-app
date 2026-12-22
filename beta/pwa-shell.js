@@ -186,6 +186,24 @@
         });
       }).then(function(){if(onProgress)onProgress(i+1,phs.length)});
     });
+    /* gap 3: PDF and other files (work-form attachments, material library) — not pictures, so not sniffed as one:
+       a PDF must start with %PDF; anything else keeps the type the backup lists. Backups without data.files: nothing to do */
+    var fls=(data.files||[]).filter(function(f){return f&&f.id&&f.file});n.files=0;
+    fls.forEach(function(f){
+      chain=chain.then(function(){
+        return tx('blobs','readonly',function(s){return s.count(f.id)}).then(function(c){
+          if(c)return;
+          return readPhoto(f).then(function(b){
+            if(!b)return;
+            return b.slice(0,4).text().then(function(h){
+              var pdf=h==='%PDF';if(/pdf/i.test(f.mime||'')&&!pdf){n.badFiles=(n.badFiles||0)+1;return}
+              var t=pdf?'application/pdf':(f.mime||b.type||'application/octet-stream'),fixed=b.type===t?b:new Blob([b],{type:t});
+              return tx('blobs','readwrite',function(s){return s.put(fixed,f.id)}).then(function(){n.files++});
+            });
+          });
+        });
+      });
+    });
     (data.folders||[]).forEach(function(f){
       chain=chain.then(function(){
         var p='data/users/'+UID+'/'+f.id;if(docs.has(p))return;

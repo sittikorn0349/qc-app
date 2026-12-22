@@ -155,7 +155,10 @@ window.QAzones=function(A){
     function drawOpen(){openBox.textContent='';var its=itemsIn(chId).filter(function(x){return x.st.open});openBox.hidden=!its.length;if(!its.length)return;
       var rank=function(x){return x.st.late?0:x.st.k==='re'?1:2};its.sort(function(a,b){return rank(a)-rank(b)});
       openBox.appendChild(el('div',{class:'zb-bar'},el('h4',null,'จุดค้าง '+its.length)));
-      its.slice(0,6).forEach(function(x){openBox.appendChild(taskCard(x))});
+      /* gap 2: the same swipe as “งานของฉัน” (left = assign, right = passed, undo 5 s) with buttons for mouse / keyboard */
+      var sw=its.slice(0,6).map(function(x){return A.swipeCard(x,taskCard(x))});
+      if(sw.some(function(n){return n.classList&&n.classList.contains('qs-item')}))openBox.appendChild(el('p',{class:'qs-hint'},'ปัดซ้าย = มอบหมาย · ปัดขวา = ผ่าน (เลิกทำได้ 5 วินาที)'));
+      sw.forEach(function(n){openBox.appendChild(n)});
       if(its.length>6)openBox.appendChild(el('a',{class:'qa-btn sm ghost',href:'#/search'},'ดูอีก '+(its.length-6)+' จุดในหน้าค้นหา'))}
     /* A2: compressive tests of the pours in this sub-item */
     function drawCubes(){cubeBox.textContent='';if(!W)return;var rows=[];
@@ -307,11 +310,15 @@ window.QAzones=function(A){
         el('div',{class:'zb-stat'+(re?' info':'')},el('b',null,String(re)),el('span',null,'รอตรวจซ้ำ')),
         el('div',{class:'zb-stat'},el('b',null,String(c.tasks.length)),el('span',null,'งานในแผน'))));
       /* floors in the project's order; items / tasks without a floor last */
-      var zs=A.M.channels.filter(function(z){return z.kind==='zone'}).map(function(z){return z.name}),fl={};
+      var zch=A.M.channels.filter(function(z){return z.kind==='zone'}),zs=zch.map(function(z){return z.name}),fl={};
       function F(z){z=z||'';return fl[z]=fl[z]||{items:[],tasks:[]}}
       c.items.forEach(function(x){F(x.ch==='__nozone'?'':x.zone).items.push(x)});
       c.tasks.forEach(function(r){F(r.zone).tasks.push(r)});
-      var keys=Object.keys(fl).sort(function(a,b){var i=a?zs.indexOf(a):999,j=b?zs.indexOf(b):999;if(i<0)i=998;if(j<0)j=998;return i-j||a.localeCompare(b,'th')});
+      /* gap 1: lower floors first (the sub-item's floor, QCU.FLOOR), whole-building sub-items after, no sub-item last;
+         inside one floor the project's order */
+      var lvOf=function(z){var c=zch.filter(function(x){return x.name===z})[0];return c?QCU.FLOOR.of(c):null};
+      var keys=Object.keys(fl).sort(function(a,b){if(!a!==!b)return a?-1:1;var f=QCU.FLOOR.cmp(a?lvOf(a):null,b?lvOf(b):null);if(f)return f;
+        var i=a?zs.indexOf(a):999,j=b?zs.indexOf(b):999;if(i<0)i=998;if(j<0)j=998;return i-j||a.localeCompare(b,'th')});
       keys.forEach(function(z){var f=fl[z],open=f.items.filter(function(x){return x.st.open}),late=open.some(function(x){return x.st.late});
         var sec=el('section',{class:'qa-catfl','data-zone':z||'-','aria-label':(z||'ไม่ระบุชั้น/โซน')+' · '+name});
         sec.appendChild(el('div',{class:'qa-sec'},el('span',null,z||'ไม่ระบุชั้น/โซน'),open.length?el('span',{class:'qa-pill '+(late?'qa-p-bad':'qa-p-mu')},'ค้าง '+open.length):null));

@@ -787,16 +787,20 @@
           (pl.pins[id]||[]).forEach(function(p){if(p.s===i)out.push({x:x,px:+p.x,py:+p.y,sh:sh})})})})});
     return out}
   VIEWS.dmap=function(name){
-    name=decodeURIComponent(name||'');var all=defectsOn(name),only=lsJ('qa-dmap-open',true);
+    name=decodeURIComponent(name||'');var every=defectsOn(name),only=lsJ('qa-dmap-open',true);
     mainEl.appendChild(header('แผนผังจุดบนแบบ',name,{back:'#/drawings'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
-    if(!all.length){pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีจุดที่ปักบนแบบนี้'));return}
+    if(!every.length){pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีจุดที่ปักบนแบบนี้'));return}
+    /* gap 1: floor filter (the floor of each pinned item's sub-item), same choice as the overview */
+    var fb=M.legacy?null:MODX.floorBar(every.map(function(p){return MODX.floorKeyOf(p.x)}),function(){render()}),fk=fb?MODX.floorPick():'';
+    if(fb)pad.appendChild(fb);
+    var all=every.filter(function(p){return MODX.floorMatch(p.x,fk)});
     var col=function(st){return st.k==='closed'||st.k==='ok'?'#12B76A':st.k==='re'?'#2E90FA':st.late?'#D92D20':'#F79009'};
     var cnt={late:0,open:0,re:0,closed:0};all.forEach(function(p){var s=p.x.st;if(s.k==='re')cnt.re++;else if(s.open&&s.late)cnt.late++;else if(s.open)cnt.open++;else cnt.closed++});
     var tg=el('label',{class:'qa-sm',style:'display:flex;gap:6px;align-items:center'},el('input',{type:'checkbox',id:'qa-dmap-only',checked:only?true:null}),'แสดงเฉพาะที่ยังค้าง');
     pad.appendChild(el('div',{class:'qa-dmap-legend'},el('span',null,el('i',{style:'background:#D92D20'}),'เลยกำหนด '+cnt.late),el('span',null,el('i',{style:'background:#F79009'}),'ค้างแก้ '+cnt.open),
       el('span',null,el('i',{style:'background:#2E90FA'}),'รอตรวจซ้ำ '+cnt.re),el('span',null,el('i',{style:'background:#12B76A'}),'ปิด/ผ่าน '+cnt.closed),tg));
-    var wrap=el('div',{class:'qa-dmap',id:'qa-dmap'}),im=photoImg(all[0].sh.a,name);wrap.appendChild(im);pad.appendChild(wrap);
+    var wrap=el('div',{class:'qa-dmap',id:'qa-dmap'}),im=photoImg(every[0].sh.a,name);wrap.appendChild(im);pad.appendChild(wrap);
     function draw(){wrap.querySelectorAll('.qa-dot').forEach(function(n){n.remove()});
       all.forEach(function(p){if(only&&!p.x.st.open)return;var it=p.x.it;
         var a=el('a',{class:'qa-dot',href:'#/t/'+encodeURIComponent(p.x.doc.id)+'/'+encodeURIComponent(it.id),title:(it.loc||'')+' · '+(it.chk||'')+' · '+p.x.st.label,'aria-label':p.x.st.label+': '+(it.loc||'')+' '+(it.chk||''),
@@ -808,21 +812,29 @@
     mainEl.appendChild(header('ภาพรวมโครงการ','อัปเดต '+fmtTime(new Date().toISOString()),{back:'#/'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
     pad.appendChild(greeting());
-    var t=tasks(),openAll=M.items.filter(function(x){return x.st.open});
+    /* gap 1: one floor at a time (the floor of each item's sub-item); the plan progress card stays project-wide */
+    var zl=M.channels.filter(function(c){return c.kind==='zone'&&!c.archived_at});
+    var fkeys=zl.map(function(c){return MODX.floorKeyOfCh(c)});if(M.items.some(function(x){return x.st.open&&MODX.floorKeyOf(x)==='w'}))fkeys.push('w');
+    var fb=M.legacy?null:MODX.floorBar(fkeys,function(){render()},'ตัวกรองชั้นใช้กับจุดค้าง รายงาน และจุดหยุดตรวจ · ความคืบหน้าตามแผนแสดงทั้งโครงการ'),fk=fb?MODX.floorPick():'';
+    if(fb)pad.appendChild(fb);
+    var inF=function(x){return MODX.floorMatch(x,fk)},zInF=function(c){return !fk||MODX.floorKeyOfCh(c)===fk};
+    var t0=tasks(),t={late:t0.late.filter(inF),none:t0.none.filter(inF)},openAll=M.items.filter(function(x){return x.st.open&&inF(x)});
+    var nDocs=fk?(function(){var o={};zl.forEach(function(c){if(zInF(c))(M.byChannel[c.id]||[]).forEach(function(d){o[d.id]=1})});M.items.forEach(function(x){if(inF(x))o[x.doc.id]=1});return Object.keys(o).length})():M.docs.length;
     var kp=el('div',{style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px'});
-    [[openAll.length,'จุดค้างแก้ทั้งหมด','var(--qa-tx)','#/tasks/all'],[t.late.length,'เลยกำหนด','var(--qa-red)','#/tasks/late'],[openAll.filter(function(x){return x.st.k==='re'}).length,'รอตรวจซ้ำ','var(--qa-blu)','#/tasks/re'],[M.docs.length,'รายงานทั้งหมด','var(--qa-tx)',null]].forEach(function(k){
+    [[openAll.length,'จุดค้างแก้ทั้งหมด','var(--qa-tx)','#/tasks/all'],[t.late.length,'เลยกำหนด','var(--qa-red)','#/tasks/late'],[openAll.filter(function(x){return x.st.k==='re'}).length,'รอตรวจซ้ำ','var(--qa-blu)','#/tasks/re'],[nDocs,fk?'รายงานของชั้นนี้':'รายงานทั้งหมด','var(--qa-tx)',null]].forEach(function(k){
       kp.appendChild(el(k[3]?'a':'div',{class:'qa-kpi',href:k[3]||null,style:'min-height:76px'},el('b',{style:'font-size:26px;color:'+k[2]},String(k[0])),el('span',null,k[1])))});
     pad.appendChild(kp);
-    var held=heldZones();
+    var held=heldZones().filter(zInF);
     held.forEach(function(c){pad.appendChild(el('a',{class:'qa-note bad',href:'#/c/'+encodeURIComponent(c.id),style:'text-decoration:none;color:inherit;display:flex;gap:10px'},ic('lock',22),el('span',null,el('b',null,'จุดหยุดตรวจยังไม่ผ่าน: #'+c.name),el('br'),txt('ยังมี '+itemsIn(c.id).filter(function(x){return x.st.open}).length+' รายการต้องแก้ · งานในแผนที่ผูกไว้ยังเริ่มไม่ได้'))))});
     var a4=MODX.sortBanner(false);if(a4)pad.appendChild(a4);   /* A4: an old project not yet sorted into work groups */
     progressCard(pad);
     pad.appendChild(el('a',{class:'qa-row qa-card',href:'#/matrix',style:'text-decoration:none;color:inherit'},ic('zone',20),el('span',{style:'flex:1'},el('b',null,'ตารางสถานะ QC'),el('span',{style:'display:block;font-size:13px;color:var(--qa-mu)'},'ชั้น/โซน × หมวดงาน · จุดค้าง · รอตรวจ · ผ่าน')),ic('chev',18)));
     /* design doc 14 Dec item 2: open items by work group › sub-item (a server without zone channels: one list as before) */
     var zs=el('div',{class:'qa-card qa-ov-grp',style:'padding:10px 14px'});zs.appendChild(el('div',{class:'qa-sec',style:'padding-left:0'},el('span',null,M.legacy?'จุดค้างแก้ แยกตามชั้น/โซน':'จุดค้างแก้ แยกตามหมวดงาน')));
-    var zl=M.channels.filter(function(c){return c.kind==='zone'&&!c.archived_at}),OG=M.legacy?[{name:'',zones:zl}]:QCU.ZCAT.groups(zl);
+    var zlF=zl.filter(zInF),OG=M.legacy?[{name:'',zones:zlF}]:QCU.ZCAT.groups(zlF);
     var max=1,cnt=function(c){var o=itemsIn(c.id).filter(function(x){return x.st.open});return [o.length,o.filter(function(x){return x.st.late}).length]};
-    zl.forEach(function(c){max=Math.max(max,cnt(c)[0])});
+    zlF.forEach(function(c){max=Math.max(max,cnt(c)[0])});
+    if(fk&&!zlF.length)zs.appendChild(el('p',{class:'qa-empty',style:'margin:4px 0'},'ไม่มีข้อย่อยของ'+MODX.floorLabelOf(fk)));
     OG.forEach(function(g){var tot=g.zones.reduce(function(s,c){return s+cnt(c)[0]},0);
       if(g.name)zs.appendChild(el('div',{class:'qa-ov-gh','data-group':g.name},el('b',null,g.name),el('span',null,tot?'ค้าง '+tot:'ไม่มีจุดค้าง')));
       g.zones.forEach(function(c){var r=cnt(c);zs.appendChild(el('a',{href:'#/c/'+encodeURIComponent(c.id),class:'qa-ov-z','data-zone':c.name,'aria-label':(g.name?g.name+' › ':'')+c.name+' · ค้าง '+r[0]+(r[1]?' เลยกำหนด '+r[1]:''),style:'min-height:44px;display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit'},
@@ -850,7 +862,7 @@
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
      forwarders, so the order the modules start in does not matter. */
   var MODX={};function fw(n){return function(){return MODX[n].apply(this,arguments)}}
-["actualPct", "actualPctAt", "catModel", "catNav", "catPlanLoad", "zoneBusy", "addPeople", "ancestorsOf", "answerRow", "assignSheet", "assignSheet_", "avatar", "baseTs", "blockOf", "calConf", "calOf", "calendarSheet", "canPost", "chatRoom", "chatRooms", "composer", "cpm", "dAdd", "dDiff", "dIso", "dObj", "detOf", "drawPlan", "emptyArt", "evRow", "fixSheet", "heldBy", "isUnread", "leafTs", "linkedReports", "loadDoc", "markSeen", "maxD", "monday", "msgView", "myHelpRole", "photoImg", "photoPicker", "photoRow", "planAuto", "planAutoSoon", "planData", "planMode", "planSummary", "planTasksMine", "planWeek", "plannedPct", "platform", "postCard", "progressCard", "qpSave", "qpState", "recheckSheet", "refName", "refPct", "renumber", "repCard", "repStats", "reqHolds", "ring", "rolePicker", "rowOf", "saveRows", "sched", "scurve", "seenMap", "shareSheet", "sheet", "shortD", "shrink", "sidOf", "sigOf", "sortTs", "stColor", "stKey", "taskCard", "taskInfo", "taskSheet", "tplModel", "tplPending", "tplRows", "weightOf", "zoneBoard", "zonePanel", "zoneStats", "landing", "menuOn", "sampleBar", "sampleButton", "todayCount", "tplTasks", "floorStore", "floorNav", "sortBanner", "sortSheet", "swipeCard"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
+["actualPct", "actualPctAt", "catModel", "catNav", "catPlanLoad", "zoneBusy", "addPeople", "ancestorsOf", "answerRow", "assignSheet", "assignSheet_", "avatar", "baseTs", "blockOf", "calConf", "calOf", "calendarSheet", "canPost", "chatRoom", "chatRooms", "composer", "cpm", "dAdd", "dDiff", "dIso", "dObj", "detOf", "drawPlan", "emptyArt", "evRow", "fixSheet", "heldBy", "isUnread", "leafTs", "linkedReports", "loadDoc", "markSeen", "maxD", "monday", "msgView", "myHelpRole", "photoImg", "photoPicker", "photoRow", "planAuto", "planAutoSoon", "planData", "planMode", "planSummary", "planTasksMine", "planWeek", "plannedPct", "platform", "postCard", "progressCard", "qpSave", "qpState", "recheckSheet", "refName", "refPct", "renumber", "repCard", "repStats", "reqHolds", "ring", "rolePicker", "rowOf", "saveRows", "sched", "scurve", "seenMap", "shareSheet", "sheet", "shortD", "shrink", "sidOf", "sigOf", "sortTs", "stColor", "stKey", "taskCard", "taskInfo", "taskSheet", "tplModel", "tplPending", "tplRows", "weightOf", "zoneBoard", "zonePanel", "zoneStats", "landing", "menuOn", "sampleBar", "sampleButton", "todayCount", "tplTasks", "floorStore", "floorNav", "sortBanner", "sortSheet", "swipeCard", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
   MODS.forEach(function(m){var x=window[m](A);Object.keys(x).forEach(function(k){MODX[k]=x[k]})});
   var avatar=MODX.avatar,chatRooms=MODX.chatRooms,composer=MODX.composer,photoImg=MODX.photoImg,planAuto=MODX.planAuto,planAutoSoon=MODX.planAutoSoon,planData=MODX.planData,progressCard=MODX.progressCard,sheet=MODX.sheet,taskInfo=MODX.taskInfo,tplPending=MODX.tplPending;
   /* ---------- welcome / first run (M33) ---------- */
@@ -977,7 +989,7 @@
     document.addEventListener('keydown',function(e){if(root.hidden)return;if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();palette()}});
     window.addEventListener('resize',function(){var w=window.innerWidth>=900;if(w!==rWide){rWide=w;refresh()}});rWide=window.innerWidth>=900;
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
-      sig:function(){rebuild();return modelSig()},
+      sig:function(){rebuild();return modelSig()},isSample:function(p){return MODX.isSample(p)},calConf:function(c){return MODX.calConf(c)},
       /* A7: the floor of a sub-item by name (undefined = no such sub-item in the open project) */
       floorOf:function(n){n=String(n||'').trim();var c=M.channels.filter(function(z){return z.kind==='zone'&&!z.archived_at&&z.name===n})[0];return c?QCU.FLOOR.of(c):undefined},
       planAuto:function(){return planAuto()},
