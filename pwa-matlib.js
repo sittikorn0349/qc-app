@@ -134,10 +134,13 @@
         setTimeout(function(){URL.revokeObjectURL(url)},120000);window.__qclibOpened=(window.__qclibOpened||0)+1;return true})}
   /** one line: ชนิดเอกสาร · วัสดุ · ชื่อ · ล็อต · ผู้ผลิต · รับ dd/mm/yyyy */
   function label(e){if(!e)return '';return [KN[e.kind]||'',e.mat,e.title&&e.title!==e.mat?e.title:'',e.lot?'ล็อต '+e.lot:'',e.maker,e.recv?'รับ '+fmtD(e.recv):''].filter(Boolean).join(' · ')}
-  /** reports on this device that point at a library entry: [{id, title, date}] */
-  function usedIn(id){var out=[];(window.__qcDocs?window.__qcDocs():[]).forEach(function(r){var d=r.data,w=d&&d.meta&&d.meta.wfdocs;if(!w||d.deletedAt||typeof w!=='object')return;
+  /** reports that point at a library entry: [{id, title, date, shared}] — offline: the reports on this device; online:
+   *  every report of the open project the user can see (own + the team's, as the online shell already holds them:
+   *  window.__qcWS.docs(), no extra query) */
+  function reportsSeen(){var W=online()&&window.__qcWS;if(W&&W.docs)try{return W.docs()||[]}catch(e){}return window.__qcDocs?window.__qcDocs():[]}
+  function usedIn(id){var out=[];reportsSeen().forEach(function(r){var d=r.data,w=d&&d.meta&&d.meta.wfdocs;if(!w||d.deletedAt||typeof w!=='object')return;
     var hit=Object.keys(w).some(function(k){return ((w[k]||{}).lib||[]).some(function(x){return x&&x.id===id})});
-    if(hit)out.push({id:r.id,title:[d.meta.docno,d.meta.zone||d.meta.work].filter(Boolean).join(' · ')||'รายงาน',date:d.meta.date||''})});return out}
+    if(hit)out.push({id:r.id,title:[d.meta.docno,d.meta.zone||d.meta.work].filter(Boolean).join(' · ')||'รายงาน',date:d.meta.date||'',shared:!!r.shared})});return out}
   function matsFor(formId){return FORM_MATS[formId]||[]}
   function kindFor(k,l){var s=String(k||'')+' '+String(l||'');
     if(/tds|ข้อมูลผลิตภัณฑ์/i.test(s))return 'tds';if(/ticket|ใบส่ง/i.test(s))return 'ticket';
@@ -273,7 +276,7 @@
       b.append(el('div',{class:'qlb-sec'},'ใช้ในรายงาน ('+used.length+')'),ul);
       used.forEach(function(r){var x=el('button',{type:'button',class:'qlb-row','data-report':r.id},el('span',{class:'qlb-rt'},el('b',null,r.title),el('small',null,fmtD(r.date))));
         x.addEventListener('click',function(){close();if(o.openReport)o.openReport(r.id)});ul.appendChild(x)});
-      if(!used.length)ul.appendChild(el('span',{class:'qlb-sm'},'ยังไม่มีรายงานในเครื่องนี้ที่อ้างถึงเอกสารนี้'));
+      if(!used.length)ul.appendChild(el('span',{class:'qlb-sm'},online()?'ยังไม่มีรายงานของทีมในโครงการนี้ (ที่คุณเห็นได้) ที่อ้างถึงเอกสารนี้':'ยังไม่มีรายงานในเครื่องนี้ที่อ้างถึงเอกสารนี้'));
       var acts=el('div',{class:'qlb-acts'});
       if(e.src==='mr'){var om=el('button',{type:'button',class:'qlb-btn pri'},'เปิดบันทึกตรวจรับวัสดุ');om.addEventListener('click',function(){close();var F=window.__qcForms;if(F&&F.openDoc)F.openDoc(e.doc)});acts.appendChild(om)}
       else{

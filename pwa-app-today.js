@@ -103,9 +103,27 @@ window.QAtoday=function(A){
      Made only when the user presses the button: offline on this device, online as a normal project of their company
      through the existing calls (createProject, saveChannel, the report store) — no server change. The name says what
      it is, a band on every page says “ตัวอย่าง”, and its delete button removes the reports and the project. */
-  var SAMPLE_NAME='โครงการตัวอย่าง · อาคาร 8 ชั้น (ลบได้)',SAMPLE_RE=/^โครงการตัวอย่าง/,SEED='qa-sample-seed';
+  var SAMPLE_NAME='โครงการตัวอย่าง · อาคาร 8 ชั้น (ลบได้)',SAMPLE_RE=/^โครงการตัวอย่าง/,SEED='qa-sample-seed',MARK='qa-sample-ids';
   function curProject(){var M=A.M;return M.projects.filter(function(p){return p.id===M.project})[0]||null}
-  function isSample(p){p=p||curProject();return !!(p&&SAMPLE_RE.test(String(p.name||'')))}
+  /* gap 5: the sample project is marked when it is made, not told by its name.
+     · offline: the project's id in a list on this device (qa-sample-ids)
+     · online: sample:true in the project's calendar JSON (synced for the whole team, kept by calConf like a3);
+       a copy of the ids in the same list on this device, so the band draws at once
+     A project made before this change has no mark: only then the name decides (the prefix the old code gave it). */
+  function marks(){var a=A.lsJ(MARK,[]);return Array.isArray(a)?a:[]}
+  function mark(id,on){var a=marks().filter(function(x){return x!==id});if(on)a.push(id);A.lsSJ(MARK,a)}
+  /* the stored answer for a project: true / false, or undefined = made before this change (the name decides) */
+  var CAL={};
+  function told(p){if(marks().indexOf(p.id)>=0)return true;if(A.lsJ('qa-sample-v2:'+p.id,false))return false;
+    if(A.ONLINE&&typeof CAL[p.id]==='boolean')return CAL[p.id];return undefined}
+  function isSample(p){p=p||curProject();if(!p)return false;var t=told(p);return t===undefined?SAMPLE_RE.test(String(p.name||'')):t}
+  /* online: read the open project's calendar once per session; a mark found there (true or false) is used from then on */
+  function readMark(){var p=curProject();if(!A.ONLINE||!p||p.id in CAL||!A.W.calendar)return;CAL[p.id]=null;
+    Promise.resolve(A.W.calendar(p.id)).then(function(c){var v=c&&typeof c.sample==='boolean'?c.sample:null,was=isSample(p);CAL[p.id]=v;
+      if(v===true)mark(p.id,true);if(isSample(p)!==was&&A.M.project===p.id)A.render()},function(){})}
+  /* a real project whose name starts like the sample's: say so where it is stored (admin “สร้างโครงการ”) */
+  function markReal(id,name){A.lsSJ('qa-sample-v2:'+id,true);
+    if(A.ONLINE&&SAMPLE_RE.test(String(name||''))&&A.W.setCalendar)return Promise.resolve(A.W.setCalendar({sample:false},id)).catch(function(){});return Promise.resolve()}
   function sampleOf(){return A.M.projects.filter(function(p){return isSample(p)})[0]||null}
   function canMake(){var M=A.M;return !A.ONLINE||A.can('*')||!!(M.me&&M.me.org_role==='admin')}
   function sampleButton(){
@@ -116,6 +134,10 @@ window.QAtoday=function(A){
       b.disabled=true;b.lastChild.textContent='กำลังสร้างโครงการตัวอย่าง…';
       Promise.resolve(A.W.createProject(SAMPLE_NAME,'ตัวอย่าง')).then(function(p){
         if(!p||!p.id)throw new Error('สร้างโครงการตัวอย่างไม่สำเร็จ');
+        mark(p.id,true);
+        /* online: the mark goes with the project (its calendar) so every member's app sees it; offline the list is enough */
+        return (A.ONLINE&&A.W.setCalendar?Promise.resolve(A.W.setCalendar({sample:true},p.id)).catch(function(){}):Promise.resolve()).then(function(){return p});
+      }).then(function(p){
         A.lsSJ(SEED,p.id);A.switchTo(p.id);   /* online this reloads the page; the band below fills the project when it opens */
         if(!A.ONLINE)setTimeout(function(){A.render()},0);
       }).catch(function(e){b.disabled=false;b.lastChild.textContent='ลองกับโครงการตัวอย่าง';A.flash('สร้างโครงการตัวอย่างไม่สำเร็จ: '+((e&&e.message)||''))});
@@ -145,6 +167,7 @@ window.QAtoday=function(A){
       return window.claude.use('db').then(function(db){return mine.reduce(function(c,d){return c.then(function(){return db.collection('data/users/'+uid).doc(d.id).delete()})},Promise.resolve())}).then(function(){
         if(!A.ONLINE){
           var ls=A.lsJ('qc-loc-projects',[]).filter(function(n){return n!==p.name});A.lsSJ('qc-loc-projects',ls);
+          mark(p.id,false);
           ['qc-zones:'+p.name,'qc-loc-chmeta:'+p.name,'qc-zone-alias:'+p.name,'qc-loc-plan:'+p.id,'qc-loc-bl:'+p.id,'qc-loc-cal:'+p.id,'qc-loc-proj:'+p.id].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});
           if(other)A.lsSJ('qc-loc-cur',other.id);else try{localStorage.removeItem('qc-loc-cur')}catch(e){}
           A.flash('ลบโครงการตัวอย่างแล้ว');A.reloadAll();A.go(other?'#/':'#/today');return;
@@ -160,7 +183,7 @@ window.QAtoday=function(A){
   }
   /* every render: the “ตัวอย่าง” band on top of the page (and on the report form's back bar), and the first fill */
   function sampleBar(){
-    var M=A.M,on=isSample();
+    var M=A.M;readMark();var on=isSample();
     document.body.classList.toggle('qa-sample-on',on);
     var flag=A.lsJ(SEED,null);
     if(flag&&flag===M.project&&M.chProject===M.project&&(!A.ONLINE||(M.perms&&M.perms.length)))setTimeout(seed,0);
@@ -170,5 +193,5 @@ window.QAtoday=function(A){
     A.mainEl.appendChild(el('div',{class:'qa-sample-bar',id:'qa-sample-bar',role:'note'},el('b',null,'ตัวอย่าง'),el('span',null,'ข้อมูลสมมติสำหรับลองใช้ ไม่ใช่งานจริง'),del));
   }
 
-  return {todayCount:todayCount,menuOn:menuOn,landing:landing,sampleBar:sampleBar,sampleButton:sampleButton,todaySections:sections};
+  return {todayCount:todayCount,menuOn:menuOn,landing:landing,sampleBar:sampleBar,sampleButton:sampleButton,todaySections:sections,isSample:function(p){return isSample(p)},markReal:markReal};
 };

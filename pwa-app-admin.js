@@ -597,6 +597,7 @@ window.QAadmin=function(A){
       A.W.createProject(n,site.value.trim()).then(function(r){
         /* work groups, order and the starter plan are set once the project's zones exist (tplPending) */
         if(r&&r.id)lsSJ('qa-newproj-plan',{id:r.id,tpl:tpl.value,opts:o});
+        if(r&&r.id)A.markReal(r.id,n);   /* gap 5: a real project, even when its name starts like the sample's */
         if(!A.ONLINE){A.W.switchProject(r.id);flash('สร้างโครงการแล้ว');go('#/');return}
         var pid=r&&r.id;
         flash('สร้างโครงการแล้ว · เพิ่มคนเข้าโครงการได้ที่ “สมาชิก”');
