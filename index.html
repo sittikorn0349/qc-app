@@ -851,14 +851,29 @@ body.form-safety .m-wf{display:none}
     items.forEach(function(it){it.before.concat(it.after).forEach(function(x){ids[x]=1})});
     inspections.forEach(function(r){(r.plan&&r.plan.sheets||[]).forEach(function(x){if(x&&x.a&&x.a.indexOf('data:')!==0)ids[x.a]=1})});   /* plan images */
     inspections.forEach(function(r){(r.bin||[]).forEach(function(e){(e.t==='item'?(e.item.before||[]).concat(e.item.after||[]):[e.p]).forEach(function(x){if(typeof x==='string'&&x&&x.indexOf('data:')!==0)ids[x]=1})})});   /* photos of deleted-but-restorable items */
+    /* gap 3: work-form attachments (meta.wfdocs: ph = photos, f = PDF / other files) and the material library
+       (offline entries, localStorage qc-matlib:n:<project>, with their files). Pictures go to photos/ as before;
+       anything else to files/ (listed in data.files, which older readers ignore) */
+    var fileIds={},fname={};
+    inspections.forEach(function(r){var w=r.metaX&&r.metaX.wfdocs;if(!w||typeof w!=='object')return;
+      Object.keys(w).forEach(function(k){var e=w[k]||{};(e.ph||[]).forEach(function(a){if(typeof a==='string'&&a&&a.indexOf('data:')!==0)ids[a]=1});
+        (e.f||[]).forEach(function(x){if(x&&x.a&&String(x.a).indexOf('data:')!==0){fileIds[x.a]=1;fname[x.a]=x.n||''}})})});
+    var matlib=o.matlib||{};
+    Object.keys(matlib).forEach(function(k){(matlib[k]||[]).forEach(function(e){(e&&e.files||[]).forEach(function(x){if(x&&x.a){fileIds[x.a]=1;fname[x.a]=fname[x.a]||x.n||''}})})});
+    Object.keys(ids).forEach(function(k){delete fileIds[k]});
     var folders=(o.folders||[]).concat(o.trashFolders||[]).map(function(f){return {id:f.id,name:f.name,createdAt:f.createdAt||'',updatedAt:f.createdAt||'',deletedAt:f.deletedAt||null}});
-    var entries=[],list=[],missing=0,keys=Object.keys(ids),n=0;
+    var entries=[],list=[],flist2=[],missing=0,keys=Object.keys(ids).concat(Object.keys(fileIds)),n=0;
     for(var i=0;i<keys.length;i++){
-      var id=keys[i],b=null;
+      var id=keys[i],b=null,asFile=!!fileIds[id];
       try{b=inline[id]?dataURLBlob(inline[id]):await o.getPhoto(id)}catch(e){}
       if(!b){missing++;continue}
-      var ext=/png/.test(b.type)?'png':(/webp/.test(b.type)?'webp':'jpg'),file='photos/'+id+'.'+ext;
-      entries.push({name:file,blob:b});list.push({id:id,file:file,mime:b.type||'image/jpeg',size:b.size});
+      var head='';try{head=await b.slice(0,4).text()}catch(e){}
+      var isPdf=head==='%PDF'||/pdf/.test(b.type||''),isImg=!isPdf&&/^image\//.test(b.type||'');
+      if(asFile&&isImg)asFile=false;   /* a picture attached as a file: an ordinary photo */
+      if(asFile||isPdf){var fx=isPdf?'pdf':((/\.([a-z0-9]{1,5})$/i.exec(fname[id]||'')||[])[1]||'bin').toLowerCase(),ff='files/'+id+'.'+fx;
+        entries.push({name:ff,blob:b});flist2.push({id:id,file:ff,mime:isPdf?'application/pdf':(b.type||'application/octet-stream'),size:b.size,n:fname[id]||''})}
+      else{var ext=/png/.test(b.type)?'png':(/webp/.test(b.type)?'webp':'jpg'),file='photos/'+id+'.'+ext;
+        entries.push({name:file,blob:b});list.push({id:id,file:file,mime:b.type||'image/jpeg',size:b.size})}
       if(o.onProgress)o.onProgress(++n,keys.length);
     }
     /* documents from the form engine (pwa-forms.js, own database 'qc-forms'): photos are data URLs inside the values,
@@ -881,12 +896,13 @@ body.form-safety .m-wf{display:none}
     var data={format:'qc-inspection-backup',version:1,exportedAt:new Date().toISOString(),source:o.source||'',
       projects:Object.keys(projects).map(function(k){return projects[k]}),parties:Object.keys(parties).map(function(k){return parties[k]}),
       folders:folders,inspections:inspections,items:items,photos:list,
-      formDocs:fdocs,customForms:fforms,formPhotos:flist,zones:o.zones||{}};
-    var txt='QC inspection backup\nformat: qc-inspection-backup v1\nนำเข้าได้ที่แอปตรวจงานก่อสร้าง > คลังเอกสาร > นำเข้า\ndata.json = ข้อมูลแยกตาราง (projects, parties, folders, inspections, items, photos, formDocs, customForms, formPhotos)\nphotos/ = รูปถ่าย\nform-photos/ = รูปในรายงานแบบอื่น (รายงานประจำวัน ใบขอเท ตรวจรับวัสดุ แบบฟอร์มที่สร้างเอง)\n';
+      formDocs:fdocs,customForms:fforms,formPhotos:flist,zones:o.zones||{},files:flist2,matlib:matlib};
+    var txt='QC inspection backup\nformat: qc-inspection-backup v1\nนำเข้าได้ที่แอปตรวจงานก่อสร้าง > คลังเอกสาร > นำเข้า\ndata.json = ข้อมูลแยกตาราง (projects, parties, folders, inspections, items, photos, formDocs, customForms, formPhotos)\nphotos/ = รูปถ่าย\nform-photos/ = รูปในรายงานแบบอื่น (รายงานประจำวัน ใบขอเท ตรวจรับวัสดุ แบบฟอร์มที่สร้างเอง)\nfiles/ = ไฟล์ PDF และไฟล์อื่นที่แนบในแบบฟอร์มเฉพาะงานและคลังเอกสารวัสดุ (data.json: files, matlib)\n';
     entries.unshift({name:'data.json',blob:new Blob([JSON.stringify(data)],{type:'application/json'})});
     entries.push({name:'README.txt',blob:new Blob([txt],{type:'text/plain'})});
     return {blob:await makeZip(entries),missing:missing,
-      counts:{inspections:inspections.length,items:items.length,photos:list.length,folders:folders.length,formDocs:fdocs.length,formPhotos:flist.length,zones:Object.keys(o.zones||{}).length}};
+      counts:{inspections:inspections.length,items:items.length,photos:list.length,folders:folders.length,formDocs:fdocs.length,formPhotos:flist.length,zones:Object.keys(o.zones||{}).length,
+        files:flist2.length,matlib:Object.keys(matlib).reduce(function(t,k){return t+(matlib[k]||[]).length},0)}};
   }
 
   /* restore form-engine documents from a backup zip (no-op for backups without them) */
@@ -915,7 +931,19 @@ body.form-safety .m-wf{display:none}
       var add=z[p].filter(function(x){return typeof x==='string'&&x.trim()&&cur.indexOf(x)<0});if(add.length){try{localStorage.setItem(k,JSON.stringify(cur.concat(add)));n++}catch(e){}}});
     return n;
   }
-  window.QC=Object.assign(window.QC||{},{zonesAll:zonesAll,restoreZones:restoreZones,restoreForms:restoreForms,h32:h32,explode:explode,implode:implode,makeZip:makeZip,readZip:readZip,buildBackup:buildBackup,dataURLBlob:dataURLBlob,projectId:projectId,partyId:partyId});
+  /* gap 3: the offline material library (localStorage 'qc-matlib:n:<project>', pwa-matlib.js) travels in the backup;
+     restore = union by entry id, the newer copy (upd) wins, nothing removed. Online lists ('o:') are server copies: left out */
+  function matlibAll(){var o={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('qc-matlib:n:')===0){var v=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(v)&&v.length)o[k.slice(10)]=v}}}catch(e){}return o}
+  function restoreMatlib(data){
+    var m=data&&data.matlib,n=0;if(!m||typeof m!=='object')return 0;
+    Object.keys(m).forEach(function(key){if(key.indexOf('n:')!==0||!Array.isArray(m[key]))return;var lk='qc-matlib:'+key,cur=[];try{cur=JSON.parse(localStorage.getItem(lk)||'[]')}catch(e){}if(!Array.isArray(cur))cur=[];
+      var by={},ch=false;cur.forEach(function(e,i){if(e&&e.id)by[e.id]=i});
+      m[key].forEach(function(e){if(!e||!e.id)return;var i=by[e.id];if(i===undefined){by[e.id]=cur.length;cur.push(e);n++;ch=true}else if(String(e.upd||'')>String(cur[i].upd||'')){cur[i]=e;n++;ch=true}});
+      if(ch)try{localStorage.setItem(lk,JSON.stringify(cur))}catch(e){}});
+    if(n)try{window.dispatchEvent(new Event('qc-matlib'))}catch(e){}
+    return n;
+  }
+  window.QC=Object.assign(window.QC||{},{matlibAll:matlibAll,restoreMatlib:restoreMatlib,zonesAll:zonesAll,restoreZones:restoreZones,restoreForms:restoreForms,h32:h32,explode:explode,implode:implode,makeZip:makeZip,readZip:readZip,buildBackup:buildBackup,dataURLBlob:dataURLBlob,projectId:projectId,partyId:partyId});
 })();
 </script>
 <script src="./libs/jspdf.umd.min.js"></script>
@@ -4294,14 +4322,14 @@ body.form-safety .m-wf{display:none}
     drain().then(function(){
       return window.__qcForms?window.__qcForms.exportAll():null;
     }).then(function(forms){
-      return QC.buildBackup({records:records,folders:folders,trashRecs:trashRecs,trashFolders:trashFolders,source:IS_PWA?'pwa':'claude-artifact',forms:forms,zones:QC.zonesAll(),
+      return QC.buildBackup({records:records,folders:folders,trashRecs:trashRecs,trashFolders:trashFolders,source:IS_PWA?'pwa':'claude-artifact',forms:forms,zones:QC.zonesAll(),matlib:QC.matlibAll(),
         getPhoto:getPhotoBlob,onProgress:function(n,t){if(n%5===0||n===t)dmsg('กำลังรวมรูป '+n+' / '+t)}});
     }).then(function(r){
       return dlP.then(function(dl){
         if(!dl)throw {code:'unavailable'};
         return dl.save({filename:stampName(),data:r.blob});
       }).then(function(){
-        dmsg('ส่งไฟล์สำรองให้บันทึกแล้ว · '+r.counts.inspections+' ฉบับ '+r.counts.photos+' รูป'+(r.counts.formDocs?' · รายงานแบบอื่น '+r.counts.formDocs+' ฉบับ':'')+(r.missing?' · ดึงรูปไม่ได้ '+r.missing+' รูป':''));
+        dmsg('ส่งไฟล์สำรองให้บันทึกแล้ว · '+r.counts.inspections+' ฉบับ '+r.counts.photos+' รูป'+(r.counts.formDocs?' · รายงานแบบอื่น '+r.counts.formDocs+' ฉบับ':'')+(r.counts.files?' · ไฟล์แนบ '+r.counts.files+' ไฟล์':'')+(r.counts.matlib?' · คลังเอกสารวัสดุ '+r.counts.matlib+' รายการ':'')+(r.missing?' · ดึงรูปไม่ได้ '+r.missing+' รูป':''));
       });
     }).catch(function(e){
       var c=e&&e.code;dmsg(c==='declined'?'ยกเลิกการบันทึกไฟล์สำรอง':'สำรองข้อมูลไม่สำเร็จ ลองอีกครั้ง',c!=='declined');
@@ -4319,11 +4347,11 @@ body.form-safety .m-wf{display:none}
           if(!t)throw new Error('no data');
           var dj=JSON.parse(t);
           return window.__qc.importData(dj,function(ph){return z.read(ph.file,ph.mime)},function(n,t2){if(n%5===0||n===t2)dmsg('กำลังนำเข้ารูป '+n+' / '+t2)}).then(function(n){
-            return QC.restoreForms(z,dj).then(function(fr){n.forms=fr;n.zones=QC.restoreZones(dj);return n});
+            return QC.restoreForms(z,dj).then(function(fr){n.forms=fr;n.zones=QC.restoreZones(dj);n.matlib=QC.restoreMatlib(dj);return n});
           });
         });
       }).then(function(n){
-        dmsg('นำเข้าแล้ว '+n.inspections+' ฉบับ'+(n.skipped?' (ข้าม '+n.skipped+' ฉบับที่ในเครื่องใหม่กว่า)':'')+' · รูปใหม่ '+n.photos+(n.badPhotos?' · รูปที่ไฟล์เสียในไฟล์สำรอง '+n.badPhotos+' รูป':'')+(n.forms&&(n.forms.docs||n.forms.forms)?' · รายงานแบบอื่น '+n.forms.docs+' ฉบับ แบบฟอร์ม '+n.forms.forms+' แบบ':''));
+        dmsg('นำเข้าแล้ว '+n.inspections+' ฉบับ'+(n.skipped?' (ข้าม '+n.skipped+' ฉบับที่ในเครื่องใหม่กว่า)':'')+' · รูปใหม่ '+n.photos+(n.badPhotos?' · รูปที่ไฟล์เสียในไฟล์สำรอง '+n.badPhotos+' รูป':'')+(n.files?' · ไฟล์แนบใหม่ '+n.files:'')+(n.matlib?' · คลังเอกสารวัสดุ '+n.matlib+' รายการ':'')+(n.forms&&(n.forms.docs||n.forms.forms)?' · รายงานแบบอื่น '+n.forms.docs+' ฉบับ แบบฟอร์ม '+n.forms.forms+' แบบ':''));
       }).catch(function(){dmsg('นำเข้าไม่สำเร็จ ไฟล์อาจไม่ใช่ไฟล์สำรองของแอปนี้',true)});
     });
   }

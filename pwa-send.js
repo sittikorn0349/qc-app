@@ -331,18 +331,20 @@
     try{var b=await z.read('data.json');if(!b)throw new Error('no data');data=JSON.parse(await b.text())}
     catch(e){dmsg('นำเข้าไม่สำเร็จ: ไฟล์ไม่ใช่ไฟล์สำรองของแอปนี้ หรือเสียหาย',true);return}
     var bad=[],cache={};
-    for(var i=0;i<(data.photos||[]).length;i++){
-      var ph=data.photos[i];
+    var all=(data.photos||[]).concat(Array.isArray(data.files)?data.files:[]);   /* gap 3: PDF / other files too */
+    for(var i=0;i<all.length;i++){
+      var ph=all[i];
       try{var pb=await z.read(ph.file,ph.mime);if(!pb)bad.push(ph.file);else cache[ph.id]=pb}catch(e){bad.push(ph.file)}
     }
     if(bad.length){dmsg('ไม่นำเข้า: ไฟล์รูปเสียหายหรือหายในไฟล์สำรอง '+bad.length+' รูป (ไม่ได้นำเข้าอะไรเลย) เช่น '+bad[0],true);return}
     try{
       var n=await window.__qc.importData(data,function(p){return Promise.resolve(cache[p.id]||null)},function(a,t){if(a%5===0||a===t)dmsg('กำลังนำเข้ารูป '+a+' / '+t)});
       try{QC.restoreZones(data)}catch(e){}
+      var ml=0;try{ml=QC.restoreMatlib?QC.restoreMatlib(data):0}catch(e){}
       var fr=null;try{fr=await QC.restoreForms(z,data)}catch(e){dmsg('นำเข้าฉบับตรวจงานแล้ว แต่รายงานแบบอื่นในไฟล์สำรองนำเข้าไม่ได้ ('+e.message+')',true);return}
       var listed={};(data.photos||[]).forEach(function(p){listed[p.id]=1});
       var miss=0,seen={};(data.items||[]).forEach(function(it){(it.before||[]).concat(it.after||[]).forEach(function(x){if(x&&!listed[x]&&!seen[x]){seen[x]=1;miss++}})});
-      dmsg('นำเข้าแล้ว '+n.inspections+' ฉบับ'+(n.skipped?' (ข้าม '+n.skipped+' ฉบับที่ในเครื่องใหม่กว่า)':'')+' · รูปใหม่ '+n.photos+(n.badPhotos?' · รูปที่ไฟล์เสีย '+n.badPhotos+' รูป':'')+(miss?' · ระวัง: ไฟล์สำรองนี้ไม่มีรูปอยู่แล้ว '+miss+' รูป (ขาดมาตั้งแต่ตอนสำรอง)':'')+(fr&&(fr.docs||fr.forms)?' · รายงานแบบอื่น '+fr.docs+' ฉบับ แบบฟอร์ม '+fr.forms+' แบบ':''),!!(miss||n.badPhotos));
+      dmsg('นำเข้าแล้ว '+n.inspections+' ฉบับ'+(n.skipped?' (ข้าม '+n.skipped+' ฉบับที่ในเครื่องใหม่กว่า)':'')+' · รูปใหม่ '+n.photos+(n.badPhotos?' · รูปที่ไฟล์เสีย '+n.badPhotos+' รูป':'')+(miss?' · ระวัง: ไฟล์สำรองนี้ไม่มีรูปอยู่แล้ว '+miss+' รูป (ขาดมาตั้งแต่ตอนสำรอง)':'')+(fr&&(fr.docs||fr.forms)?' · รายงานแบบอื่น '+fr.docs+' ฉบับ แบบฟอร์ม '+fr.forms+' แบบ':'')+(n.files?' · ไฟล์แนบใหม่ '+n.files:'')+(n.badFiles?' · ไฟล์ PDF เสีย '+n.badFiles:'')+(ml?' · คลังเอกสารวัสดุ '+ml+' รายการ':''),!!(miss||n.badPhotos||n.badFiles));
     }catch(e){dmsg('นำเข้าไม่สำเร็จ ข้อมูลเดิมไม่ถูกแก้ ลองอีกครั้ง',true)}
   }
   window.__qcImport=async function(file,dmsg){
