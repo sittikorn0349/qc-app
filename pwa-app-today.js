@@ -124,6 +124,7 @@ window.QAtoday=function(A){
   /* a real project whose name starts like the sample's: say so where it is stored (admin “สร้างโครงการ”) */
   function markReal(id,name){A.lsSJ('qa-sample-v2:'+id,true);
     if(A.ONLINE&&SAMPLE_RE.test(String(name||''))&&A.W.setCalendar)return Promise.resolve(A.W.setCalendar({sample:false},id)).catch(function(){});return Promise.resolve()}
+  function sampleOf(){return A.M.projects.filter(function(p){return isSample(p)})[0]||null}
   function canMake(){var M=A.M;return !A.ONLINE||A.can('*')||!!(M.me&&M.me.org_role==='admin')}
   function sampleButton(){
     var ex=sampleOf();if(!ex&&!canMake())return null;
