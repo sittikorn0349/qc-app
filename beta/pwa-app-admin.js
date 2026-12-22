@@ -264,6 +264,17 @@ window.QAadmin=function(A){
       var up=el('button',{type:'button',class:'qa-btn',id:'qa-cs-up',disabled:sameUp?null:true},ic('arrow-up',18),'เลื่อนขึ้น'),dn=el('button',{type:'button',class:'qa-btn',id:'qa-cs-down',disabled:sameDn?null:true},ic('arrow-down',18),'เลื่อนลง');
       [[up,-1],[dn,1]].forEach(function(x){x[0].addEventListener('click',function(){x[0].disabled=true;moveZone(c,x[1]).then(function(){flash('ย้ายลำดับแล้ว');render()},function(e){x[0].disabled=false;flash('ย้ายไม่สำเร็จ: '+((e&&e.message)||''))})})});
       card.appendChild(el('div',{class:'qa-field'},el('span',null,'ลำดับในหมวด '+curG+(k>=0?' · ข้อที่ '+(all.filter(function(z){return Z.norm(z.category)===curG}).indexOf(all[k])+1):'')),el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},up,dn)))}
+    /* A7: the floor is data of its own (sorting, the by-floor menu, "data from the previous floor"); a rename keeps it */
+    var lvSel=null;
+    if(isZone){var Fl=QCU.FLOOR,curLv=Fl.of(c),lvHint=el('span',{class:'qa-cs-lvh',id:'qa-cs-lvh'}),
+        maxLv=A.M.channels.reduce(function(m,z){var l=z.kind==='zone'?Fl.of(z):null;return l!=null&&l<Fl.ROOF?Math.max(m,l):m},0);
+      var lvHintUpd=function(){var p=Fl.parse(nm.value);lvHint.className='qa-cs-lvh'+(p===null?' warn':'');
+        lvHint.textContent=p===null?'อ่านชั้นจากชื่อนี้ไม่ได้ · ถือเป็นทั้งอาคาร'+(lvSel?' หรือเลือกชั้นเอง':' · ใส่ชั้นในชื่อ เช่น “ชั้น 2”'):'ชั้นที่อ่านจากชื่อ: '+Fl.label(p)};
+      if(A.floorStore()){lvSel=el('select',{'aria-label':'ชั้น',id:'qa-cs-level'});Fl.choices(Math.max(maxLv,curLv!=null&&curLv<Fl.ROOF?curLv:0)).forEach(function(o){lvSel.appendChild(el('option',{value:o[0]},o[1]))});
+        lvSel.value=curLv==null?'':String(curLv);
+        card.appendChild(el('label',{class:'qa-field'},el('span',null,'ชั้น (ใช้เรียงลำดับและหา “ชั้นก่อนหน้า” · เปลี่ยนชื่อแล้วชั้นไม่เปลี่ยน)'),lvSel,lvHint))}
+      else card.appendChild(el('div',{class:'qa-field'},el('span',null,'ชั้น'),el('b',{id:'qa-cs-level-ro'},Fl.label(curLv)),lvHint));
+      nm.addEventListener('input',lvHintUpd);lvHintUpd()}
     card.append(el('label',{class:'qa-field'},el('span',null,'มาตรฐานอ้างอิง'),ref),el('div',{class:'qa-field'},el('span',null,'จุดตรวจ'),tri),
       el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'H = ห้ามทำขั้นต่อไปจนกว่าจะตรวจผ่าน (ผูกกับแผนงาน) · W = แจ้งผู้ตรวจ ถ้าไม่มาตามนัดทำต่อได้'));
     pad.appendChild(card);
@@ -283,7 +294,9 @@ window.QAadmin=function(A){
       var category=!grouped?(c.category||'โซนงาน'):(g===curG?(c.category||'โซนงาน'):Z.stored(g)),pos=+c.position||0;
       if(grouped&&g!==curG)pos=A.M.channels.reduce(function(m,z){return z.kind==='zone'?Math.max(m,+z.position||0):m},-1)+1;   /* moved: at the end of its new group */
       sv.disabled=true;
-      saveCh({id:A.M.legacy?undefined:c.id,project_id:c.project_id,name:nv,category:category,kind:c.kind,hold:hold||null,standard_ref:ref.value.trim(),position:pos},c.name)
+      var row={id:A.M.legacy?undefined:c.id,project_id:c.project_id,name:nv,category:category,kind:c.kind,hold:hold||null,standard_ref:ref.value.trim(),position:pos};
+      if(lvSel)row.level=lvSel.value===''?null:+lvSel.value;
+      saveCh(row,c.name)
         .then(function(r){return rows.length?A.W.setAccess(rows).then(function(){return r}):r}).then(function(r){
           flash(grouped&&g!==curG?'ย้ายไปหมวด '+g+' แล้ว · รายงานและงานในแผนยังผูกอยู่':'บันทึกแล้ว');
           var nid=A.ONLINE&&!A.M.legacy?chId:(A.M.legacy?'Z:'+nv:(r&&r[0]&&r[0].id)||chId);
@@ -308,7 +321,7 @@ window.QAadmin=function(A){
   function tplModel(id,o){
     var n=Math.max(0,Math.min(80,Math.round(+o.floors||0))),lag=o.lag==null||o.lag===''?7:Math.max(0,Math.round(+o.lag||0)),subs=[],tasks=[],byK={},H=id==='house',fl=[];
     for(var i=1;i<=n;i++)fl.push(i);
-    if(id==='none'){if(o.base)subs.push({name:'ฐานราก',cat:''});fl.forEach(function(i){subs.push({name:'ชั้น '+i,cat:''})});if(o.roof)subs.push({name:'หลังคา',cat:''});return {subs:subs,tasks:[]}}
+    if(id==='none'){if(o.base)subs.push({name:'ฐานราก',cat:'',level:0});fl.forEach(function(i){subs.push({name:'ชั้น '+i,cat:'',level:i})});if(o.roof)subs.push({name:'หลังคา',cat:'',level:QCU.FLOOR.ROOF});return {subs:subs,tasks:[]}}
     function sub(cat,name,list){subs.push({name:name,cat:cat});var prev=null;
       list.forEach(function(/** @type {any[]} */t){var r={k:name+' › '+t[0],sub:name,name:t[0],cat:t[1],dur:t[2],insp:t[3]==='insp',hold:t[3]==='self'?name:(t[3]&&t[3]!=='insp'?t[3]:null),preds:prev?[{k:prev,lag:0}]:[]};
         tasks.push(r);byK[r.k]=r;prev=r.k})}
@@ -354,6 +367,7 @@ window.QAadmin=function(A){
       link(first('มุงหลังคา'),tk('โครงหลังคา','ตรวจโครงหลังคา'));                                     /* (6) */
     }
     tasks.forEach(function(t){if(t.hold)subs.forEach(function(s){if(s.name===t.hold)s.hold='H'})});
+    subs.forEach(function(s){s.level=QCU.FLOOR.parse(s.name)});   /* A7: each sub-item's floor (names follow the one pattern) */
     return {subs:subs,tasks:tasks}}
   /* a template → plan rows in 3 levels: work group (summary, no zone) › sub-item (summary, its zone) › tasks */
   function tplRows(md,chOf){var rows=[],pos=10,ids={};
@@ -380,10 +394,11 @@ window.QAadmin=function(A){
     tplBusy=true;
     var chOf=function(n){return zs().filter(function(c){return c.name===n})[0]||null};
     var step=/** @type {Promise<any>} */(Promise.resolve()),manage=can('ch_manage')||!A.ONLINE;
-    if(manage&&!A.M.legacy)md.subs.forEach(function(s,i){step=step.then(function(){var c=chOf(s.name),hold=s.hold||(c&&c.hold)||null;
-      if(c&&Z.norm(c.category)===Z.norm(s.cat)&&+c.position===i&&(c.hold||null)===hold)return;
-      return saveCh(c?{id:c.id,project_id:c.project_id,name:c.name,category:s.cat||'โซนงาน',kind:'zone',hold:hold,standard_ref:c.standard_ref||'',position:i}
-        :{project_id:A.M.project,name:s.name,category:s.cat||'โซนงาน',kind:'zone',hold:hold,position:i})})});
+    if(manage&&!A.M.legacy)md.subs.forEach(function(s,i){step=step.then(function(){var c=chOf(s.name),hold=s.hold||(c&&c.hold)||null,
+        lvSame=!c||c.level===undefined||(c.level==null?null:+c.level)===s.level;   /* A7: the template sets the floor */
+      if(c&&Z.norm(c.category)===Z.norm(s.cat)&&+c.position===i&&(c.hold||null)===hold&&lvSame)return;
+      return saveCh(c?{id:c.id,project_id:c.project_id,name:c.name,category:s.cat||'โซนงาน',kind:'zone',hold:hold,standard_ref:c.standard_ref||'',position:i,level:s.level}
+        :{project_id:A.M.project,name:s.name,category:s.cat||'โซนงาน',kind:'zone',hold:hold,position:i,level:s.level})})});
     /* online, a new project's channels were made before its zone list arrived: an empty stray zone goes away */
     if(manage&&A.ONLINE&&!A.M.legacy)step=step.then(function(){return Promise.all(zs().filter(function(c){return !md.subs.some(function(s){return s.name===c.name})&&!A.itemsIn(c.id).length&&(!c.category||c.category==='โซนงาน')&&c.name==='ทั่วไป'})
       .map(function(c){return saveCh({id:c.id,project_id:c.project_id,name:c.name,category:c.category,kind:'zone',position:c.position||0,archived_at:new Date().toISOString()}).catch(function(){})}))});
