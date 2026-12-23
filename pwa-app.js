@@ -697,6 +697,24 @@
   };
 
   /* ---------- view: data & sync (M37) ---------- */
+  /* W11 (work order "bluebeam gap", 23 Dec): every checked item of the open project to one Excel sheet — data the customer
+   *  can always take away. Items carried to a newer report are left out (their newer copy is listed). Contractor names
+   *  come from the project's contractor list (015) when online; otherwise the stored id is shown. */
+  function exportProjectItems(){
+    var RES={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'},SEV={minor:'เล็กน้อย',major:'สำคัญ',critical:'วิกฤต'};
+    var list=M.items.filter(function(x){return x.st.k!=='carried'&&x.st.k!=='none'});
+    if(!list.length){flash('ยังไม่มีจุดตรวจในโครงการนี้');return}
+    Promise.resolve(ONLINE&&W.firms?W.firms().catch(function(){return null}):null).then(function(F){
+      var fn={};((F&&F.firms)||[]).forEach(function(f){fn[f.id]=f.name});
+      var rows=[['เลขที่เอกสาร','วันที่ตรวจ','งาน','โซน','ตำแหน่ง','รายการตรวจ','ผล','สถานะ','ความรุนแรง','ผู้รับเหมา','กำหนดแก้','ผลตรวจซ้ำ','วันที่ตรวจซ้ำ','ผู้ตรวจ','หมายเหตุ']]
+        .concat(list.map(function(x){var m=x.doc.data.meta||{},it=x.it;
+          return [m.docno||'',m.date||'',m.work||'',x.zone||'',it.loc||'',it.chk||'',RES[it.res]||'',x.st.label||'',SEV[it.sev]||'',it.ct?(fn[it.ct]||it.ct):'',it.due||'',RES[it.rres]||'',it.rdate||'',m.inspector||'',it.note||'']}));
+      var pj=M.projects.filter(function(p){return p.id===M.project})[0],name=((pj&&pj.name)||'โครงการ').replace(/[^\p{L}\p{N} _.-]+/gu,'').trim()||'โครงการ';
+      var blob=QCU.xlsx(rows,'จุดตรวจ'),dl=window.__qc&&window.__qc.downloads,file=name+'_จุดตรวจ_'+today()+'.xlsx';
+      if(dl&&dl.save)dl.save({filename:file,data:blob});else{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;a.click()}
+      flash('ส่งออก '+list.length+' จุดแล้ว');
+    });
+  }
   VIEWS.data=function(){
     mainEl.appendChild(header('ข้อมูลในเครื่องและการส่งให้ทีม',ONLINE?'ออนไลน์ · ทีมเห็นงานเดียวกัน':'ออฟไลน์ · เก็บในเครื่องนี้',{back:'#/me'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
@@ -728,6 +746,7 @@
     rowsD.forEach(function(r){tb.appendChild(el('div',{class:'qa-row',style:'cursor:default'},el('span',{class:'qa-rt'},el('b',{style:'font-size:15px'},r[0]),el('span',null,r[1])),el('span',{class:'qa-pill '+(r[3]?'qa-p-ok':'qa-p-fix')},r[2])))});
     pad.append(el('div',{class:'qa-sec'},el('span',null,'ข้อมูลของคุณเก็บไว้ที่ไหน')),tb);
     pad.appendChild(group('ไฟล์และถังขยะ',[row(null,'zip','สำรองข้อมูลเป็นไฟล์ (ZIP)','รายงาน รูป แบบฟอร์ม และโซน',function(){var A=window.__qcActions;if(A&&A.exportBackup)A.exportBackup()}),
+      row(null,'doc','ส่งออกจุดตรวจทั้งโครงการ (Excel)','ทุกจุด ทุกสถานะ · ข้อมูลเป็นของคุณ เปิดใน Excel ได้',exportProjectItems),
       row(null,'trash','ถังขยะ','เอกสารที่ลบ · กู้คืนได้ 30 วัน',function(){var A=window.__qcActions;if(A&&A.openTrash)A.openTrash()}),
       row(null,'doc','เปิดหน้าสำรอง/นำเข้าแบบเต็ม','ไฟล์ที่เพื่อนส่งมา · ความครบของข้อมูล',function(){if(window.__qcHome&&window.__qcHome.backup)window.__qcHome.backup()})]));
   };

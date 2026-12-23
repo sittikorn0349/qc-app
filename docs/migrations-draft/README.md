@@ -1,0 +1,15 @@
+# Draft migrations 032–035 (work order "bluebeam gap", 23 Dec 2569)
+
+**Not in `supabase/migrations/` on purpose.** `scripts/deploy.sh` refuses to publish while the live database is older
+than the newest file there, so a file in that folder blocks every deploy until it is run. Move a file to
+`supabase/migrations/` only after the owner approves it — and run 026/027/029/030 first.
+
+| file | for | what |
+|---|---|---|
+| 032 policy_consents | W10 | who accepted which version of the privacy policy / terms |
+| 033 drawings | W12–W15 | a project drawing register: sheets, revisions, areas on a sheet (today a drawing exists only inside each report's `plan.sheets`, matched by sheet name) |
+| 034 evidence_seals | W16 | insert-only seal per signed report version + public `verify_seal(code)` |
+| 035 company_plan | W20 | quota and trial on the existing `company` row, enforced on new projects and new members |
+
+Each was applied on top of 001–030 in PGlite with the RLS test suite (`supabase/tests/rls.test.mjs`) — see the PR.
+Each file bumps `qc_schema()`; when moved, renumber if 031 (contractor contacts) is approved or dropped.
