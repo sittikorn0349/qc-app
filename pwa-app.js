@@ -709,7 +709,7 @@
       var rows=[['เลขที่เอกสาร','วันที่ตรวจ','งาน','โซน','ตำแหน่ง','รายการตรวจ','ผล','สถานะ','ความรุนแรง','ผู้รับเหมา','กำหนดแก้','ผลตรวจซ้ำ','วันที่ตรวจซ้ำ','ผู้ตรวจ','หมายเหตุ']]
         .concat(list.map(function(x){var m=x.doc.data.meta||{},it=x.it;
           return [m.docno||'',m.date||'',m.work||'',x.zone||'',it.loc||'',it.chk||'',RES[it.res]||'',x.st.label||'',SEV[it.sev]||'',it.ct?(fn[it.ct]||it.ct):'',it.due||'',RES[it.rres]||'',it.rdate||'',m.inspector||'',it.note||'']}));
-      var pj=M.projects.filter(function(p){return p.id===M.project})[0],name=((pj&&pj.name)||'โครงการ').replace(/[^\p{L}\p{N} _.-]+/gu,'').trim()||'โครงการ';
+      var pj=M.projects.filter(function(p){return p.id===M.project})[0],name=((pj&&pj.name)||'โครงการ').replace(/[^\p{L}\p{M}\p{N} _.-]+/gu,'').trim()||'โครงการ';
       var blob=QCU.xlsx(rows,'จุดตรวจ'),dl=window.__qc&&window.__qc.downloads,file=name+'_จุดตรวจ_'+today()+'.xlsx';
       if(dl&&dl.save)dl.save({filename:file,data:blob});else{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;a.click()}
       flash('ส่งออก '+list.length+' จุดแล้ว');
