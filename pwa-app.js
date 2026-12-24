@@ -760,9 +760,26 @@
   };
 
   /* ---------- view: drawings (M13 / D-Drawings) ---------- */
+  /* the full drawing set (pwa-drawset.js, loaded on first use): import a whole PDF set, sorted by discipline › floor
+   *  after a person confirms; kept on this device. Sheets from the set are added to a report from its plan editor. */
+  function drawsetLib(){return window.QCDrawset?Promise.resolve(window.QCDrawset):new Promise(function(ok,no){var s=document.createElement('script');s.src='./pwa-drawset.js';
+    s.onload=function(){window.QCDrawset?ok(window.QCDrawset):no(new Error('drawset'))};s.onerror=function(){no(new Error('โหลดตัวอ่านแบบไม่ได้ · ต้องมีสัญญาณครั้งแรก'))};document.head.appendChild(s)})}
+  function drawsetKey(){var O=window.__qcOnline,pj=M.projects.filter(function(p){return p.id===M.project})[0];return String((O&&O.project&&O.project())||(pj&&pj.name)||M.project||'').trim()||'default'}
+  function drawsetCard(){var key=drawsetKey(),box=el('div',{class:'qa-ds',style:'margin-bottom:12px;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--qa-bd);border-radius:12px;background:var(--qa-card)'});
+    var n=0;try{n=+localStorage.getItem('qc-drawset-has:'+key)||0}catch(e){/* none */}
+    box.appendChild(el('b',null,'ชุดแบบทั้งเล่ม'+(n?' · '+n+' แผ่น':'')));
+    var sub=el('span',{class:'qa-sm'},n?'คัดแยกตามหมวด › ชั้นแล้ว · เก็บในเครื่องนี้':'ใส่ไฟล์ PDF แบบทั้งเล่ม ระบบอ่านเลขแบบและคัดแยกตามหมวดงานให้ · เก็บในเครื่องนี้');box.appendChild(sub);
+    var row=el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'});box.appendChild(row);
+    function btn(t,pri,fn){var b=el('button',{type:'button',class:'qa-btn'+(pri?' pri':'')},t);b.addEventListener('click',function(){b.disabled=true;drawsetLib().then(fn).then(function(){b.disabled=false},function(e){b.disabled=false;flash((e&&e.message)||'ทำไม่สำเร็จ')})});row.appendChild(b)}
+    if(n){btn('ดูแบบในชุด',true,function(D){return D.pick({project:drawsetKey(),title:'ดูแบบในชุด'}).then(function(l){if(l&&l[0])D.view(drawsetKey(),l[0])})});
+      btn('ตรวจการคัดแยก',false,function(D){return D.review(drawsetKey()).then(function(s){if(s)render()})});
+      btn('นำเข้าฉบับใหม่ทั้งเล่ม',false,function(D){return D.importFlow(drawsetKey()).then(function(s){if(s)render()})})}
+    else btn('นำเข้าแบบเต็มเล่ม',true,function(D){return D.importFlow(drawsetKey()).then(function(s){if(s)render()})});
+    return box}
   VIEWS.drawings=function(){
     mainEl.appendChild(header('แบบล่าสุด','แบบแปลนที่ใช้ระบุตำแหน่งในโครงการนี้',{back:'#/'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
+    pad.appendChild(drawsetCard());
     var by={};
     M.docs.forEach(function(d){var pl=d.data.plan;if(!pl||!pl.sheets)return;pl.sheets.forEach(function(sh,i){var k=sh.name||('แผ่น '+(i+1));
       var pins=0;Object.keys(pl.pins||{}).forEach(function(id){(pl.pins[id]||[]).forEach(function(p){if(p.s===i)pins++})});
