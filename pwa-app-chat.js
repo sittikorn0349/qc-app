@@ -71,6 +71,24 @@ window.QAchat=function(A){
       /** @type {Array<[number,string]>} */([[1,'1 วัน'],[7,'7 วัน'],[30,'30 วัน']]).forEach(function(x){var b=el('button',{type:'button',role:'radio','aria-checked':x[0]===days?'true':'false'},x[1]);b.addEventListener('click',function(){days=x[0];tri.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false')})});tri.appendChild(b)});
       box.append(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'คนนอก (ผู้ว่าจ้าง ผู้ควบคุมงาน) เปิดดู PDF ได้โดยไม่ต้องมีบัญชี · คนในโครงการเห็นผ่านแอปอยู่แล้ว'),el('div',{class:'qa-field'},el('span',null,'อายุลิงก์'),tri));
       var out=el('div',{style:'display:flex;flex-direction:column;gap:8px'});
+      /* existing, not-yet-revoked links for this doc: shown so a link can be killed even after
+         the dialog that made it is long closed (security review 2026-12-07, HIGH finding) */
+      var existing=el('div',{style:'display:flex;flex-direction:column;gap:6px'});
+      function loadExisting(){
+        existing.textContent='';
+        (A.W.listShares?A.W.listShares(d.id):Promise.resolve([])).then(function(rows){
+          if(!rows||!rows.length)return;
+          existing.appendChild(el('span',{style:'font-size:13px;color:var(--qa-mu)'},'ลิงก์ที่ยังใช้งานได้อยู่'));
+          rows.forEach(function(r){
+            var row=el('div',{style:'display:flex;align-items:center;gap:8px'});
+            row.appendChild(el('span',{style:'font-size:13px;color:var(--qa-mu);flex:1'},'สร้างเมื่อ '+fmtDate(r.created_at)+(r.expires_at?' · หมดอายุ '+fmtDate(r.expires_at):'')));
+            var rv=el('button',{type:'button',class:'qa-btn sm'},'ยกเลิกลิงก์นี้');
+            rv.addEventListener('click',function(){rv.disabled=true;rv.textContent='กำลังยกเลิก…';
+              A.W.revokeShare(r).then(function(){flash('ยกเลิกลิงก์แล้ว');loadExisting()},function(e){rv.disabled=false;rv.textContent='ยกเลิกลิงก์นี้';flash('ยกเลิกไม่สำเร็จ: '+((e&&e.message)||'ลองใหม่'))})});
+            row.appendChild(rv);existing.appendChild(row)});
+        },function(){});
+      }
+      loadExisting();
       var go_=el('button',{type:'button',class:'qa-btn pri big'},'สร้างลิงก์');
       go_.addEventListener('click',function(){go_.disabled=true;go_.textContent='กำลังทำ PDF…';
         loadDoc(d.id).then(function(){return window.__qcActions.pdfBlob('full')}).then(function(b){return A.W.share(d.id,b,days)}).then(function(url){
@@ -78,8 +96,9 @@ window.QAchat=function(A){
           var cp=el('button',{type:'button',class:'qa-btn pri'},'คัดลอกลิงก์');cp.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){flash('คัดลอกแล้ว · หมดอายุใน '+days+' วัน')},function(){inp.select()})});
           out.append(inp,cp,el('span',{style:'font-size:13px;color:var(--qa-mu)'},'หมดอายุ '+fmtDate(new Date(Date.now()+days*864e5).toISOString())));
           if(navigator.share){var ns=el('button',{type:'button',class:'qa-btn'},'แชร์ผ่านแอปอื่น');ns.addEventListener('click',function(){navigator.share({title:docTitle(d.data),url:url}).catch(function(){})});out.appendChild(ns)}
+          loadExisting();
         },function(e){go_.disabled=false;go_.textContent='สร้างลิงก์';flash('สร้างลิงก์ไม่สำเร็จ: '+((e&&e.message)||'ลองใหม่เมื่อมีสัญญาณ'))})});
-      box.append(go_,out);
+      box.append(existing,go_,out);
     });
   }
   function composer(opts){
@@ -159,7 +178,8 @@ window.QAchat=function(A){
     })},function(e){flash('ดูสถานะไม่ได้: '+((e&&e.message)||''))})}
     var near=true;sc.addEventListener('scroll',function(){near=sc.scrollHeight-sc.scrollTop-sc.clientHeight<80});
     draw([]);
-    var loadK='';function load(){if(c.virtual)return;A.W.messages({channel:chId}).then(function(ms){if(A.route.name==='c'&&A.route.args[0]===chId&&feed.isConnected){var k=feedKey(ms);if(k!==loadK){loadK=k;draw(ms)}}}).catch(function(){})}
+    var pg=pager({channel:chId},function(ms,older){if(!feed.isConnected)return;var h=sc.scrollHeight,top=sc.scrollTop;if(older)near=false;draw(ms);var b=pg.button();if(b)feed.insertBefore(b,feed.firstChild);if(older)sc.scrollTop=top+sc.scrollHeight-h});
+    var loadK='';function load(){if(c.virtual)return;A.W.messages({channel:chId}).then(function(ms){if(A.route.name==='c'&&A.route.args[0]===chId&&feed.isConnected){var k=feedKey(ms);if(k!==loadK){loadK=k;pg.set(ms)}}}).catch(function(){})}
     load();A.liveFeed=load;
     if(c.legacy)A.mainEl.appendChild(el('div',{class:'qa-note info',style:'margin:8px'},'ยังพิมพ์คุยในโครงการนี้ไม่ได้ (ผู้ดูแลระบบยังไม่เปิดระบบแชท)'));
     if(canPost(c))A.mainEl.appendChild(composer({channel:chId,label:'ข้อความถึง '+c.name,placeholder:'ข้อความถึง '+c.name+'…',note:A.ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
@@ -167,6 +187,22 @@ window.QAchat=function(A){
     if(c.kind==='announce'&&!A.M.channels.some(function(x){return x.kind==='topic'}))A.mainEl.insertBefore(el('div',{class:'qa-note info',style:'padding:10px 12px;border-radius:10px;background:var(--qa-n-info);border:1px solid var(--qa-n-info-bd);font-size:14px'},'ห้องแชทของทีมจะขึ้นเมื่อ PM หรือผู้ดูแลเปิดโครงการนี้'),sc);
     lsSJ('qa-lastroom:'+A.M.project,chId);
     A.asideEl.hidden=true;
+  }
+  /* P0-10: a room shows its newest page; earlier pages are fetched with a button and stay on screen while it is open.
+     f = {channel} or {item}; show(messages, older) draws; set(newest page) = what a load brought */
+  function pager(f,show){
+    var old=[],last=[],more=false,busy=false,size=A.W.MSG_PAGE||300;
+    function all(){var seen={},out=[];old.concat(last).forEach(function(m){var k=m.client_id||m.id;if(k!=null&&seen[k])return;seen[k]=1;out.push(m)});return out}
+    function sent(ms){return ms.filter(function(m){return !m.pending})}
+    return {
+      set:function(ms){var first=!last.length&&!old.length;ms=ms||[];
+        /* newer messages pushed some off the page: keep those already on screen */
+        if(!first){var t=(sent(ms)[0]||{}).created_at;old=old.concat(sent(last).filter(function(m){return t&&String(m.created_at)<String(t)}))}
+        last=ms;if(first)more=!!A.ONLINE&&sent(ms).length>=size;show(all(),false)},
+      button:function(){if(!more)return null;var b=el('button',{type:'button',class:'qa-btn sm','data-older':'1',style:'align-self:center;margin:4px auto'},'โหลดข้อความก่อนหน้า');
+        b.addEventListener('click',function(){if(busy)return;busy=true;b.disabled=true;var a=sent(all());
+          A.W.messages(Object.assign({before:(a[0]||{}).created_at},f)).then(function(r){busy=false;r=r||[];more=r.length>=size;old=r.concat(old);show(all(),true)},function(){busy=false;b.disabled=false;flash('โหลดข้อความก่อนหน้าไม่สำเร็จ ลองใหม่')})});
+        return b}}
   }
   /* the chat tab: the room used last, else the project room */
   VIEWS.chat=function(){var rooms=chatRooms(),last=lsJ('qa-lastroom:'+A.M.project,'');
@@ -222,9 +258,10 @@ window.QAchat=function(A){
       feed.appendChild(el('div',{class:'qa-card',style:'padding:12px;background:var(--qa-p-re);color:var(--qa-blu)'},'จุดนี้ตามต่อในรายงานรอบถัดไป (รอบ '+((+it.rnd||1)+1)+') · ทำงานต่อในฉบับใหม่'));
       if(nd)btn('ไปที่ฉบับใหม่','pri big',function(){go('#/t/'+encodeURIComponent(nd)+'/'+encodeURIComponent(ni))})}
     if(A.ONLINE&&!own&&fixer&&st.open&&st.k!=='re'&&can('ins_fix'))btn('แจ้งแก้แล้ว','pri big',function(){fixSheet(x)});
-    if(A.ONLINE&&!own&&st.k==='re'&&!fixer&&can('ins_recheck'))btn('ตรวจซ้ำ','pri big',function(){recheckSheet(x)});
+    var steps=v35();
+    if(A.ONLINE&&(!own||steps)&&(st.k==='re'||(steps&&st.open&&st.k!=='carried'))&&!fixer&&can('ins_recheck'))btn(st.k==='re'?'ตรวจซ้ำ':'ตรวจแล้วปิดจุดนี้',st.k==='re'?'pri big':'big',function(){recheckSheet(x)});
     if(A.ONLINE&&!own&&st.open&&st.k!=='carried'&&can('ins_assign'))btn(it.asg?'เปลี่ยนผู้แก้':'มอบหมายผู้แก้','big',function(){assignSheet_(x)});
-    if(own&&st.open)btn(st.k==='re'?(fixer?'รอผู้ตรวจคนอื่นตรวจซ้ำ':'ตรวจซ้ำในรายงาน'):it.asg?'แก้การมอบหมาย':'มอบหมายผู้แก้',st.k==='re'&&!fixer?'pri big':'big',function(){if(A.ui2&&st.k!=='re')go('#/tasks/assign/'+encodeURIComponent(d.id));else openDoc(d.id,it.id)});
+    if(own&&st.open&&!(steps&&st.k==='re'&&!fixer))btn(st.k==='re'?(fixer?'รอผู้ตรวจคนอื่นตรวจซ้ำ':'ตรวจซ้ำในรายงาน'):it.asg?'แก้การมอบหมาย':'มอบหมายผู้แก้',st.k==='re'&&!fixer?'pri big':'big',function(){if(A.ui2&&st.k!=='re')go('#/tasks/assign/'+encodeURIComponent(d.id));else openDoc(d.id,it.id)});
     if(A.ONLINE&&st.k==='re'&&fixer)feed.appendChild(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ผู้ตรวจคนอื่นจะตรวจซ้ำ'));
     btn('เปิดในรายงาน','',function(){openDoc(d.id,it.id)});
     if(own)btn((data.plan&&data.plan.pins&&(data.plan.pins[it.id]||[]).length)?'แก้ตำแหน่งบนแบบ':'ระบุบนแบบแปลน','',function(){openDoc(d.id,it.id,{plan:true})});
@@ -241,18 +278,20 @@ window.QAchat=function(A){
     function drawHist(evs,msgs){
       hist.textContent='';
       var all=base.slice();
-      (evs||[]).forEach(function(e){var k={assign:'มอบหมาย',status:'เปลี่ยนสถานะ',due:'กำหนดวัน',recheck:'ตรวจซ้ำ',recheck_conflict:'ตรวจซ้ำชนกัน',created:'สร้างรายการ',deleted:'ลบรายการ',notified:e.to_value?'ส่งใบแจ้งแก้ให้ผู้รับเหมา':'ทวงผู้รับเหมาทาง LINE',extend_req:'ขอเลื่อนวัน',extend_ok:'PM อนุมัติเลื่อนวัน',extend_no:'PM ไม่อนุมัติเลื่อนวัน'}[e.kind]||e.kind;
-        if(e.kind==='edited'){var FL={chk:'รายการตรวจ',loc:'ตำแหน่ง',res:'ผลตรวจ',note:'หมายเหตุ',cat:'หมวดงาน',ref:'อ้างอิงแบบ'},RL={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน'},vv=function(x){x=e.note==='res'?(RL[x]||'ว่าง'):(x||'ว่าง');return '“'+(x.length>60?x.slice(0,60)+'…':x)+'”'};
+      (evs||[]).forEach(function(e){var k={assign:'มอบหมาย',status:'เปลี่ยนสถานะ',due:'กำหนดวัน',recheck:'ตรวจซ้ำ',recheck_conflict:'ตรวจซ้ำชนกัน',created:'สร้างรายการ',deleted:'ลบรายการ',notified:e.to_value?'ส่งใบแจ้งแก้ให้ผู้รับเหมา':'ทวงผู้รับเหมาทาง LINE',extend_req:'ขอเลื่อนวัน',extend_ok:'PM อนุมัติเลื่อนวัน',extend_no:'PM ไม่อนุมัติเลื่อนวัน',reopened:'เปิดงานอีกครั้ง',inspector_verified_without_fix:'ผู้ตรวจปิดงานโดยไม่มีการแจ้งแก้',recheck_noop:'ตรวจซ้ำ (ผลเดิม)'}[e.kind]||e.kind;
+        if(e.kind==='edited'&&(e.note==='before'||e.note==='after')){var np=function(s){s=String(s||'').replace(/^\{|\}$/g,'');return s?s.split(',').length:0};
+          all.push({t:e.created_at,n:evRow('#8A5A00',A.W.nameOf(e.actor),'แก้'+(e.note==='before'?'รูปที่พบ':'รูปหลังแก้')+' '+np(e.from_value)+' → '+np(e.to_value)+' รูป',e.created_at)});return}
+        if(e.kind==='edited'){var FL={chk:'รายการตรวจ',loc:'ตำแหน่ง',res:'ผลตรวจ',note:'หมายเหตุ',cat:'หมวดงาน',ref:'อ้างอิงแบบ',severity:'ความรุนแรง'},RL={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน'},vv=function(x){x=e.note==='res'?(RL[x]||'ว่าง'):(x||'ว่าง');return '“'+(x.length>60?x.slice(0,60)+'…':x)+'”'};
           all.push({t:e.created_at,n:evRow('#8A5A00',A.W.nameOf(e.actor),'แก้'+(FL[e.note]||e.note)+' '+vv(e.from_value)+' → '+vv(e.to_value),e.created_at)});return}
         all.push({t:e.created_at,n:evRow('#5B6B7F',A.W.nameOf(e.actor),k+(e.to_value?' → '+e.to_value:'')+(e.note?' · '+e.note:''),e.created_at)})});
       (msgs||[]).forEach(function(m){all.push({t:m.created_at,n:msgView(m)})});
       all.sort(function(a,b){return String(a.t).localeCompare(String(b.t))}).forEach(function(e){hist.appendChild(e.n)});
     }
     drawHist([],[]);
-    var ev=[],ms=[];
+    var ev=[],tp=pager({item:sidOf(d.id,it.id)},function(ms,older){var h=sc.scrollHeight,top=sc.scrollTop;drawHist(ev,ms);var b=tp.button();if(b)hist.insertBefore(b,hist.firstChild);if(older)sc.scrollTop=top+sc.scrollHeight-h});
     var tK='',tDone=false;function loadT(){Promise.all([A.ONLINE?A.W.itemEvents([sidOf(d.id,it.id)]).catch(function(){return []}):Promise.resolve([]),A.W.messages({item:sidOf(d.id,it.id)}).catch(function(){return []})]).then(function(r){
       if(A.route.name!=='t'||A.route.args[1]!==itemId||!hist.isConnected)return;var k=feedKey(r[0])+feedKey(r[1]);if(k===tK)return;tK=k;
-      var nb=!tDone||sc.scrollHeight-sc.scrollTop-sc.clientHeight<80;ev=r[0]||[];ms=r[1]||[];drawHist(ev,ms);if(nb)sc.scrollTop=sc.scrollHeight;tDone=true})}
+      var nb=!tDone||sc.scrollHeight-sc.scrollTop-sc.clientHeight<80;ev=r[0]||[];tp.set(r[1]);if(nb)sc.scrollTop=sc.scrollHeight;tDone=true})}
     loadT();A.liveFeed=loadT;
     if(ch&&!ch.virtual&&!ch.legacy&&(can('ch_post')||it.asg===me||own))A.mainEl.appendChild(composer({channel:ch.id,item:sidOf(d.id,it.id),doc:d.id,label:'ข้อความในจุดตรวจนี้',placeholder:'คุยเรื่องจุดนี้…',note:A.ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
   };
@@ -297,16 +336,18 @@ window.QAchat=function(A){
       box.appendChild(go_);
     });
   }
-  function recheckSheet(x){
+  function v35(){var O=window.__qcOnline;return !!(A.ONLINE&&O&&O.v&&O.v()>=35)}
+  function recheckSheet(x,pre){
     sheet('ตรวจซ้ำ · '+itemTitle(x.it),function(box,close){
-      var res='',after=[],note=el('textarea',{'aria-label':'หมายเหตุผลตรวจซ้ำ',placeholder:'หมายเหตุ (ต้องใส่เมื่อยังไม่ผ่าน)'});
+      var res='',after=[],early=v35()&&x.st.k!=='re',note=el('textarea',{'aria-label':'หมายเหตุผลตรวจซ้ำ',placeholder:early?'เหตุผลที่ปิดโดยยังไม่มีใครแจ้งแก้ เช่น แก้ต่อหน้าแล้ว':'หมายเหตุ (ต้องใส่เมื่อยังไม่ผ่าน)'});
       var tri=el('div',{class:'qa-actions',role:'radiogroup','aria-label':'ผลตรวจซ้ำ'});
       [['ok','ผ่าน'],['bad','ยังไม่ผ่าน']].forEach(function(r){var b=el('button',{type:'button',role:'radio','aria-checked':'false',class:'qa-btn big'},r[1]);
-        b.addEventListener('click',function(){res=r[0];tri.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false');y.classList.toggle('pri',y===b)})});tri.appendChild(b)});
+        b.addEventListener('click',function(){res=r[0];tri.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false');y.classList.toggle('pri',y===b)})});tri.appendChild(b);if(pre===r[0])b.click()});
       box.append(tri,el('label',{class:'qa-field'},el('span',null,'หมายเหตุ'),note));photoPicker(box,after);
       var go_=el('button',{type:'button',class:'qa-btn pri big'},'บันทึกผลตรวจซ้ำ');
       go_.addEventListener('click',function(){
         if(!res){flash('เลือกผลตรวจซ้ำก่อน');return}if(res==='bad'&&!note.value.trim()){flash('บอกเหตุผลที่ยังไม่ผ่าน');note.focus();return}
+        if(res==='ok'&&early&&!note.value.trim()){flash('ยังไม่มีใครแจ้งแก้จุดนี้ บอกเหตุผลที่ปิด');note.focus();return}
         go_.disabled=true;window.__qcOnline.recheck(x.doc.id,x.it.id,res,note.value.trim(),after).then(function(){close();flash(res==='ok'?'ปิดงานแล้ว':'ส่งกลับให้แก้อีกครั้ง');refresh()},function(e){go_.disabled=false;flash((e&&e.message)||'บันทึกไม่สำเร็จ')});
       });
       box.appendChild(go_);

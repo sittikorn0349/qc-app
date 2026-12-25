@@ -115,14 +115,16 @@ window.QAfield=function(A){
   function flushAll(){PEND.slice().forEach(commit)}
   document.addEventListener('visibilitychange',function(){if(document.hidden)flushAll()});
   window.addEventListener('pagehide',flushAll);
+  function v35(){var O=window.__qcOnline;return !!(A.ONLINE&&O&&O.v&&O.v()>=35)}   /* the server keeps every step of a defect */
   function rules(x){
     var me=A.myId(),own=A.isMine(x.doc),fixer=!!me&&x.it.asg===me,st=x.st;
     if(!st.open||st.k==='carried')return {};
-    var pass=!fixer&&(own||(A.ONLINE&&st.k==='re'&&can('ins_recheck')));
+    var steps=v35(),pass=!fixer&&(steps?can('ins_recheck'):own||(A.ONLINE&&st.k==='re'&&can('ins_recheck')));
     var asg=st.k!=='re'&&(own||(A.ONLINE&&can('ins_assign')));
     return {pass:pass,asg:asg,own:own}}
   function doPass(x,node){
     var r=rules(x);if(!r.pass)return;
+    if(v35()&&x.st.k!=='re'){A.recheckSheet(x,'ok');return}   /* nobody reported it fixed: closing it needs a reason (decision 8-10) */
     var title=A.itemTitle(x.it),p={node:node,run:function(){
       return r.own?window.__qcForm.patchItem(x.doc.id,x.it.id,{rres:'ok',rdate:A.today(),rnote:''}):window.__qcOnline.recheck(x.doc.id,x.it.id,'ok','',[])}};
     if(node)node.classList.add('qs-gone');

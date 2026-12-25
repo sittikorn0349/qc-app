@@ -217,7 +217,8 @@ window.QAplan=function(A){
           if(repOk||(mine&&mine.status==='passed')){ch.pct=100;ch.afinish=td;if(!t.astart&&!ch.astart)ch.astart=td;msg.push(t.name+' เสร็จ (ตรวจผ่าน)')}}
         if(Object.keys(ch).length){if(ch.astart&&!ch.pct)msg.push(t.name+' เริ่มแล้ว (มีรายงานตรวจ)');rows.push(rowOf(Object.assign({},t,ch)))}});
       if(!rows.length)return;
-      return saveRows(rows).then(function(){flash('อัปเดตแผนงานอัตโนมัติ: '+msg.slice(0,2).join(' · ')+(msg.length>2?' และอีก '+(msg.length-2):''));if(A.route.name==='plan'||A.route.name==='overview')render()},function(){});
+      var n=0,ln=null;   /* a task the server holds (037) does not keep the others from being saved */
+      return rows.reduce(function(p,r){return p.then(function(){return A.W.savePlanTask(r)}).then(function(){n++},function(e){if(!/is held/.test((e&&e.message)||''))ln=e})},Promise.resolve()).then(function(){if(ln)throw ln;if(!n)return;flash('อัปเดตแผนงานอัตโนมัติ: '+msg.slice(0,2).join(' · ')+(msg.length>2?' และอีก '+(msg.length-2):''));if(A.route.name==='plan'||A.route.name==='overview')render()},function(){});
     }).catch(function(e){try{console.warn('planAuto',e&&e.message)}catch(x){}})}
   function detOf(t){var d=t&&(t.det||((t.preds||[]).filter(function(p){return p&&p.$d})[0]||{}).$d);if(!d)return null;var o={};['cat','resp','unit','qty','note','auto'].forEach(function(k){if(d[k]!=null&&d[k]!=='')o[k]=d[k]});return Object.keys(o).length?o:null}
   function rowOf(t){return {id:t.id,name:t.name,wbs:t.wbs||'',start:t.start||null,dur:Math.max(0,Math.round(+t.dur||0)),weight:+t.weight||0,pct:+t.pct||0,preds:(t.preds||[]).filter(function(p){return p&&!p.$x&&!p.$d}).concat(detOf(t)?[{$d:detOf(t)}]:[]),
@@ -756,7 +757,7 @@ window.QAplan=function(A){
       (function(){var O=window.__qcOnline;if(!t||sum||!O||!O.reqTask||!O.reqTask())return;
         var mine=(O.requests()||[]).filter(function(r){return r.task_id===t.id&&r.status!=='cancelled'});
         mine.slice(-2).forEach(function(r){pP.appendChild(el('div',{class:'qa-note '+(r.status==='passed'?'ok':'')},'ใบขอตรวจ “'+r.title+'”: '+({requested:'รอผู้ตรวจรับนัด',accepted:'รับนัดแล้ว',passed:'ตรวจผ่าน · งานนี้เริ่มได้',failed:'ตรวจไม่ผ่าน'}[r.status]||r.status)))});
-        if(O.canCreate&&O.canCreate()&&!mine.some(function(r){return r.status==='requested'||r.status==='accepted'})){
+        if((O.canRequest||O.canCreate||function(){return false})()&&!mine.some(function(r){return r.status==='requested'||r.status==='accepted'})){
           var rb=el('button',{type:'button',class:'qa-btn'},ic('lock',16),'ขอตรวจจุดหยุดตรวจก่อนเริ่มงานนี้');
           rb.addEventListener('click',function(){close();O.requestForm({hold:true,task:t.id,next:t.name})});pP.appendChild(rb)}})();
       var acts=el('div',{class:'qa-actions qp-tacts'});
