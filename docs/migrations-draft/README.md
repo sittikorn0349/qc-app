@@ -16,4 +16,4 @@ Run the checks: copy 001–030 and these files into one folder, then `MIG_DIR=<f
 
 Each file bumps `qc_schema()`. **Renumber when moved**: 031 is taken by the share-link/security migration (PR #1), so
 these start at 032 or later, depending on whether the contractor-contacts migration goes first. Change the number in the
-file name, in the header and in `qc_schema()` together. A database restored from a backup keeps the number it had.
+file name (and its date, so it sorts after the newest migration), in the header and in `qc_schema()` together. A database restored from a backup keeps the number it had.
