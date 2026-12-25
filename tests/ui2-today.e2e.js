@@ -41,7 +41,7 @@ run('ui2-today', async ({ open, ok }) => {
   /* ---------- the live server (schema 25), a computer, an empty project, a check nobody has ---------- */
   p = await open('qc', { schema: 25, pc: true, change: s => { s.items['el1.e1'].contractor_id = null; } }); await p.go('#/today'); await p.waitForTimeout(400); r = await p.rows();
   ok(has(r, /1 ราย · 3 จุด.*ยังไม่ระบุผู้รับเหมา 1 จุด/) > 0, 'schema 25: works, and says how many have no contractor', r);
-  await p.click('#qa .u2-row:has-text("ยังไม่แจ้งผู้รับเหมา")'); await p.waitForTimeout(300); const l3 = await p.rows(); ok(l3[0].includes('3 จุด') && l3[0].includes('ทางเดิน'), 'then one line for the contractor with all three', l3); await p.ctx.close();
+  await p.click('#qa .u2-row:has-text("ยังไม่แจ้งผู้รับเหมา")'); await p.waitForTimeout(300); const l3 = await p.rows(); ok(l3[0].includes('2 จุด') && l3[0].includes('หจก. ไฟฟ้ารุ่งเรือง') && l3[1].includes('1 จุด') && l3[1].includes('ยังไม่ระบุผู้รับเหมา'), 'then a line for the contractor and one for the check without one', l3); await p.ctx.close();
   p = await open('qc', { change: s => { s.items = {}; s.insp = {}; s.reqs = {}; s.w.plan = {}; } }); await p.go('#/today'); await p.waitForTimeout(300); t = await p.text();
   ok(/วันนี้ไม่มีนัดตรวจ/.test(t) && !/ต้องทำต่อ|undefined|NaN/.test(t), 'an empty project says so', t); await p.ctx.close();
   p = await open('foreman'); await p.go('#/today'); ok(!!await p.$('[data-today]') && !await p.$('.u2-kpi'), 'foreman: as before until PR 1.9'); await p.ctx.close();
