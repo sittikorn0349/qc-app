@@ -361,6 +361,9 @@ if (require.main === module) (async () => {
   const bpath = await S((s) => window.__fake.S.items[s].before[0], sidA);
   ok(/^11111111-2222-3333-4444-555555555555\/[0-9a-f]+$/.test(bpath), 'photo stored under uploader folder: ' + bpath);
   ok(await until(() => /ออนไลน์ · ซิงก์แล้ว/.test(document.querySelector('#badge').textContent)), 'badge shows online + synced');
+  const far = await S(async () => { const F = window.__fake, p = '99999999-2222-3333-4444-555555555555/abc123'; F.S.blobs[p] = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+    const b = await window.__qcOnline.docs.file(p); return b instanceof Blob ? b.type + ':' + b.size : String(b); });
+  ok(far === 'image/png:4', 'a photo taken on another device is fetched from the server: ' + far);
 
   console.log('\n[someone else rechecks; owner edits the same item without seeing it yet]');
   await S((s) => window.__fake.otherRecheck(s, 'ok', 'ผ่านแล้ว (PM)'), sidA);   // no realtime event fired
