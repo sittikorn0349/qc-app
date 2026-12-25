@@ -1,0 +1,8 @@
+{
+  "//": "W7 anti-bloat limits (tests/guard.mjs, tests/guard.e2e.js). Lower them when the app gets smaller; raising one needs the approved-feature label. goal = what the limits come down to: views after W3 (merged pages), plus after W1 (one form per job).",
+  "views": 34,
+  "views_max": 34,
+  "js_bytes": 1487601,
+  "plus_max": 26,
+  "goal": { "views_max": 24, "plus_max": 8 }
+}

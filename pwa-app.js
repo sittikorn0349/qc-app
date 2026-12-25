@@ -107,7 +107,8 @@
       approveBaseline:function(){var p=api.project(),a=lsJ(P+'bl:'+p,[]);a.unshift({id:a.length+1,approved_by:'me',approved_at:new Date().toISOString(),snapshot:lsJ(P+'plan:'+p,[])});try{lsMust(P+'bl:'+p,a.slice(0,5))}catch(e){return Promise.reject(e)}return Promise.resolve(a[0].id)},
       commitments:function(){return Promise.resolve([])},assign:function(){return Promise.reject(new Error('การมอบงานในแผนใช้ได้ในโหมดออนไลน์'))},
       answer:function(){return Promise.reject(new Error('ใช้ได้ในโหมดออนไลน์'))},
-      calendar:function(p){return Promise.resolve(lsJ(P+'cal:'+(p||api.project()),null))},setCalendar:function(c){try{lsMust(P+'cal:'+api.project(),c)}catch(e){return Promise.reject(e)}return Promise.resolve()},
+      calendar:function(p){return Promise.resolve(lsJ(P+'cal:'+(p||api.project()),null))},setCalendar:function(c,p){try{lsMust(P+'cal:'+(p||api.project()),c)}catch(e){return Promise.reject(e)}return Promise.resolve()},
+      readCalendar:function(p){return api.calendar(p)},updateCalendar:function(fn,p){var c=fn(Object.assign({},lsJ(P+'cal:'+(p||api.project()),null)||{}));return api.setCalendar(c,p).then(function(){return c})},
       setProject:function(patch){var p=api.project();var o=lsJ(P+'proj:'+p,{});lsSJ(P+'proj:'+p,Object.assign(o,patch));return Promise.resolve()},
       projectSettings:function(){return lsJ(P+'proj:'+api.project(),{})},
       share:function(){return Promise.reject(new Error('ลิงก์ให้คนนอกใช้ได้ในโหมดออนไลน์ · ใช้ “ไฟล์ ZIP” หรือ “บันทึก PDF” แทน'))},
@@ -160,7 +161,13 @@
   function isMine(d){return !d.shared}
   /* everything the shell shows comes from here, recomputed on change */
   var M={docs:[],items:[],byChannel:{},channels:[],zones:[],unread:{},perms:[],roles:[],people:[],company:null,plan:[],me:null,project:null,projects:[]};
-  function can(p){var P=M.preview?M.preview.perms:M.perms;return P.indexOf('*')>=0||P.indexOf(p)>=0}
+  function can(p){var P=M.preview?M.preview.perms:M.perms;
+    if((p==='req_create'||p==='ins_fix')&&isCtr()&&!MODX.featOn('ctr_users'))return false;   /* W2: contractors as users is a switch of the project */
+    return P.indexOf('*')>=0||P.indexOf(p)>=0}
+  /* a contractor: the server's base role headman (our own foreman is base foreman), or the view as one */
+  function isCtr(){if(!ONLINE)return false;var p=M.preview;
+    if(p)return !!p.firm||!p.perms.some(function(x){return x==='*'||x==='ins_create'||x==='ins_recheck'})&&(p.perms.indexOf('ins_fix')>=0||p.perms.indexOf('req_create')>=0);
+    return !!(window.__qcOnline&&window.__qcOnline.role&&window.__qcOnline.role()==='headman')}
   /* review 3.1: show each person only what their role uses. The plan is for people who plan or report progress;
      building forms is for people who run the project. Others never see those menus (the zone still lists its tasks). */
   function planOn(){return can('pl_edit')||can('pl_progress')||can('pl_assign')||can('pl_baseline')}
@@ -477,7 +484,7 @@
     if(sameView){mainEl.scrollTop=keep;putScroll(scrolls)}
     sticky={name:route.name,args:route.args.join('/')};
     startCard();
-    try{tplPending()}catch(e){}
+    try{MODX.featLoad();tplPending()}catch(e){}
     if(route.name==='home'||route.name==='overview')offlineCard();
   }
   /* P2-12: the floating camera of a sub-item (pwa-quick.js): photo → result + note → that day's draft report of the sub-item */
@@ -660,7 +667,7 @@
     /* item 26: features people miss — one card, each a link, hidden once dismissed */
     if(!lsJ('qa-discover-off',false)){var dz=el('div',{class:'qa-card',id:'qa-discover',style:'padding:12px 16px;display:flex;flex-direction:column;gap:6px'},el('b',null,'ฟีเจอร์ที่อาจยังไม่รู้'));
       [['#/search','ค้นหา + ตัวกรองหลายแบบ แล้วส่งออก Excel เฉพาะที่เลือก'],['#/drawings','แผนผังจุดค้างบนแบบ (รวมทุกรายงาน)'],planOn()&&can('pl_edit')?['#/plan','นำเข้าแผนจาก MS Project / Excel (ปุ่ม “นำเข้า”)']:null,
-        (can('ins_assign')||can('mem_manage'))?['#/weekly','สรุปประจำสัปดาห์สำหรับผู้บริหาร']:null,can('mem_manage')?['#/members','เชิญด้วยลิงก์ / QR · ดูแอปแบบผู้รับเหมา']:null,['#/help','ความหมายสถานะและวิธีใช้ตามบทบาท']]
+        (can('ins_assign')||can('mem_manage'))?['#/weekly','สรุปประจำสัปดาห์สำหรับผู้บริหาร']:null,can('mem_manage')?['#/members','เชิญด้วยลิงก์ / QR'+(MODX.featOn('ctr_users')?' · ดูแอปแบบผู้รับเหมา':'')]:null,['#/help','ความหมายสถานะและวิธีใช้ตามบทบาท']]
         .forEach(function(x){if(x)dz.appendChild(el('a',{href:x[0],class:'qa-sm',style:'color:var(--qa-link,#2F5D9A);display:inline-flex;align-items:center;gap:4px'},ic('chev',14),x[1]))});
       var hx=el('button',{type:'button',class:'qa-btn sm ghost',style:'align-self:flex-start'},'ซ่อนการ์ดนี้');hx.addEventListener('click',function(){lsSJ('qa-discover-off',true);dz.remove()});dz.appendChild(hx);pad.appendChild(dz)}
     /* P3-15: every page the main menu hides for a role is still here */
@@ -670,11 +677,12 @@
       row('#/matrix','zone','ตารางสถานะ QC','ชั้น/โซน × หมวดงาน · เห็นทั้งโครงการในหน้าเดียว'),row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
       row(null,'doc','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง',function(){if(window.__qcForms)window.__qcForms.library()}),
       row(null,'zip','รับไฟล์ ZIP','งานที่เพื่อนส่งมา',function(){if(window.__qcHome&&window.__qcHome.importZip)window.__qcHome.importZip()})]));
-    pad.appendChild(group('เอกสารก่อสร้าง',[row('#/docs','clipboard-check','เอกสารก่อสร้าง','ขออนุมัติวัสดุ · RFI · รายงานประจำวัน · คอนกรีต · ความปลอดภัย · หนังสือ')]));
+    pad.appendChild(group('เอกสารก่อสร้าง',[row('#/docs','clipboard-check','เอกสารก่อสร้าง',['คลังเอกสารวัสดุ'].concat(MODX.docTypes().filter(function(m){return MODX.docOn(m.key)}).map(function(m){return m.title})).join(' · '))]));
+    if(can('ch_manage')&&M.project&&!M.legacy)pad.appendChild(group('ตั้งค่าโครงการ',[row(null,'gear','ฟีเจอร์เสริม','เปิดเฉพาะที่โครงการนี้ใช้ · เอกสาร · ผู้รับเหมาใช้แอป · ลงนามทางลิงก์',function(){MODX.featSheet()})]));
     var dev=[row('#/data','cloud','ข้อมูลในเครื่องและการส่งให้ทีม',ONLINE?'ข้อมูลอยู่ที่ไหน · สำรอง · ถังขยะ':'สำรองเป็นไฟล์ · ถังขยะ'),prefSwitch('qa-sun','โหมดกลางแดด','สีเข้มขึ้น อ่านง่ายกลางแจ้ง'),prefSwitch('qa-big','ตัวอักษรใหญ่','ทั้งแอป')];
     pad.appendChild(group('เครื่องนี้',dev));
     var acc=[row('#/profile','bell','การแจ้งเตือน · LINE · ตั้งค่า','ชื่อผู้ตรวจ ลายเซ็น และโหมดการใช้งาน'),row('#/company','building','บริษัทและรหัสเข้า',(M.company&&M.company.name)||''),
-      row('#/members','people','สมาชิกโครงการ','เพิ่มคนและให้ยศ'),(can('ins_assign')||can('mem_manage'))?row('#/scores','chart','คะแนนผู้รับเหมา','ทันกำหนด · ผ่านรอบแรก · เลยกำหนดค้าง'):null,(can('ins_assign')||can('mem_manage')||can('pl_edit'))?row('#/weekly','doc','สรุปประจำสัปดาห์','สำหรับผู้บริหาร · ตรวจก่อนส่ง · พิมพ์ PDF'):null,(can('*')||!ONLINE)?row('#/roles','shield','ยศและสิทธิ์','ใครทำอะไรได้บ้าง'):null,row('#/install','download','ติดตั้งเป็นแอป','มือถือ แท็บเล็ต Windows Mac'),row('#/help','help','ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อนุญาตกล้อง/แจ้งเตือน')];
+      row('#/members','people','สมาชิกโครงการ','เพิ่มคนและให้ยศ'),MODX.featOn('scores')&&(can('ins_assign')||can('mem_manage'))?row('#/scores','chart','คะแนนผู้รับเหมา','ทันกำหนด · ผ่านรอบแรก · เลยกำหนดค้าง'):null,(can('ins_assign')||can('mem_manage')||can('pl_edit'))?row('#/weekly','doc','สรุปประจำสัปดาห์','สำหรับผู้บริหาร · ตรวจก่อนส่ง · พิมพ์ PDF'):null,(can('*')||!ONLINE)?row('#/roles','shield','ยศและสิทธิ์','ใครทำอะไรได้บ้าง'):null,row('#/install','download','ติดตั้งเป็นแอป','มือถือ แท็บเล็ต Windows Mac'),row('#/help','help','ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อนุญาตกล้อง/แจ้งเตือน')];
     pad.appendChild(group('บัญชี',acc));
     /* P1-9: the rest of the old status-pill menu (online), so nothing is left only there */
     var O=ONLINE&&window.__qcOnline;
@@ -855,14 +863,14 @@
 
   /* Plan module: table + Gantt like Microsoft Project, task details, plan ↔ zone ↔ report automation, S-curve: in pwa-app-plan.js */
   /* context handed to the feature modules (pwa-app-*.js): helpers by reference, shared state through getters */
-  var MODS=['QAchat','QAzones','QAnotify','QAplan','QAadmin','QAdocs','QAtoday','QAfield'];
+  var MODS=['QAfeat','QAchat','QAzones','QAnotify','QAplan','QAadmin','QAdocs','QAtoday','QAfield'];
   var A={chRow:chRow,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()}};
   Object.defineProperties(A,{W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},asideEl:{get:function(){return asideEl}},ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}},root:{get:function(){return root}},sticky:{get:function(){return sticky}},liveFeed:{get:function(){return liveFeed},set:function(v){liveFeed=v}}});
   if(MODS.some(function(m){return !window[m]})){try{console.error('app modules missing: '+MODS.filter(function(m){return !window[m]}).join(', '))}catch(e){}return}
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
      forwarders, so the order the modules start in does not matter. */
   var MODX={};function fw(n){return function(){return MODX[n].apply(this,arguments)}}
-["actualPct", "actualPctAt", "catModel", "catNav", "catPlanLoad", "zoneBusy", "addPeople", "ancestorsOf", "answerRow", "assignSheet", "assignSheet_", "avatar", "baseTs", "blockOf", "calConf", "calOf", "calendarSheet", "canPost", "chatRoom", "chatRooms", "composer", "cpm", "dAdd", "dDiff", "dIso", "dObj", "detOf", "drawPlan", "emptyArt", "evRow", "fixSheet", "heldBy", "isUnread", "leafTs", "linkedReports", "loadDoc", "markSeen", "maxD", "monday", "msgView", "myHelpRole", "photoImg", "photoPicker", "photoRow", "planAuto", "planAutoSoon", "planData", "planMode", "planSummary", "planTasksMine", "planWeek", "plannedPct", "platform", "postCard", "progressCard", "qpSave", "qpState", "recheckSheet", "refName", "refPct", "renumber", "repCard", "repStats", "reqHolds", "ring", "rolePicker", "rowOf", "saveRows", "sched", "scurve", "seenMap", "shareSheet", "sheet", "shortD", "shrink", "sidOf", "sigOf", "sortTs", "stColor", "stKey", "taskCard", "taskInfo", "taskSheet", "tplModel", "tplPending", "tplRows", "weightOf", "zoneBoard", "zonePanel", "zoneStats", "landing", "menuOn", "sampleBar", "sampleButton", "todayCount", "tplTasks", "floorStore", "floorNav", "sortBanner", "sortSheet", "swipeCard", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
+["actualPct", "actualPctAt", "catModel", "catNav", "catPlanLoad", "zoneBusy", "addPeople", "ancestorsOf", "answerRow", "assignSheet", "assignSheet_", "avatar", "baseTs", "blockOf", "calConf", "calOf", "calendarSheet", "canPost", "chatRoom", "chatRooms", "composer", "cpm", "dAdd", "dDiff", "dIso", "dObj", "detOf", "drawPlan", "emptyArt", "evRow", "fixSheet", "heldBy", "isUnread", "leafTs", "linkedReports", "loadDoc", "markSeen", "maxD", "monday", "msgView", "myHelpRole", "photoImg", "photoPicker", "photoRow", "planAuto", "planAutoSoon", "planData", "planMode", "planSummary", "planTasksMine", "planWeek", "plannedPct", "platform", "postCard", "progressCard", "qpSave", "qpState", "recheckSheet", "refName", "refPct", "renumber", "repCard", "repStats", "reqHolds", "ring", "rolePicker", "rowOf", "saveRows", "sched", "scurve", "seenMap", "shareSheet", "sheet", "shortD", "shrink", "sidOf", "sigOf", "sortTs", "stColor", "stKey", "taskCard", "taskInfo", "taskSheet", "tplModel", "tplPending", "tplRows", "weightOf", "zoneBoard", "zonePanel", "zoneStats", "landing", "menuOn", "sampleBar", "sampleButton", "todayCount", "tplTasks", "floorStore", "floorNav", "sortBanner", "sortSheet", "swipeCard", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal", "featConf", "featOn", "docOn", "featKnown", "featLoad", "featReady", "featNew", "featSheet", "docTypes"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
   MODS.forEach(function(m){var x=window[m](A);Object.keys(x).forEach(function(k){MODX[k]=x[k]})});
   var avatar=MODX.avatar,chatRooms=MODX.chatRooms,composer=MODX.composer,photoImg=MODX.photoImg,planAuto=MODX.planAuto,planAutoSoon=MODX.planAutoSoon,planData=MODX.planData,progressCard=MODX.progressCard,sheet=MODX.sheet,taskInfo=MODX.taskInfo,tplPending=MODX.tplPending;
   /* ---------- welcome / first run (M33) ---------- */
@@ -989,7 +997,7 @@
     document.addEventListener('keydown',function(e){if(root.hidden)return;if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();palette()}});
     window.addEventListener('resize',function(){var w=window.innerWidth>=900;if(w!==rWide){rWide=w;refresh()}});rWide=window.innerWidth>=900;
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
-      sig:function(){rebuild();return modelSig()},isSample:function(p){return MODX.isSample(p)},calConf:function(c){return MODX.calConf(c)},
+      sig:function(){rebuild();return modelSig()},isSample:function(p){return MODX.isSample(p)},calConf:function(c){return MODX.calConf(c)},feat:function(k,name){return MODX.featOn(k,name)},
       /* A7: the floor of a sub-item by name (undefined = no such sub-item in the open project) */
       floorOf:function(n){n=String(n||'').trim();var c=M.channels.filter(function(z){return z.kind==='zone'&&!z.archived_at&&z.name===n})[0];return c?QCU.FLOOR.of(c):undefined},
       planAuto:function(){return planAuto()},

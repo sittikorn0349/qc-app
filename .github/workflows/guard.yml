@@ -1,0 +1,25 @@
+# W7 anti-bloat guard: pages (VIEWS) and code size against tests/guard-baseline.json. Seconds, no install.
+# Its own workflow so that adding or removing the “approved-feature” label checks again without the browser suite.
+name: guard
+on:
+  push: { branches: [online-backend, main, 'agent-*'] }
+  pull_request: { types: [opened, synchronize, reopened, labeled, unlabeled] }
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: the base branch's limits
+        if: github.event_name == 'pull_request'
+        env: { BASE: '${{ github.event.pull_request.base.sha }}' }
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          git show "$BASE:tests/guard-baseline.json" > /tmp/guard-base.json || rm -f /tmp/guard-base.json
+      - name: anti-bloat guard
+        env:
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'approved-feature') }}
+          GUARD_BASE: /tmp/guard-base.json
+        run: node tests/guard.mjs

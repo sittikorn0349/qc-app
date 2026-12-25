@@ -1678,7 +1678,7 @@ body.form-safety .m-wf{display:none}
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){delete state.sign[k].img;save();renderSignPads()}},'ลบลายเซ็น'));
       }else if(k==='supervisor'&&!viewing&&a3Missing().length){var ms=a3Missing();
         line.appendChild(el('button',{type:'button',class:'sp-btn','data-a3':'1',disabled:true,'aria-label':'ลงนามผู้ควบคุมงานไม่ได้ ยังไม่กรอก'+ms.join(' และ ')},'ยังลงนามไม่ได้ · กรอก'+ms.join(' และ ')+'ก่อน'));
-      }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&!signedLock())line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
+      }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&featOn('remote_sign')&&!signedLock())line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
     });
   }
   /* item 22: ask the supervisor / contractor to sign through a one-time link (no account needed). They see a summary of
@@ -2677,7 +2677,15 @@ body.form-safety .m-wf{display:none}
   /* ---------- static fields ---------- */
   function getP(p){return p.split('.').reduce(function(o,k){return o&&o[k]},state)}
   function setP(p,v){var ks=p.split('.'),last=ks.pop();ks.reduce(function(o,k){return o[k]},state)[last]=v}
+  /* W2: optional features are switches of the project (pwa-app-feat.js); without the app shell everything is there */
+  function featOn(k){var X=window.__qcApp;return !X||!X.feat||X.feat(k,state.meta&&state.meta.project)}
+  var COND='ผ่านโดยมีเงื่อนไข';
+  /* the choice is there when the project uses it, or when this report already has that result */
+  function syncCond(){var s=$('#sum');if(!s)return;var o=[].filter.call(s.options,function(x){return x.value===COND})[0],on=featOn('conditional')||(state.summary||'')===COND;
+    if(on&&!o)s.insertBefore(el('option',{value:COND},COND),s.lastElementChild);else if(!on&&o)o.remove()}
+  window.addEventListener('qc-feat',function(){try{syncCond();renderSignPads()}catch(e){}});
   function bindValues(){
+    syncCond();
     document.querySelectorAll('[data-path]').forEach(function(n){var v=getP(n.dataset.path);n.value=v==null?'':v});
   }
   function bindStatic(){
@@ -3195,7 +3203,7 @@ body.form-safety .m-wf{display:none}
     window.__qcWS.calendar(p).then(function(c){var off=!!(c&&c.a3==='off');if(off===(lsGet(a3Key())==='off'))return;
       if(off)lsSet(a3Key(),'off');else lsDel(a3Key());if(wfOf(state)){renderWF();renderSignPads()}}).catch(function(){})}
   function a3Push(off){var p=a3Proj();if(!p)return;var W=window.__qcWS;
-    W.calendar(p).then(function(c){c=Object.assign({},c||{});if(off)c.a3='off';else delete c.a3;return W.setCalendar(c,p)})
+    W.updateCalendar(function(c){if(off)c.a3='off';else delete c.a3;return c},p)
       .catch(function(e){setStatus('บันทึกการตั้งค่าให้ทีมไม่สำเร็จ: '+((e&&e.message)||''))})}
   function a3Need(){var f=wfOf(state);return !!(f&&WF.needsEngineer(f,state.meta.stage))}
   function a3Missing(){if(!a3Need()||!a3On())return [];var g=(state.sign&&state.sign.supervisor)||{},out=[];
@@ -4385,6 +4393,7 @@ body.form-safety .m-wf{display:none}
 <script src="./pwa-app-plan.js"></script>
 <script src="./pwa-app-admin.js"></script>
 <script src="./pwa-app-docs.js"></script>
+<script src="./pwa-app-feat.js"></script>
 <script src="./pwa-app-today.js"></script>
 <script src="./pwa-swipe.js"></script>
 <script src="./pwa-quick.js"></script>

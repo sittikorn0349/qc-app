@@ -33,6 +33,7 @@
     "pwa-app-zones.js",
     "pwa-app-notify.js",
     "pwa-app-field.js",
+    "pwa-app-feat.js",
     "pwa-swipe.js",
     "pwa-quick.js",
     "pwa-app.js"
