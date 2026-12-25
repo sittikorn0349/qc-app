@@ -578,9 +578,13 @@ window.QAdocs=function(A){
     var add=el('label',{class:'qa-btn sm qdc-attach'},ic(f.img?'camera':'plus',18),f.img?'ถ่าย / เลือกรูป':'แนบไฟล์',fi);
     function draw(){tray.textContent='';list.forEach(function(p,i){var x=el('button',{type:'button',class:'qdc-file','aria-label':'เอาไฟล์ '+(i+1)+' ออก'},ic('doc',16),'ไฟล์ '+(i+1),ic('x',14));
       x.addEventListener('click',function(){list.splice(i,1);draw()});tray.appendChild(x)});if(busy)tray.appendChild(el('span',{class:'qa-sm'},'กำลังแนบ '+busy+' ไฟล์…'))}
-    fi.addEventListener('change',function(){var fs=[].slice.call(fi.files||[]);fi.value='';busy+=fs.length;draw();
-      fs.forEach(function(file){(/^image\//.test(file.type)?A.shrink(file):Promise.resolve(file)).then(function(b){return O().attach(b)}).then(function(p){busy--;list.push(p);draw()},function(){busy--;draw();flash('แนบไฟล์ไม่สำเร็จ (ไฟล์ใหญ่เกิน 20 MB?)')})})});
-    w.append(add,tray);draw();return {node:w,input:fi,get:function(){if(busy){flash('รอให้แนบไฟล์เสร็จก่อน');return f.req?null:list.slice()}return list.slice()}}}
+    /* sheets of the project's drawing set as attachments (a question about a drawing, a submittal …) */
+    var ds=!f.img&&A.drawsetCount()?el('button',{type:'button',class:'qa-btn sm qdc-ds'},ic('drawing',18),'จากชุดแบบ'):null;
+    if(ds)ds.addEventListener('click',function(){ds.disabled=true;A.drawsetFiles({multi:true,title:'แนบแผ่นแบบ'}).then(function(fs){ds.disabled=false;put(fs)},function(){ds.disabled=false;flash('เปิดชุดแบบไม่สำเร็จ')})});
+    fi.addEventListener('change',function(){var fs=[].slice.call(fi.files||[]);fi.value='';put(fs)});
+    function put(fs){busy+=fs.length;draw();
+      fs.forEach(function(file){(/^image\//.test(file.type)?A.shrink(file):Promise.resolve(file)).then(function(b){return O().attach(b)}).then(function(p){busy--;list.push(p);draw()},function(){busy--;draw();flash('แนบไฟล์ไม่สำเร็จ (ไฟล์ใหญ่เกิน 20 MB?)')})})}
+    w.append(add,ds||'',tray);draw();return {node:w,input:fi,get:function(){if(busy){flash('รอให้แนบไฟล์เสร็จก่อน');return f.req?null:list.slice()}return list.slice()}}}
   function rowsField(f,v){var rows=(v||[]).map(function(x){return Object.assign({},x)});
     var w=el('fieldset',{class:'qdc-rowsf','data-f':f.k},el('legend',null,f.l)),body=el('div',{class:'qdc-rowsb'}),FIRMS=null;
     var add=el('button',{type:'button',class:'qa-btn sm ghost'},ic('plus',16),'เพิ่มแถว');

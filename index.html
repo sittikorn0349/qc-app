@@ -1854,6 +1854,7 @@ body.form-safety .m-wf{display:none}
         var b=el('button',{type:'button',role:'tab','aria-selected':k===cur?'true':'false',class:'pl-tab'+(nb?' old':''),title:nb?'แผ่นนี้ถูกแทนด้วย “'+nb+'”':null},(x.name||('แผ่น '+(k+1)))+(n?' · '+n:''),nb?el('span',{class:'pl-old'},'ยกเลิกแล้ว'):null);
         b.addEventListener('click',function(){if(k===cur)return;cur=k;lastSheet=k;clearTemp();build()});tabs.appendChild(b)});
       if(!ro)tabs.appendChild(el('label',{class:'pl-tab add'},'+ เพิ่มแบบ (รูป / PDF)',file));
+      if(!ro&&dsCount()){var ds=el('button',{type:'button',class:'pl-tab add'},'+ จากชุดแบบ');ds.addEventListener('click',fromSet);tabs.appendChild(ds)}
       if(!ro&&sheet()){var mg=el('button',{type:'button',class:'pl-tab mg'},'จัดการแผ่นนี้');mg.addEventListener('click',sheetMenu);tabs.appendChild(mg)}
     }
     function build(){
@@ -2000,6 +2001,17 @@ body.form-safety .m-wf{display:none}
       menu.append(el('b',null,'แผ่น: '+(sh.name||'แบบ')),el('label',{class:'pl-lbl'},'ชื่อแผ่น',nm),el('div',{class:'pl-acts'},sv,dl,cl));
       back.querySelector('.pl-card').appendChild(menu);nm.focus();
     }
+    /* sheets from the project's full drawing set (pwa-drawset.js): suggested by this item's work category */
+    function dsKey(){var O=window.__qcOnline,A=window.__qcApp,id=O&&O.project&&O.project(),nm=String((state.meta&&state.meta.project)||'').trim();
+      return id?String(id):A&&A.drawsetKeyOf?A.drawsetKeyOf(nm):nm||'default'}
+    function dsCount(){try{return +localStorage.getItem('qc-drawset-has:'+dsKey())||0}catch(e){return 0}}
+    function fromSet(){var key=dsKey(),it=itm(),cat=(it&&it.cat)||(state.meta&&state.meta.taskCat)||'';
+      (window.QCDrawset?Promise.resolve(window.QCDrawset):new Promise(function(ok,no){var sc=document.createElement('script');sc.src='./pwa-drawset.js';sc.onload=function(){window.QCDrawset?ok(window.QCDrawset):no(new Error('drawset'))};sc.onerror=function(){no(new Error('drawset'))};document.head.appendChild(sc)}))
+        .then(function(D){return D.pick({project:key,work:cat,floor:D.floorOf((it&&it.loc)||''),multi:true,title:'เลือกแผ่นจากชุดแบบ'}).then(function(list){if(!list||!list.length)return;
+          var first=state.plan?state.plan.sheets.length:0,chain=Promise.resolve();
+          list.forEach(function(s,i){chain=chain.then(function(){hint.textContent='กำลังเตรียมแบบ '+(i+1)+' / '+list.length+'…';return D.renderSheet(key,s,PLAN_LONG).then(function(b){return addImage(b,D.label(s).slice(0,60))})})});
+          return chain.then(function(){cur=lastSheet=first;build();hint.textContent='เพิ่ม '+list.length+' แผ่นจากชุดแบบแล้ว'})})})
+        .catch(function(e){hint.textContent='เพิ่มแบบจากชุดแบบไม่สำเร็จ'+(e&&e.message&&e.message!=='drawset'?' · '+e.message:'')})}
     function addImage(blob,name){return shrinkPlan(blob).then(function(sx){return ASSETS.upload(sx.blob).then(function(r){PH[r.id]=sx.dataURL;addSheet({a:r.id,name:name,w:sx.w,h:sx.h})})})}
     function onFile(inp){
       var f=inp.files&&inp.files[0];inp.value='';if(!f)return;
