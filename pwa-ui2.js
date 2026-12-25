@@ -21,6 +21,7 @@ window.QAui2=function(A){
   function chatCount(){return A.chatOn()?A.chatRooms().reduce(function(n,c){return n+A.unreadOf(c.id)},0):0}
   function notiCount(){var t=A.tasks();return t.fix.length+t.re.length+t.req.length}
   function onChat(){var r=A.route,c=r.name==='c'&&A.chById(r.args[0]);return r.name==='chat'||!!(c&&(c.kind==='topic'||c.kind==='announce'))}
+  function notiLabel(){var n=notiCount();return 'แจ้งเตือน'+(n?' '+num(n):'')}
   function num(n){return n>99?'99+':String(n)}
 
   /* ---------- phone: the strip above every page's title ---------- */
@@ -30,7 +31,7 @@ window.QAui2=function(A){
     var r=A.route.name,me=role(),b=[];
     function link(h,label,n,aria){b.push(el('a',{class:'u2-tb',href:h,'aria-label':aria||null},label,n?el('span',{class:'u2-n'},num(n)):null))}
     if((r==='today'&&me==='qc')||(r==='home'&&me!=='fm'))link('#/search','ค้นหา');
-    if(r==='today'&&me!=='fm'){var n=notiCount();link('#/noti','แจ้งเตือน'+(n?' '+num(n):''))}
+    if(r==='today')link('#/noti',notiLabel());   /* for a foreman too: board J6-5 has no way to the notifications */
     if(A.chatOn()&&A.M.project&&!onChat()){var c=chatCount();link('#/chat','แชท',c,'แชททีม'+(c?' ใหม่ '+c:''));b[b.length-1].setAttribute('data-chat',String(c))}
     if((r==='today'&&me!=='fm')||onChat())link('#/help','? ช่วยเหลือ');
     b.forEach(function(x){topEl.appendChild(x)});
@@ -128,7 +129,8 @@ window.QAui2=function(A){
     var d=new Date(),p=project(),day=d.toLocaleDateString('th-TH',{weekday:'long'}).replace(/^วัน/,'')+' '+d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
     var who=((A.M.me&&A.M.me.name)||'ฉัน')+' ('+roleName()+')',pj=p?p.name+' · ':'';
     var hd=A.header(A.wide()?'วันนี้: '+who+' · '+day:'วันนี้ · '+day,A.wide()?pj+A.syncLine():pj+who,{});
-    if(A.wide())hd.querySelector('.qa-sub').id='qa-sync';
+    if(A.wide()){hd.querySelector('.qa-sub').id='qa-sync';   /* search and notifications are not on JD-1/JD-2, but the old side menu had them */
+      [['#/search','ค้นหา'],['#/noti',notiLabel()]].forEach(function(x){hd.insertBefore(el('a',{class:'u2-tb',href:x[0]},x[1]),hd.querySelector('.qa-help-btn'))})}
     else{   /* a tab of its own: nothing to go back to, and help is in the strip above */
       hd.querySelectorAll('.qa-back,.qa-help-btn').forEach(function(x){x.remove()});
       hd.querySelector('.qa-tt').appendChild(el('div',{class:'qa-sub',id:'qa-sync'},A.syncLine()));

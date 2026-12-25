@@ -66,6 +66,7 @@ function state(role) {
     ok(JSON.stringify(await t.nav()) === JSON.stringify(['วันนี้', 'โครงการ', plus, 'ฉัน']), role + ': วันนี้ · โครงการ · ' + plus + ' · ฉัน', await t.nav());
     const roleName = { pm: 'ผู้จัดการโครงการ', qc: 'ผู้ตรวจ', foreman: 'โฟร์แมน' }[role];
     ok((await t.page.textContent('.qa-main > .qa-hd')).includes('(' + roleName + ')'), role + ': the title says ' + roleName);
+    ok(await t.seen('.u2-top a[href="#/noti"]'), role + ': notifications open from the Today page');
     await t.shot('phone-today-' + role);
     for (const h of ['#/today', '#/', '#/me', '#/overview', '#/drawings', '#/tasks', '#/c/z2', '#/t/r1/i1']) {
       await t.hash(h); const c = await t.chat();
@@ -100,6 +101,7 @@ function state(role) {
     ok(L.groups.join() === 'งานโครงสร้าง,งานสถาปัตย์,งานระบบ' && L.order.indexOf('u2-cuts') < L.order.indexOf('งานโครงสร้าง'), role + ': work groups after the shortcuts', L.groups);
     ok(!(await t.seen('.qa-nav')) && !(await t.seen('.u2-top')), role + ': no phone bars');
     ok(!(await t.words()).length && await t.wide() <= 0, role + ': none of the old words, no sideways scroll', await t.words());
+    ok(await t.seen('.qa-main > .qa-hd a[href="#/noti"]') && await t.seen('.qa-main > .qa-hd a[href="#/search"]'), role + ': search and notifications in the Today title');
     await t.shot('pc-today-' + role);
     await t.hash('#/c/z2'); ok(await t.seen('.qa-aside') && await t.page.$eval('[data-zone="z2"]', a => a.getAttribute('aria-current') === 'page'), role + ': a sub-item opens with the detail panel, marked in the menu');
     if (role === 'pm') await t.shot('pc-zone-pm');

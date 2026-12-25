@@ -915,4 +915,5 @@ body.qa-sample-on #qa-back-bar::after{content:'ตัวอย่าง';margin-
 #qa .u2-rb{width:120px;min-height:48px;flex:none;padding:4px 8px;border:1px solid #5E7594;border-radius:6px;background:transparent;color:#fff;font-size:15px;font-weight:500;line-height:1.3;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere;cursor:pointer}
 #qa .u2-rb.cur{font-weight:600;border-color:#fff}
 #qa .u2-rb.on{background:#1F4F8A;border-color:#1F4F8A;font-weight:600}
+#qa.ui2 .qa-main>.qa-hd .u2-tb+.qa-help-btn{margin-left:0}
 #qa.ui2 .qa-main>.qa-hd .qa-help-btn{border-color:#5E7594}
