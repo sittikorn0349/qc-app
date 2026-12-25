@@ -235,6 +235,12 @@
   /* ---------- layout ---------- */
   var root,railEl,sideEl,mainEl,asideEl,navEl,route={name:'home',args:[]},sticky={},addingCh=/** @type {string|boolean} */(false);
   function go(h){if(location.hash===h)render();else location.hash=h}
+  /* the new front end (pwa-ui2.js) is loaded only when it is switched on; null = the old frame below */
+  var UI2=null;
+  /* wide enough for the side menu beside the page: the CSS breakpoints */
+  function wide(){return window.innerWidth>=(UI2?1024:900)}
+  function setUi(v){try{localStorage.setItem('qa-ui',v)}catch(e){}
+    var u=new URL(location.href);u.searchParams.delete('ui');history.replaceState(null,'',u.href);location.reload()}
   function parse(){
     var h=(location.hash||'').replace(/^#\/?/,''),p=h.split('/').map(decodeURIComponent);
     return {name:p[0]||'home',args:p.slice(1)};
@@ -263,7 +269,8 @@
   var THEMES=[['','เริ่มต้น'],['dark','มืด (กลางคืน / ที่แสงน้อย)'],['light','สว่าง'],['auto','ตามระบบของเครื่อง']];
   function applyTheme(){var v=lsJ('qa-theme','');if(!root)return;root.classList.remove('th-dark','th-light','th-auto');
     var dk=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if(v==='dark')root.classList.add('th-dark');else if(v==='light')root.classList.add('th-light');else if(v==='auto'){root.classList.add('th-auto');if(!dk)root.classList.add('th-light')}
+    if(v==='dark')root.classList.add('th-dark');else if(v==='light'||(!v&&UI2))root.classList.add('th-light');   /* the new front end is drawn light at every size */
+    else if(v==='auto'){root.classList.add('th-auto');if(!dk)root.classList.add('th-light')}
     var r=document.documentElement;if(v==='dark'||v==='light')r.setAttribute('data-theme',v);else r.removeAttribute('data-theme')}
   function syncLine(){
     if(!ONLINE)return 'เก็บในเครื่องนี้ · ใช้ได้แม้ไม่มีเน็ต';
@@ -275,6 +282,7 @@
     return s.state==='offline'?'ไม่มีสัญญาณ · รอส่ง '+n:rt==='weak'?'สัญญาณอ่อน · รอส่ง '+n+' · ส่งให้เองเมื่อสัญญาณดีขึ้น':rt==='down'&&s.state!=='auth'?'การอัปเดตสดหลุด · กำลังต่อใหม่ (แตะเพื่อต่อทันที)':s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · งานไม่หาย':s.state==='error'?'ส่งไม่สำเร็จ · จะลองใหม่เอง':n?'กำลังส่ง '+n+' รายการ':'ส่งให้ทีมแล้ว';
   }
   function renderSide(){
+    if(UI2){UI2.side();return}
     sideEl.textContent='';
     var p=M.projects.filter(function(x){return x.id===M.project})[0];
     var hd=el('header',{class:'qa-hd'});
@@ -472,7 +480,7 @@
     var sameView=route.name===sticky.name&&route.args.join('/')===sticky.args,scrolls=sameView?keepScroll():[];
     if(M.project!==M._chFor){M._chFor=M.project;reloadAll();}
     root.classList.toggle('qa-home',route.name==='home');
-    renderRail();renderSide();renderNav();
+    if(UI2)UI2.frame();else{renderRail();renderSide();renderNav()}
     var v=VIEWS[route.name]||VIEWS.home;
     var keep=mainEl.scrollTop;
     mainEl.textContent='';asideEl.textContent='';asideEl.hidden=true;liveFeed=null;
@@ -520,7 +528,7 @@
     var old=document.getElementById('qa-start');if(old)old.remove();
     if(stGet('hide')||!M.project||route.name==='welcome'||route.name==='newproject'||M.preview)return;
     var steps=[];
-    if(can('ins_create'))steps.push(['report','ส่งรายงานตรวจฉบับแรก','แตะ “+ สร้าง” หรือเปิดโซนแล้วกด “ส่งรายงานในโซนนี้”',function(){newReport(null)}]);
+    if(can('ins_create'))steps.push(['report','ส่งรายงานตรวจฉบับแรก',UI2?'เปิดงานย่อยแล้วกด “เริ่มตรวจ”':'แตะ “+ สร้าง” หรือเปิดโซนแล้วกด “ส่งรายงานในโซนนี้”',function(){newReport(null)}]);
     else steps.push(['tasks','ดูงานที่มอบให้คุณ','รายการที่ต้องแก้และนัดตรวจอยู่ใน “งานของฉัน”',function(){go('#/tasks')}]);
     if(ONLINE)steps.push(['thread','คุยกับทีมในจุดตรวจ','เปิดรายการในรายงาน แล้วพิมพ์คุยกับทีมที่จุดนั้น',function(){var it=M.items.filter(function(x){return x.st.open})[0]||M.items[0];if(it)go('#/t/'+encodeURIComponent(it.doc.id)+'/'+encodeURIComponent(it.it.id));else flash('ยังไม่มีรายการตรวจ · ส่งรายงานก่อน')}]);
     steps.push(['install','ติดตั้งเป็นแอปบนเครื่องนี้','เปิดเร็วจากไอคอน ใช้ได้ทั้งมือถือและคอมพิวเตอร์',function(){go('#/install')}]);
@@ -533,7 +541,7 @@
       if(!ok)r.addEventListener('click',x[3]);card.appendChild(r)});
     /* phones: a small chip that opens the list, so it never sits on top of the page */
     if(route.name==='plan'&&window.innerWidth<700&&!startOpen)return;
-    if((window.innerWidth<900||route.name==='plan'||route.name==='overview'||route.name==='matrix')&&!startOpen){card.classList.add('min');var chip=el('button',{type:'button',class:'qa-start-chip','aria-label':'เริ่มใช้งาน เหลือ '+left.length+' ขั้น'},'เริ่มใช้งาน '+(steps.length-left.length)+'/'+steps.length);
+    if((!wide()||route.name==='plan'||route.name==='overview'||route.name==='matrix')&&!startOpen){card.classList.add('min');var chip=el('button',{type:'button',class:'qa-start-chip','aria-label':'เริ่มใช้งาน เหลือ '+left.length+' ขั้น'},'เริ่มใช้งาน '+(steps.length-left.length)+'/'+steps.length);
       chip.addEventListener('click',function(){startOpen=true;startCard()});card.textContent='';card.appendChild(chip)}
     root.appendChild(card);
   }
@@ -627,7 +635,7 @@
   VIEWS.home=function(){
     var first=M.channels.filter(function(c){return c.kind==='zone'})[0];
     /* big screen: the project overview first (review #10); the zones stay one click away in the sidebar */
-    if(window.innerWidth>=900&&first){location.replace(VIEWS.overview?'#/overview':'#/c/'+encodeURIComponent(first.id));return}
+    if(wide()&&first){location.replace(VIEWS.overview?'#/overview':'#/c/'+encodeURIComponent(first.id));return}
     mainEl.appendChild(greeting());
     mainEl.appendChild(el('p',{class:'qa-empty'},'เลือกชั้นหรือโซนเพื่อดูรายงานและคุยกับทีม'));
   };
@@ -672,14 +680,16 @@
       var hx=el('button',{type:'button',class:'qa-btn sm ghost',style:'align-self:flex-start'},'ซ่อนการ์ดนี้');hx.addEventListener('click',function(){lsSJ('qa-discover-off',true);dz.remove()});dz.appendChild(hx);pad.appendChild(dz)}
     /* P3-15: every page the main menu hides for a role is still here */
     pad.appendChild(group('งานของฉัน',[row('#/today','cal','วันนี้','สิ่งที่ต้องทำวันนี้ตามบทบาท'),row('#/tasks','list','งานของฉัน','ต้องแก้ · รอตรวจซ้ำ · เลยกำหนด · ยังไม่มอบหมาย'),
-      ONLINE?row('#/tasks/req','clipboard-check','ใบขอตรวจ','ขอตรวจ / นัดตรวจ H และ W'):null]));
-    pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?'ใบขอตรวจ (H/W) และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
+      ONLINE?row('#/tasks/req','clipboard-check',UI2?'นัดตรวจ':'ใบขอตรวจ','ขอตรวจ / นัดตรวจ H และ W'):null]));
+    pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?(UI2?'นัดตรวจ':'ใบขอตรวจ (H/W)')+' และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
       row('#/matrix','zone','ตารางสถานะ QC','ชั้น/โซน × หมวดงาน · เห็นทั้งโครงการในหน้าเดียว'),row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
       row(null,'doc','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง',function(){if(window.__qcForms)window.__qcForms.library()}),
       row(null,'zip','รับไฟล์ ZIP','งานที่เพื่อนส่งมา',function(){if(window.__qcHome&&window.__qcHome.importZip)window.__qcHome.importZip()})]));
     pad.appendChild(group('เอกสารก่อสร้าง',[row('#/docs','clipboard-check','เอกสารก่อสร้าง',['คลังเอกสารวัสดุ'].concat(MODX.docTypes().filter(function(m){return MODX.docOn(m.key)}).map(function(m){return m.title})).join(' · '))]));
     if(can('ch_manage')&&M.project&&!M.legacy)pad.appendChild(group('ตั้งค่าโครงการ',[row(null,'gear','ฟีเจอร์เสริม','เปิดเฉพาะที่โครงการนี้ใช้ · เอกสาร · ผู้รับเหมาใช้แอป · ลงนามทางลิงก์',function(){MODX.featSheet()})]));
-    var dev=[row('#/data','cloud','ข้อมูลในเครื่องและการส่งให้ทีม',ONLINE?'ข้อมูลอยู่ที่ไหน · สำรอง · ถังขยะ':'สำรองเป็นไฟล์ · ถังขยะ'),prefSwitch('qa-sun','โหมดกลางแดด','สีเข้มขึ้น อ่านง่ายกลางแจ้ง'),prefSwitch('qa-big','ตัวอักษรใหญ่','ทั้งแอป')];
+    var dev=[row('#/data','cloud','ข้อมูลในเครื่องและการส่งให้ทีม',ONLINE?'ข้อมูลอยู่ที่ไหน · สำรอง · ถังขยะ':'สำรองเป็นไฟล์ · ถังขยะ'),prefSwitch('qa-sun','โหมดกลางแดด','สีเข้มขึ้น อ่านง่ายกลางแจ้ง'),prefSwitch('qa-big','ตัวอักษรใหญ่','ทั้งแอป'),
+      row(null,'refresh',UI2?'กลับไปหน้าเดิม':'ลองหน้าใหม่',UI2?'ข้อมูลชุดเดียวกัน · เปลี่ยนเฉพาะเครื่องนี้':'กำลังทำ · ข้อมูลชุดเดียวกัน · กลับหน้าเดิมได้ทุกเมื่อ',function(){setUi(UI2?'old':'new')})];
+    dev[3].id='qa-ui-switch';
     pad.appendChild(group('เครื่องนี้',dev));
     var acc=[row('#/profile','bell','การแจ้งเตือน · LINE · ตั้งค่า','ชื่อผู้ตรวจ ลายเซ็น และโหมดการใช้งาน'),row('#/company','building','บริษัทและรหัสเข้า',(M.company&&M.company.name)||''),
       row('#/members','people','สมาชิกโครงการ','เพิ่มคนและให้ยศ'),MODX.featOn('scores')&&(can('ins_assign')||can('mem_manage'))?row('#/scores','chart','คะแนนผู้รับเหมา','ทันกำหนด · ผ่านรอบแรก · เลยกำหนดค้าง'):null,(can('ins_assign')||can('mem_manage')||can('pl_edit'))?row('#/weekly','doc','สรุปประจำสัปดาห์','สำหรับผู้บริหาร · ตรวจก่อนส่ง · พิมพ์ PDF'):null,(can('*')||!ONLINE)?row('#/roles','shield','ยศและสิทธิ์','ใครทำอะไรได้บ้าง'):null,row('#/install','download','ติดตั้งเป็นแอป','มือถือ แท็บเล็ต Windows Mac'),row('#/help','help','ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อนุญาตกล้อง/แจ้งเตือน')];
@@ -864,14 +874,15 @@
   /* Plan module: table + Gantt like Microsoft Project, task details, plan ↔ zone ↔ report automation, S-curve: in pwa-app-plan.js */
   /* context handed to the feature modules (pwa-app-*.js): helpers by reference, shared state through getters */
   var MODS=['QAfeat','QAchat','QAzones','QAnotify','QAplan','QAadmin','QAdocs','QAtoday','QAfield'];
-  var A={chRow:chRow,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()}};
-  Object.defineProperties(A,{W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},asideEl:{get:function(){return asideEl}},ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}},root:{get:function(){return root}},sticky:{get:function(){return sticky}},liveFeed:{get:function(){return liveFeed},set:function(v){liveFeed=v}}});
+  var A={chRow:chRow,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()},chatOn:chatOn,syncLine:syncLine,unreadOf:unreadOf,libOpen:libOpen,wide:wide};
+  Object.defineProperties(A,{ui2:{get:function(){return UI2}},railEl:{get:function(){return railEl}},sideEl:{get:function(){return sideEl}},navEl:{get:function(){return navEl}},W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},asideEl:{get:function(){return asideEl}},ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}},root:{get:function(){return root}},sticky:{get:function(){return sticky}},liveFeed:{get:function(){return liveFeed},set:function(v){liveFeed=v}}});
   if(MODS.some(function(m){return !window[m]})){try{console.error('app modules missing: '+MODS.filter(function(m){return !window[m]}).join(', '))}catch(e){}return}
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
      forwarders, so the order the modules start in does not matter. */
   var MODX={};function fw(n){return function(){return MODX[n].apply(this,arguments)}}
 ["actualPct", "actualPctAt", "catModel", "catNav", "catPlanLoad", "zoneBusy", "addPeople", "ancestorsOf", "answerRow", "assignSheet", "assignSheet_", "avatar", "baseTs", "blockOf", "calConf", "calOf", "calendarSheet", "canPost", "chatRoom", "chatRooms", "composer", "cpm", "dAdd", "dDiff", "dIso", "dObj", "detOf", "drawPlan", "emptyArt", "evRow", "fixSheet", "heldBy", "isUnread", "leafTs", "linkedReports", "loadDoc", "markSeen", "maxD", "monday", "msgView", "myHelpRole", "photoImg", "photoPicker", "photoRow", "planAuto", "planAutoSoon", "planData", "planMode", "planSummary", "planTasksMine", "planWeek", "plannedPct", "platform", "postCard", "progressCard", "qpSave", "qpState", "recheckSheet", "refName", "refPct", "renumber", "repCard", "repStats", "reqHolds", "ring", "rolePicker", "rowOf", "saveRows", "sched", "scurve", "seenMap", "shareSheet", "sheet", "shortD", "shrink", "sidOf", "sigOf", "sortTs", "stColor", "stKey", "taskCard", "taskInfo", "taskSheet", "tplModel", "tplPending", "tplRows", "weightOf", "zoneBoard", "zonePanel", "zoneStats", "landing", "menuOn", "sampleBar", "sampleButton", "todayCount", "tplTasks", "floorStore", "floorNav", "sortBanner", "sortSheet", "swipeCard", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal", "featConf", "featOn", "docOn", "featKnown", "featLoad", "featReady", "featNew", "featSheet", "docTypes"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
   MODS.forEach(function(m){var x=window[m](A);Object.keys(x).forEach(function(k){MODX[k]=x[k]})});
+  if(window.QAui2)UI2=window.QAui2(A);
   var avatar=MODX.avatar,chatRooms=MODX.chatRooms,composer=MODX.composer,photoImg=MODX.photoImg,planAuto=MODX.planAuto,planAutoSoon=MODX.planAutoSoon,planData=MODX.planData,progressCard=MODX.progressCard,sheet=MODX.sheet,taskInfo=MODX.taskInfo,tplPending=MODX.tplPending;
   /* ---------- welcome / first run (M33) ---------- */
   VIEWS.welcome=function(){
@@ -995,7 +1006,7 @@
     if(ONLINE)setInterval(function(){if(liveFeed&&!document.hidden&&navigator.onLine&&root&&!root.hidden)try{liveFeed()}catch(e){}},15000);
     if(W.subscribe)try{W.subscribe(function(){M.unread=M.unread||{};Promise.resolve(W.unread(M.project)).then(function(u){M.unread={};(u||[]).forEach(function(x){M.unread[x.channel_id]=+x.n||0});refresh()}).catch(refresh)})}catch(e){}
     document.addEventListener('keydown',function(e){if(root.hidden)return;if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();palette()}});
-    window.addEventListener('resize',function(){var w=window.innerWidth>=900;if(w!==rWide){rWide=w;refresh()}});rWide=window.innerWidth>=900;
+    window.addEventListener('resize',function(){var w=wide();if(w!==rWide){rWide=w;refresh()}});rWide=wide();
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
       sig:function(){rebuild();return modelSig()},isSample:function(p){return MODX.isSample(p)},calConf:function(c){return MODX.calConf(c)},feat:function(k,name){return MODX.featOn(k,name)},
       /* A7: the floor of a sub-item by name (undefined = no such sub-item in the open project) */

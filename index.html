@@ -4398,6 +4398,12 @@ body.form-safety .m-wf{display:none}
 <script src="./pwa-swipe.js"></script>
 <script src="./pwa-quick.js"></script>
 <script src="./pwa-app-field.js"></script>
+<script>
+/* the new front end (pwa-ui2.js) loads only when chosen: ฉัน › ลองหน้าใหม่ (remembered on this device), or ?ui=new for this page load */
+(function(){var m=/[?&]ui=(new|old)\b/.exec(location.search),v=m&&m[1];
+  if(!v)try{v=localStorage.getItem('qa-ui')}catch(e){}
+  if(v==='new')document.write('<script src="./pwa-ui2.js"><\/script>')})();
+</script>
 <script src="./pwa-app.js"></script>
 <script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){
   var had=!!navigator.serviceWorker.controller,shown=false;

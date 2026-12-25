@@ -49,7 +49,7 @@ window.QAtoday=function(A){
   }
   function reqRow(q){
     var at=A.fmtTime(q.scheduled_at),b=el('button',{type:'button',class:'qa-task','data-req':q.id,style:'border-left-color:'+(q.status==='requested'?'var(--qa-ora)':'var(--qa-blu)')},
-      el('span',{class:'qa-pill '+(q.status==='requested'?'qa-p-fix':'qa-p-re')},(q.status==='requested'?'รอรับนัด':'รับนัดแล้ว')+(q.hold?' · H':'')),
+      el('span',{class:'qa-pill '+(q.status==='requested'?'qa-p-fix':'qa-p-re')},A.ui2?(q.status==='requested'?'รอรับ':'นัดแล้ว')+(q.hold?' · หยุดรอตรวจ':''):(q.status==='requested'?'รอรับนัด':'รับนัดแล้ว')+(q.hold?' · H':'')),
       el('b',null,q.title+(q.loc?' · '+q.loc:'')),
       el('span',{class:'m'},el('span',null,q.inspector_id===A.myId()?'ขอโดย '+A.W.nameOf(q.requested_by):'ผู้ตรวจ '+A.W.nameOf(q.inspector_id)),el('span',null,at?'เวลา '+at+' น.':'')));
     b.addEventListener('click',function(){openReq(q)});return b;
@@ -60,7 +60,7 @@ window.QAtoday=function(A){
 
   VIEWS.today=function(){
     var M=A.M,r=role(),d=new Date();
-    A.mainEl.appendChild(A.header('วันนี้',d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long'})+(M.preview?' · ดูในฐานะ '+M.preview.name:M.project?' · '+ROLE_NAME[r]:''),{back:'#/'}));
+    A.mainEl.appendChild(A.ui2?A.ui2.todayHead():A.header('วันนี้',d.toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'long'})+(M.preview?' · ดูในฐานะ '+M.preview.name:M.project?' · '+ROLE_NAME[r]:''),{back:'#/'}));
     var sc=A.scroller(),pad=el('div',{class:'qa-pad qa-today','data-role':r});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(!M.project){
       pad.appendChild(el('p',{class:'qa-empty'},A.ONLINE?'ยังไม่มีโครงการ · ขอให้ PM หรือผู้ดูแลเพิ่มคุณเข้าโครงการ แล้วงานของคุณจะขึ้นที่นี่':'ยังไม่มีโครงการ · สร้างโครงการ หรือลองกับโครงการตัวอย่างก่อน'));
