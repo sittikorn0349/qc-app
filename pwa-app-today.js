@@ -69,7 +69,7 @@ window.QAtoday=function(A){
     /* the action of the role, first and big */
     if(r==='ct'&&A.ONLINE&&A.can('req_create')&&window.__qcOnline&&window.__qcOnline.requestForm){
       var rq=el('button',{type:'button',class:'qa-btn pri big',id:'qa-today-req'},ic('plus',20),'ขอตรวจงาน');rq.addEventListener('click',function(){window.__qcOnline.requestForm({})});pad.appendChild(rq)}
-    if(!(A.ui2&&A.ui2.today(pad,openReq))){
+    if(!(A.ui2&&A.ui2.today(pad))){
     sections().forEach(function(s){
       var n=s.list.length,box=el('section',{class:'qa-today-sec','data-today':s.key,'aria-label':s.title+' '+n+' รายการ'});
       var h=el('div',{class:'qa-today-h'},el('h3',null,s.title),el('b',{class:'qa-today-n'+(n&&(s.key==='late'||s.key==='crit'||s.key==='hold')?' bad':''),'data-n':String(n)},String(n)));

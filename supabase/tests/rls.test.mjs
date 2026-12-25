@@ -1268,6 +1268,12 @@ if (readdirSync(migDir).some(f => f.startsWith('20261225000032'))) { // 032: con
   ok(mine.status === 'accepted', 'an inspector books for themselves: accepted at once');
   await as(U.foreman, () => q(`select answer_inspection_request($1,'reschedule','','{}',now() + interval '1 day')`, [mine.id]));
   ok((await one(U.foreman, `select status from inspection_requests where id=$1`, [mine.id])).status === 'accepted', 'moving my own booking keeps it accepted');
+  const told = async () => (await one(U.foreman, `select contractor_told_at v from inspection_requests where id=$1`, [mine.id])).v;
+  await fails(U.outsider, `select request_told($1)`, [mine.id], 'an outsider cannot say the contractor was told');
+  await one(U.foreman, `select request_told($1) v`, [mine.id]);
+  ok(!!await told(), 'the one who booked says the contractor was told');
+  await as(U.foreman, () => q(`select answer_inspection_request($1,'reschedule','','{}',now() + interval '2 days')`, [mine.id]));
+  ok(!await told(), 'a new time must be told again');
   ok((await rq(U.pm, U.foreman2)).status === 'requested', 'a booking for someone else still waits for them');
   await as(U.pm, () => q(`select set_member_roles('p1',$1,array['foreman'])`, [U.foreman2]));
   await fails(U.foreman2, `insert into inspection_requests(project_id,title,inspector_id,scheduled_at) values ('p1','x',$1,now())`, [U.foreman2], 'a foreman (no recheck right) cannot book an inspection for themselves');
