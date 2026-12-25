@@ -1294,6 +1294,17 @@ if (readdirSync(migDir).some(f => f.startsWith('20261225000032'))) { // 032: con
   for (const u of ['headman', 'outsider']) await fails(U[u], `select item_note('i32.a','notified','x')`, [], `${u} cannot write history`);
   ok(await note(U.pm, 'extend_ok') === 'ok' && (await one(U.pm, `select due_date::text v from inspection_items where id='i32.a'`)).v === d, 'the PM approves: the due date moves');
   ok(await note(U.pm, 'extend_no') === 'none', 'nothing left to answer');
+  const d2 = (await one(null, `select (current_date+9)::text v`)).v, d3 = (await one(null, `select (current_date+7)::text v`)).v;
+  await note(U.foreman, 'extend_req', d2, 'ฝนตก'); await fails(U.pm, `select item_note('i32.a','extend_ok',$1)`, [d], 'the PM cannot grant the same date as before');
+  ok(await note(U.pm, 'extend_ok', d3) === 'ok' && (await one(U.pm, `select due_date::text v from inspection_items where id='i32.a'`)).v === d3, 'the PM may grant fewer days than asked');
+  const rx = { item: 'a', res: 'ok', ins: { name: 'x', img: 'data:' } }, sg = async () => (await one(null, `select sign->'rx' v from inspections where id='i32'`)).v || {};
+  for (const u of ['headman', 'outsider']) await fails(U[u], `select recheck_sign('i32.a','k1',$1)`, [rx], `${u} cannot sign a recheck`);
+  await fails(U.foreman2, `select recheck_sign('i32.a','k1',$1)`, [rx], 'a foreman cannot sign a recheck');
+  ok((await one(U.foreman, `select recheck_sign('i32.a','k1',$1) v`, [rx])).v === 'ok' && (await sg()).k1.by === U.foreman && !!(await sg()).k1.srv, 'a signed recheck is kept, with who and the server time');
+  await one(U.foreman, `select recheck_sign('i32.a','k1',$1) v`, [{ ...rx, res: 'bad' }]);
+  ok((await sg()).k1.res === 'ok', 'and cannot be written over');
+  await as(U.foreman, () => q(`select recheck_item('i32.a','ok','',array['p/1.jpg'],null)`));
+  ok(await note(U.pm, 'notified', 'แจ้ง-009') === 'closed' && await note(U.pm, 'notified', '', 'ผลตรวจซ้ำ') === 'ok', 'a closed check takes only the message that sent its result');
   await fails(U.foreman, `insert into item_events(item_id,inspection_id,project_id,kind) values ('i32.a','i32','p1','notified')`, [], 'no direct insert into the history');
 }
 console.log(`\n${pass} passed, ${fail} failed`);

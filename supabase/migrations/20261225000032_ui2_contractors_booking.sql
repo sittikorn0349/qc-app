@@ -107,7 +107,8 @@ declare it inspection_items; rq item_events; mine boolean;
 begin
   select * into it from inspection_items where id = p_item for update;
   if not found then return 'gone'; end if;
-  if it.status is null or it.status in ('approved','carried') then return 'closed'; end if;
+  -- a closed check only takes a message sent to the contractor (its result)
+  if it.status is null or it.status = 'carried' or (it.status = 'approved' and not (p_kind = 'notified' and btrim(coalesce(p_to,'')) = '')) then return 'closed'; end if;
   mine := public.is_member(it.project_id) and (public.is_inspection_owner(it.inspection_id) or public.has_perm(it.project_id, 'ins_assign')
           or it.assignee_id is not distinct from auth.uid());
   select * into rq from item_events where item_id = p_item and kind in ('extend_req','extend_ok','extend_no') order by id desc limit 1;
@@ -126,7 +127,8 @@ begin
   elsif p_kind in ('extend_ok','extend_no') then
     if not public.has_perm(it.project_id, 'mem_manage') then raise exception 'only the PM answers' using errcode = '42501'; end if;
     if rq.kind is distinct from 'extend_req' then return 'none'; end if;
-    p_to := rq.to_value;
+    if p_kind = 'extend_no' or btrim(coalesce(p_to,'')) = '' then p_to := rq.to_value; end if;      -- the PM may grant another date
+    if p_kind = 'extend_ok' and it.due_date is not null and p_to::date <= it.due_date then raise exception 'the new date must be after the due date'; end if;
     if p_kind = 'extend_ok' then update inspection_items set due_date = p_to::date where id = p_item; end if;
   else raise exception 'unknown kind %', p_kind;
   end if;
@@ -143,6 +145,23 @@ begin
 end $$;
 revoke execute on function public.item_note(text, text, text, text) from public, anon;
 grant execute on function public.item_note(text, text, text, text) to authenticated;
+
+-- a signed recheck of a check in someone else's report: the report's owner writes theirs in the report itself
+create or replace function public.recheck_sign(p_item text, p_key text, p_sign jsonb) returns text
+language plpgsql security definer set search_path = public as $$
+declare it inspection_items;
+begin
+  select * into it from inspection_items where id = p_item;
+  if not found then return 'gone'; end if;
+  if not public.is_member(it.project_id) or not public.has_perm(it.project_id, 'ins_recheck') then raise exception 'you do not have permission to recheck' using errcode = '42501'; end if;
+  if auth.uid() = it.assignee_id or auth.uid() = it.fixed_by then raise exception 'the person who fixed an item cannot close it' using errcode = '42501'; end if;
+  if coalesce(p_key,'') = '' or jsonb_typeof(p_sign) is distinct from 'object' or length(p_sign::text) > 400000 then raise exception 'bad signature'; end if;
+  update inspections set sign = jsonb_set(coalesce(sign,'{}'::jsonb), '{rx}', jsonb_build_object(p_key, p_sign || jsonb_build_object('by', auth.uid(), 'srv', now())) || coalesce(sign->'rx','{}'::jsonb))   -- a key once written stays
+   where id = it.inspection_id;
+  return 'ok';
+end $$;
+revoke execute on function public.recheck_sign(text, text, jsonb) from public, anon;
+grant execute on function public.recheck_sign(text, text, jsonb) to authenticated;
 
 create or replace function public.qc_schema() returns int language sql immutable as $$ select 32 $$;
 grant execute on function public.qc_schema() to anon, authenticated;

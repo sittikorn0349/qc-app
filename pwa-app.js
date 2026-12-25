@@ -137,6 +137,8 @@
     again:['ตรวจซ้ำไม่ผ่าน','ตรวจซ้ำแล้วยังไม่ผ่าน · กลับไปแก้อีกรอบ'],closed:['ปิดงาน','ตรวจซ้ำผ่านแล้ว · จบ'],ok:['ผ่าน','ผ่านตั้งแต่ตรวจครั้งแรก'],
     none:['ยังไม่ลงผล','ยังไม่ได้เลือก ผ่าน / ต้องแก้ / ไม่ผ่าน'],carried:['ตามต่อในฉบับใหม่','ย้ายไปติดตามในรายงานฉบับใหม่แล้ว']};
   window.__qcStatusHelp=STATUS_HELP;
+  /* the contractor told the inspector it is fixed (contractors have no account: kept in the report beside the notice) */
+  function said(d,it){var f=((d.data.ntf||{})[it.id]||{}).fx;return !!f&&it.rres!=='ok'&&!(it.rat>f.at)}
   function statusOf(it){
     var res=it.res||'';
     if(it.cto||it.st==='carried')return {k:'carried',label:'ตามต่อในฉบับใหม่',cls:'qa-p-mu',open:false};
@@ -188,7 +190,7 @@
         else{z=zoneOf(it.loc,zones.concat(aliasNames));if(alias[z])z=alias[z];ch=byName[z]||'__nozone'}
         if(M.preview&&M.preview.firm&&!inFirm(it,d))return;   /* item 13: "view as contractor" shows only that firm's work */
         chs[ch]=1;
-        M.items.push({doc:d,it:it,zone:z,ch:ch,st:statusOf(it)});
+        M.items.push({doc:d,it:it,zone:z,ch:ch,st:statusOf(said(d,it)?Object.assign({},it,{st:'fixed'}):it)});
       });
       if(!Object.keys(chs).length&&!(d.data.items||[]).some(function(it){return it.res||String(it.loc||'').trim()}))chs[zoneOfDoc(d)||'__nozone']=1;
       Object.keys(chs).forEach(function(c){(M.byChannel[c]=M.byChannel[c]||[]).push(d)});
