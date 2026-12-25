@@ -515,8 +515,8 @@ window.QAadmin=function(A){
     acts.append(pr,cp);if(navigator.share){var sh=el('button',{type:'button',class:'qa-btn'},'แชร์');sh.addEventListener('click',function(){navigator.share({title:'สรุปงานประจำสัปดาห์ · '+pj,text:doc.innerText}).catch(function(){})});acts.appendChild(sh)}
     pad.append(acts,doc);
     A.planData().then(function(D){if(!D.ts.length){prog.lastChild.textContent='ยังไม่มีแผนงาน';return}
-      var mode=A.planMode(),pl=A.refPct(D,mode,td),ac=A.actualPct(D.ts,D.S,mode),g=ac-pl;
-      prog.lastChild.textContent=A.refName(D)+' '+pl.toFixed(1)+'% · ทำได้จริง '+ac.toFixed(1)+'% · '+(g>=0?'เร็วกว่า':'ช้ากว่า')+'แผน '+Math.abs(g).toFixed(1)+'% · คาดว่าเสร็จ '+fmtDay(D.S.finish);
+      var mode=A.planMode(),E=window.QCPlanCalc.earned(D,mode),pl=E.plan,ac=E.act,g=E.gap;
+      prog.lastChild.textContent=A.refName(D)+' '+pl.toFixed(1)+'% · ทำได้จริง '+ac.toFixed(1)+'% · '+(g>=0?'เร็วกว่า':'ช้ากว่า')+'แผน '+Math.abs(g).toFixed(1)+'% · คาดว่าเสร็จ '+fmtDay(D.F.finish);
       var behind=D.ts.filter(function(t){var r=D.S.R&&D.S.R[t.id];return r&&r.ef&&r.ef<td&&(+t.pct||0)<100}).slice(0,8);
       dl.lastChild.textContent=behind.length?behind.map(function(t){return t.name+' ('+(+t.pct||0)+'%)'}).join(' · '):'ไม่มีงานที่เลยวันเสร็จตามแผน';
     }).catch(function(){prog.lastChild.textContent='–'});
