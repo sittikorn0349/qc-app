@@ -1,5 +1,5 @@
--- 032 (W10): record which version of each policy a user accepted. The app asks again when a version changes.
--- Additive only. qc_schema() → 32.
+-- 048 (W10): record which version of each policy a user accepted. The app asks again when a version changes.
+-- Additive only. qc_schema() → 48.
 create table if not exists public.policy_consents (
   user_id     uuid not null references auth.users(id) on delete cascade default auth.uid(),
   doc         text not null check (doc in ('privacy','terms')),
@@ -15,5 +15,7 @@ create policy consents_own_insert on public.policy_consents for insert to authen
 -- no update / delete: a consent is a record of what happened
 grant select, insert on public.policy_consents to authenticated;
 
-create or replace function public.qc_schema() returns int language sql immutable as $$ select 32 $$;
-grant execute on function public.qc_schema() to anon, authenticated;
+-- never lowers the number, whatever order the later files are run in; harden_functions() comes from 034
+do $$ begin execute format('create or replace function public.qc_schema() returns int language sql immutable as ''select %s''',
+  greatest(public.qc_schema(), 48)); end $$;
+select public.harden_functions();
