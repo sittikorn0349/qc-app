@@ -99,7 +99,7 @@ alter table public.item_events drop constraint if exists item_events_kind_check;
 alter table public.item_events add constraint item_events_kind_check check (kind in
   ('created','status','assign','due','recheck','recheck_conflict','deleted','edited','notified','extend_req','extend_ok','extend_no'));
 
--- notified: the fix list was sent (p_to = its number). extend_req: more days asked for (p_to = the new date, p_note = why).
+-- notified: the fix list was sent (p_to = its number; empty = only a reminder, p_note = its text). extend_req: more days asked for (p_to = the new date, p_note = why).
 -- extend_ok / extend_no: the PM's answer to the newest request; ok also moves the due date.
 create or replace function public.item_note(p_item text, p_kind text, p_to text default '', p_note text default '')
 returns text language plpgsql security definer set search_path = public as $$
@@ -113,6 +113,11 @@ begin
   select * into rq from item_events where item_id = p_item and kind in ('extend_req','extend_ok','extend_no') order by id desc limit 1;
   if p_kind = 'notified' then
     if not mine then raise exception 'not allowed' using errcode = '42501'; end if;
+    -- sent by someone else than the report's owner (the PM): mark it in the report too, where the app reads it (the owner's app writes it itself)
+    if btrim(coalesce(p_to,'')) <> '' and not public.is_inspection_owner(it.inspection_id) then
+      update inspections set extra = jsonb_set(coalesce(extra,'{}'::jsonb), '{ntf}', coalesce(nullif(extra->'ntf','null'::jsonb),'{}'::jsonb)
+        || jsonb_build_object(substr(it.id, length(it.inspection_id) + 2), jsonb_build_object('at', now(), 'by', auth.uid(), 'ct', coalesce(it.contractor_id,''), 'n', p_to))) where id = it.inspection_id;
+    end if;
   elsif p_kind = 'extend_req' then
     if not mine then raise exception 'not allowed' using errcode = '42501'; end if;
     if rq.kind = 'extend_req' then return 'waiting'; end if;

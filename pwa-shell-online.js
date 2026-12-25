@@ -86,6 +86,7 @@
       schema:function(){return sb.rpc('qc_schema').then(function(r){return r.error?0:(+r.data||0)},function(){return null})},
       reqTaskOk:function(){return sb.from('inspection_requests').select('task_id').limit(1).then(function(r){return !r.error},function(){return null})},
       requestTold:function(id){return sb.rpc('request_told',{p_id:id}).then(chk)},
+      itemNote:function(id,kind,to,note){return sb.rpc('item_note',{p_item:id,p_kind:kind,p_to:to||'',p_note:note||''}).then(chk)},
       answerRequest:function(id,action,note,photos,at){return sb.rpc('answer_inspection_request',{p_id:id,p_action:action,p_note:note||'',p_photos:photos||[],p_scheduled:at||null}).then(chk)},
       lineStatus:function(){return sb.rpc('line_status').then(chk)},
       lineLinkStart:function(){return sb.rpc('line_link_start').then(chk)},
@@ -1808,6 +1809,7 @@
     search:function(t){return WS&&!wsNo?WS.search(CUR,t).catch(function(){return []}):Promise.resolve([])},
     replies:function(ch){return cached('rp:'+ch,function(){return WS.replies(ch)}).then(function(rows){var n={};(rows||[]).forEach(function(r){n[r.item_id]=(n[r.item_id]||0)+1});
       msgQ().forEach(function(m){if(m.item_id&&m.channel_id===ch){n[m.item_id]=(n[m.item_id]||0)+1;n['~'+m.item_id]=1}});return n})},
+    itemNote:function(doc,item,kind,to,note){return api.itemNote(sid(doc,item),kind,to,note)},
     itemEvents:function(ids){return cached('ev:'+ids.join(',').slice(0,120),function(){return WS.itemEvents(ids)})},
     /* plan rows: new fields go to their own columns (008) or ride inside preds on an older server */
     plan:function(p){p=p||CUR;if(!p)return Promise.resolve([]);   /* no project chosen yet: nothing to ask (was project_id=eq.null) */

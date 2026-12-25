@@ -1282,6 +1282,10 @@ if (readdirSync(migDir).some(f => f.startsWith('20261225000032'))) { // 032: con
   ok((await one(U.pm, `select contractor_id v from inspection_items where id='i32.a'`)).v === c, 'a check carries its contractor with no assignee');
   const note = async (u, k, to, n) => (await one(u, `select item_note('i32.a',$1,$2,$3) v`, [k, to || '', n || ''])).v;
   ok(await note(U.foreman, 'notified', 'แจ้ง-001') === 'ok', 'notified is written');
+  const ntf = async () => (await one(null, `select extra->'ntf'->'a' v from inspections where id='i32'`)).v;
+  ok(!await ntf(), 'the owner’s app keeps its own mark in the report: the server leaves it alone');
+  ok(await note(U.pm, 'notified', '', 'ทวง') === 'ok' && !await ntf(), 'a reminder marks nothing');
+  ok(await note(U.pm, 'notified', 'แจ้ง-002') === 'ok' && (await ntf()).n === 'แจ้ง-002' && (await ntf()).ct === c, 'sent by the PM: marked in the report');
   const d = (await one(null, `select (current_date+5)::text v`)).v;
   await fails(U.foreman, `select item_note('i32.a','extend_req','2020-01-01','ช้า')`, [], 'an earlier date is refused');
   await fails(U.foreman, `select item_note('i32.a','extend_req',$1,'')`, [d], 'no reason is refused');
