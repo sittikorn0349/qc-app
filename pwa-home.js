@@ -464,10 +464,11 @@
     var name=el('input',{type:'text',id:'qs-name',value:ls(NAME_K)||'',placeholder:'เช่น สมชาย ใจดี',autocomplete:'name'});
     var lic=el('input',{type:'text',id:'qs-lic',value:ls('qc-lic')||'',placeholder:'เช่น ภว.12345'});
     var lt=el('select',{id:'qs-lt'},el('option',{value:''},'ไม่ระบุ'));['วุฒิวิศวกร','สามัญวิศวกร','ภาคีวิศวกร','ภาคีวิศวกรพิเศษ','วุฒิสถาปนิก','สามัญสถาปนิก','ภาคีสถาปนิก'].forEach(function(t){lt.appendChild(el('option',null,t))});lt.value=ls('qc-lic-type')||'';
+    var lf=el('input',{type:'text',id:'qs-lf',value:ls('qc-lic-fld')||'',placeholder:'เช่น โยธา'}),lx=el('input',{type:'date',id:'qs-lx',value:ls('qc-lic-exp')||''});
     var saved=el('div',{class:'qh-kv',role:'status'});
     var save=el('button',{type:'button',class:'btn primary'},'บันทึกการตั้งค่า');
     save.addEventListener('click',function(){
-      lsSet(CODE_K,code.value.trim().replace(/[^A-Za-z0-9ก-๙]/g,'').slice(0,6));lsSet(NAME_K,name.value.trim());lsSet('qc-lic',lic.value.trim());lsSet('qc-lic-type',lt.value);
+      lsSet(CODE_K,code.value.trim().replace(/[^A-Za-z0-9ก-๙]/g,'').slice(0,6));lsSet(NAME_K,name.value.trim());lsSet('qc-lic',lic.value.trim());lsSet('qc-lic-type',lt.value);lsSet('qc-lic-fld',lf.value.trim());lsSet('qc-lic-exp',lx.value);
       code.value=ls(CODE_K)||'';saved.textContent='บันทึกแล้ว (รหัสนำหน้าเลขที่เอกสาร ชื่อและใบอนุญาตจะใส่ในช่องผู้ตรวจของฉบับใหม่ให้เอง)';
     });
     var store=el('div',{class:'qh-kv'},'กำลังตรวจที่เก็บข้อมูล…'),ver=el('div',{class:'qh-kv'},'');
@@ -495,6 +496,7 @@
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-name'},'ชื่อ-สกุล (ผู้ส่งไฟล์และผู้ตรวจในลายเซ็น)'),name),
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lt'},'ประเภทใบอนุญาตประกอบวิชาชีพ'),lt),
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lic'},'เลขทะเบียนใบอนุญาต'),lic),
+      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lf'},'สาขา'),lf),el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lx'},'ใบอนุญาตหมดอายุ'),lx),
       save,saved,store,persist,ver,
       window.__ONLINE||window.__QC_DEMO?null:toOnlineBtn(),
       window.__ONLINE?null:demoBtn(),

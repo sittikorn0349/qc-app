@@ -945,6 +945,10 @@ body.qa-sample-on #qa-back-bar::after{content:'ตัวอย่าง';margin-
 .u2-ck{min-height:48px;display:flex;align-items:center;gap:10px;font-size:17px}.u2-ck input{width:22px;height:22px}
 .u2-ok,.u2-warn{margin:0;width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--qa-bd);border-radius:6px;font-size:15px;color:var(--qa-ok,#0E6B3A);background:var(--qa-side)}
 .u2-warn{color:var(--u2-orat)}.u2-ok.inf{color:var(--u2-bl)}.u2-2{display:grid;grid-template-columns:3fr 2fr;gap:8px}.u2-ck[hidden],.u2-f[hidden]{display:none}.u2-pg>b{font-size:17px;font-weight:600}
+.u2-r3{display:grid;grid-template-columns:repeat(3,1fr)}#qa .u2-r3 button{text-align:center;justify-content:center}#qa .u2-r3 [aria-checked=true][data-v=ok]{background:#0E6B3A;border-color:#0E6B3A}#qa .u2-r3 [aria-checked=true][data-v=fix]{background:#B85C00;border-color:#B85C00}#qa .u2-r3 [aria-checked=true][data-v=bad]{background:#B3261E;border-color:#B3261E}
+.u2-ch.col{flex-direction:column}.u2-2.m{grid-template-columns:1fr auto;align-items:end}.u2-pos{display:flex;flex-direction:column;gap:8px;padding:8px 0}.u2-pos+.u2-pos{border-top:1px solid var(--qa-bd)}.u2-ph{display:flex;flex-wrap:wrap;gap:6px}.u2-ph:empty{display:none}.u2-ph img{width:84px;height:84px;object-fit:cover;border-radius:6px}
+.u2-card>summary{min-height:32px;font-size:17px;font-weight:600;cursor:pointer}.u2-cv{width:100%;height:auto;aspect-ratio:5/2;border:1px dashed #8B95A3;border-radius:6px;background:#fff;touch-action:none}.u2-sg{width:100%;max-width:300px;background:#fff}
+#qa.ui2 .qa-body:has(.u2-ft:not([hidden]))~#qa-flash{bottom:180px}
 .u2-dl{margin:0;padding:0 12px;border:1px solid var(--qa-bd);border-radius:6px;background:var(--qa-card)}.u2-dl>div{display:grid;grid-template-columns:1fr 2fr;gap:8px;padding:10px 0;font-size:15px}.u2-dl>div+div{border-top:1px solid var(--qa-bd)}.u2-dl dt{color:var(--qa-mu)}.u2-dl dd{margin:0;font-weight:500}
 .u2-warn[hidden]{display:none}
 @media (min-width:1024px){.u2-kpi{grid-template-columns:repeat(4,minmax(0,1fr))}.u2-pg{padding:16px 24px;max-width:760px}.u2-ft{padding:12px 24px}#qa .u2-ft .u2-b.pri{width:auto;min-width:320px}}
