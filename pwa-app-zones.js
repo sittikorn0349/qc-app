@@ -335,5 +335,52 @@ window.QAzones=function(A){
     catPlanLoad(null,true).then(function(D2){if(D2){D=D2;draw()}});
   };
 
-  return {zoneBusy:zoneBusy,catModel:catModel,catNav:catNav,catPlanLoad:catPlanLoad,emptyArt:emptyArt,isUnread:isUnread,markSeen:markSeen,postCard:postCard,repStats:repStats,ring:ring,seenMap:seenMap,sigOf:sigOf,stColor:stColor,stKey:stKey,taskCard:taskCard,zoneBoard:zoneBoard,zonePanel:zonePanel,zoneStats:zoneStats};
+  /* ---------- everything that happened in a sub-item, oldest first, each thing once ----------
+     Reports and what they keep (ntf, sign.rx: also there without the server's history), what the server logged for their
+     checks, the appointments, and the messages. A row: k kind, t time, by a user (who: a name), xs its checks, c colour. */
+  function timelineOf(chId){
+    var c=chById(chId)||{},xs=itemsIn(chId),by={},ids=[],docs=(A.M.byChannel[chId]||[]).filter(function(d){return !d.data.deletedAt}),R=[],G={},ck=[],on=A.ONLINE;
+    xs.forEach(function(x){var i=sidOf(x.doc.id,x.it.id);by[i]=x;ids.push(i)});
+    for(var n=0;n<ids.length;n+=100)ck.push(ids.slice(n,n+100));
+    /* several checks changed by one tap (one notice, one “fixed” call) are one row */
+    function row(key,r,x){var g=key&&G[key];if(!g){g=Object.assign({xs:[]},r);if(key)G[key]=g;R.push(g)}else if(r.t<g.t)g.t=r.t;if(x&&g.xs.indexOf(x)<0)g.xs.push(x);return g}
+    function ms(t){return Date.parse(t)||0}
+    function own(d){return isMine(d)?myId():d.owner}
+    function min(t){return String(t||'').slice(0,16)}
+    return Promise.all([on?Promise.all(ck.map(function(l){return A.W.itemEvents(l)})).then(function(a){return [].concat.apply([],a.map(function(l){return l||[]}))}).catch(function(){return []}):[],
+      A.W.messages&&!c.virtual&&!c.legacy?Promise.resolve(A.W.messages({channel:chId,all:1})).catch(function(){return []}):[]]).then(function(r){
+      var E=r[0],rc={},td=today();
+      docs.forEach(function(d){var s=repStats(d,chId),g=d.data.sign||{},sg=!!(g.done||(g.inspector&&(g.inspector.img||g.inspector.name)));
+        row('',{k:'rep',t:(g.done||{}).at||d.data.createdAt||(d.data.meta||{}).date||'',by:own(d),at:!!(g.done||{}).at,doc:d,s:s,signed:sg,c:s.bad||s.fix?'red':s.ok?'grn':'blu'})});
+      E.forEach(function(e){var x=by[e.item_id],k=e.kind,at=e.created_at,to=e.to_value||'',nt=e.note||'';if(!x)return;var one=k+'|'+e.actor+'|'+min(at)+'|';
+        if(k==='notified')row(to?'n|'+x.doc.id+'|'+x.it.ct+'|'+to:one+nt,{k:to?'told':'said',t:at,by:e.actor,n:to,nt:nt,ct:x.it.ct,c:'blu'},x);
+        else if(k==='status'&&to==='fixed')row(one+nt,{k:'fixed',t:at,by:e.actor,nt:nt,c:'pur'},x);
+        else if(k==='recheck'||(k==='status'&&(to==='approved'||to==='rejected')))(rc[e.item_id]=rc[e.item_id]||[]).push({t:at,by:e.actor,res:to==='ok'||to==='approved'?'ok':'bad',nt:nt,k:k});
+        else if(k==='recheck_conflict')row('',{k:'clash',t:at,by:e.actor,nt:nt,c:'ora'},x);
+        else if(/^extend_/.test(k))row('',{k:k,t:at,by:e.actor,to:to,nt:nt,c:k==='extend_ok'?'grn':k==='extend_no'?'red':'ora'},x);
+        else if(k==='due'){if(!E.some(function(o){return o.kind==='extend_ok'&&o.item_id===e.item_id&&Math.abs(ms(o.created_at)-ms(at))<2000}))row(one+to,{k:'due',t:at,by:e.actor,from:e.from_value,to:to,c:'blu'},x)}
+        else if(k==='assign'&&to)row(one+to,{k:'assign',t:at,by:e.actor,to:to,c:'blu'},x);
+        else if(k==='edited')row('e|'+e.actor+'|'+x.doc.id+'|'+String(at).slice(0,13),{k:'edited',t:at,by:e.actor,doc:x.doc,c:'gry'},x)});
+      xs.forEach(function(x){var id=sidOf(x.doc.id,x.it.id),D=x.doc.data,it=x.it,f=(D.ntf||{})[it.id],l=rc[id]||[],rx=(D.sign||{}).rx||{};
+        if(f&&f.n)row('n|'+x.doc.id+'|'+f.ct+'|'+f.n,{k:'told',t:f.at,by:f.by,n:f.n,ct:f.ct,c:'blu'},x);
+        function call(q){if(q)row('f|'+x.doc.id+'|'+q.at,{k:'call',t:q.at,by:q.by,who:q.who,how:q.how,c:'pur'},x)}
+        call(f&&f.fx);
+        /* one recheck: the signed one in the report, the server's 'recheck' and the change of status are the same thing */
+        l=l.filter(function(e){return e.k==='recheck'||!l.some(function(o){return o.k==='recheck'&&o.res===e.res&&Math.abs(ms(o.t)-ms(e.t))<2000})});
+        Object.keys(rx).map(function(k){return rx[k]}).filter(function(v){return v&&v.item===it.id}).sort(function(a,b){return a.at<b.at?1:-1}).forEach(function(v){
+          var q=v.res==='ok'?'ok':'bad',m=l.filter(function(e){return e.res===q&&ms(e.t)>=ms(v.at)-300000})[0];if(m)l.splice(l.indexOf(m),1);call(v.fx);
+          row('',{k:'re',t:v.at,by:m?m.by:v.by||own(x.doc),res:v.res,nt:[v.ms?'วัดได้ '+v.ms:'',v.note].filter(Boolean).join(' · '),signed:true,c:q==='ok'?'grn':'red'},x);l.any=true});
+        l.forEach(function(e){row('',{k:'re',t:e.t,by:e.by,res:e.res,nt:e.nt,c:e.res==='ok'?'grn':'red'},x)});
+        if(it.rres&&!l.length&&!l.any&&!(rc[id]||[]).length)row('',{k:'re',t:it.rdate||'',by:own(x.doc),res:it.rres,nt:it.rnote,c:it.rres==='ok'?'grn':'red'},x);
+        if(it.st==='fixed'&&!E.some(function(e){return e.item_id===id&&e.kind==='status'&&e.to_value==='fixed'}))row('',{k:'fixed',t:it.rat||D.updatedAt||'',by:it.asg,nt:it.fnote,c:'pur'},x);
+        /* what the app itself says today */
+        if(!x.st.open)return;var am=td+'T01:00:00.000Z',t0=D.createdAt||'';
+        if(it.due&&it.due<td)row('late|'+it.due,{k:'late',t:new Date(ms(it.due+'T01:00:00Z')+864e5).toISOString(),to:it.due,sys:true,c:'red'},x);
+        if(it.ct&&!f&&x.st.k!=='re'&&!E.some(function(e){return e.item_id===id&&e.kind==='notified'&&e.to_value}))row('tell|'+it.ct,{k:'tell',t:am>t0?am:t0,ct:it.ct,sys:true,c:'ora'},x)});
+      (on&&window.__qcOnline&&window.__qcOnline.requests&&window.__qcOnline.requests()||[]).forEach(function(q){var z=A.chByZoneName(q.loc);if(z&&z.id===chId)row('',{k:'req',t:q.scheduled_at,by:q.inspector_id,req:q,c:'blu'})});
+      (r[1]||[]).forEach(function(m){row('',{k:'msg',t:m.created_at,by:m.author,msg:m},m.item_id&&by[m.item_id])});
+      return R.sort(function(a,b){return ms(a.t)-ms(b.t)})});
+  }
+
+  return {timelineOf:timelineOf,zoneBusy:zoneBusy,catModel:catModel,catNav:catNav,catPlanLoad:catPlanLoad,emptyArt:emptyArt,isUnread:isUnread,markSeen:markSeen,postCard:postCard,repStats:repStats,ring:ring,seenMap:seenMap,sigOf:sigOf,stColor:stColor,stKey:stKey,taskCard:taskCard,zoneBoard:zoneBoard,zonePanel:zonePanel,zoneStats:zoneStats};
 };
