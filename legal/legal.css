@@ -1,0 +1,11 @@
+/* W10 (work order "bluebeam gap"): public pages, readable without signing in */
+:root{--fg:#101828;--mu:#667085;--pri:#2F5D9A}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Sarabun","Noto Sans Thai",sans-serif;color:var(--fg);background:#f8f9fb;line-height:1.65;font-size:16px}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:12px 0 4px}h2{font-size:1.1rem;margin:22px 0 6px}
+.mu{color:var(--mu);font-size:.92rem}
+nav{font-size:.92rem;margin:6px 0 10px}nav a{color:var(--pri)}
+.draft{background:#fffaeb;border:1px solid #fedf89;border-radius:10px;padding:8px 12px;font-size:.9rem}
+table{border-collapse:collapse;width:100%;font-size:.95rem}td,th{border:1px solid #eaecf0;padding:6px 8px;text-align:left;vertical-align:top}
+section[hidden]{display:none}

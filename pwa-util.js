@@ -367,6 +367,15 @@
   })();
   /* a snackbar at the bottom: a message and one action (e.g. "เลิกทำ"), gone after ms. One at a time: a new one closes
      the earlier one (its onClose runs). Returns {close}. Used by quick capture (pwa-quick.js) and swipe (P2-13). */
+  /* save a file the user asked for: the shell's downloads.save when there is one (it also records a backup), else a
+     link that is put in the page before the click (some browsers ignore a click on a link that is not in the page)
+     and taken out after; the object URL is freed a minute later, once the download has started. */
+  function saveBlob(blob,name){
+    var dl=window.__qc&&window.__qc.downloads;if(dl&&dl.save)return Promise.resolve(dl.save({filename:name,data:blob}));
+    var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';
+    document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000);
+    return Promise.resolve({status:'saved'});
+  }
   var snackCur=null;
   function snack(msg,o){o=o||{};if(snackCur)snackCur.close();
     var qa=document.getElementById('qa'),host=qa&&!qa.hidden?qa:document.body,box=document.createElement('div'),t=0,done=false;
@@ -377,7 +386,7 @@
     host.appendChild(box);t=setTimeout(close,o.ms||5000);
     var api={close:close,el:box};snackCur=api;return api}
 
-  window.QCU={snack:snack,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  window.QCU={saveBlob:saveBlob,snack:snack,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 
   /* sample data, one copy: demo mode (?mode=demo, item 29) and the sample project (review P3-16) both use it.
      sampleReports(project, idOf) → [{id, data}] reports dated around today (one item late, one critical, one waiting

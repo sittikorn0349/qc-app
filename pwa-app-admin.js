@@ -488,8 +488,8 @@ window.QAadmin=function(A){
         el('td',null,g.onTimeP==null?'–':g.onTimeP+'%'),el('td',null,g.firstP==null?'–':g.firstP+'%'),el('td',{class:g.late?'bad':''},String(g.late)),el('td',null,el('b',{class:'qa-grade g'+g.grade},g.grade),g.score==null?'':' '+g.score)))});
       tb.appendChild(bd);pad.appendChild(el('div',{style:'overflow-x:auto'},tb));
       var xb=el('button',{type:'button',class:'qa-btn sm'},'ส่งออก Excel');xb.addEventListener('click',function(){
-        var dl=window.__qc&&window.__qc.downloads;var blob=window.QCU.xlsx([['ผู้รับเหมา','มอบหมาย','ปิดแล้ว','ทันกำหนด %','ผ่านรอบแรก %','เลยกำหนดค้าง','คะแนน','เกรด']].concat(rows.map(function(g){return [g.name,g.n,g.closed,g.onTimeP==null?'':g.onTimeP,g.firstP==null?'':g.firstP,g.late,g.score==null?'':g.score,g.grade]})),'คะแนนผู้รับเหมา');
-        if(dl&&dl.save)dl.save({filename:'คะแนนผู้รับเหมา.xlsx',data:blob});else{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='คะแนนผู้รับเหมา.xlsx';a.click()}});
+        var blob=window.QCU.xlsx([['ผู้รับเหมา','มอบหมาย','ปิดแล้ว','ทันกำหนด %','ผ่านรอบแรก %','เลยกำหนดค้าง','คะแนน','เกรด']].concat(rows.map(function(g){return [g.name,g.n,g.closed,g.onTimeP==null?'':g.onTimeP,g.firstP==null?'':g.firstP,g.late,g.score==null?'':g.score,g.grade]})),'คะแนนผู้รับเหมา');
+        window.QCU.saveBlob(blob,'คะแนนผู้รับเหมา.xlsx')});
       pad.appendChild(xb);
     });
   };

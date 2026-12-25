@@ -1998,7 +1998,7 @@
   window.__qcBlob=function(id){return getBlob(id)};
   var NOT_ONLINE='โหมดออนไลน์ยังไม่รองรับการรับไฟล์/กู้คืนจากไฟล์ สลับไปโหมดออฟไลน์เพื่อใช้ฟีเจอร์นี้';
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
-  window.__qc={importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
+  window.__qc={downloads:downloads,importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
   window.__qcOnline={askSign:askSign,inviteLink:inviteLink,sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
     uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,canRequest:canRequest,v:V,signKey:signKey,thErr:thErr,
     license:function(){return V()>=36&&api.myLicense?api.myLicense(UID):Promise.resolve(null)},
