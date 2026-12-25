@@ -4,7 +4,9 @@
 --   drawings           one sheet of the project (A-101 ผังพื้นชั้น 2), optional floor = a level channel
 --   drawing_revisions  each uploaded file of that sheet; the newest not superseded is current
 --   drawing_areas      floor / zone / room outlines on a revision, page coordinates 0–1, optionally a sub-item channel
--- Members read and add; changing or removing a sheet or revision is for the project's PM. Additive only. qc_schema() → 33.
+-- Members read. Adding a sheet, a revision or an area needs the existing permission dw_upload (PM, QC engineer);
+-- changing or removing a sheet or revision is for the project's PM (an uploader may correct their own revision while
+-- they still hold dw_upload). Floors and sub-items must belong to the same project. Additive only. qc_schema() → 33.
 create table if not exists public.drawings (
   id          text primary key default ('dw_' || replace(gen_random_uuid()::text, '-', '')),
   project_id  text not null references public.projects(id) on delete cascade,
@@ -54,6 +56,14 @@ revoke execute on function public.drawing_project(text) from public, anon;
 revoke execute on function public.revision_project(text) from public, anon;
 grant execute on function public.drawing_project(text) to authenticated;
 grant execute on function public.revision_project(text) to authenticated;
+create or replace function public.can_draw(p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(public.is_member(p) and public.has_perm(p, 'dw_upload'), false) $$;
+create or replace function public.channel_in_project(ch text, p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select ch is null or exists (select 1 from channels where id = ch and project_id = p) $$;
+revoke execute on function public.can_draw(text), public.channel_in_project(text, text) from public, anon;
+grant execute on function public.can_draw(text), public.channel_in_project(text, text) to authenticated;
 
 alter table public.drawings enable row level security;
 alter table public.drawing_revisions enable row level security;
@@ -62,21 +72,25 @@ alter table public.drawing_areas enable row level security;
 drop policy if exists drawings_select on public.drawings;
 create policy drawings_select on public.drawings for select to authenticated using (public.is_member(project_id));
 drop policy if exists drawings_insert on public.drawings;
-create policy drawings_insert on public.drawings for insert to authenticated with check (public.is_member(project_id));
+create policy drawings_insert on public.drawings for insert to authenticated
+  with check (public.can_draw(project_id) and created_by = auth.uid() and public.channel_in_project(floor_id, project_id));
 drop policy if exists drawings_update on public.drawings;
 create policy drawings_update on public.drawings for update to authenticated
-  using (public.project_role(project_id) = 'pm') with check (public.project_role(project_id) = 'pm');
+  using (public.project_role(project_id) = 'pm') with check (public.project_role(project_id) = 'pm' and public.channel_in_project(floor_id, project_id));
 drop policy if exists drawings_delete on public.drawings;
 create policy drawings_delete on public.drawings for delete to authenticated using (public.project_role(project_id) = 'pm');
 
 drop policy if exists drev_select on public.drawing_revisions;
 create policy drev_select on public.drawing_revisions for select to authenticated using (public.is_member(public.drawing_project(drawing_id)));
 drop policy if exists drev_insert on public.drawing_revisions;
-create policy drev_insert on public.drawing_revisions for insert to authenticated with check (public.is_member(public.drawing_project(drawing_id)));
+create policy drev_insert on public.drawing_revisions for insert to authenticated
+  with check (public.can_draw(public.drawing_project(drawing_id)) and uploaded_by = auth.uid());
 drop policy if exists drev_update on public.drawing_revisions;
 create policy drev_update on public.drawing_revisions for update to authenticated
-  using (public.project_role(public.drawing_project(drawing_id)) = 'pm' or uploaded_by = auth.uid())
-  with check (public.project_role(public.drawing_project(drawing_id)) = 'pm' or uploaded_by = auth.uid());
+  using (public.project_role(public.drawing_project(drawing_id)) = 'pm'
+         or (uploaded_by = auth.uid() and public.can_draw(public.drawing_project(drawing_id))))
+  with check (public.project_role(public.drawing_project(drawing_id)) = 'pm'
+         or (uploaded_by = auth.uid() and public.can_draw(public.drawing_project(drawing_id))));
 drop policy if exists drev_delete on public.drawing_revisions;
 create policy drev_delete on public.drawing_revisions for delete to authenticated using (public.project_role(public.drawing_project(drawing_id)) = 'pm');
 
@@ -84,7 +98,9 @@ drop policy if exists darea_select on public.drawing_areas;
 create policy darea_select on public.drawing_areas for select to authenticated using (public.is_member(public.revision_project(revision_id)));
 drop policy if exists darea_write on public.drawing_areas;
 create policy darea_write on public.drawing_areas for all to authenticated
-  using (public.is_member(public.revision_project(revision_id))) with check (public.is_member(public.revision_project(revision_id)));
+  using (public.can_draw(public.revision_project(revision_id)))
+  with check (public.can_draw(public.revision_project(revision_id))
+              and public.channel_in_project(channel_id, public.revision_project(revision_id)));
 
 grant select, insert, update, delete on public.drawings, public.drawing_revisions, public.drawing_areas to authenticated;
 

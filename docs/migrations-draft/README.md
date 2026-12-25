@@ -12,4 +12,8 @@ than the newest file there, so a file in that folder blocks every deploy until i
 | 035 company_plan | W20 | quota and trial on the existing `company` row, enforced on new projects and new members |
 
 Each was applied on top of 001–030 in PGlite with the RLS test suite (`supabase/tests/rls.test.mjs`) — see the PR.
-Each file bumps `qc_schema()`; when moved, renumber if 031 (contractor contacts) is approved or dropped.
+Run the checks: copy 001–030 and these files into one folder, then `MIG_DIR=<folder> node drafts.test.mjs`.
+
+Each file bumps `qc_schema()`. **Renumber when moved**: 031 is taken by the share-link/security migration (PR #1), so
+these start at 032 or later, depending on whether the contractor-contacts migration goes first. Change the number in the
+file name, in the header and in `qc_schema()` together. A database restored from a backup keeps the number it had.
