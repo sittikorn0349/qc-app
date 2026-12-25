@@ -67,7 +67,7 @@ const FAKE = `
     upload:function(path,blob){log('upload');S.blobs[path]=blob;return Promise.resolve({path:path})},
     download:function(path){return Promise.resolve(S.blobs[path]?(S.blobs[path] instanceof Blob?S.blobs[path]:new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'})):null)},
     remove:function(path){delete S.blobs[path];return Promise.resolve(null)},
-    profiles:function(ids){return Promise.resolve(ids.map(function(id){return {id:id,display_name:id===OTHER?'PM สมชาย':id===HM?'เฮดแมน สมศักดิ์':'Foreman Test',email:''}}))},
+    profiles:function(ids){var pp=S.w&&S.w.people||[];return Promise.resolve(ids.map(function(id){var x=pp.filter(function(q){return q.id===id})[0];return {id:id,display_name:x?x.name:id===OTHER?'PM สมชาย':id===HM?'เฮดแมน สมศักดิ์':'Foreman Test',email:''}}))},
     profileByEmail:function(){return Promise.resolve(null)},members:function(){return Promise.resolve([{user_id:ME,role:'foreman'},{user_id:OTHER,role:'pm'},{user_id:HM,role:'headman'}])},
     addMember:function(p,u,role){S.members=S.members||{};S.members[p]=role;return Promise.resolve(null)},removeMember:function(){return Promise.resolve(null)},
     createProject:function(name,site){S.newProjects=S.newProjects||[];var p={id:'pn'+S.newProjects.length,name:name,site:site||'',categories:[],role:'pm',zones:[]};S.newProjects.push(p);return Promise.resolve({id:p.id})},

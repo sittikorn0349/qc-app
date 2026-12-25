@@ -69,6 +69,7 @@ window.QAtoday=function(A){
     /* the action of the role, first and big */
     if(r==='ct'&&A.ONLINE&&A.can('req_create')&&window.__qcOnline&&window.__qcOnline.requestForm){
       var rq=el('button',{type:'button',class:'qa-btn pri big',id:'qa-today-req'},ic('plus',20),'ขอตรวจงาน');rq.addEventListener('click',function(){window.__qcOnline.requestForm({})});pad.appendChild(rq)}
+    if(!(A.ui2&&A.ui2.today(pad,openReq))){
     sections().forEach(function(s){
       var n=s.list.length,box=el('section',{class:'qa-today-sec','data-today':s.key,'aria-label':s.title+' '+n+' รายการ'});
       var h=el('div',{class:'qa-today-h'},el('h3',null,s.title),el('b',{class:'qa-today-n'+(n&&(s.key==='late'||s.key==='crit'||s.key==='hold')?' bad':''),'data-n':String(n)},String(n)));
@@ -80,6 +81,7 @@ window.QAtoday=function(A){
       pad.appendChild(box);
     });
     pad.appendChild(el('a',{class:'qa-row qa-card',href:'#/tasks',style:'text-decoration:none'},el('span',{class:'qa-ico'},ic('list',20)),el('span',{class:'qa-rt'},el('b',null,'งานของฉันทั้งหมด'),el('span',null,'ทุกรายการที่เกี่ยวกับคุณ แยกตามประเภท')),ic('chev',20)));
+    }
     /* a new user with an empty project: try the sample first (P3-16) */
     if(!M.docs.length&&!isSample()){var sb=sampleButton();if(sb)pad.appendChild(el('div',{class:'qa-note info',style:'display:flex;flex-direction:column;gap:8px'},el('span',null,'ยังไม่มีรายงานในโครงการนี้ · อยากเห็นก่อนว่าแอปทำงานอย่างไร ลองกับโครงการตัวอย่างได้ (ข้อมูลสมมติ ลบทิ้งได้)'),sb))}
   };
