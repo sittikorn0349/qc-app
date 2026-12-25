@@ -30,7 +30,7 @@ ok(C.classifyItems([{ s: 'สารบัญแบบ', x: 0.4, y: 0.1, h: 0.02 
 ok(C.classifyItems([{ s: 'ไม่มีอะไร', x: 0.4, y: 0.1, h: 0.02 }, { s: 'x', x: 0, y: 0, h: 0.01 }, { s: 'y', x: 0, y: 0, h: 0.01 }], null) === null, 'no number → OCR later');
 ok(JSON.stringify(C.learn([{ x: 0.9, y: 0.95 }, { x: 0.92, y: 0.96 }, { x: 0.91, y: 0.94 }])) === JSON.stringify({ x: 0.91, y: 0.95 }), 'learn median');
 // floors the first version missed: basements, roof deck, and the app's own floor levels (QCU.FLOOR)
-ok(C.floorOf('แปลนพื้นชั้นใต้ดิน 1') === 'B1' && C.floorOf('BASEMENT PLAN') === 'B1' && C.floorOf('แปลนดาดฟ้า') === 'R' && C.floorLabel('B2') === 'ชั้นใต้ดิน 2', 'basement and roof deck');
+ok(C.floorOf('2F FLOOR PLAN') === '2' && C.floorOf('แปลนพื้นชั้นใต้ดิน 1') === 'B1' && C.floorOf('BASEMENT PLAN') === 'B1' && C.floorOf('แปลนดาดฟ้า') === 'R' && C.floorLabel('B2') === 'ชั้นใต้ดิน 2', 'basement and roof deck');
 ok([null, 0, 3, 99, -2].map(C.floorKey).join() === ',F,3,R,B2', 'app floor level → floor key');
 ok(['R', '2', '', 'B1', 'F', '10', 'B2'].sort((a, b) => C.floorRank(a) - C.floorRank(b)).join() === 'B2,B1,F,2,10,R,', 'floors sort bottom to top');
 // edition from the title block

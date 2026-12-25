@@ -43,7 +43,7 @@
   /* floor key: '1','2'… · 'B1' basement · 'F' foundation · 'R' roof · '' unknown */
   /* Thai vowel/tone marks are dropped first: PDF text often puts them out of order ("ชัน 1้") */
   function floorOf(name){var s=String(name||''),b=s.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g,'');var u=/ใตดน\s*(\d{1,2})?|\bB(?:ASEMENT)?\s*(\d)\b|\bBASEMENT\b/i.exec(b);if(u)return 'B'+(+(u[1]||u[2]||1));
-    var m=/ชน(?:ท)?\s*(\d{1,2})/.exec(b)||/(\d{1,2})\s*(?:ST|ND|RD|TH)?\s*FL(?:OOR)?\b/i.exec(s)||/\bFL(?:OOR)?\.?\s*(\d{1,2})\b/i.exec(s);
+    var m=/ชน(?:ท)?\s*(\d{1,2})/.exec(b)||/(\d{1,2})\s*(?:ST|ND|RD|TH)?\s*FL(?:OOR)?\b/i.exec(s)||/\bFL(?:OOR)?\.?\s*(\d{1,2})\b/i.exec(s)||/(?:^|\s)(\d{1,2})F\b/i.exec(s);
     if(m)return String(+m[1]);if(/ฐานราก|ฐานราก|FOUNDATION|FOOTING|เสาเข็ม/i.test(s)||/ฐานราก|ฐานรก/.test(b))return 'F';if(/หลังคา|ROOF/i.test(s)||/หลงคา|ดาดฟา/.test(b))return 'R';return ''}
   function floorLabel(k){return k==='F'?'ฐานราก':k==='R'?'หลังคา':/^B\d/.test(k||'')?'ชั้นใต้ดิน '+k.slice(1):k?'ชั้น '+k:'ไม่ระบุชั้น'}
   function floorRank(k){return k===''||k==null?200:k==='F'?0:k==='R'?199:/^B/.test(k)?-k.slice(1):+k}
@@ -264,13 +264,14 @@
     '.qds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}.qds-card{border:1px solid #EAECF0;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}'+
     '.qds-card.flag{border-color:#FDB022;background:#FFFAEB}.qds-card.off{opacity:.55}.qds-card img{width:100%;height:150px;object-fit:contain;background:#F9FAFB;border-radius:6px}'+
     '.qds-card input,.qds-card select,.qds select,.qds input[type=search]{font:inherit;min-height:40px;border:1px solid #D0D5DD;border-radius:8px;padding:0 8px;width:100%;box-sizing:border-box}'+
+    '.qds input[type=checkbox]{width:22px;height:22px;min-height:0;flex:0 0 22px;padding:0;margin:0}.qds-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:1}.qds-tools select{width:auto}.qds [hidden]{display:none}'+
     '.qds-row{display:flex;gap:6px}.qds-row>*{flex:1}.qds-g{margin:14px 0 6px;font-weight:700}.qds-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0}'+
     '.qds-chip{white-space:nowrap;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid #D0D5DD;background:#fff;font:inherit;cursor:pointer}.qds-chip.on{background:#2F5D9A;color:#fff;border-color:#2F5D9A}'+
     '.qds-tag{font-size:13px;color:#B54708}.qds-mu{color:#667085;font-size:13px}.qds-pick{display:flex;gap:10px;align-items:center;border:1px solid #EAECF0;border-radius:10px;padding:6px;cursor:pointer;background:#fff;text-align:left;font:inherit;width:100%}'+
     '.qds-pick img{width:84px;height:60px;object-fit:contain;background:#F9FAFB;border-radius:6px}.qds-pick.on{border-color:#2F5D9A;box-shadow:0 0 0 2px #2F5D9A inset}'+
     '.qds-drop.over{outline:2px dashed #2F5D9A;outline-offset:4px;border-radius:10px}.qds-card img[draggable=true]{cursor:grab}.qds-miss{border:1px solid #FDB022;background:#FFFAEB;border-radius:10px;padding:10px 12px;margin-bottom:12px}'+
     '.qds-miss label{display:inline-flex;gap:6px;align-items:center;min-height:36px;margin-right:14px}.qds-new{font-size:13px;color:#175CD3}'+
-    '@media(max-width:640px){.qds-foot{padding:8px 12px}.qds-foot select{width:auto;flex:1}.qds-body{padding:8px 12px}.qds-grid{grid-template-columns:1fr}}'+
+    '@media(max-width:640px){.qds-foot{padding:8px 12px}.qds-tools:not([hidden]){flex:1 0 100%}.qds-tools select{flex:1}.qds-tools .qds-mu{flex:1 0 100%}.qds-body{padding:8px 12px}.qds-grid{grid-template-columns:1fr}}'+
     '.qds-bar{height:8px;background:#EAECF0;border-radius:4px;overflow:hidden}.qds-bar i{display:block;height:100%;background:#2F5D9A;width:0}'))}
   /* onEsc: what Escape does (the topmost dialog only); focus returns to where it was */
   function modal(title,sub,onEsc){css();var from=/** @type {any} */(doc.activeElement);var back=el('div',{class:'qds-back',role:'dialog','aria-modal':'true','aria-label':title}),
@@ -343,8 +344,9 @@
         M.body.scrollTop=top;count()}
       var cnt=el('span',{class:'qds-mu'}),mvD=discSel(''),mvF=floorSel(''),mv=el('button',{type:'button',class:'qds-btn'},'ย้ายที่เลือก'),mn=el('button',{type:'button',class:'qds-btn'},'ไม่ใช่แผ่นแบบ'),mg=el('button',{type:'button',class:'qds-btn'},'ที่เลือกถูกแล้ว');
       mvD.insertBefore(el('option',{value:''},'หมวด…'),mvD.firstChild);mvD.value='';mvF.firstChild.textContent='ชั้น…';
+      var tools=el('div',{class:'qds-tools',role:'group','aria-label':'จัดการหน้าที่เลือก'},cnt,mvD,mvF,mv,mg,mn);   /* only while something is ticked */
       function picked(){return set.sheets.filter(function(s){return sel[s.id]})}
-      function count(){var n=picked().length;cnt.textContent=n?'เลือก '+n+' หน้า':'';mv.disabled=!n;mn.disabled=!n;mg.disabled=!n}
+      function count(){var n=picked().length;cnt.textContent=n?'เลือก '+n+' หน้า':'';tools.hidden=!n}
       mv.addEventListener('click',function(){picked().forEach(function(s){moveTo(s,mvD.value,mvF.value||null)});sel={};draw()});
       mg.addEventListener('click',function(){picked().forEach(function(s){if(s.sheetNo)s.checked=true});sel={};draw()});
       mn.addEventListener('click',function(){picked().forEach(function(s){s.notSheet=true});sel={};draw()});
@@ -358,7 +360,7 @@
         out.sheets.forEach(function(s){s.confirmed=true;if(!s.notSheet&&!s.sheetNo)s.sheetNo='หน้า '+s.page;if(!s.notSheet&&!s.gone)s.checked=true;delete s.disciplineSet;delete s.floorSet});delete out.ocrFailed;
         ok.disabled=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){/* best effort */});
         putSet(out).then(function(){mark(project,sheetsOf(out).length);M.close();resolve(out)},function(e){ok.disabled=false;root.alert('บันทึกไม่สำเร็จ: '+(e&&e.name==='QuotaExceededError'?'พื้นที่ในเครื่องไม่พอ':(e&&e.message)||e))})});
-      M.foot.appendChild(el('div',{style:'display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:1'},cnt,mvD,mvF,mv,mg,mn,rulesB));M.foot.appendChild(cancel);M.foot.appendChild(ok);
+      M.head.appendChild(rulesB);M.foot.appendChild(tools);M.foot.appendChild(el('span',{style:'flex:1'}));M.foot.appendChild(cancel);M.foot.appendChild(ok);
       draw()})}
   function editRules(done){var M=modal('กติการหัสแบบ','รหัสขึ้นต้นของเลขแบบ → หมวด (หนึ่งบรรทัดต่อหนึ่งกติกา เช่น A=สถาปัตย์) · ใช้กับเครื่องนี้',function(){M.close()});
     var ta=el('textarea',{rows:'14',style:'width:100%;font:inherit;border:1px solid #D0D5DD;border-radius:8px;padding:8px','aria-label':'กติการหัสแบบ'});ta.value=getRules().map(function(r){return r[0]+'='+r[1]}).join('\n');
