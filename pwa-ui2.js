@@ -47,7 +47,7 @@ window.QAui2=function(A){
     if(ask||can('ins_create')){
       plus=el('button',{type:'button',class:'u2-plus','data-plus':ask?'request':'inspect'},ask?'+ ขอตรวจ':'+ ตรวจงาน');
       plus.addEventListener('click',function(){
-        if(ask)window.__qcOnline.requestForm({});else if(A.ONLINE&&A.route.name!=='c')A.go('#/tasks/inspect');else A.newReport(A.route.name==='c'?A.route.args[0]:null)});
+        if(ask)A.go('#/tasks/ask');else if(A.ONLINE&&A.route.name!=='c')A.go('#/tasks/inspect');else A.newReport(A.route.name==='c'?A.route.args[0]:null)});
     }
     [item('#/today','today','วันนี้','cal',J.count()),item('#/','home','โครงการ','home'),plus,item('#/me','me','ฉัน','user')].forEach(function(x){if(x)box.appendChild(x)});
     box.style.gridTemplateColumns='repeat('+box.children.length+',minmax(0,1fr))';
@@ -85,8 +85,9 @@ window.QAui2=function(A){
     var zones=M.channels.filter(function(c){return c.kind==='zone'&&!c.archived_at});
     box.textContent='';
     var open=M.items.filter(function(x){return x.st.open}).length;
+    var fm0=role()==='fm'?J.floors():'';
     if(!A.wide())box.appendChild(el('header',{class:'qa-hd'},el('div',{class:'qa-tt'},el('h1',null,p?p.name:'ยังไม่มีโครงการ'),
-      p?el('div',{class:'qa-sub'},'โครงการ · จุดค้าง '+open):null,el('div',{class:'qa-sub',id:r.name==='home'?'qa-sync':null},A.syncLine())),switchButton()));
+      p?el('div',{class:'qa-sub'},fm0?'ชั้นที่คุณดูแล: '+fm0:'โครงการ · จุดค้าง '+open):null,el('div',{class:'qa-sub',id:r.name==='home'?'qa-sync':null},A.syncLine())),switchButton()));
     var sc=el('div',{class:'qa-scroll'}),pad=el('div',{class:'u2-side'});sc.appendChild(pad);box.appendChild(sc);
     if(!p){
       pad.appendChild(el('p',{class:'qa-empty'},A.ONLINE?'ยังไม่มีโครงการ · ขอให้ PM หรือผู้ดูแลเพิ่มคุณเข้าโครงการ แล้วโครงการจะขึ้นที่นี่เอง':'ยังไม่มีโครงการ'));
@@ -103,20 +104,21 @@ window.QAui2=function(A){
       }
       pad.appendChild(el('h1',{class:'u2-pj'},p.name));
     }
+    var fm=role()==='fm'&&!A.wide();if(fm)J.fmFloors(pad);
     var cuts=el('div',{class:'u2-cuts'});
     [!A.wide()&&A.ONLINE&&role()==='qc'&&can('req_create')?['#/tasks/book','book','นัดตรวจ']:['#/overview','overview','ภาพรวม'],A.planOn()?['#/plan','plan','แผนงาน']:null,['#/drawings','drawings','แบบ']].forEach(function(c){
       if(c&&(c[1]==='book'||A.menuOn(c[0])))cuts.appendChild(el('a',{class:'u2-cut',href:c[0],'aria-current':r.name===c[1]?'page':null},c[2]))});
     var rep=el('button',{type:'button',class:'u2-cut','data-cut':'reports'},'รายงาน');rep.addEventListener('click',A.libOpen);cuts.appendChild(rep);
-    pad.appendChild(cuts);
+    if(!fm)pad.appendChild(cuts);
     if(A.wide())pad.appendChild(el('p',{class:'u2-mu'},'งานย่อย แยกตามหมวดงานและชั้น'));
     /* phone: the sub-items with something open, the rest behind a button (J7-1b) */
-    var gs=QCU.ZCAT.groups(zones),hot=zones.filter(function(c){return J.zone(c).open}),few=!A.wide()&&hot.length&&hot.length<zones.length,cut=few&&ALL!==M.project;
+    var gs=QCU.ZCAT.groups(zones),hot=zones.filter(function(c){return J.zone(c).open}),few=fm?zones.length:!A.wide()&&hot.length&&hot.length<zones.length,cut=few&&ALL!==M.project;
     if(A.planOn()&&zones.length)J.plan().then(function(D){if(D&&D!==drawn){drawn=D;side()}});
-    gs.forEach(function(g){if(cut)g={name:g.name,zones:g.zones.filter(function(c){return hot.indexOf(c)>=0})};if(!g.zones.length)return;
+    gs.forEach(function(g){if(cut)g={name:g.name,zones:g.zones.filter(function(c){return !fm&&hot.indexOf(c)>=0})};if(!g.zones.length)return;
       var s=el('section',{'data-group':g.name,'aria-label':g.name},el('h2',{class:'u2-h'},g.name));g.zones.forEach(function(c){s.appendChild(zoneRow(c))});pad.appendChild(s)});
     if((M.byChannel['__nozone']||[]).length)pad.appendChild(el('section',{'aria-label':'ทั่วไป'},el('h2',{class:'u2-h'},'ทั่วไป'),zoneRow(A.chById('__nozone'))));
     else if(!zones.length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีงานย่อยในโครงการนี้'+(can('ch_manage')?' · เพิ่มได้ในหน้าเดิม (ฉัน › กลับไปหน้าเดิม)':'')));
-    if(few){var tg=el('button',{type:'button',class:'u2-b','data-all':cut?'0':'1'},cut?'แสดงทั้งหมด ('+zones.length+' งานย่อย · '+gs.length+' หมวด)':'ย่อรายการ (แสดงเฉพาะงานที่มีจุดค้าง)');tg.addEventListener('click',function(){ALL=cut?M.project:null;side()});pad.appendChild(tg)}
+    if(few){var tg=el('button',{type:'button',class:'u2-b','data-all':cut?'0':'1'},cut?'แสดงทั้งหมด ('+zones.length+' งานย่อย · '+gs.length+' หมวด)':'ย่อรายการ'+(fm?'':' (แสดงเฉพาะงานที่มีจุดค้าง)'));tg.addEventListener('click',function(){ALL=cut?M.project:null;side()});pad.appendChild(tg)}
     sc.scrollTop=keep;
   }
   /* one sub-item: its name, its state in words, and what is left (with nothing open: how far it is in the plan) */
@@ -129,7 +131,7 @@ window.QAui2=function(A){
   /* ---------- the title of the Today page (J6-2, J6-3, J6-5; on a computer JD-1, JD-2) ---------- */
   function todayHead(){
     var d=new Date(),p=project(),day=d.toLocaleDateString('th-TH',{weekday:'long'}).replace(/^วัน/,'')+' '+d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
-    var who=((A.M.me&&A.M.me.name)||'ฉัน')+' ('+roleName()+')',pj=p?p.name+' · ':'';
+    var who=((A.M.me&&A.M.me.name)||'ฉัน')+' ('+roleName()+(role()==='fm'&&J.floors()?' · '+J.floors():'')+')',pj=p?p.name+' · ':'';
     var hd=A.header(A.wide()?'วันนี้: '+who+' · '+day:'วันนี้ · '+day,A.wide()?pj+A.syncLine():pj+who,{});
     if(A.wide()){hd.querySelector('.qa-sub').id='qa-sync';   /* search and notifications are not on JD-1/JD-2, but the old side menu had them */
       [['#/search','ค้นหา'],['#/noti',notiLabel()]].forEach(function(x){hd.insertBefore(el('a',{class:'u2-tb',href:x[0]},x[1]),hd.querySelector('.qa-help-btn'))})}
@@ -143,5 +145,5 @@ window.QAui2=function(A){
   function frame(){A.root.classList.add('ui2');topBar();rail();side();nav();J.start()}
   /* the pages inside the frame (pwa-ui2-jobs.js) */
   var J=window.QAui2jobs(A,{top:function(){return topEl},role:role,projectName:function(){var p=project();return p?p.name:''}});
-  return {frame:frame,side:side,todayHead:todayHead,draw:J.draw,today:J.today,checkNew:J.checkNew,editing:J.editing,firmsOn:J.firmsOn};
+  return {role:role,frame:frame,side:side,todayHead:todayHead,draw:J.draw,today:J.today,checkNew:J.checkNew,editing:J.editing,firmsOn:J.firmsOn};
 };

@@ -77,7 +77,7 @@ function state(role) {
       if (h === '#/me') await t.shot('phone-me-' + role);
     }
     await t.hash('#/today'); await t.page.click('.u2-plus');
-    if (kind === 'request') ok(await t.page.waitForSelector('text=ส่งใบขอตรวจ', { timeout: 5000 }).then(() => true, () => false), role + ': + opens the request form');
+    if (kind === 'request') ok(await t.page.waitForFunction(() => location.hash === '#/tasks/ask', null, { timeout: 5000 }).then(() => true, () => false), role + ': + opens the request form');
     else ok(await t.page.waitForFunction(() => location.hash === '#/tasks/inspect', null, { timeout: 5000 }).then(() => true, () => false), role + ': + lists the work to inspect');
     await t.ctx.close();
   }));

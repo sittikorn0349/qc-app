@@ -1014,7 +1014,7 @@ body.form-safety .m-wf{display:none}
     var meta=Object.assign({project:'',docno:'',site:'',date:today(),work:'',inspector:'',contractor:'',weather:''},raw.meta||{});
     var sign={};
     ['inspector','supervisor','contractor'].forEach(function(k){sign[k]=Object.assign({name:'',date:''},(raw.sign||{})[k])});
-    ['done','ctr_none','rx'].forEach(function(k){if((raw.sign||{})[k])sign[k]=raw.sign[k]});   /* the result signed in the new front end; why the contractor did not sign; the signed rechecks */
+    ['done','ctr_none','rx','ack'].forEach(function(k){if((raw.sign||{})[k])sign[k]=raw.sign[k]});   /* the result signed in the new front end; why the contractor did not sign; the signed rechecks */
     return {
       id:id||raw.id||newId(),meta:meta,sign:sign,summary:raw.summary||'',remarks:raw.remarks||'',
       items:Array.isArray(raw.items)?raw.items.map(normItem):[blankItem(),blankItem(),blankItem()],
@@ -3837,7 +3837,7 @@ body.form-safety .m-wf{display:none}
       copy.items.forEach(function(it){it.id=uid()});
       var m=copy.meta,base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
       m.docno=(base?base+' ':'')+'Rev.'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.req;
-      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date=''}});delete copy.sign.done;delete copy.sign.ctr_none;delete copy.sign.rx;
+      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date=''}});delete copy.sign.done;delete copy.sign.ctr_none;delete copy.sign.rx;delete copy.sign.ack;
       state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true;
       return flush().then(function(){
         state=copy;touched=true;renderAll();save();closeList();window.scrollTo({top:0});
@@ -4143,6 +4143,7 @@ body.form-safety .m-wf{display:none}
     box.appendChild(el('div',null,el('b',null,'ข้อสังเกตเพิ่มเติม: '),s.remarks||'-'));
     var dn=s.sign.done,cn=s.sign.ctr_none;
     if(dn)box.appendChild(el('div',null,el('b',null,'ผลที่ลงนาม: '),SIGN_RES[dn.res]||'',' · ลงนาม '+signAt(dn.at)+' (เวลาเครื่อง) · ',dn.cert||''));
+    if(s.sign.ack)box.appendChild(el('div',null,el('b',null,'โฟร์แมนรับทราบผล: '),s.sign.ack.name,' · '+signAt(s.sign.ack.at)+' (เวลาระบบ) · การรับทราบไม่ใช่การรับรองงาน'));
     [['ผู้ตรวจ','inspector'],['ผู้ควบคุมงาน','supervisor'],['ผู้รับเหมา','contractor']].forEach(function(r){
       var d=s.sign[r[1]]||{};
       tr.appendChild(el('td',null,
