@@ -11,6 +11,8 @@
   var lsSet=U.lsSet,clone=U.clone,el=U.el;
   window.__PWA=true;window.__ONLINE=true;
   var CFG={url:'https://kcuhizrtegornpqtaijx.supabase.co',key:'sb_publishable_nFtSYV-yofy8A49VPojy3g_TvNUCSgX',bucket:'inspection-photos'};
+  /* developer's own computer only: a test database instead of the live one (docs/TEST-DB.md) */
+  if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))try{var dev=JSON.parse(localStorage.getItem('qc-dev-cfg')||'null');if(dev&&dev.url&&dev.key){CFG.url=dev.url;CFG.key=dev.key;console.info('qc-dev-cfg: '+dev.url)}}catch(e){}
   var MAXB=20*1024*1024,PK='qc-online-project',PL='qc-online-projects';
   var HF=['docno','insp_date','site','work','weather','meta','sign','summary','remarks','folder_id','extra','deleted_at'];
   var IF=['ord','loc','chk','res','note','cat','ref','before','after','rres','rdate','rnote','assignee_id','due_date'];
