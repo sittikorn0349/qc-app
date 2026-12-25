@@ -58,6 +58,15 @@ async function fails(user, sql, p, msg) {
 }
 const rows = async (user, sql, p) => (await as(user, () => q(sql, p))).rows;
 const one = async (user, sql, p) => (await rows(user, sql, p))[0];
+// a report started from a request, with one passed check, signed by its inspector (036)
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+async function signedReport(u, id, p, req) {
+  await as(u, async () => {
+    await q(`insert into inspections(id, project_id, docno, meta) values ($1,$2,$1,jsonb_build_object('req',$3::text))`, [id, p, req]);
+    await q(`insert into inspection_items(id, inspection_id, chk, res) values ($1||'.1',$1,'ตรวจแล้ว','ok')`, [id]);
+    await q(`select sign_report($1,'inspector',report_sha($1),$2)`, [id, PNG]);
+  });
+}
 const item = (id) => one(null, `select * from inspection_items where id=$1`, [id]);
 
 await db.exec(STUBS);
@@ -79,9 +88,11 @@ console.log('\n[projects & members]');
 await fails(U.pm, `insert into projects(id, name) values ('p1','Tower A')`, [], 'staff cannot create projects');
 await fails(U.ceo, `insert into projects(id, name) values ('p1','Tower A')`, [], 'CEO is read-only');
 await as(U.admin, () => q(`insert into projects(id, name) values ('p1','Tower A'),('p2','Mall B')`));
-await as(U.admin, () => q(`insert into project_members(project_id, user_id, role) values ('p1',$1,'pm')`, [U.pm]));
-await as(U.pm, () => q(`insert into project_members(project_id, user_id, role) values
-  ('p1',$1,'foreman'),('p1',$2,'foreman'),('p1',$3,'headman'),('p1',$4,'viewer')`, [U.foreman, U.foreman2, U.headman, U.viewer]));
+await q(`update profiles set joined=true`);
+const setRoles = (by, p, u, r) => as(by, () => q(`select set_member_roles($1,$2,$3)`, [p, u, r]));
+await setRoles(U.admin, 'p1', U.pm, ['pm']);
+// U.foreman and U.foreman2 are inspectors (role qc) all through this file: since 034 a site foreman records no results
+for (const [u, r] of [[U.foreman, 'qc'], [U.foreman2, 'qc'], [U.headman, 'headman'], [U.viewer, 'everyone']]) await setRoles(U.pm, 'p1', u, [r]);
 ok(true, 'admin creates projects; pm adds foremen, headman, viewer');
 await fails(U.foreman, `insert into project_members(project_id, user_id, role) values ('p1',$1,'viewer')`, [U.outsider], 'foreman cannot add members');
 ok((await rows(U.ceo, `select id from projects`)).length === 2, 'CEO sees all projects');
@@ -102,7 +113,7 @@ for (const u of ['foreman2', 'pm', 'headman', 'viewer', 'ceo']) {
   ok((await rows(U[u], `update inspection_items set note='hack' where id='a' returning id`)).length === 0, `${u} cannot edit owner's items`);
 }
 await fails(U.foreman2, `insert into inspection_items(id, inspection_id, res) values ('x','i1','fix')`, [], 'non-owner cannot add items');
-ok((await rows(U.foreman2, `delete from inspections where id='i1' returning id`)).length === 0, 'non-owner cannot delete document');
+await fails(U.foreman2, `delete from inspections where id='i1'`, [], 'nobody deletes a document (038)');
 ok((await rows(U.foreman, `update inspections set summary='ok' where id='i1' returning rev`))[0].rev === 1, 'owner edits header (rev bumps)');
 await fails(U.foreman, `update inspections set owner_id=$1 where id='i1'`, [U.foreman2], 'owner cannot give the document away directly');
 
@@ -129,9 +140,10 @@ await fails(U.ceo, `select recheck_item('a','ok')`, [], 'CEO (not a member) cann
 await fails(U.outsider, `select recheck_item('a','ok')`, [], 'outsider cannot recheck');
 await fails(U.pm, `select recheck_item('b','ok')`, [], 'items that passed first time need no recheck');
 await fails(U.viewer, `select recheck_item('a','bad')`, [], 'viewer has no recheck permission');
-ok((await one(U.pm, `select recheck_item('a','bad','ยังไม่ได้ระยะ', array['p1/i1/after/v1.jpg']) r`)).r === 'ok', 'PM rechecks: fail');
+await fails(U.pm, `select recheck_item('a','bad','ยังไม่ได้ระยะ')`, [], 'a PM records no results (034, owner decision 8-2)');
+ok((await one(U.foreman, `select recheck_item('a','bad','ยังไม่ได้ระยะ', array['p1/i1/after/v1.jpg']) r`)).r === 'ok', 'an inspector rechecks: fail');
 let a = await item('a');
-ok(a.status === 'rejected' && a.rres === 'bad' && a.rnote === 'ยังไม่ได้ระยะ' && a.rchk_by === U.pm && a.after.length === 2, 'rejected, legacy rres=bad, who/photos recorded');
+ok(a.status === 'rejected' && a.rres === 'bad' && a.rnote === 'ยังไม่ได้ระยะ' && a.rchk_by === U.foreman && a.after.length === 2, 'rejected, legacy rres=bad, who/photos recorded');
 const seenBeforeFix = a.rchk_at;   // someone looked at the rejected item, then went offline
 await as(U.headman, () => q(`select report_fixed('a', array['p1/i1/after/h2.jpg'])`));
 ok((await item('a')).rchk_at.getTime() === seenBeforeFix.getTime(), 'report_fixed does not count as a recheck');
@@ -142,7 +154,7 @@ ok(a.status === 'approved' && a.rres === 'ok' && a.rchk_by === U.foreman2, 'appr
 
 console.log('\n[offline conflict: two rechecks of the same item]');
 const seen = (await item('c')).rchk_at;  // null: never rechecked
-ok((await one(U.pm, `select recheck_item('c','bad','PM: ไม่ผ่าน','{}',$1) r`, [seen])).r === 'ok', 'first recheck to reach server applies');
+ok((await one(U.foreman, `select recheck_item('c','bad','PM: ไม่ผ่าน','{}',$1) r`, [seen])).r === 'ok', 'first recheck to reach server applies');
 const late = await one(U.foreman2, `select recheck_item('c','ok','F2: ผ่าน','{}',$1) r`, [seen]);
 ok(late.r === 'conflict', 'second recheck with stale view → conflict');
 const c = await item('c');
@@ -158,16 +170,13 @@ ok(c2.note === 'เพิ่มหมายเหตุ' && c2.rres === 'ok' && 
 
 console.log('\n[deleted item]');
 await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, res) values ('d','i1','fix')`));
-await as(U.foreman, () => q(`delete from inspection_items where id='d'`));
+await as(U.foreman, () => q(`select remove_items(array['d'])`));
 ok((await one(U.viewer, `select recheck_item('d','ok') r`)).r === 'gone', 'recheck of deleted item → gone');
 ok((await rows(U.pm, `select kind from item_events where item_id='d' order by id`)).map(r => r.kind).join() === 'created,deleted', 'deletion kept in history');
 
-console.log('\n[legacy form path for the owner]');
-await as(U.foreman, () => q(`update inspection_items set rres='' where id='c'`));
-ok((await item('c')).status === 'open', 'owner clears recheck → open');
-await as(U.foreman, () => q(`update inspection_items set rres='ok' where id='c'`));
-const c3 = await item('c');
-ok(c3.status === 'approved' && c3.rchk_by === U.foreman, 'owner sets rres=ok in old form → approved, stamped');
+console.log('\n[the owner cannot write a recheck directly (035)]');
+await fails(U.foreman, `update inspection_items set rres='' where id='c'`, [], 'clearing the recheck is refused');
+await fails(U.foreman, `update inspection_items set status='approved' where id='c'`, [], 'so is setting the status');
 
 console.log('\n[transfer by PM]');
 await fails(U.foreman, `select transfer_inspection('i1',$1)`, [U.foreman2], 'owner (foreman) cannot transfer');
@@ -178,10 +187,10 @@ ok((await rows(U.foreman2, `update inspections set summary='y' where id='i1' ret
 ok((await rows(U.viewer, `select kind from inspection_events where inspection_id='i1'`)).length === 1, 'transfer recorded');
 
 console.log('\n[owner removed from project loses edit]');
-await as(U.pm, () => q(`delete from project_members where project_id='p1' and user_id=$1`, [U.foreman2]));
+await setRoles(U.pm, 'p1', U.foreman2, []);
 ok((await rows(U.foreman2, `update inspections set summary='z' where id='i1' returning id`)).length === 0, 'removed owner cannot edit');
 ok((await rows(U.foreman2, `select id from inspections`)).length === 0, 'removed owner cannot see');
-await as(U.pm, () => q(`insert into project_members(project_id, user_id, role) values ('p1',$1,'foreman')`, [U.foreman2]));
+await setRoles(U.pm, 'p1', U.foreman2, ['qc']);
 
 console.log('\n[storage: uploader-keyed photos (migration 0002)]');
 const up = (u, path) => as(u, () => q(`insert into storage.objects(bucket_id, name) values ('inspection-photos', $1) returning id`, [path]));
@@ -194,13 +203,13 @@ await fails(U.outsider, `insert into storage.objects(bucket_id, name) values ('i
 ok((await rows(U.viewer, `select name from storage.objects`)).length === 0, 'unreferenced photos are private to uploader');
 await as(U.foreman2, () => q(`update inspection_items set before = array[$1] where id='a'`, [fPath]));
 await as(U.headman, () => q(`update inspection_items set after = array[$1] where id='a' returning id`, [hPath])); // ignored: headman not owner
-ok((await rows(U.pm, `select recheck_item('c','bad','', array[$1]::text[], (select rchk_at from inspection_items where id='c')) r`, [hPath]))[0].r === 'ok', 'a photo attached through a recheck (007: rechecks need the permission, so PM here)');
+ok((await rows(U.foreman, `select recheck_item('c','bad','เปิดใหม่', array[$1]::text[], (select rchk_at from inspection_items where id='c')) r`, [hPath]))[0].r === 'ok', 'a photo attached through a recheck');
 const seenBy = async (u) => (await rows(u, `select name from storage.objects order by name`)).map(r => r.name);
 ok((await seenBy(U.viewer)).join() === [fPath, hPath].sort().join(), 'member sees photos referenced by project items (not the unused one)');
 ok((await seenBy(U.foreman2)).length === 3, 'uploader always sees own photos');
 ok((await seenBy(U.outsider)).length === 0, 'outsider sees no photos');
 ok((await rows(U.headman, `delete from storage.objects where name=$1 returning id`, [fPath])).length === 0, 'cannot delete someone else\'s photo');
-ok((await rows(U.foreman2, `delete from storage.objects where name=$1 returning id`, [loose])).length === 1, 'can delete own photo');
+ok((await rows(U.foreman2, `delete from storage.objects where name=$1 returning id`, [loose])).length === 0, 'photos are evidence: not even the uploader deletes one (038)');
 
 console.log('\n[folders & my_projects (migration 0002)]');
 await as(U.foreman2, () => q(`insert into folders(id, name) values ('f1','Tower A ชั้น 1-5')`));
@@ -227,7 +236,7 @@ ok((await notes()).length === before + 1, 'editing other fields sends nothing');
 await as(U.headman, () => q(`select report_fixed('n1.a', '{}', 'เสร็จแล้วครับ')`));
 N = (await notes()).slice(before);
 ok(N.length === 2 && N[1].user_id === U.foreman && N[1].kind === 'fixed' && /เสร็จแล้วครับ/.test(N[1].body) && /โดย HEADMAN/.test(N[1].body), 'headman "แจ้งแก้แล้ว" notifies the document owner');
-await as(U.pm, () => q(`select recheck_item('n1.a','bad','ยังไม่ได้', '{}', (select rchk_at from inspection_items where id='n1.a'))`));
+await as(U.foreman2, () => q(`select recheck_item('n1.a','bad','ยังไม่ได้', '{}', (select rchk_at from inspection_items where id='n1.a'))`));
 N = (await notes()).slice(before);
 ok(N.length === 3 && N[2].user_id === U.headman && N[2].kind === 'rejected' && /ยังไม่ได้/.test(N[2].body), 'failed recheck notifies the assignee');
 await as(U.headman, () => q(`select report_fixed('n1.a', '{}', '')`));
@@ -267,45 +276,47 @@ console.log('\n[inspection requests (migration 0004)]');
 const nb = (await q(`select count(*)::int n from notifications`)).rows[0].n;
 const tomorrow = new Date(Date.now() + 86400000).toISOString();
 const mkReq = (u, extra = '') => as(u, () => q(`insert into inspection_requests(project_id, title, loc, inspector_id, scheduled_at, next_step, inspection_id${extra ? ', note' : ''})
-   values ('p1','ตรวจเหล็กเสริม คาน-พื้น','ชั้น 3 โซน A',$1,$2,'เทคอนกรีตพื้นชั้น 3','n1'${extra ? `, '${extra}'` : ''}) returning id, status`, [U.pm, tomorrow]));
+   values ('p1','ตรวจเหล็กเสริม คาน-พื้น','ชั้น 3 โซน A',$1,$2,'เทคอนกรีตพื้นชั้น 3','n1'${extra ? `, '${extra}'` : ''}) returning id, status`, [U.foreman2, tomorrow]));
 const r1 = (await mkReq(U.foreman)).rows[0];
 ok(r1.status === 'requested', 'foreman creates a request (status requested)');
-await fails(U.headman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','x',$1,$2)`, [U.pm, tomorrow], 'headman cannot request');
+await fails(U.headman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','x',$1,$2)`, [U.foreman2, tomorrow], 'headman cannot request');
 await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','x',$1,$2)`, [U.outsider, tomorrow], 'inspector must be a project member');
 await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','x',$1,$2)`, [U.foreman, tomorrow], 'cannot pick yourself as inspector');
-await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, requested_by) values ('p1','x',$1,$2,$3)`, [U.pm, tomorrow, U.foreman2], 'cannot request in someone else\'s name');
-await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p2','x',$1,$2)`, [U.pm, tomorrow], 'cannot request in another project');
+await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, requested_by) values ('p1','x',$1,$2,$3)`, [U.foreman2, tomorrow, U.pm], 'cannot request in someone else\'s name');
+await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p2','x',$1,$2)`, [U.foreman2, tomorrow], 'cannot request in another project');
 ok((await rows(U.outsider, `select id from inspection_requests`)).length === 0, 'outsider sees no requests');
 ok((await rows(U.viewer, `select id from inspection_requests`)).length === 1, 'project members see requests');
 await fails(U.foreman, `update inspection_requests set status='passed' where id=$1`, [r1.id], 'no direct updates (must use the function)');
 let N2 = (await notes()).slice(nb);
-ok(N2.length === 1 && N2[0].user_id === U.pm && N2[0].kind === 'request' && /ตรวจเหล็กเสริม คาน-พื้น · ชั้น 3 โซน A/.test(N2[0].body) && /เทคอนกรีตพื้นชั้น 3/.test(N2[0].body) && /จุดหยุดตรวจ/.test(N2[0].title), 'inspector notified with work, place, time and next step');
-await fails(U.foreman2, `select answer_inspection_request($1,'pass')`, [r1.id], 'someone else cannot record the result');
-await fails(U.foreman, `select answer_inspection_request($1,'pass')`, [r1.id], 'requester cannot pass their own request');
-ok((await one(U.pm, `select answer_inspection_request($1,'accept') r`, [r1.id])).r === 'ok', 'inspector accepts');
+ok(N2.length === 1 && N2[0].user_id === U.foreman2 && N2[0].kind === 'request' && /ตรวจเหล็กเสริม คาน-พื้น · ชั้น 3 โซน A/.test(N2[0].body) && /เทคอนกรีตพื้นชั้น 3/.test(N2[0].body) && /จุดหยุดตรวจ/.test(N2[0].title), 'inspector notified with work, place, time and next step');
+await fails(U.pm, `select answer_inspection_request($1,'pass')`, [r1.id], 'someone else cannot record the result');
+await fails(U.headman, `select answer_inspection_request($1,'pass')`, [r1.id], 'nor a contractor');
+ok((await one(U.foreman2, `select answer_inspection_request($1,'accept') r`, [r1.id])).r === 'ok', 'inspector accepts');
 const later = new Date(Date.now() + 2 * 86400000).toISOString();
 ok((await one(U.foreman, `select answer_inspection_request($1,'reschedule','', '{}', $2) r`, [r1.id, later])).r === 'ok', 'requester reschedules');
 ok((await one(null, `select status from inspection_requests where id=$1`, [r1.id])).status === 'requested', 'moved request goes back to "requested"');
-ok((await one(U.pm, `select answer_inspection_request($1,'fail','ระยะหุ้มไม่พอ 2 จุด') r`, [r1.id])).r === 'ok', 'inspector records fail');
-ok((await one(U.pm, `select answer_inspection_request($1,'fail') r`, [r1.id])).r === 'already', 'double tap answers "already"');
-if ((await one(null, `select qc_schema() v`)).v < 30) ok((await one(U.pm, `select answer_inspection_request($1,'pass') r`, [r1.id])).r === 'closed', 'closed request cannot change');   // 030: a failed request may pass after its recheck (tested below)
+ok((await one(U.foreman2, `select answer_inspection_request($1,'fail','ระยะหุ้มไม่พอ 2 จุด') r`, [r1.id])).r === 'ok', 'inspector records fail');
+ok((await one(U.foreman2, `select answer_inspection_request($1,'fail') r`, [r1.id])).r === 'already', 'double tap answers "already"');
+if ((await one(null, `select qc_schema() v`)).v < 30) ok((await one(U.foreman2, `select answer_inspection_request($1,'pass') r`, [r1.id])).r === 'closed', 'closed request cannot change');   // 030: a failed request may pass after its recheck (tested below)
 N2 = (await notes()).slice(nb);
 ok(N2.some(n => n.kind === 'request_accepted' && n.user_id === U.foreman), 'requester told it was accepted');
-ok(N2.filter(n => n.kind === 'request_moved').map(n => n.user_id).join() === U.pm, 'reschedule tells the other party only');
+ok(N2.filter(n => n.kind === 'request_moved').map(n => n.user_id).join() === U.foreman2, 'reschedule tells the other party only');
 const res = N2.find(n => n.kind === 'request_result');
 ok(res && res.user_id === U.foreman && res.title === 'ตรวจไม่ผ่าน' && /ยังเริ่มไม่ได้: เทคอนกรีตพื้นชั้น 3/.test(res.body) && /ระยะหุ้มไม่พอ/.test(res.body), 'fail result tells the requester the next step is still blocked');
 const r2 = (await mkReq(U.foreman, 'แก้แล้ว ขอตรวจใหม่')).rows[0];
-await as(U.pm, () => q(`select answer_inspection_request($1,'pass','ผ่าน', array[$2]::text[])`, [r2.id, `${U.pm}/res1.jpg`]));
+ok((await one(U.foreman2, `select answer_inspection_request($1,'pass') r`, [r2.id])).r === 'not_ready', 'no pass while its report is not signed (037)');
+await q(`update inspection_requests set inspection_id=null, hold=false where id=$1`, [r2.id]);
+await as(U.foreman2, () => q(`select answer_inspection_request($1,'pass','ผ่าน', array[$2]::text[])`, [r2.id, `${U.foreman2}/res1.jpg`]));
 N2 = (await notes()).slice(nb);
 ok(N2.some(n => n.kind === 'request_result' && n.title === 'ตรวจผ่าน' && /เริ่มงานถัดไปได้: เทคอนกรีตพื้นชั้น 3/.test(n.body)), 'pass result unlocks the next step');
-await as(U.pm, () => q(`insert into storage.objects(bucket_id, name) values ('inspection-photos', $1)`, [`${U.pm}/res1.jpg`]));
-ok((await rows(U.viewer, `select name from storage.objects where name=$1`, [`${U.pm}/res1.jpg`])).length === 1, 'result photos visible to the project');
+await as(U.foreman2, () => q(`insert into storage.objects(bucket_id, name) values ('inspection-photos', $1)`, [`${U.foreman2}/res1.jpg`]));
+ok((await rows(U.viewer, `select name from storage.objects where name=$1`, [`${U.foreman2}/res1.jpg`])).length === 1, 'result photos visible to the project');
 const r3 = (await mkReq(U.foreman)).rows[0];
-await fails(U.foreman2, `select answer_inspection_request($1,'cancel')`, [r3.id], 'others cannot cancel');
+await fails(U.headman, `select answer_inspection_request($1,'cancel')`, [r3.id], 'others cannot cancel');
 ok((await one(U.foreman, `select answer_inspection_request($1,'cancel') r`, [r3.id])).r === 'ok', 'requester cancels');
-ok((await notes()).slice(nb).some(n => n.kind === 'request_cancelled' && n.user_id === U.pm), 'inspector told about the cancellation');
-await as(U.foreman, () => q(`insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','ตรวจแบบหล่อ',$1, now())`, [U.pm]));
-ok((await q(`select queue_inspection_reminders() n`)).rows[0].n === 1 && (await notes()).some(n => n.kind === 'request_today' && n.user_id === U.pm && /ตรวจแบบหล่อ/.test(n.body)), 'morning reminder lists today\'s appointments');
+ok((await notes()).slice(nb).some(n => n.kind === 'request_cancelled' && n.user_id === U.foreman2), 'inspector told about the cancellation');
+await as(U.foreman, () => q(`insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','ตรวจแบบหล่อ',$1, now())`, [U.foreman2]));
+ok((await q(`select queue_inspection_reminders() n`)).rows[0].n === 1 && (await notes()).some(n => n.kind === 'request_today' && n.user_id === U.foreman2 && /ตรวจแบบหล่อ/.test(n.body)), 'morning reminder lists today\'s appointments');
 
 console.log('\n[005 form documents, team templates, project zones]');
 await as(U.foreman, () => q(`insert into form_docs(id, project_id, form_id, title, data) values ('fd1','p1','daily','รายงานประจำวัน','{"v":1}')`));
@@ -349,10 +360,10 @@ ok((await one(U.foreman, `select has_perm('p1','pl_baseline') v`)).v === false, 
 ok((await one(U.pm, `select set_member_roles('p1',$1,array['sub']) b`, [U.headman])).b === 'headman', 'PM gives headman the subcontractor role (base headman)');
 await fails(U.pm, `select set_member_roles('p1',$1,array['pm'])`, [U.foreman], 'PM cannot give a role as senior as their own');
 await fails(U.foreman, `select set_member_roles('p1',$1,array['everyone'])`, [U.viewer], 'foreman cannot manage roles');
-ok((await one(U.admin, `select set_member_roles('p1',$1,array['qc',$2]) b`, [U.foreman2, nr.id])).b === 'foreman', 'admin gives two roles → base foreman');
+ok((await one(U.admin, `select set_member_roles('p1',$1,array['qc',$2]) b`, [U.foreman2, nr.id])).b === 'inspector', 'admin gives two roles → the higher base (inspector)');
 ok((await rows(U.pm, `select roles from project_people('p1') where id=$1`, [U.foreman2]))[0].roles.length === 2, 'project_people lists both roles');
 ok((await one(U.foreman2, `select has_perm('p1','ins_recheck') v`)).v === true, 'permissions are the union of roles');
-ok((await one(U.admin, `select set_member_roles('p1',$1,array['qc']) b`, [U.foreman2])).b === 'foreman', 'roles can be narrowed again');
+ok((await one(U.admin, `select set_member_roles('p1',$1,array['qc']) b`, [U.foreman2])).b === 'inspector', 'roles can be narrowed again');
 
 ok((await one(U.foreman, `select ensure_channels('p1') n`)).n === 4, 'first visit makes ประกาศ + one channel per zone + the chat room');
 ok((await one(U.foreman, `select ensure_channels('p1') n`)).n === 0, 'only once');
@@ -395,8 +406,8 @@ await fails(U.headman, `select answer_commitment($1, date_trunc('week', now())::
 await fails(U.foreman, `select answer_commitment($1, date_trunc('week', now())::date, 'blocked', '')`, [t1], 'blocked needs a reason');
 await as(U.foreman, () => q(`insert into inspections(id, project_id, docno, channel_id) values ('ih1','p1','QC-H',$1)`, [sec]));
 await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, ord, chk, res) values ('h1','ih1',0,'ระยะหุ้ม','fix')`));
-ok((await one(U.foreman, `select answer_commitment($1, date_trunc('week', now())::date, 'promised', '', 20) r`, [t1])).r === 'held', 'promise accepted but held: the H point has open items');
-ok(Number((await one(U.pm, `select pct from plan_tasks where id=$1`, [t1])).pct) === 20, 'progress recorded');
+ok((await one(U.foreman, `select answer_commitment($1, date_trunc('week', now())::date, 'promised', '', 20) r`, [t1])).r === 'held', 'held: the H zone has open items');
+ok(Number((await one(U.pm, `select pct from plan_tasks where id=$1`, [t1])).pct) === 0, '…and nothing was written (037)');
 
 await as(U.foreman, () => q(`insert into share_links(project_id, doc_id, path, expires_at) values ('p1','i1',$1, now() + interval '7 days')`, [`${U.foreman}/i1.pdf`]));
 ok((await rows(U.pm, `select id from share_links where doc_id='i1'`)).length === 1, 'PM sees shares of the project');
@@ -438,11 +449,11 @@ ok(r2a.defect_id === 'r1.a' && r2a.round === 2, 'follow-up item continues the sa
 ok(r2a.assignee_id === U.headman && String(r2a.due_date) !== 'null', 'assignee and due date carry over');
 ok(ra.status === 'carried' && ra.carried_to === 'r2.a', 'the earlier item is carried, not open');
 ok((await rows(U.headman, `select item_id from my_tasks()`)).every(r => r.item_id !== 'r1.a'), 'a carried item drops out of my tasks');
-await as(U.foreman, () => q(`update inspection_items set rres='ok' where id='r1.a'`));
+await fails(U.foreman, `update inspection_items set rres='ok' where id='r1.a'`, [], 'no direct recheck');
 ok((await item('r1.a')).status === 'carried', 'editing the old report cannot reopen or close a carried item');
 await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, res, carried_from) values ('r2.x','r2','fix','r1.a')`));
 ok((await item('r2.x')).carried_from === null && (await item('r2.x')).defect_id === 'r2.x' && (await item('r1.a')).carried_to === 'r2.a', 'carrying twice makes a plain new item (the sync never fails); the first carry stands');
-ok((await one(U.pm, `select recheck_item('r1.a','ok') r`)).r === 'carried', 'recheck on the old item says where it went');
+ok((await one(U.foreman2, `select recheck_item('r1.a','ok') r`)).r === 'carried', 'recheck on the old item says where it went');
 await fails(U.foreman, `update inspection_items set status='carried' where id='r1.b'`, [], 'status carried only through a follow-up');
 
 await fails(U.viewer, `insert into inspections(id, project_id) values ('rv','p1')`, [], 'creating reports needs ins_create');
@@ -457,11 +468,9 @@ ok((await one(U.foreman, `select recheck_item('r2.a','ok','','{}',null) r`)).r =
 ok((await item('r2.a')).status === 'approved', 'defect closed in round 2');
 await as(U.foreman, async () => {
   await q(`insert into inspection_items(id, inspection_id, ord, loc, res, assignee_id) values ('r2.s','r2',5,'ชั้น 1','fix',$1)`, [U.foreman]);
-  await q(`update inspection_items set rres='ok', rnote='ปิดเอง' where id='r2.s'`);
 });
-const rs = await item('r2.s');
-ok(rs.status === 'assigned' && rs.rres === '', 'owner who is also the assignee: own close is kept out, the sync does not fail');
-ok((await rows(U.pm, `select note from item_events where item_id='r2.s' and kind='recheck_conflict'`)).length === 1, 'and the refused close is in the history');
+await fails(U.foreman, `select recheck_item('r2.s','ok','ปิดเอง')`, [], 'owner who is also the assignee cannot close it');
+ok((await item('r2.s')).status === 'assigned', 'and it stays open');
 console.log('\n[008 plan schedule]');
 const t8 = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, cons, astart, preds) values ('p1','งานหลัก',0,0,'{"type":"ASAP"}',null,'[]') returning id`)).id;
 await as(U.pm, () => q(`insert into plan_tasks(project_id, name, dur, lvl, cons, astart, preds) values ('p1','ย่อย',5,1,'{"type":"SNET","date":"2027-03-01"}','2027-03-01','[{"id":"${t8}","type":"SF","lag":-2}]')`));
@@ -483,6 +492,9 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
   await as(U.foreman, () => q(`insert into inspections(id, project_id, docno, channel_id) values ('ih8','p1','QC-H8',$1)`, [sec]));
   await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, ord, chk, res) values ('h8','ih8',0,'ระยะหุ้ม','fix')`));
   ok((await one(U.foreman, `select answer_commitment($1, date_trunc('week', now())::date, 'promised', '', 10) r`, [ch])).r === 'held', 'H on the summary task holds the sub-task');
+  await fails(U.pm, `update plan_tasks set pct=50 where id=$1`, [ch], 'the plan page cannot raise the % of a held task (037)');
+  await as(U.foreman, () => q(`update inspection_items set res='ok' where id in ('h8','h1')`));
+  await as(U.foreman, () => q(`select answer_commitment($1, date_trunc('week', now())::date, 'promised', '', 10)`, [ch]));
   const a1 = await one(U.pm, `select astart, afinish from plan_tasks where id=$1`, [ch]);
   ok(a1.astart && !a1.afinish, 'progress > 0 records the actual start');
   await as(U.foreman, () => q(`select answer_commitment($1, date_trunc('week', now())::date, 'done')`, [ch]));
@@ -529,12 +541,13 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
   const tk = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position) values ('p1','เทพื้นชั้น 5',2,0,3000) returning id`)).id;
   const wk = (await one(null, `select date_trunc('week', now())::date w`)).w;
   await as(U.pm, () => q(`insert into plan_commitments(task_id, week, user_id) values ($1, $2, $3)`, [tk, wk, U.foreman]));
-  const rq = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, next_step, task_id) values ('p1','ตรวจเหล็กพื้นชั้น 5',$1,$2,true,'เทพื้นชั้น 5',$3) returning id`, [U.pm, tomorrow, tk])).id;
+  const rq = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, next_step, task_id) values ('p1','ตรวจเหล็กพื้นชั้น 5',$1,$2,true,'เทพื้นชั้น 5',$3) returning id`, [U.foreman2, tomorrow, tk])).id;
   ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'held', 'open hold request holds its task');
-  await as(U.pm, () => q(`select answer_inspection_request($1,'fail','ยังไม่ผ่าน')`, [rq]));
+  await as(U.foreman2, () => q(`select answer_inspection_request($1,'fail','ยังไม่ผ่าน')`, [rq]));
   ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'held', 'failed: still held');
-  const rq2 = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, task_id) values ('p1','ตรวจใหม่',$1,$2,true,$3) returning id`, [U.pm, tomorrow, tk])).id;
-  await as(U.pm, () => q(`select answer_inspection_request($1,'pass','ผ่าน')`, [rq2]));
+  const rq2 = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, task_id, replaces_request_id) values ('p1','ตรวจใหม่',$1,$2,true,$3,$4) returning id`, [U.foreman2, tomorrow, tk, rq])).id;
+  await signedReport(U.foreman2, 'rep011', 'p1', rq2);
+  await as(U.foreman2, () => q(`select answer_inspection_request($1,'pass','ผ่าน')`, [rq2]));
   ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'ok', 're-request passed: the task is free by itself (the old fail no longer counts)');
   await as(U.pm, () => q(`delete from plan_tasks where id=$1`, [tk]));
   ok((await one(null, `select task_id from inspection_requests where id=$1`, [rq2])).task_id === null, 'deleting the task keeps the request');
@@ -553,7 +566,9 @@ ok((await one(U.foreman, `select project_calendar('p1') c`)).c.work.length === 6
 if ((await one(null, `select qc_schema() v`)).v >= 13) { // 013 (draft until approved): severity; only ins_critical may set critical
   console.log('\n[013 severity]');
   ok((await one(null, `select qc_schema() v`)).v >= 13, 'qc_schema() says 13 or later');
-  ok((await one(U.foreman2, `select has_perm('p1','ins_critical') h`)).h === false && (await one(U.pm, `select has_perm('p1','ins_critical') h`)).h === true, 'ins_critical: PM yes, plain foreman no');
+  // since 034 the QC role has ins_critical (PMs write no reports): taken away here to test the guard, then given back
+  await q(`update roles set perms = array_remove(perms, 'ins_critical') where id='qc'`);
+  ok((await one(U.foreman2, `select has_perm('p1','ins_critical') h`)).h === false && (await one(U.pm, `select has_perm('p1','ins_critical') h`)).h === true, 'ins_critical: PM yes, a role without it no');
   await as(U.foreman2, async () => {
     await q(`insert into inspections(id, project_id, docno) values ('i13f','p1','SEV-F')`);
     await q(`insert into inspection_items(id, inspection_id, res) values ('f13','i13f','fix')`);
@@ -563,12 +578,13 @@ if ((await one(null, `select qc_schema() v`)).v >= 13) { // 013 (draft until app
   await fails(U.foreman2, `update inspection_items set severity='critical' where id='f13'`, [], 'a plain foreman cannot mark critical');
   await fails(U.foreman2, `insert into inspection_items(id, inspection_id, res, severity) values ('f14','i13f','bad','critical')`, [], 'nor add an item already critical');
   await fails(U.foreman2, `update inspection_items set severity='huge' where id='f13'`, [], 'unknown severity refused');
-  await as(U.pm, async () => {
+  await q(`update roles set perms = array_append(perms, 'ins_critical') where id='qc'`);
+  await as(U.foreman, async () => {
     await q(`insert into inspections(id, project_id, docno) values ('i13','p1','SEV-1')`);
     await q(`insert into inspection_items(id, inspection_id, res, severity) values ('s13','i13','bad','critical')`);
   });
-  ok((await one(null, `select severity from inspection_items where id='s13'`)).severity === 'critical', 'PM marks critical');
-  const s2 = await one(U.pm, `update inspection_items set note='ตรวจแล้ว' where id='s13' returning severity`);
+  ok((await one(null, `select severity from inspection_items where id='s13'`)).severity === 'critical', 'an inspector with ins_critical marks critical');
+  const s2 = await one(U.foreman, `update inspection_items set note='ตรวจแล้ว' where id='s13' returning severity`);
   ok(s2 && s2.severity === 'critical', 'other edits keep the critical mark');
   ok((await one(null, `select severity from inspection_items where id='f13'`)).severity === 'major', 'refused changes left it as it was');
 }
@@ -576,11 +592,11 @@ if ((await one(null, `select qc_schema() v`)).v >= 14) { // 014: critical → PM
   console.log('\n[014 severity alerts]');
   await q(`insert into member_roles(project_id, user_id, role_id) values ('p1',$1,'pm') on conflict do nothing`, [U.viewer]);
   const before = (await one(null, `select count(*)::int n from notifications where kind='critical'`)).n;
-  await as(U.pm, () => q(`insert into inspection_items(id, inspection_id, res, severity, chk) values ('c14','i13','bad','critical','ค้ำยันทรุด')`));
+  await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, res, severity, chk) values ('c14','i13','bad','critical','ค้ำยันทรุด')`));
   const crit = await rows(null, `select user_id, title from notifications where kind='critical' and item_id='c14'`);
   ok(crit.some(r => r.user_id === U.viewer && /วิกฤต/.test(r.title)), 'another PM is told at once');
-  ok(!crit.some(r => r.user_id === U.pm), 'not the PM who marked it');
-  await as(U.pm, () => q(`update inspection_items set note='ยังไม่แก้' where id='c14'`));
+  ok(crit.some(r => r.user_id === U.pm) && !crit.some(r => r.user_id === U.foreman), 'every PM, not the one who marked it');
+  await as(U.foreman, () => q(`update inspection_items set note='ยังไม่แก้' where id='c14'`));
   ok((await one(null, `select count(*)::int n from notifications where kind='critical'`)).n === before + crit.length, 'other edits do not repeat the alert');
   await q(`update inspection_items set due_date = (now() at time zone 'Asia/Bangkok')::date - 5 where id='f13'`);
   const n = (await one(null, `select queue_escalations() n`)).n;
@@ -670,9 +686,9 @@ if ((await one(null, `select qc_schema() v`)).v >= 17) { // 017: invite links; s
   await anonFails(`select submit_signature($1,'','data:image/png;base64,AAAA')`, [st], 'name required');
   ok((await anon(`select submit_signature($1,'นาย ก ผู้รับเหมา','data:image/png;base64,iVBORw0KGgo=') r`, [st]))[0].r === true, 'signs once');
   await anonFails(`select submit_signature($1,'คนอื่น','data:image/png;base64,iVBORw0KGgo=')`, [st], 'the link cannot sign twice');
-  const got = await one(U.foreman2, `select signer_name, sig_img from sign_requests where token=$1`, [st]);
-  ok(got && got.signer_name === 'นาย ก ผู้รับเหมา' && /^data:image\/png/.test(got.sig_img), 'the owner receives the signature');
-  ok((await rows(U.outsider, `select * from sign_requests`)).length === 0, 'others cannot read sign requests');
+  const got = await one(U.foreman2, `select signer_name_snap, sig_img from inspection_signatures where inspection_id='i13f' and role='contractor'`);
+  ok(got && got.signer_name_snap === 'นาย ก ผู้รับเหมา' && /^data:image\/png/.test(got.sig_img), 'the owner receives the signature');
+  ok((await rows(U.outsider, `select token from sign_requests`)).length === 0, 'others cannot read sign requests');
   await anonFails(`select * from sign_requests`, [], 'nor anonymously');
 }
 if ((await one(null, `select qc_schema() v`)).v >= 18) { // 018: originals behind marked-up photos follow the item's visibility
@@ -863,14 +879,15 @@ if ((await one(null, `select qc_schema() v`)).v >= 22) { // 022: pour permits, c
   console.log('\n[022 concrete + daily logs]');
   const notes = (kind, ref) => rows(null, `select user_id, title, body from notifications where kind=$1 and item_id=$2`, [kind, ref]);
   const tk = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, position) values ('p1','เทพื้นชั้น 6',1,9100) returning id`)).id;
-  const rq = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, task_id) values ('p1','ตรวจเหล็กพื้นชั้น 6',$1, now() + interval '1 day', true, $2) returning id`, [U.pm, tk])).id;
+  const rq = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, task_id) values ('p1','ตรวจเหล็กพื้นชั้น 6',$1, now() + interval '1 day', true, $2) returning id`, [U.foreman2, tk])).id;
   await fails(U.headman, `insert into pour_permits(project_id, location, planned_at, fc) values ('p1','x', now(), 240)`, [], 'without cc_pour no pour request');
   const pp = await one(U.foreman, `insert into pour_permits(project_id, location, element, task_id, request_id, planned_at, volume_m3, fc, fc_unit, status) values ('p1','พื้นชั้น 6 โซน A','slab',$1,$2, now() + interval '2 days', 45, 280, 'ksc', 'approved') returning id, doc_no, status`, [tk, rq]);
   ok(pp.status === 'requested' && pp.doc_no === 'POUR-0001', 'pour request numbered, cannot be created approved');
   ok((await notes('pour', pp.id)).some(r => r.user_id === U.pm && /45/.test(r.body)), 'approvers (cc_approve) are told');
   await fails(U.foreman, `select pour_act($1,'approve')`, [pp.id], 'QC/foreman without cc_approve cannot approve');
   await fails(U.pm, `select pour_act($1,'approve')`, [pp.id], 'not before the hold-point inspection passes');
-  await as(U.pm, () => q(`select answer_inspection_request($1,'pass','เหล็กถูกต้อง')`, [rq]));
+  await signedReport(U.foreman2, 'rep022', 'p1', rq);
+  await as(U.foreman2, () => q(`select answer_inspection_request($1,'pass','เหล็กถูกต้อง')`, [rq]));
   ok((await one(U.pm, `select pour_act($1,'approve','เทได้') s`, [pp.id])).s === 'approved', 'after it passes the PM approves');
   ok((await notes('pour_decision', pp.id)).some(r => r.user_id === U.foreman), 'requester is told');
   await fails(U.headman, `select cast_cylinders($1, current_date)`, [pp.id], 'without cc_test no specimen sets');
@@ -1022,7 +1039,7 @@ if ((await one(null, `select qc_schema() v`)).v >= 24) { // 024: an item moved t
   const zB = (await one(U.pm, `insert into channels(project_id, name, category, kind) values ('p1','ชั้น 22','โซนงาน','zone') returning id`)).id;
   ok((await item('r24.a')).zone_id === zB, 'the room made later takes the item');
   ok((await item('r24.b')).zone_id === zA, 'other items stay where they are');
-  await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · โถง', zone_id=null where id='r24.a'`));
+  await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · โถง' where id='r24.a'`));
   ok((await item('r24.a')).zone_id === zA, 'moved back by picking the other zone (the app clears its copy of the zone)');
   await as(U.pm, () => q(`update channels set name='ชั้น 21 (ใหม่)' where id=$1`, [zA]));
   await as(U.foreman, () => q(`update inspection_items set loc='ชั้น 21 · โถง ฝั่งทิศใต้' where id='r24.b'`));
@@ -1033,27 +1050,32 @@ if ((await one(null, `select qc_schema() v`)).v >= 30) { // 030 (A1): the report
   const tk = (await one(U.pm, `insert into plan_tasks(project_id, name, dur, lvl, position) values ('p1','เทพื้นชั้น 9',2,0,9000) returning id`)).id;
   const wk = (await one(null, `select date_trunc('week', now())::date w`)).w;
   await as(U.pm, () => q(`insert into plan_commitments(task_id, week, user_id) values ($1, $2, $3)`, [tk, wk, U.foreman]));
-  const rq = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, next_step, task_id) values ('p1','ตรวจงานเหล็กเสริม',$1,$2,true,'เทพื้นชั้น 9',$3) returning id`, [U.pm, tomorrow, tk])).id;
-  ok((await one(U.pm, `select answer_inspection_request($1,'fail','ไม่ผ่านตามรายงาน · รอแก้ 1 รายการ') r`, [rq])).r === 'ok', 'signed report with a check to fix → failed');
+  const rq = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, hold, next_step, task_id) values ('p1','ตรวจงานเหล็กเสริม',$1,$2,true,'เทพื้นชั้น 9',$3) returning id`, [U.foreman2, tomorrow, tk])).id;
+  await as(U.foreman2, () => q(`insert into inspections(id, project_id, meta) values ('rep030','p1',jsonb_build_object('req',$1::text))`, [rq]));
+  await as(U.foreman2, () => q(`insert into inspection_items(id, inspection_id, chk, res) values ('rep030.1','rep030','ระยะหุ้ม','fix')`));
+  await as(U.foreman2, () => q(`select sign_report('rep030','inspector',report_sha('rep030'),$1)`, [PNG]));
+  ok((await one(U.foreman2, `select answer_inspection_request($1,'fail','ไม่ผ่านตามรายงาน · รอแก้ 1 รายการ') r`, [rq])).r === 'ok', 'signed report with a check to fix → failed');
   ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'held', 'failed: the task is still held');
-  await fails(U.foreman, `select answer_inspection_request($1,'pass')`, [rq], 'the requester cannot pass it');
-  ok((await one(U.pm, `select answer_inspection_request($1,'pass','ผ่านหลังตรวจซ้ำครบตามรายงาน') r`, [rq])).r === 'ok', 'after the recheck the inspector\'s app passes the same request');
+  await fails(U.pm, `select answer_inspection_request($1,'pass')`, [rq], 'the PM cannot pass it');
+  ok((await one(U.foreman2, `select answer_inspection_request($1,'pass') r`, [rq])).r === 'not_ready', 'not while the defect is open');
+  await as(U.foreman2, () => q(`select recheck_item('rep030.1','ok','แก้ต่อหน้า')`));
+  ok((await one(U.foreman2, `select answer_inspection_request($1,'pass','ผ่านหลังตรวจซ้ำครบตามรายงาน') r`, [rq])).r === 'ok', 'after the recheck the inspector\'s app passes the same request');
   const row = await one(null, `select status, result_note from inspection_requests where id=$1`, [rq]);
   ok(row.status === 'passed' && /รอแก้/.test(row.result_note) && /ผ่านหลังตรวจซ้ำ/.test(row.result_note), 'status passed, both results kept in the note');
   ok((await one(U.foreman, `select answer_commitment($1, $2, 'promised') r`, [tk, wk])).r === 'ok', 'passed: the hold on the task is released by itself');
   ok((await rows(null, `select user_id, title from notifications where kind='request_result' and item_id=$1`, [rq])).some(n => n.title === 'ตรวจผ่าน' && n.user_id === U.foreman), 'requester is told it passed');
-  ok((await one(U.pm, `select answer_inspection_request($1,'pass') r`, [rq])).r === 'already', 'pass again → already');
-  ok((await one(U.pm, `select answer_inspection_request($1,'fail') r`, [rq])).r === 'closed', 'a passed request stays closed');
-  const rc = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','ตรวจยกเลิก',$1,$2) returning id`, [U.pm, tomorrow])).id;
+  ok((await one(U.foreman2, `select answer_inspection_request($1,'pass') r`, [rq])).r === 'already', 'pass again → already');
+  await fails(U.foreman2, `select answer_inspection_request($1,'fail')`, [rq], 'a pass is taken back only with a reason');
+  const rc = (await one(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','ตรวจยกเลิก',$1,$2) returning id`, [U.foreman2, tomorrow])).id;
   await as(U.foreman, () => q(`select answer_inspection_request($1,'cancel')`, [rc]));
-  ok((await one(U.pm, `select answer_inspection_request($1,'pass') r`, [rc])).r === 'closed', 'a cancelled request cannot pass');
+  ok((await one(U.foreman2, `select answer_inspection_request($1,'pass') r`, [rc])).r === 'closed', 'a cancelled request cannot pass');
   ok((await one(null, `select qc_schema() v`)).v >= 30, 'qc_schema() says 30 or later');
 }
 if ((await one(null, `select qc_schema() v`)).v >= 27) { // 027: material document library (A5) + work-form attachment files
   console.log('\n[027 material library]');
   const P = 'p27';
   await as(U.admin, () => q(`insert into projects(id, name) values ($1,'Site 27')`, [P]));
-  await as(U.admin, () => q(`insert into project_members(project_id, user_id, role) values ($1,$2,'pm'),($1,$3,'foreman'),($1,$4,'headman'),($1,$5,'viewer')`, [P, U.pm, U.foreman, U.headman, U.viewer]));
+  for (const [u, r] of [[U.pm, 'pm'], [U.foreman, 'qc'], [U.headman, 'headman'], [U.viewer, 'everyone']]) await setRoles(U.admin, P, u, [r]);
   const path = U.foreman + '/ab12cd34ef56', aid = 'u' + U.foreman.replace(/-/g, '') + '_ab12cd34ef56';
   const ins = `insert into material_docs(project_id, kind, material, title, lot, maker, received_on, status, files)
                values ($1,'cert','เหล็กเสริม','ใบรับรอง SD40','L-01','TATA','2026-12-10',$2,$3) returning *`;
@@ -1168,7 +1190,7 @@ if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, che
     // project with its own members
     const P = 'p25' + tag;
     await as(U.admin, () => q(`insert into projects(id, name) values ($1,'Site 25')`, [P]));
-    await as(U.admin, () => q(`insert into project_members(project_id, user_id, role) values ($1,$2,'pm'),($1,$3,'foreman'),($1,$4,'headman'),($1,$5,'viewer')`, [P, U.pm, U.foreman, U.headman, U.viewer]));
+    for (const [u, r] of [[U.pm, 'pm'], [U.foreman, 'qc'], [U.headman, 'headman'], [U.viewer, 'everyone']]) await setRoles(U.admin, P, u, [r]);
     ok((await one(U.headman, `select has_perm($1,'ins_create') a, has_perm($1,'pl_edit') b`, [P])).a === false, 'headman has neither ins_create nor pl_edit');
     // criteria
     const up = `insert into project_criteria(project_id, template_item_id, min, max, unit, ref) values ($1,'tpi_S4_1_03',$2,$3,'มม.','ตามแบบ')
@@ -1188,7 +1210,7 @@ if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, che
     const z2 = (await one(U.pm, `insert into channels(project_id, name, category, kind) values ($1,'ชั้น 4','โซนงาน','zone') returning id`, [P])).id;
     const tk = (await one(U.pm, `insert into plan_tasks(project_id, name, channel_id, work_type_id) values ($1,'เทพื้นชั้น 3',$2,'wt_S5') returning id`, [P, z])).id;
     await as(U.pm, () => q(`insert into plan_tasks(project_id, name, channel_id, work_type_id) values ($1,'ผูกเหล็กชั้น 4',$2,'wt_S4')`, [P, z2]));
-    await as(U.foreman, () => q(`insert into inspection_requests(project_id, title, inspector_id, scheduled_at, task_id, hold) values ($1,'ขอเทชั้น 3',$2, now(), $3, true)`, [P, U.pm, tk]));
+    await as(U.pm, () => q(`insert into inspection_requests(project_id, title, inspector_id, scheduled_at, task_id, hold) values ($1,'ขอเทชั้น 3',$2, now(), $3, true)`, [P, U.foreman, tk]));
     const I = 'i25' + tag;
     await as(U.foreman, async () => {
       await q(`insert into inspections(id, project_id, docno, work_type_id, location_id, template_id, template_version) values ($1,$2,'QC-25','wt_S4',$3,'tpl_S4_1',1)`, [I, P, z]);
@@ -1209,7 +1231,7 @@ if ((await one(null, `select qc_schema() v`)).v >= 25) { // 025: work types, che
     ok(cell(null, 'wt_S5') && cell(null, 'wt_S5').open_items === 1, 'an item with no zone → row with zone null');
     await as(U.headman, () => q(`select report_fixed($1||'.a')`, [I]));
     ok((await one(U.viewer, `select open_items n from qc_matrix($1) where zone_id=$2 and work_type_id='wt_S4'`, [P, z])).n === 1, 'reported fixed still counts as open until rechecked');
-    await as(U.pm, () => q(`select recheck_item($1||'.a','ok')`, [I]));
+    await as(U.foreman, () => q(`select recheck_item($1||'.a','ok','ตรวจหน้างานแล้ว')`, [I]));
     ok((await rows(U.viewer, `select * from qc_matrix($1) where zone_id=$2 and work_type_id='wt_S4'`, [P, z])).length === 0, 'rechecked ok → the cell leaves the matrix');
     await fails(U.outsider, `select * from qc_matrix($1)`, [P], 'outsider cannot read the matrix');
   };

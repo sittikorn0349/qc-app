@@ -20,7 +20,11 @@ jobs:
         run: LINT_DIR=tests bash tests/lint.sh
       - name: database (all migrations + RLS)
         if: hashFiles('supabase/tests/rls.test.mjs') != ''
-        run: cp supabase/tests/rls.test.mjs tests/ && cd tests && MIG_DIR=../supabase/migrations node rls.test.mjs | tail -3
+        run: set -o pipefail; cp supabase/tests/rls.test.mjs tests/ && cd tests && MIG_DIR=../supabase/migrations node rls.test.mjs | tail -3
+      - name: Phase 0 security (P0-01 … P0-12)
+        run: |
+          set -o pipefail
+          cp supabase/tests/phase0.test.mjs tests/ && cd tests && MIG_DIR=../supabase/migrations node phase0.test.mjs | tail -170
       - name: browser tests
         run: |
           cp -r tests/fixtures/qc-* /tmp/   # sample photos + plan files the tests upload
