@@ -38,7 +38,7 @@ run('ui2-notice', async ({ open, ok }) => {
   await p.go('#/tasks/tell'); r = await p.rows(); ok(r.some(x => x.includes('ยังไม่ระบุผู้รับเหมา')) && await p.locator('a[href="#/tasks/assign/el1"]').count() === 1, 'a check without a contractor goes to the page that names one', r);
   await p.go('#/tasks/notice/el1/ct_el'); await make(p);
   await p.evaluate(() => { navigator.canShare = undefined; navigator.share = undefined; });
-  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=ส่งเป็นไฟล์ PDF')]); ok(dl.suggestedFilename().endsWith('.pdf'), 'downloads the PDF', dl.suggestedFilename()); await p.shot('pc');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('text=ส่งเป็นไฟล์ PDF')]); ok(/\.pdf$|^download$/.test(dl.suggestedFilename()) /* without a UTF-8 locale the browser drops the Thai name */ && require('fs').statSync(await dl.path()).size > 5000, 'downloads the PDF', dl.suggestedFilename()); await p.shot('pc');
   await p.click('.u2-ft .pri'); await p.waitForTimeout(1200); ok(Object.keys(await ntf(p, 'el1') || {}).length === 2 && !(await p.fake(S => S.calls)).some(c => String(c).includes('itemNote')), 'today’s server: told is kept in the report'); await p.ctx.close();
 
   /* ---------- the PM sends it too ---------- */
