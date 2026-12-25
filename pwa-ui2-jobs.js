@@ -43,11 +43,13 @@ window.QAui2jobs=function(A,U){
   function code(x){return A.locRest(x.it.loc,x.zone)}
   function name(x){return [code(x),A.itemTitle(x.it)].filter(function(t,i,a){return t&&a.indexOf(t)===i}).join(' ')}
   /* told, unless it failed a recheck after that */
-  function told(x){var t=(x.doc.data.ntf||{})[x.it.id];return t&&!(x.it.rres==='bad'&&x.it.rat>t.at)?t:null}
+  function told(x){var t=(x.doc.data.ntf||{})[x.it.id];return t&&!t.again&&!(x.it.rres==='bad'&&x.it.rat>t.at)?t:null}
   function result(x){return x.it.res==='bad'?'ไม่ผ่าน':'ต้องแก้'}
   function href(x){return '#/t/'+encodeURIComponent(x.doc.id)+'/'+encodeURIComponent(x.it.id)}
   function state(x){return x.st.k==='re'?['pur','รอตรวจซ้ำ']:x.st.late?['red2','เลยกำหนด']:told(x)?['gry','แจ้งแล้ว']:x.it.ct?['ora','ยังไม่แจ้งผู้รับเหมา']:['ora','รอแก้']}
-  function detail(x){return dot(result(x),x.st.k==='re'?(x.it.asg?A.W.nameOf(x.it.asg)+'แจ้งแก้แล้ว':'แจ้งแก้แล้ว'):SEV[x.it.sev],x.st.k!=='re'&&x.it.due?'ครบกำหนด '+A.fmtDate(x.it.due):'')}
+  /* who said it is fixed: our foreman in the app, or the contractor by phone, LINE or on site */
+  function fixedBy(x){var f=((x.doc.data.ntf||{})[x.it.id]||{}).fx;return f?(f.who||'ผู้รับเหมา')+'แจ้งแก้แล้ว '+A.fmtDate(dayOf(f.at))+' '+A.fmtTime(f.at)+(f.how?' ('+f.how+')':''):(x.it.asg?A.W.nameOf(x.it.asg):'')+'แจ้งแก้แล้ว'}
+  function detail(x){return dot(result(x),x.st.k==='re'?fixedBy(x):SEV[x.it.sev],x.st.k!=='re'&&x.it.due?'ครบกำหนด '+A.fmtDate(x.it.due):'')}
 
   /* ---------- contractors: contacts, not users ---------- */
   var F={p:null,list:null};
@@ -197,6 +199,9 @@ window.QAui2jobs=function(A,U){
       var late=w.late.length?line('#/tasks/late','เลยกำหนด '+w.late.length+' จุด',['red2','เลยกำหนด'],some(w.late,function(x){return name(x)+(pm&&x.it.sev==='critical'?' (วิกฤต)':'')})):null;
       if(pm)add(pad,late,tell,re);else add(pad,tell,re,late);
       return !!(tell||re||late)}
+    if(pm)exts().then(function(m){if(!pad.isConnected)return;var l=w.all.filter(function(x){return m[x.doc.id+'.'+x.it.id]}),h=pad.querySelector('.u2-hr');if(!l.length||!h)return;
+      l.forEach(function(x){var e=m[x.doc.id+'.'+x.it.id];h.after(line('#/tasks/extend/'+x.doc.id+'/'+x.it.id,'ขอเลื่อนวัน: '+name(x),['ora','รอ PM อนุมัติ'],dot(A.W.nameOf(e.actor),'ขอเป็น '+A.fmtDate(e.to_value),e.note)))});
+      pl.querySelectorAll('.u2-mu').forEach(function(q){if(q.textContent==='ไม่มีเรื่องค้าง')q.remove()})});
     if(pm){
       [['–','ตามแผนถึงวันนี้'],['–','ทำได้จริง'],[w.all.length,'จุดค้าง',w.all.length],[w.late.length,'เลยกำหนด',w.late.length]].forEach(function(k){kp.appendChild(el('div',{class:k[2]?'bad':null},el('b',null,String(k[0])),el('span',null,k[1])))});
       pad.appendChild(kp);head('ต้องตัดสินใจ / ตามงาน');if(!todo())pl.appendChild(mu('ไม่มีเรื่องค้าง'));pad.appendChild(pl);appts();
@@ -234,7 +239,6 @@ window.QAui2jobs=function(A,U){
     l.forEach(function(x){var f=firm(x.it.ct);p.add(line(href(x),name(x),st(x),dot(result(x),x.it.sev==='critical'?'วิกฤต':'',x.st.k==='re'?detail(x).split(' · ').pop():'',x.it.due?'ครบกำหนด '+A.fmtDate(x.it.due):'',f&&f.name)))});
     if(!l.length)p.add(el('p',{class:'qa-empty'},'ไม่มีจุดในรายการนี้'))}}
   listOf('เลยกำหนด','late',function(x){return x.st.k==='re'?state(x):['red2','เลย '+Math.round((Date.parse(A.today())-Date.parse(x.it.due))/864e5)+' วัน']});
-  listOf('รอตรวจซ้ำ','re',state);
 
   /* ---------- J8-1, J1-1 → J1-3, J2-1b: pick the work, book it, tell the contractor, start ---------- */
   function group(p,t,l){if(l.length){p.add(el('h3',{class:'u2-h'},t));p.add.apply(null,l)}}
@@ -380,6 +384,11 @@ window.QAui2jobs=function(A,U){
       if(!d.meta.req&&!d.meta.task&&!d.meta.wf)return;
       if(real(d).length){A.go('#/tasks/check/'+id);return}setTimeout(wait,500)})();   /* still being asked which stage */
   }
+  function camera(label,cls,fn){
+    var fi=el('input',{type:'file',accept:'image/*',capture:'environment',multiple:true,hidden:true}),b=el('label',{class:'u2-b '+cls},label,fi);
+    fi.addEventListener('change',function(){var fs=[].slice.call(fi.files||[]);fi.value='';if(!fs.length)return;window.claude.use('assets').then(function(a){return Promise.all(fs.map(function(f){return A.shrink(f).then(function(b){return a.upload(b)}).then(function(x){return {a:x.id}})}))})
+      .then(fn).catch(function(e){A.flash('เพิ่มรูปไม่สำเร็จ: '+e.message)})});return b}
+  function pics(l,t){return (l||[]).length?el('div',{class:'u2-ph'},l.map(function(q){return A.photoImg(q.a||q,t)})):null}
   PAGES['tasks/check']=function(id){
     var d=anyDoc(id);if(d&&signed(d))return PAGES['tasks/done'](id);
     var p=page({title:'ตรวจ: '+(d?d.meta.reqTitle||d.meta.taskName||d.meta.work||'':''),sub:' ',back:['วันนี้','#/today'],edit:1});
@@ -399,9 +408,7 @@ window.QAui2jobs=function(A,U){
       typed(lo,function(v){var z=zone(it)||(c&&c.name)||'';keep(it,function(t){t.loc=z?z+' · '+v:v;t.zid=''})});
       var r=choice('ผล '+it.chk+' '+spot(it),[['ok','ผ่าน'],['fix','ต้องแก้'],['bad','ไม่ผ่าน']],it.res,function(v){keep(it,function(t){t.res=v});draw()});r.classList.add('u2-r3');
       function pics(){ph.textContent='';(it.before||[]).forEach(function(q){if(q.a||typeof q==='string')ph.appendChild(A.photoImg(q.a||q,'รูปที่พบ'))})}
-      var fi=el('input',{type:'file',accept:'image/*',capture:'environment',multiple:true,hidden:true}),cam=el('label',{class:'u2-b'},'+ รูป',fi);
-      fi.addEventListener('change',function(){var fs=[].slice.call(fi.files||[]);fi.value='';if(!fs.length)return;window.claude.use('assets').then(function(a){return Promise.all(fs.map(function(f){return A.shrink(f).then(function(b){return a.upload(b)}).then(function(x){return {a:x.id}})}))})
-        .then(function(l){return keep(it,function(t){t.before=(t.before||[]).concat(l)})}).then(pics,function(e){A.flash('เพิ่มรูปไม่สำเร็จ: '+e.message)})});
+      var cam=camera('+ รูป','',function(l){return keep(it,function(t){t.before=(t.before||[]).concat(l)}).then(pics)});
       var mv=el('input',{type:'text',inputmode:it.ms&&(it.ms.lo||it.ms.hi)?'decimal':null,placeholder:'ค่าที่วัดได้','aria-label':'ค่าที่วัดได้',value:it.ms&&it.ms.v||''});
       typed(mv,function(v){keep(it,function(t){t.ms=Object.assign({u:'',lo:'',hi:''},t.ms||{},{v:v})})});
       function draw(){more.textContent='';if(it.res==='fix'||it.res==='bad'){var nt=el('textarea',{rows:'2'});nt.value=it.note||'';typed(nt,function(v){keep(it,function(t){t.note=v})});more.append(mu('ต้องแก้ = แก้แล้วตรวจซ้ำ · ไม่ผ่าน = รื้อทำใหม่'),field('สิ่งที่พบ',nt))}}
@@ -519,18 +526,13 @@ window.QAui2jobs=function(A,U){
     var its=d?real(d):[],open=its.filter(function(i){return i.res==='fix'||i.res==='bad'}),bad=open.some(function(i){return i.res==='bad'}),base='#/tasks/sign/'+id,S=SG[id]=SG[id]||{},g=me(),h=d&&dot(d.meta.docno,d.meta.reqTitle||d.meta.taskName||d.meta.work);
     if(!d||U.role()!=='qc'||!its.length||its.some(function(i){return !i.res})){page({title:'ลงนามผลตรวจ',sub:h,back:['กลับ','#/tasks/done/'+id]}).add(el('p',{class:'qa-empty'},!d?'ไม่พบรายงานนี้ในเครื่อง':U.role()!=='qc'?'ผู้ตรวจเป็นผู้ลงนาม':'ยังตรวจไม่ครบทุกข้อ'));return}
     var c=A.chByZoneName(its[0].loc),q=reqOf(d.meta.req),f=firm(open[0]&&open[0].ct)||firm(q&&q.contractor_id)||firmFor({data:d},c&&c.id);
-    if(step==='me')return signMe();if(step==='ctr')return signCtr();if(step==='no')return refused();
+    var t0=d.meta.t0||new Date().toISOString(),o={base:base,no:d.meta.docno,S:S,g:g,f:f,ch:c,cert:'ข้าพเจ้ารับรองว่า ข้าพเจ้าตรวจงานนี้ด้วยตนเองเมื่อ '+dl(t0,1)+' เวลา '+hm(t0)+(d.meta.t1?'–'+hm(d.meta.t1):'')+' ค่าที่วัดและผลที่บันทึกตรงกับสภาพหน้างานขณะตรวจ'};
+    if(signSteps(o,step))return;
     var p=page({title:'ลงนามผลตรวจ',sub:h,back:['กลับ',open.length?'#/tasks/assign/'+id:'#/tasks/done/'+id]});
     if(!S.res||(S.res==='ok')!==!open.length)S.res=!open.length?'ok':bad?'bad':'fix';
     var ch=choice('ผลตรวจ',[['ok','ผ่าน · อนุญาตให้ทำต่อได้',!!open.length],['fix','ต้องแก้ · ยังห้ามทำต่อ'+(open.length&&!bad?' (ระบบแนะนำ: มี '+open.length+' จุดต้องแก้)':''),!open.length],['bad','ไม่ผ่าน · ยังห้ามทำต่อ'+(bad?' (ระบบแนะนำ: มีจุดที่ไม่ผ่าน)':''),!open.length]],S.res,function(v){S.res=v});ch.classList.add('col');
     p.add(el('b',null,'ผลตรวจ (ผู้ตรวจเลือกเอง · ระบบแนะนำ)'),ch,mu(open.length?'“ผ่าน” ใช้เมื่อไม่มีจุดที่ต้องแก้ · “ไม่ผ่าน” ใช้เมื่อต้องรื้อหรือทำใหม่':'ไม่มีจุดที่ต้องแก้'));
-    p.add(el('b',null,'ผู้ตรวจ'),rows([['ชื่อ',g.name],['ประเภท',g.lt||'ยังไม่ได้ใส่'],['สาขา',g.fld||'ยังไม่ได้ใส่'],['เลขทะเบียน',g.lic||'ยังไม่ได้ใส่'],['หมดอายุ',g.exp?dl(g.exp+'T12:00:00+07:00',1).replace(/^\S+ /,''):'ยังไม่ได้ใส่']]),
-      mu('ข้อมูลใบอนุญาตดึงจากตั้งค่าของฉัน แก้ที่นี่ไม่ได้ · ไม่ได้ตรวจกับสภาวิศวกร'));
-    if(!g.lt||!g.fld||!g.lic||!g.exp)p.add(el('div',{class:'u2-warn'},'ใบอนุญาตยังไม่ครบ · รายงานจะพิมพ์เท่าที่มี ',el('a',{href:'#/profile'},'ใส่ในตั้งค่าของฉัน ›')));
-    else if(g.exp<A.today())p.add(el('div',{class:'u2-warn'},'ใบอนุญาตหมดอายุแล้ว'));
-    if(S.ins)p.add(el('b',null,'ลายเซ็นผู้ตรวจ'),el('div',{class:'u2-card'},el('img',{class:'u2-sg',src:S.ins.img,alt:'ลายมือชื่อ '+g.name}),mu(dot(g.name,clock(S.ins.at),'เวลาเครื่อง'))));
-    if(S.ctr)p.add(el('b',null,'ลายเซ็นผู้แทนผู้รับเหมา'),el('div',{class:'u2-card'},el('img',{class:'u2-sg',src:S.ctr.img,alt:'ลายมือชื่อ '+S.ctr.name}),mu(dot(S.ctr.name,S.ctr.pos,clock(S.ctr.at),'เวลาเครื่อง'))));
-    else if(S.none)p.add(el('div',{class:'u2-card'},el('b',null,'ผู้รับเหมา: '+(S.none.why==='absent'?'ไม่อยู่หน้างาน':'อยู่แต่ไม่ยอมลงนาม')),mu(dot(S.none.reason,S.none.note,S.none.wit&&'พยาน '+S.none.wit.name,clock(S.none.at)))));
+    signCards(p,o);
     var pl=el('div',{class:'u2-warn',hidden:true});p.add(pl);if(c)blocked(c.id).then(function(t){if(!t.length)return;pl.hidden=false;pl.append(el('b',null,'ผลต่อแผน: '),t.join(', ')+(open.length?' ทำต่อได้เมื่อตรวจซ้ำผ่าน':' ทำต่อได้หลังลงนาม'))});
     p.add(el('div',{class:'u2-warn'},el('b',null,'ลงนามแล้วแก้ไม่ได้'),' ถ้าต้องแก้ ต้องออกฉบับแก้ไข'));
     if(!S.ins){p.foot(link('ถัดไป: เซ็นชื่อผู้ตรวจ',base+'/me','pri'));return}
@@ -540,10 +542,14 @@ window.QAui2jobs=function(A,U){
         if(S.ctr)s.sign.contractor=Object.assign({},s.sign.contractor,S.ctr,{date:dayOf(S.ctr.at)});else s.sign.ctr_none=S.none;
         s.sign.done={res:S.res,at:new Date().toISOString(),cert:S.ins.cert}})).then(function(){delete SG[id];A.flash('ลงนามแล้ว');A.go('#/tasks/done/'+id)},function(){})});
     p.foot(ok);
+  };
+  /* the steps of signing: me, the contractor, or why the contractor does not. o = {base, no, S, g, f, ch, cert}; false = the page itself */
+  function signSteps(o,step){
+    var base=o.base,S=o.S,g=o.g,f=o.f,c=o.ch;
+    if(step==='me')signMe();else if(step==='ctr')signCtr();else if(step==='no')refused();else return false;return true;
 
     function signMe(){
-      var p=page({title:'เซ็นชื่อผู้ตรวจ',sub:d.meta.docno,back:['กลับ',base],edit:1}),b=pad('เซ็นชื่อผู้ตรวจ ลากนิ้วในกรอบ'),ck=el('input',{type:'checkbox'}),t0=d.meta.t0||new Date().toISOString(),
-        cert='ข้าพเจ้ารับรองว่า ข้าพเจ้าตรวจงานนี้ด้วยตนเองเมื่อ '+dl(t0,1)+' เวลา '+hm(t0)+(d.meta.t1?'–'+hm(d.meta.t1):'')+' ค่าที่วัดและผลที่บันทึกตรงกับสภาพหน้างานขณะตรวจ';
+      var p=page({title:'เซ็นชื่อผู้ตรวจ',sub:o.no,back:['กลับ',base],edit:1}),b=pad('เซ็นชื่อผู้ตรวจ ลากนิ้วในกรอบ'),ck=el('input',{type:'checkbox'}),cert=o.cert;
       p.add(mu('เซ็นชื่อด้วยนิ้วในกรอบนี้'),b.el,rows([['ชื่อ',g.name],['ตำแหน่ง',lic(g)],['เวลา','บันทึกเมื่อกดใช้ลายเซ็น · เวลาเครื่อง']]),el('label',{class:'u2-ck'},ck,el('span',null,cert)));
       p.foot(btn('ล้างแล้วเซ็นใหม่','',b.clear),btn('ใช้ลายเซ็นนี้','pri',function(){var i=b.img();if(!i)return;if(!ck.checked){A.flash('กดยืนยันคำรับรองก่อน');return}touched=null;S.ins={img:i,at:new Date().toISOString(),cert:cert};A.go(S.ctr||S.none?base:base+'/ctr')}));
     }
@@ -554,7 +560,7 @@ window.QAui2jobs=function(A,U){
         btn('ใช้ลายเซ็นนี้','pri',function(){var i=b.img();if(!i)return;if(!n.value.trim()){A.flash('ใส่ชื่อผู้เซ็นก่อน');return}touched=null;S.none=null;S.ctr={name:n.value.trim(),pos:o.value.trim(),img:i,at:new Date().toISOString()};A.go(base)}));
     }
     function refused(){
-      var p=page({title:'ผู้รับเหมาไม่ยอมลงนาม',sub:dot(d.meta.docno,f&&fname(f)),back:['กลับ',base+'/ctr'],edit:1}),why='ไม่เห็นด้วยกับผล',nt=el('textarea',{rows:'2'}),w='',box=el('div',{class:'u2-in',hidden:true}),wn=el('input',{type:'text'}),wp=el('input',{type:'text',placeholder:'เช่น ตัวแทนเจ้าของงาน'}),wc=el('input',{type:'text'}),b=pad('พยานเซ็นชื่อ ลากนิ้วในกรอบ'),at=new Date().toISOString(),wl=el('div');
+      var p=page({title:'ผู้รับเหมาไม่ยอมลงนาม',sub:dot(o.no,f&&fname(f)),back:['กลับ',base+'/ctr'],edit:1}),why='ไม่เห็นด้วยกับผล',nt=el('textarea',{rows:'2'}),w='',box=el('div',{class:'u2-in',hidden:true}),wn=el('input',{type:'text'}),wp=el('input',{type:'text',placeholder:'เช่น ตัวแทนเจ้าของงาน'}),wc=el('input',{type:'text'}),b=pad('พยานเซ็นชื่อ ลากนิ้วในกรอบ'),at=new Date().toISOString(),wl=el('div');
       p.add(el('p',{class:'u2-ok inf'},'การไม่ลงนามไม่ทำให้ผลตรวจเปลี่ยน · แอปบันทึกเหตุผลและเวลาไว้ในรายงาน'),el('b',null,'เหตุผลที่ผู้รับเหมาแจ้ง'),choice('เหตุผลที่ผู้รับเหมาแจ้ง',['ไม่เห็นด้วยกับผล','ต้องถามหัวหน้าก่อน','ไม่ให้เหตุผล','อื่น ๆ'].map(function(x){return [x,x]}),why,function(v){why=v}),field('รายละเอียด',nt),el('b',null,'พยาน (ไม่บังคับ)'),wl);
       box.append(mu('ระบุให้ครบ แล้วให้พยานเซ็นในกรอบ · ชื่อ ตำแหน่ง และบริษัทพิมพ์ในรายงาน'),field('ชื่อพยาน',wn),field('ตำแหน่ง',wp),field('บริษัท / หน่วยงาน',wc),b.el);
       function wit(l){wl.textContent='';wl.appendChild(choice('พยาน',l.map(function(u){return [u.name,u.name]}).concat([['','ไม่มีพยาน'],['*','บุคคลอื่น (เช่น ตัวแทนเจ้าของงาน)']]),w,function(v){w=v;box.hidden=v!=='*'}))}wit([]);if(c)foremen(c.id).then(function(l){if(l.length)wit(l)});
@@ -564,11 +570,177 @@ window.QAui2jobs=function(A,U){
         var x=null;if(w==='*'){if(!wn.value.trim()||!wp.value.trim()){A.flash('ใส่ชื่อและตำแหน่งพยานก่อน');return}var i=b.img();if(!i)return;x={name:wn.value.trim(),pos:wp.value.trim(),co:wc.value.trim(),img:i}}else if(w)x={name:w,pos:'โฟร์แมน'};
         touched=null;S.ctr=null;S.none={why:'refused',reason:why,note:nt.value.trim(),wit:x,at:new Date().toISOString()};A.go(base)}));
     }
+  }
+  /* who signs and what was signed so far, on the page itself */
+  function signCards(p,o){
+    var S=o.S,g=o.g;
+    p.add(el('b',null,'ผู้ตรวจ'),rows([['ชื่อ',g.name],['ประเภท',g.lt||'ยังไม่ได้ใส่'],['สาขา',g.fld||'ยังไม่ได้ใส่'],['เลขทะเบียน',g.lic||'ยังไม่ได้ใส่'],['หมดอายุ',g.exp?dl(g.exp+'T12:00:00+07:00',1).replace(/^\S+ /,''):'ยังไม่ได้ใส่']]),
+      mu('ข้อมูลใบอนุญาตดึงจากตั้งค่าของฉัน แก้ที่นี่ไม่ได้ · ไม่ได้ตรวจกับสภาวิศวกร'));
+    if(!g.lt||!g.fld||!g.lic||!g.exp)p.add(el('div',{class:'u2-warn'},'ใบอนุญาตยังไม่ครบ · รายงานจะพิมพ์เท่าที่มี ',el('a',{href:'#/profile'},'ใส่ในตั้งค่าของฉัน ›')));
+    else if(g.exp<A.today())p.add(el('div',{class:'u2-warn'},'ใบอนุญาตหมดอายุแล้ว'));
+    if(S.ins)p.add(el('b',null,'ลายเซ็นผู้ตรวจ'),el('div',{class:'u2-card'},el('img',{class:'u2-sg',src:S.ins.img,alt:'ลายมือชื่อ '+g.name}),mu(dot(g.name,clock(S.ins.at),'เวลาเครื่อง'))));
+    if(S.ctr)p.add(el('b',null,'ลายเซ็นผู้แทนผู้รับเหมา'),el('div',{class:'u2-card'},el('img',{class:'u2-sg',src:S.ctr.img,alt:'ลายมือชื่อ '+S.ctr.name}),mu(dot(S.ctr.name,S.ctr.pos,clock(S.ctr.at),'เวลาเครื่อง'))));
+    else if(S.none)p.add(el('div',{class:'u2-card'},el('b',null,'ผู้รับเหมา: '+(S.none.why==='absent'?'ไม่อยู่หน้างาน':'อยู่แต่ไม่ยอมลงนาม')),mu(dot(S.none.reason,S.none.note,S.none.wit&&'พยาน '+S.none.wit.name,clock(S.none.at)))));
+  }
+
+  /* ---------- J4: one check that needs a fix, from “told” to “closed” ---------- */
+  var PREV=['วันนี้','#/today'];   /* the list this check was opened from */
+  function find(id,iid){return M.items.filter(function(x){return x.doc.id===id&&x.it.id===iid})[0]||null}
+  function key(x){return x.doc.id+'/'+x.it.id}
+  function zoneTx(x){return dot(x.zone,(firm(x.it.ct)||{}).name)}
+  function lateTx(x){var n=Math.round((Date.parse(x.it.due)-Date.parse(A.today()))/864e5);return longD(x.it.due)+(n<0?' (เลย '+-n+' วัน)':n?' (อีก '+n+' วัน)':' (วันนี้)')}
+  function mayCheck(x){return U.role()==='qc'&&x.it.asg!==A.myId()&&can('ins_recheck')}
+  function nope(x,t,back){var p=page({title:t,sub:x&&name(x),back:back||PREV});p.add(el('p',{class:'qa-empty'},'ไม่พบจุดนี้ หรือปิดไปแล้ว'));p.foot(link('กลับหน้าวันนี้','#/today','pri'))}
+  /* requests for more time that the PM has not answered yet: check → its event (kept on the server from 032 on) */
+  var EX={p:null,at:0,v:null};
+  function exts(){
+    if(schema()<32)return Promise.resolve({});
+    var ids=M.items.filter(function(x){return x.st.open&&x.it.due}).map(function(x){return x.doc.id+'.'+x.it.id}),k=ids.join();
+    if(EX.p!==k||Date.now()-EX.at>30000){EX={p:k,at:Date.now(),v:Promise.resolve(ids.length?A.W.itemEvents(ids):[]).then(function(l){var m={};(l||[]).forEach(function(e){if(/^extend_/.test(e.kind))m[e.item_id]=e});Object.keys(m).forEach(function(k){if(m[k].kind!=='extend_req')delete m[k]});return m},function(){EX.at=0;return {}})}}
+    return EX.v}
+  PAGES['tasks/re']=function(){
+    var l=waiting().re,p=page({title:'ตรวจซ้ำ',sub:'วันนี้ '+A.fmtDate(A.today()),back:['วันนี้','#/today']}),me=A.myId(),next=M.items.filter(function(x){return x.st.open&&x.st.k!=='re'&&told(x)&&(U.role()==='pm'||A.isMine(x.doc))});
+    group(p,'รอตรวจซ้ำ (แจ้งแก้แล้ว)',l.map(function(x){return line(mayCheck(x)?'#/tasks/recheck/'+key(x):href(x),name(x),['pur','รอตรวจซ้ำ'],dot(fixedBy(x),(x.it.after||[]).length?'มีรูปหลังแก้ '+x.it.after.length+' รูป':'',over(x)?'เลยกำหนด '+Math.round((Date.parse(A.today())-Date.parse(x.it.due))/864e5)+' วัน':''))}));
+    if(!l.length)p.add(mu('ยังไม่มีจุดที่แจ้งแก้แล้ว'));
+    group(p,'แจ้งผู้รับเหมาแล้ว · รอแก้',next.map(function(x){return line(href(x),name(x),state(x),dot(told(x).n,x.it.due&&'ครบกำหนด '+A.fmtDate(x.it.due)))}));
+  };
+  function itemPage(id,iid,sub){
+    var x=find(id,iid),r=U.role(),pm=r==='pm';if(sub||!x||x.st.k==='carried'||(!pm&&r!=='qc'))return false;
+    var it=x.it,d=x.doc,m=d.data.meta||{},f=firm(it.ct),t=told(x),mine=A.isMine(d),op=x.st.open,re=x.st.k==='re',sg=lastRx(x),
+      p=page({title:name(x),sub:dot(m.work||m.reqTitle,m.docno,'ตรวจ '+A.fmtDate(m.date)),back:PREV}),
+      R=rows([t&&['ใบแจ้งแก้',dot(t.n,'LINE '+A.fmtDate(dayOf(t.at))+' '+A.fmtTime(t.at))],it.due&&['ครบกำหนด',op?lateTx(x):longD(it.due)],f&&['ผู้รับเหมา',dot(f.name,f.contact,f.phone)],it.asg&&['ผู้แก้ในแอป',A.W.nameOf(it.asg)],
+        ['สถานะ',!op?'ปิดแล้ว · ตรวจซ้ำผ่าน'+(it.rdate?' '+A.fmtDate(it.rdate):''):re?fixedBy(x):it.rres==='bad'?'ตรวจซ้ำยังไม่ผ่าน'+(it.rnote?': '+it.rnote:''):t?'ผู้รับเหมายังไม่แจ้งว่าแก้แล้ว':f?'ยังไม่แจ้งผู้รับเหมา':'รอแก้'],
+        re&&['รอ','ผู้ตรวจตรวจซ้ำ ('+person(mine?A.myId():d.owner)+')'],sg&&['ลงนามตรวจซ้ำ',dot((sg.ins||{}).name,clock(sg.at))]]);
+    p.add(el('div',{class:'u2-card'},el('div',null,pill([it.res==='bad'?'red':'ora',result(x)]),' ',it.sev?pill([it.sev==='critical'?'red2':'ora',SEV[it.sev]]):null,' ',op?pill(state(x)):pill(['grn','ปิดแล้ว'])),found(it)?mu(found(it)):null),R);
+    if(op)blocked(x.ch).then(function(l){if(l.length)R.appendChild(el('div',null,el('dt',null,'ผลต่องาน'),el('dd',null,l.join(', ')+' ยังห้ามทำต่อ')))});
+    if((it.before||[]).length)p.add(mu('รูปที่พบ'),pics(it.before,'รูปที่พบ '+name(x)));if((it.after||[]).length)p.add(mu('รูปหลังแก้'),pics(it.after,'รูปหลังแก้ '+name(x)));
+    var ask=null,bs=el('div',{class:'u2-bs'});
+    add(bs,op&&!re&&mine&&!pm&&t?link('ผู้รับเหมาแจ้งว่าแก้แล้ว','#/tasks/fixed/'+key(x)):null,op&&!re&&f&&!t&&(mine||pm)?link('แจ้งผู้รับเหมา','#/tasks/notice/'+id+'/'+it.ct):null,op&&!re&&f&&t&&over(x)?link('ทวงทาง LINE','#/tasks/line/'+key(x)+'/nudge'):null,f?tel(f):null,
+      link('คุยเรื่องงานนี้',href(x)+'/chat'),op&&!re&&mine&&!pm?link('แก้วัน ผู้แก้ ความสำคัญ','#/tasks/assign/'+id):op&&!mine&&can('ins_assign')?btn('มอบหมายผู้แก้','',function(){A.assignSheet_(x)}):null,btn('เปิดในรายงาน','',function(){A.openDoc(id,iid)}));p.add(bs);
+    exts().then(function(m){var e=m[id+'.'+iid];if(!p.pad.isConnected||!op)return;if(e){R.appendChild(el('div',null,el('dt',null,'ขอเลื่อนวัน'),el('dd',null,dot('ขอเป็น '+A.fmtDate(e.to_value),'ส่ง '+A.fmtDate(dayOf(e.created_at))+' '+A.fmtTime(e.created_at),'รอ PM อนุมัติ'))));
+      if(pm)bs.appendChild(link('ตอบคำขอเลื่อนวัน','#/tasks/extend/'+key(x)))}else if(ask)ask.hidden=false});
+    if(op&&!re&&!pm&&it.due&&schema()>=32){ask=link('ขอเลื่อนวัน','#/tasks/extend/'+key(x));ask.hidden=true}
+    var h=link('ประวัติงาน','#/c/'+encodeURIComponent(x.ch),op&&mayCheck(x)?'':'pri');
+    p.foot(ask?el('div',{class:'u2-bs'},h,ask):h,op&&mayCheck(x)?link('ตรวจซ้ำจุดนี้','#/tasks/recheck/'+key(x),'pri'):null);
+  }
+  /* J4-0r: the contractor called, wrote or said on site that it is fixed */
+  PAGES['tasks/fixed']=function(id,iid){
+    var x=find(id,iid);if(!x||!x.st.open||!A.isMine(x.doc))return nope(x,'ผู้รับเหมาแจ้งว่าแก้แล้ว');
+    var xs=M.items.filter(function(y){return y.doc.id===id&&y.it.ct===x.it.ct&&y.st.open&&y.st.k!=='re'&&told(y)}),f=firm(x.it.ct)||{},how='โทร',on={},
+      p=page({title:'ผู้รับเหมาแจ้งว่าแก้แล้ว',sub:dot(jobOf(x.doc),(told(x)||{}).n),back:[code(x)||'กลับ',href(x)],edit:1}),who=el('input',{type:'text',value:f.contact||f.name||''}),box=el('div',{class:'u2-card'},el('b',null,'จุดที่บอกว่าแก้แล้ว'));
+    xs.forEach(function(y){on[y.it.id]=y===x;var c=el('input',{type:'checkbox',checked:y===x});c.addEventListener('change',function(){on[y.it.id]=c.checked});box.appendChild(el('label',{class:'u2-ck'},c,name(y)))});
+    p.add(el('b',null,'แจ้งทางไหน'),choice('แจ้งทางไหน',['โทร','LINE','บอกที่หน้างาน'].map(function(k){return [k,k]}),how,function(v){how=v}),box,field('ผู้แจ้ง',who),el('p',{class:'u2-ok inf'},'บันทึกแล้วสถานะเปลี่ยนเป็น “รอตรวจซ้ำ” · ยังห้ามทำต่อจนกว่าตรวจซ้ำผ่าน'));
+    function save(b,to){var ids=Object.keys(on).filter(function(k){return on[k]});if(!ids.length){A.flash('เลือกจุดก่อน');return}
+      busy(b,frm().patchDoc(id,function(s){s.ntf=Object.assign({},s.ntf);ids.forEach(function(k){s.ntf[k]=Object.assign({},s.ntf[k],{fx:{at:new Date().toISOString(),how:how,who:who.value.trim(),by:A.myId()}})})})).then(function(){touched=null;A.flash('บันทึกแล้ว · รอตรวจซ้ำ');A.go(to(ids))},function(){})}
+    var a=btn('บันทึก · ตรวจซ้ำทีหลัง','',function(){save(a,function(){return '#/tasks/re'})}),b=btn('บันทึก · ตรวจซ้ำตอนนี้','pri',function(){save(b,function(l){return '#/tasks/recheck/'+id+'/'+(on[iid]?iid:l[0])})});p.foot(a,b);
+  };
+  /* J4-2: look again, with a photo after the fix; then sign (J4-2s) */
+  var RS={};   /* rechecks being filled in: check → {after, res, ms, why, note, ins, ctr, none} */
+  function lastRx(x){var r=(x.doc.data.sign||{}).rx||{},k=Object.keys(r).filter(function(k){return r[k].item===x.it.id}).sort(function(a,b){return r[a].at<r[b].at?-1:1});return k.length?r[k[k.length-1]]:null}
+  PAGES['tasks/recheck']=function(id,iid){
+    var x=find(id,iid);if(!x||!x.st.open||x.st.k==='carried')return nope(x,'ตรวจซ้ำ');
+    if(!mayCheck(x)){page({title:'ตรวจซ้ำ',sub:name(x),back:['กลับ',href(x)]}).add(el('p',{class:'qa-empty'},U.role()==='qc'?'คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้':'ผู้ตรวจเป็นผู้ตรวจซ้ำและลงนาม'));return}
+    var it=x.it,re=x.st.k==='re',k=key(x),S=RS[k]=RS[k]||{after:[],t0:new Date().toISOString()},same=M.items.filter(function(y){return y.doc.id===id&&(y===x||(y.st.open&&y.st.k==='re'))}),mv=el('input',{type:'text',placeholder:'ค่าที่วัดได้',value:S.ms||''}),
+      p=page({title:'ตรวจซ้ำ: '+(code(x)||A.itemTitle(it)),sub:dot(A.itemTitle(it),same.length>1?'จุดที่ '+(same.indexOf(x)+1)+' จาก '+same.length:''),back:[code(x)||'กลับ',href(x)],edit:1}),af=el('div',{class:'u2-in'}),more=el('div',{class:'u2-in'}),next=btn('','pri',go);
+    var had=(it.after||[]).filter(function(a){return re||it.rres!=='bad'});
+    p.add(re?el('div',{class:'u2-warn'},fixedBy(x)):el('div',{class:'u2-warn'},'ยังไม่มีใครแจ้งว่าแก้แล้ว · ตรวจแล้วปิดได้ แต่ต้องเขียนเหตุผล'));
+    p.add(el('div',{class:'u2-card'},el('b',null,'ก่อนแก้'),found(it)?mu(found(it)):null,pics(it.before,'รูปก่อนแก้')||mu('ไม่มีรูป')),el('div',{class:'u2-card'},el('b',null,'หลังแก้'),af,more));
+    typed(mv,function(v){S.ms=v});
+    function draw(){
+      af.textContent='';add(af,pics(had.concat(S.after),'รูปหลังแก้'),camera('+ รูปหลังแก้','dash',function(l){S.after=S.after.concat(l.map(function(q){return q.a}));draw()}));more.textContent='';
+      var ok=had.length+S.after.length>0;if(!ok){S.res='';more.appendChild(mu('ต้องมีรูปหลังแก้ก่อน จึงเลือกผลได้'))}
+      else{var c=choice('ผลตรวจซ้ำ',[['ok','ผ่าน'],['fix','ต้องแก้'],['bad','ไม่ผ่าน']],S.res,function(v){S.res=v;S.why='';draw()});c.classList.add('u2-r3');
+        add(more,field('ค่าที่วัดได้ (เลือกผลเอง)'+(it.ms&&it.ms.u?' '+it.ms.u:''),mv),it.ms&&spec(it.ms)?mu(spec(it.ms)):null,c,mu('ต้องแก้ = แก้แล้วตรวจซ้ำ · ไม่ผ่าน = รื้อทำใหม่'));
+        if(S.res&&(S.res!=='ok'||!re)){var nt=el('textarea',{rows:'2'}),bad=S.res!=='ok';nt.value=S.note||'';typed(nt,function(v){S.note=v});
+          if(bad&&!S.why)S.why='แก้ยังไม่ครบตามแบบ';
+          add(more,el('b',null,bad?'เหตุผล':'เหตุผลที่ปิดโดยยังไม่มีใครแจ้งแก้'),bad?choice('เหตุผล',['แก้ยังไม่ครบตามแบบ','ยังไม่ได้แก้','แก้แล้วเกิดปัญหาใหม่','อื่น ๆ'].map(function(v){return [v,v]}),S.why,function(v){S.why=v}):null,field('รายละเอียด',nt),
+            bad&&it.due?mu('ครบกำหนดคงเดิม '+longD(it.due)+(schema()>=32?' · ขอเลื่อนได้หลังลงนาม (PM อนุมัติ)':'')):null)}}
+      next.disabled=!ok||!S.res;next.textContent=!ok?'ถ่ายรูปหลังแก้ก่อน':!S.res?'เลือกผลก่อน':'บันทึกผลจุดนี้ · ถัดไป: ลงนาม'}
+    function go(){if((S.res==='ok'?!re:S.why==='อื่น ๆ')&&!(S.note||'').trim()){A.flash('เขียนเหตุผลก่อน');var t=more.querySelector('textarea');if(t)t.focus();return}
+      touched=null;S.ins=null;S.re=re;A.go('#/tasks/resign/'+k)}
+    draw();p.foot(next);
+  };
+  PAGES['tasks/resign']=function(id,iid,step){
+    var x=find(id,iid),k=id+'/'+iid,S=RS[k];if(x&&x.st.open&&!(S&&S.res)){A.go('#/tasks/recheck/'+k);return}if(!x||!x.st.open||!mayCheck(x))return nope(x,'ลงนามผลตรวจซ้ำ');
+    var g=me(),mine=A.isMine(x.doc),bad=S.res!=='ok',o={base:'#/tasks/resign/'+k,no:'ตรวจซ้ำ '+(code(x)||name(x)),S:S,g:g,f:firm(x.it.ct),ch:A.chById(x.ch),cert:'ข้าพเจ้ารับรองว่า ข้าพเจ้าตรวจซ้ำจุดนี้ด้วยตนเองเมื่อ '+dl(S.t0,1)+' ตามเวลาตรวจที่บันทึกในจุด ค่าที่วัดและผลที่บันทึกตรงกับสภาพหน้างานขณะตรวจ'};
+    if(signSteps(o,step))return;
+    var p=page({title:'ลงนามผลตรวจซ้ำ: '+(code(x)||name(x)),sub:A.itemTitle(x.it),back:['กลับ','#/tasks/recheck/'+k]}),nt=dot(S.ms&&'วัดได้ '+S.ms,bad&&S.why,S.note);
+    p.add(el('div',{class:'u2-card'},el('div',null,pill([bad?S.res==='bad'?'red':'ora':'grn',RES[S.res]])),el('b',null,(code(x)||name(x))+(bad?' '+RES[S.res]:' ผ่านหลังแก้')+' · '+clock(S.t0)),nt?mu(nt):null));signCards(p,o);
+    if(!mine&&schema()<32)p.add(el('div',{class:'u2-warn'},'รายงานนี้เป็นของ '+A.W.nameOf(x.doc.owner)+' · ตอนนี้เก็บผลและรูปได้ แต่ยังเก็บลายเซ็นไม่ได้'));
+    p.add(el('div',{class:'u2-warn'},el('b',null,'ลงนามแล้วแก้ไม่ได้'),' ถ้าต้องแก้ ต้องออกฉบับแก้ไข'));
+    if(!S.ins){p.foot(link('ถัดไป: เซ็นชื่อผู้ตรวจ',o.base+'/me','pri'));return}
+    if(!S.ctr&&!S.none){p.foot(link('ถัดไป: ผู้รับเหมารับทราบ',o.base+'/ctr','pri'));return}
+    var ok=btn(bad?'ลงนาม · ถัดไป: แจ้งผู้รับเหมาอีกครั้ง':'ลงนามผลตรวจซ้ำ','pri',function(){
+      var at=new Date().toISOString(),sk=iid+'@'+at,v={item:iid,res:S.res,ms:S.ms||'',note:dot(bad&&S.why,S.note),early:S.re?undefined:true,t0:S.t0,at:at,cert:S.ins.cert,ins:Object.assign({},g,{img:S.ins.img}),ctr:S.ctr||undefined,none:S.none||undefined},r=bad?'bad':'ok';
+      busy(ok,mine?frm().patchDoc(id,function(s){var t=s.items.filter(function(i){return i.id===iid})[0];if(!t)throw new Error('ไม่พบจุดนี้');
+          t.after=(t.after||[]).concat(S.after.map(function(a){return {a:a}}));t.rres=r;t.rdate=A.today();t.rnote=nt;t.st=bad?'rejected':'approved';s.sign.rx=Object.assign({},s.sign.rx);s.sign.rx[sk]=v;
+          if(s.ntf&&s.ntf[iid]){s.ntf=Object.assign({},s.ntf);s.ntf[iid]=Object.assign({},s.ntf[iid],{again:bad||undefined});delete s.ntf[iid].fx}})
+        :(schema()>=32?A.W.recheckSign(id,iid,sk,v):Promise.resolve()).then(function(){return window.__qcOnline.recheck(id,iid,r,nt,S.after)})).then(function(){delete RS[k];A.flash('ลงนามแล้ว');A.go('#/tasks/result/'+k)},function(){})});
+    p.foot(ok);
+  };
+  /* J4-3: what this result changes: what is left, and which work may go on */
+  PAGES['tasks/result']=function(id,iid){
+    var x=find(id,iid);if(!x)return nope(x,'ผลตรวจซ้ำ');
+    var all=M.items.filter(function(y){return y.ch===x.ch&&(y.doc.id===id||y.st.open)&&(y.it.res==='fix'||y.it.res==='bad')&&y.st.k!=='carried'}),left=all.filter(function(y){return y.st.open}),n=all.length-left.length,bad=x.st.open,sg=lastRx(x),no=sg&&sg.none,
+      p=page({title:(left.length?'ผ่าน ':'ผ่านครบ ')+n+'/'+all.length+' จุด',sub:dot((x.doc.data.meta||{}).work||x.zone),back:['วันนี้','#/today']}),st=el('div',{class:'u2-in'});
+    if(no&&no.why==='refused')p.add(el('div',{class:'u2-card'},el('b',null,'ผู้รับเหมาไม่ยอมลงนามผลตรวจซ้ำ'),rows([['เหตุผล',dot(no.reason,no.note)],['บันทึก',clock(no.at)+' · เวลาเครื่อง'],no.wit&&['พยาน',dot(no.wit.name,no.wit.pos,no.wit.co)]]),mu('ผลตรวจไม่เปลี่ยน · ผลยังส่งให้ผู้รับเหมาทาง LINE')));
+    p.add(st,rows(all.map(function(y){return [code(y)||A.itemTitle(y.it),!y.st.open?'ผ่าน'+(y.it.rdate?' · '+A.fmtDate(y.it.rdate):''):y.st.k==='again'||(y===x&&bad)?'ต้องแก้อีก · '+(y.it.rnote||''):y.st.k==='re'?'ยังไม่ตรวจซ้ำ':'รอแก้']})));
+    if(sg&&sg.early&&sg.note)p.add(mu('เหตุผลที่ปิดก่อนมีคนแจ้งแก้: '+sg.note));
+    plan().then(function(D){if(!st.isConnected)return;var ts=(D&&D.ts||[]).filter(function(t){return t.hold_channel_id===x.ch&&(+t.pct||0)<100}),h=ts.filter(function(t){return A.heldBy(t)}),fr=ts.filter(function(t){return !A.heldBy(t)});
+      if(left.length||h.length)st.appendChild(el('div',{class:'u2-card'},el('div',null,pill(['red',h[0]&&/^เท/.test(h[0].name)?'ยังห้ามเท':'ยังห้ามทำต่อ'])),el('b',null,h.length?h.map(function(t){return t.name}).join(', '):'ยังมีจุดค้างในงานย่อยนี้'),mu(left.length?'เหลือ '+some(left,function(y){return code(y)||name(y)}):A.heldBy(h[0]).label+' · '+A.heldBy(h[0]).why)));
+      if(!left.length&&fr.length)st.appendChild(el('div',{class:'u2-card'},el('div',null,pill(['grn',/^เท/.test(fr[0].name)?'อนุญาตให้เทได้':'อนุญาตให้ทำต่อ'])),el('b',null,fr.map(function(t){return t.name}).join(', ')),mu(D.S.R[fr[0].id]?'ทำได้ตามแผน '+A.fmtDate(D.S.R[fr[0].id].es):'')))});
+    var f=firm(x.it.ct),nx=left.filter(function(y){return y!==x&&y.st.k==='re'&&mayCheck(y)})[0],bs=el('div',{class:'u2-bs'});
+    add(bs,f?link('ส่งผลให้ผู้รับเหมาทาง LINE','#/tasks/line/'+key(x)+'/result'):null,bad&&x.it.due&&schema()>=32?link('ขอเลื่อนวัน','#/tasks/extend/'+key(x)):null,nx||bad?link('กลับหน้าวันนี้','#/today'):link('ประวัติงาน','#/c/'+encodeURIComponent(x.ch)));
+    p.foot(bs,bad&&f?link('ถัดไป: แจ้งผู้รับเหมาอีกครั้ง','#/tasks/notice/'+id+'/'+x.it.ct,'pri'):nx?link('ตรวจซ้ำจุดถัดไป: '+(code(nx)||name(nx)),'#/tasks/recheck/'+key(nx),'pri'):link('กลับหน้าวันนี้','#/today','pri'));
+  };
+  /* one message about one check, sent by hand in LINE: J3-3-NUDGE, J4-3L, J10-5L */
+  PAGES['tasks/line']=function(id,iid,what){
+    var x=find(id,iid);if(!x)return nope(x,'ส่งทาง LINE');
+    var it=x.it,f=firm(it.ct)||{name:'ผู้รับเหมา'},j=dot(name(x),x.zone),sg=lastRx(x),L={
+      nudge:['ส่งข้อความทวงแล้วใช่ไหม',(f.contact||f.name)+' '+j+' เลยกำหนด '+longD(it.due||A.today())+' แล้ว รบกวนแจ้งวันแก้เสร็จ',href(x),'ทวง'],
+      result:['ส่งผลตรวจซ้ำทาง LINE แล้วใช่ไหม','ผลตรวจซ้ำ '+j+(sg?' · '+dl(sg.at,1)+' '+A.fmtTime(sg.at):'')+'\n'+(x.st.open?RES[sg&&sg.res==='bad'?'bad':'fix']+(it.rnote?' ('+it.rnote+')':'')+(it.due?' · ครบกำหนด '+longD(it.due):''):'ผ่าน'+(sg&&sg.ms?' (วัด '+sg.ms+')':'')),'#/tasks/result/'+id+'/'+iid,'ผลตรวจซ้ำ'],
+      due:['ส่งวันครบกำหนดใหม่ทาง LINE แล้วใช่ไหม','เลื่อนวันครบกำหนด '+j+' เป็น '+longD(it.due||A.today())+' (PM อนุมัติแล้ว) · งานยังห้ามทำต่อจนกว่าตรวจซ้ำผ่าน',href(x),'วันครบกำหนดใหม่']}[what]||null;if(!L)return nope(x,'ส่งทาง LINE');
+    var p=page({title:L[0],sub:dot(name(x),fname(f)),back:['กลับ',L[2]]});p.add(el('p',{class:'u2-ok inf'},'เปิด LINE ส่งข้อความนี้ แล้วกลับมากดยืนยัน'),lineCard(L[1]));
+    if(schema()<32){p.foot(link('กลับ',L[2],'pri'));return}
+    p.add(mu('กด “ส่งแล้ว” แอปบันทึกเวลาส่งไว้ในประวัติงาน'));
+    var ok=btn('ส่งแล้ว · บันทึก','pri',function(){busy(ok,A.W.itemNote(id,iid,'notified','',L[3]+' → '+(f.contact||f.name)+' ทาง LINE')).then(function(){A.flash('บันทึกในประวัติงานแล้ว');A.go(what==='nudge'?L[2]:'#/today')},function(){})});p.foot(link('ยังไม่ได้ส่ง',L[2]),ok);
+  };
+  /* J10-5: ask for more days (inspector), answer (PM). The due date itself moves only when the PM approves */
+  PAGES['tasks/extend']=function(id,iid,step){
+    var x=find(id,iid),pm=U.role()==='pm';if(!x||!x.st.open||!x.it.due||schema()<32)return nope(x,'ขอเลื่อนวันครบกำหนด');
+    var it=x.it,back=['กลับ',href(x)],T={title:(pm?step==='no'?'ไม่อนุมัติการเลื่อนวัน: ':'อนุมัติเลื่อนวันครบกำหนด: ':'ขอเลื่อนวันครบกำหนด: ')+(code(x)||''),sub:dot(name(x),zoneTx(x)),back:step?['กลับ','#/tasks/extend/'+key(x)]:back,edit:1},p=page(T);
+    function plusOf(n){var d=new Date(it.due+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
+    function short(iso){return dl(iso+'T12:00:00+07:00')}
+    exts().then(function(m){var e=m[id+'.'+iid];if(!p.pad.isConnected)return;
+      if(pm&&!e){p.add(mu('ไม่มีคำขอเลื่อนวันที่รออนุมัติ'));p.foot(link('กลับหน้าวันนี้','#/today','pri'));return}
+      if(!pm&&e){p.head.querySelector('h2').textContent='ส่งคำขอแล้ว · รอ PM อนุมัติ';p.add(el('div',{class:'u2-card'},el('b',null,'ขอเลื่อนเป็น: '+longD(e.to_value)),mu(dot('ขอโดย '+A.W.nameOf(e.actor),A.fmtDate(dayOf(e.created_at))+' '+A.fmtTime(e.created_at),e.note)),mu('ระหว่างรอ ครบกำหนดยังเป็น '+longD(it.due))),mu('เมื่อ PM ตอบ แอปจะแจ้งคุณ แล้วค่อยบอกผู้รับเหมา'));p.foot(link('กลับไปที่จุด '+(code(x)||''),href(x),'pri'));return}
+      if(step==='no')return reject(e);
+      var late=over(x),n=late?[2,3]:[1,2],v=e?e.to_value:plusOf(n[0]),why='ผู้รับเหมาขอเลื่อน',nt=el('input',{type:'text'}),d=el('input',{type:'date',value:v,min:plusOf(1)}),eff=el('div',{class:'u2-warn'});
+      p.add(pm?el('p',{class:'u2-ok inf'},el('b',null,'คำขอจาก'+A.W.nameOf(e.actor)),' · '+dot(A.fmtDate(dayOf(e.created_at))+' '+A.fmtTime(e.created_at),'ขอเลื่อนเป็น '+longD(e.to_value),e.note)):el('p',{class:'u2-ok inf'},'PM เป็นผู้อนุมัติ · ครบกำหนดยังเป็น '+longD(it.due)+' จนกว่าจะอนุมัติ'),
+        rows([['เดิม',lateTx(x)],['ผล',dot(result(x),SEV[it.sev])]]),el('b',null,'วันครบกำหนดใหม่'),mu('นับจากวันครบกำหนดเดิม '+A.fmtDate(it.due)));
+      var opts=n.map(function(k){return [plusOf(k),'+'+k+' วัน ('+short(plusOf(k))+')']}).concat([['x','เลือกวันอื่น']]),ch=choice('วันครบกำหนดใหม่',opts,opts.some(function(o){return o[0]===v})?v:'x',function(k){if(k!=='x'){d.value=v=k;show()}else d.focus()});
+      d.addEventListener('change',function(){v=d.value;ch.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-checked',String(b.getAttribute('data-v')===v))});show()});
+      p.add(ch,field('วันที่ (เลือกเองได้)',d));if(!pm)p.add(el('b',null,'เหตุผล'),choice('เหตุผล',['ผู้รับเหมาขอเลื่อน','รอวัสดุ','ฝนตก','อื่น ๆ'].map(function(k){return [k,k]}),why,function(k){why=k}),field('รายละเอียด',nt));
+      p.add(eff,el('div',{class:'u2-warn'},'ถึงเลื่อนวันแล้ว งานยังห้ามทำต่อเหมือนเดิม จนกว่าตรวจซ้ำผ่าน'));
+      var steps=[];plan().then(function(D){steps=(D&&D.ts||[]).filter(function(t){return t.hold_channel_id===x.ch&&(+t.pct||0)<100&&D.S.R[t.id]}).map(function(t){return [t.name,D.S.R[t.id].es]});show()});
+      function show(){var l=steps.filter(function(t){return v>=t[1]});eff.hidden=!l.length;eff.textContent='ผลต่อแผน: '+l.map(function(t){return t[0]+' ตามแผนเริ่ม '+A.fmtDate(t[1])}).join(', ')+' · ครบกำหนดใหม่ '+A.fmtDate(v)+' ชนกับแผน'}show();
+      var ok=btn(pm?'อนุมัติและบันทึกวันใหม่':'ส่งคำขอถึง PM','pri',function(){
+        if(!v||v<=it.due){A.flash('วันใหม่ต้องหลังวันเดิม');return}if(!pm&&why==='อื่น ๆ'&&!nt.value.trim()){A.flash('ใส่เหตุผลก่อน');nt.focus();return}
+        busy(ok,A.W.itemNote(id,iid,pm?'extend_ok':'extend_req',v,pm?'':dot(why,nt.value.trim()))).then(function(r){if(r==='closed'||r==='gone')throw new Error('จุดนี้ปิดไปแล้ว');EX.at=0;touched=null;
+          if(pm){it.due=v;window.__qcOnline.sync();done(v)}else A.render()}).catch(function(e){if(e&&e.message)A.flash(e.message)})});
+      p.foot(pm?link('ไม่อนุมัติ (ใส่เหตุผล)','#/tasks/extend/'+key(x)+'/no'):null,ok)});
+    function done(v){A.mainEl.textContent='';var q=page({title:'เลื่อนวันแล้ว',sub:T.sub,back:['วันนี้','#/today'],edit:1});touched=q.pad;q.add(el('div',{class:'u2-card'},el('b',null,'ครบกำหนดใหม่: '+longD(v)),mu('PM อนุมัติแล้ว · ยังไม่ได้แจ้งผู้รับเหมา')));
+      q.foot(link('กลับหน้าวันนี้','#/today'),it.ct?link('แจ้งวันใหม่ให้ผู้รับเหมาทาง LINE','#/tasks/line/'+key(x)+'/due','pri'):null)}
+    function reject(e){
+      var why=it.sev==='critical'?'เป็นงานวิกฤต ต้องแก้ตามเดิม':'กระทบแผน ต้องแก้ตามเดิม',nt=el('textarea',{rows:'2'});p.add(rows([['ขอเลื่อนเป็น',longD(e.to_value)],['ครบกำหนด','คงเดิม '+lateTx(x)]]),el('b',null,'เหตุผลที่ไม่อนุมัติ'),mu('ผู้ขอจะเห็นเหตุผลนี้ในแจ้งเตือนและประวัติงาน'),choice('เหตุผลที่ไม่อนุมัติ',[why,'ให้เลื่อนได้น้อยกว่าที่ขอ','อื่น ๆ'].map(function(k){return [k,k]}),why,function(k){why=k}),field('รายละเอียด',nt),el('div',{class:'u2-warn'},'งานยังห้ามทำต่อจนกว่าตรวจซ้ำผ่าน'));
+      var ok=btn('บันทึก ไม่อนุมัติ · แจ้ง'+A.W.nameOf(e.actor),'pri',function(){if(why==='อื่น ๆ'&&!nt.value.trim()){A.flash('ใส่เหตุผลก่อน');nt.focus();return}
+        busy(ok,A.W.itemNote(id,iid,'extend_no','',dot(why,nt.value.trim()))).then(function(){EX.at=0;touched=null;A.flash('แจ้งผลให้ผู้ขอแล้ว');A.go('#/today')},function(){})});p.foot(ok)}
   };
 
   /* ---------- hooks for the frame ---------- */
   var seen=null;
   function start(){if(A.ONLINE&&M.project&&seen!==M.project){seen=M.project;loadFirms().then(function(l){if(l.length)A.render()})}}
-  function draw(r){var f=PAGES[r.name+'/'+r.args[0]];if(!f||(r.name==='tasks'&&!A.ONLINE))return false;return f.apply(null,r.args.slice(1))!==false}
+  function draw(r){var h='#/'+[r.name].concat(r.args).join('/'),w={'#/today':'วันนี้','#/tasks/late':'เลยกำหนด','#/tasks/re':'ตรวจซ้ำ'}[h]||(r.name==='me'&&r.args[1]?'ผู้รับเหมา':r.name==='c'?'งานย่อย':'');if(w)PREV=[w,h];
+    if(r.name==='t'&&A.ONLINE)return itemPage.apply(null,r.args)!==false;var f=PAGES[r.name+'/'+r.args[0]];if(!f||(r.name==='tasks'&&!A.ONLINE))return false;return f.apply(null,r.args.slice(1))!==false}
   return {editing:function(){return !!touched&&touched.isConnected},draw:draw,today:today,checkNew:checkNew,count:count,start:start,firmsOn:function(){return schema()>=15}};
 };

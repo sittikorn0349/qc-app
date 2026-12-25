@@ -1014,7 +1014,7 @@ body.form-safety .m-wf{display:none}
     var meta=Object.assign({project:'',docno:'',site:'',date:today(),work:'',inspector:'',contractor:'',weather:''},raw.meta||{});
     var sign={};
     ['inspector','supervisor','contractor'].forEach(function(k){sign[k]=Object.assign({name:'',date:''},(raw.sign||{})[k])});
-    ['done','ctr_none'].forEach(function(k){if((raw.sign||{})[k])sign[k]=raw.sign[k]});   /* the result signed in the new front end; why the contractor did not sign */
+    ['done','ctr_none','rx'].forEach(function(k){if((raw.sign||{})[k])sign[k]=raw.sign[k]});   /* the result signed in the new front end; why the contractor did not sign; the signed rechecks */
     return {
       id:id||raw.id||newId(),meta:meta,sign:sign,summary:raw.summary||'',remarks:raw.remarks||'',
       items:Array.isArray(raw.items)?raw.items.map(normItem):[blankItem(),blankItem(),blankItem()],
@@ -3837,7 +3837,7 @@ body.form-safety .m-wf{display:none}
       copy.items.forEach(function(it){it.id=uid()});
       var m=copy.meta,base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
       m.docno=(base?base+' ':'')+'Rev.'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.req;
-      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date=''}});delete copy.sign.done;delete copy.sign.ctr_none;
+      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date=''}});delete copy.sign.done;delete copy.sign.ctr_none;delete copy.sign.rx;
       state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true;
       return flush().then(function(){
         state=copy;touched=true;renderAll();save();closeList();window.scrollTo({top:0});
@@ -4125,6 +4125,10 @@ body.form-safety .m-wf{display:none}
         if(it.rres)rc.appendChild(el('div',{class:'rr '+it.rres},'ตรวจซ้ำ: '+(it.rres==='ok'?'ผ่าน':'ยังไม่ผ่าน')+(it.rdate?' ('+fmtDate(it.rdate)+')':'')));
         else if(it.rdate)rc.appendChild(el('div',null,'วันที่ตรวจซ้ำ '+fmtDate(it.rdate)));
         if(it.rnote)rc.appendChild(el('div',null,it.rnote));
+        /* the signed rechecks of this check (new front end) */
+        Object.keys(state.sign.rx||{}).sort().forEach(function(k){var x=state.sign.rx[k];if(x.item!==it.id)return;var g=x.ins||{},c=x.ctr,n=x.none;
+          rc.appendChild(el('div',{class:'siglic'},'ลงนามตรวจซ้ำ: '+(RLAB[x.res]||'')+(x.ms?' วัดได้ '+x.ms:'')+' · '+[g.name,g.lt&&g.lt+(g.fld?' สาขา'+g.fld:''),g.lic].filter(Boolean).join(' ')+' · '+signAt(x.at)+(c?' · ผู้รับเหมารับทราบ '+c.name:n?n.why==='absent'?' · ผู้รับเหมาไม่อยู่หน้างาน':' · ผู้รับเหมาไม่ยอมลงนาม: '+n.reason+(n.wit?' (พยาน '+n.wit.name+')':''):''),
+            g.img?el('img',{src:g.img,alt:'ลายมือชื่อผู้ตรวจ',style:'display:block;height:30px'}):null,c&&c.img?el('img',{src:c.img,alt:'ลายมือชื่อผู้รับเหมา',style:'display:block;height:30px'}):null))});
       }
       fr.after.forEach(function(p){rc.appendChild(pimg(p))});
       tr.appendChild(rc);

@@ -85,7 +85,11 @@ const FAKE = `
       var r=c(row);r.status=row.inspector_id===ME?'accepted':'requested';r.result_note='';r.result_photos=[];r.created_at=now();S.reqs[r.id]=r;return Promise.resolve(null)},
     itemNote:function(id,kind,to,note){log('itemNote:'+kind);var i=S.items[id];if(!i)return Promise.resolve('gone');
       if(kind==='notified'&&to&&S.insp[i.inspection_id].owner_id!==ME){var x=S.insp[i.inspection_id].extra=S.insp[i.inspection_id].extra||{};x.ntf=x.ntf||{};x.ntf[id.slice(i.inspection_id.length+1)]={at:now(),by:ME,ct:i.contractor_id||'',n:to}}
-      S.events=S.events||[];S.events.push({item:id,kind:kind,to:to,note:note});return Promise.resolve('ok')},
+      S.events=S.events||[];var rq=S.events.filter(function(e){return e.item===id&&/^extend_/.test(e.kind)}).pop();
+      if(kind==='extend_req'&&rq&&rq.kind==='extend_req')return Promise.resolve('waiting');
+      if(kind==='extend_ok'||kind==='extend_no'){if(!rq||rq.kind!=='extend_req')return Promise.resolve('none');to=kind==='extend_ok'&&to||rq.to;if(kind==='extend_ok')i.due_date=to}
+      S.events.push({item:id,kind:kind,to:to,note:note,by:ME});return Promise.resolve('ok')},
+    recheckSign:function(id,k,v){log('recheckSign');var d=S.insp[S.items[id].inspection_id];d.sign=d.sign||{};d.sign.rx=d.sign.rx||{};d.sign.rx[k]=v;return Promise.resolve('ok')},
     requestTold:function(id){log('requestTold');S.reqs[id].contractor_told_at=now();return Promise.resolve('ok')},
     answerRequest:function(id,action,note,photos,at){log('answerRequest:'+action);var r=(S.reqs||{})[id];if(!r)return Promise.resolve('gone');
       if(r.status!=='requested'&&r.status!=='accepted')return Promise.resolve('closed');
@@ -136,7 +140,7 @@ const FAKE = `
           var m=c(row);m.id=w.msgs.length+1;m.author=ME;m.created_at=now();w.msgs.push(m);return Promise.resolve([m])},
         editMessage:function(){return Promise.resolve(null)},
         replies:function(ch){return Promise.resolve(W().msgs.filter(function(m){return m.channel_id===ch&&m.item_id}).map(function(m){return {item_id:m.item_id}}))},
-        itemEvents:function(ids){return Promise.resolve(S.events.filter(function(e){return ids.indexOf(e.item)>=0}).map(function(e){return {item_id:e.item,kind:e.kind,actor:ME,to_value:e.to||'',note:e.note||'',detail:{res:e.res},created_at:now()}}))},
+        itemEvents:function(ids){return Promise.resolve(S.events.filter(function(e){return ids.indexOf(e.item)>=0}).map(function(e){return {item_id:e.item,kind:e.kind,actor:e.by||ME,to_value:e.to||'',note:e.note||'',detail:{res:e.res},created_at:now()}}))},
         /* 008 project calendar, only for tests that set S.cals ({p1:{feat:{…}}}); without it the app falls back to the pcal_ plan row */
         projectCalendar:function(p){return S.cals?Promise.resolve(c(S.cals[p]||null)):Promise.reject({code:'PGRST202',message:'function project_calendar not found'})},
         setProjectCalendar:function(p,x){if(!S.cals)return Promise.reject({code:'PGRST202',message:'function set_project_calendar not found'});
