@@ -36,6 +36,7 @@
     "pwa-app-feat.js",
     "pwa-swipe.js",
     "pwa-quick.js",
+    "pwa-ui2.js",
     "pwa-app.js"
   ]
 }
