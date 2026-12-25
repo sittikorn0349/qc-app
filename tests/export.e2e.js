@@ -65,6 +65,39 @@ const COLS = ['เลขที่เอกสาร', 'วันที่ตร�
   ok(fname === PJ + '_จุดตรวจ_' + today + '.xlsx' || fname === 'download', 'file named <project>_จุดตรวจ_<date>.xlsx (' + fname + ')');
   ok(await until(() => /ส่งออก 5 จุดแล้ว/.test(document.body.innerText), null, 3000), 'says how many were exported');
 
+  /* the other two Excel buttons (search, contractor scores) must hand the browser a link that is in the page when it is
+     clicked — some browsers download nothing from a link that was never added — and must not leave it behind */
+  await S(() => { window.__aClicks = []; const o = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { if (this.download) window.__aClicks.push({ name: this.download, inPage: this.isConnected }); return o.apply(this, arguments); }; });
+  const dlLinksGone = () => S(() => !document.querySelector('a[download]'));
+  console.log('\n[ค้นหา › Excel ทั้งหมดที่แสดง]');
+  await hash('#/search'); await page.fill('#qa-main input[type="search"]', 'ระยะหุ้ม'); await page.waitForTimeout(600);
+  const sx = page.locator('#qa-s-xlsx');
+  ok(await sx.count() === 1, 'search shows the Excel button');
+  const [sdl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), sx.click()]);
+  ok(!!sdl && /^ผลค้นหา_.*\.xlsx$|^download$/.test(sdl.suggestedFilename()), 'search export downloads a file (' + (sdl ? sdl.suggestedFilename() : '-') + ')');
+  ok(await S(() => window.__aClicks.some(c => /^ผลค้นหา_/.test(c.name) && c.inPage)), 'search export: the link is in the page when clicked');
+  ok(await dlLinksGone(), 'search export: no link left in the page');
+
+  console.log('\n[คะแนนผู้รับเหมา › ส่งออก Excel]');
+  await S(async (a) => { const db = await window.claude.use('db'), now = new Date().toISOString();
+    await db.collection('data/users/local').doc('e4').set({ v: 2, meta: { project: a.pj, docno: 'EX-4', date: a.d1, work: 'งานผนัง' }, sign: {}, createdAt: now, updatedAt: now, rev: 1,
+      items: [{ id: 'c1', loc: 'ชั้น 1 · ผนัง W1', chk: 'ผนังได้ดิ่ง', res: 'fix', asg: 'ผู้รับเหมา ทดสอบ', due: a.dp3, note: '', cat: 'ผนัง', ref: '', before: [], after: [], rres: '', rdate: '', rnote: '' }] });
+  }, { pj: PJ, d1: day(-1), dp3: day(3) });
+  await page.waitForTimeout(800); await hash('#/me'); await hash('#/scores'); await page.waitForTimeout(800);
+  const scb = page.locator('#qa-main button.qa-btn.sm:has-text("ส่งออก Excel")');
+  ok(await scb.count() === 1, 'scores page shows the Excel button');
+  if (await scb.count()) {
+    const [cdl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), scb.click()]);
+    ok(!!cdl && /^คะแนนผู้รับเหมา\.xlsx$|^download$/.test(cdl.suggestedFilename()), 'score export downloads a file (' + (cdl ? cdl.suggestedFilename() : '-') + ')');
+    ok(await S(() => window.__aClicks.some(c => c.name === 'คะแนนผู้รับเหมา.xlsx' && c.inPage)), 'score export: the link is in the page when clicked');
+    ok(await dlLinksGone(), 'score export: no link left in the page');
+  }
+  /* QCU.saveBlob without the shell's downloads.save (the fallback path) also adds the link first */
+  const [fdl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null),
+    S(() => { const d = window.__qc.downloads; delete window.__qc.downloads; return window.QCU.saveBlob(new Blob(['x']), 'fallback.txt').finally(() => { window.__qc.downloads = d; }); })]);
+  ok(!!fdl && await S(() => window.__aClicks.some(c => c.name === 'fallback.txt' && c.inPage)) && await dlLinksGone(), 'fallback without downloads.save: link in the page, removed after, file downloaded');
+
   console.log('\n[a project with nothing checked]');
   await S(async () => { const db = await window.claude.use('db'), now = new Date().toISOString();
     await db.collection('data/users/local').doc('e3').set({ v: 2, meta: { project: 'โครงการว่าง', docno: 'EX-3' }, sign: {}, createdAt: now, updatedAt: now, rev: 1, items: [] }); });
