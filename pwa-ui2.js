@@ -141,5 +141,5 @@ window.QAui2=function(A){
   function frame(){A.root.classList.add('ui2');topBar();rail();side();nav();J.start()}
   /* the pages inside the frame (pwa-ui2-jobs.js) */
   var J=window.QAui2jobs(A,{top:function(){return topEl},role:role,projectName:function(){var p=project();return p?p.name:''}});
-  return {frame:frame,side:side,todayHead:todayHead,draw:J.draw,today:J.today,editing:J.editing,firmsOn:J.firmsOn};
+  return {frame:frame,side:side,todayHead:todayHead,draw:J.draw,today:J.today,checkNew:J.checkNew,editing:J.editing,firmsOn:J.firmsOn};
 };

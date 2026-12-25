@@ -1014,6 +1014,7 @@ body.form-safety .m-wf{display:none}
     var meta=Object.assign({project:'',docno:'',site:'',date:today(),work:'',inspector:'',contractor:'',weather:''},raw.meta||{});
     var sign={};
     ['inspector','supervisor','contractor'].forEach(function(k){sign[k]=Object.assign({name:'',date:''},(raw.sign||{})[k])});
+    ['done','ctr_none'].forEach(function(k){if((raw.sign||{})[k])sign[k]=raw.sign[k]});   /* the result signed in the new front end; why the contractor did not sign */
     return {
       id:id||raw.id||newId(),meta:meta,sign:sign,summary:raw.summary||'',remarks:raw.remarks||'',
       items:Array.isArray(raw.items)?raw.items.map(normItem):[blankItem(),blankItem(),blankItem()],
@@ -3680,7 +3681,9 @@ body.form-safety .m-wf{display:none}
       var s=norm(r.data,docId);apply(s);return bgWrite(s).then(function(){return true});
     });
   })}
-  window.__qcForm={currentId:function(){return state&&state.id},quickAdd:quickAdd,patchItem:patchItem,patchDoc:patchDoc,applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
+  window.__qcForm={currentId:function(){return state&&state.id},quickAdd:quickAdd,patchItem:patchItem,patchDoc:patchDoc,
+    /* a copy of one of my reports as it is now, saved or not */
+    doc:function(id){var r=state.id===id&&!viewing?{data:ser(mode==='store')}:bgRec(id);return r?norm(JSON.parse(JSON.stringify(r.data)),id):null},applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
     /* P1-7: a new report from a step of the sub-item page — that work form, at that stage, in that zone */
     setForm:function(id,sk,zone){if(viewing||anySigned()||!WF)return false;var f=WF.get(id);if(!f)return false;if(!wfOf(state)||wfOf(state).id!==f.id)wfChange(f.id);
       if(sk&&WF.stage(f,sk)&&(state.meta.stage!==sk||reportEmpty()))wfSetStage(sk);if(zone){var zs=$('#m-zone');if(zs)zs.value=zone;applyZone(zone)}return true},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
@@ -3804,7 +3807,7 @@ body.form-safety .m-wf{display:none}
    *  (header, items, results, notes, photos before, signatures) becomes read-only. Rechecks, fixes and assignments
    *  (.act-re) stay open because they are later events, not edits of what was signed. To change the signed content,
    *  issue a revision (Rev.N): a new copy with signatures cleared; the signed original stays as it is and points to it. */
-  function signedOff(s){var g=(s||state).sign||{};return SIGNK.every(function(k){return g[k]&&g[k].img})}
+  function signedOff(s){var g=(s||state).sign||{};return !!g.done||SIGNK.every(function(k){return g[k]&&g[k].img})}
   function signedLock(){return !viewing&&signedOff()}
   function renderLock(){
     var on=signedLock(),bar=$('#signlock');
@@ -3831,7 +3834,7 @@ body.form-safety .m-wf{display:none}
       copy.items.forEach(function(it){it.id=uid()});
       var m=copy.meta,base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
       m.docno=(base?base+' ':'')+'Rev.'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.req;
-      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date=''}});
+      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date=''}});delete copy.sign.done;delete copy.sign.ctr_none;
       state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true;
       return flush().then(function(){
         state=copy;touched=true;renderAll();save();closeList();window.scrollTo({top:0});
@@ -4125,17 +4128,23 @@ body.form-safety .m-wf{display:none}
     }
     return tr;
   }
+  var SIGN_RES={ok:'ผ่าน',fix:'ต้องแก้ · ยังห้ามทำต่อ',bad:'ไม่ผ่าน · ยังห้ามทำต่อ'};
+  function signAt(iso){var t=new Date(iso);return isNaN(+t)?'':t.toLocaleString('th-TH',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}
   function signBlock(d){
     var s=d||state,box=el('div',{class:'signwrap'}),t=el('table',{class:'signt'}),tr=el('tr');
     box.appendChild(el('div',null,el('b',null,'สรุปผลการตรวจ: '),s.summary||'-'));
     box.appendChild(el('div',null,el('b',null,'ข้อสังเกตเพิ่มเติม: '),s.remarks||'-'));
+    var dn=s.sign.done,cn=s.sign.ctr_none;
+    if(dn)box.appendChild(el('div',null,el('b',null,'ผลที่ลงนาม: '),SIGN_RES[dn.res]||'',' · ลงนาม '+signAt(dn.at)+' (เวลาเครื่อง) · ',dn.cert||''));
     [['ผู้ตรวจ','inspector'],['ผู้ควบคุมงาน','supervisor'],['ผู้รับเหมา','contractor']].forEach(function(r){
       var d=s.sign[r[1]]||{};
       tr.appendChild(el('td',null,
         el('div',{class:'role0'},r[0]),
         el('div',{class:'sigline'},d.img?el('img',{src:d.img,alt:'ลายมือชื่อ '+r[0]}):'ลายมือชื่อ'),
         el('div',null,'('+(d.name||'..............................')+')'),
-        d.lic||d.lt?el('div',{class:'siglic'},(d.lt||'ใบอนุญาต')+(d.lic?' เลขทะเบียน '+d.lic:'')):null,
+        d.lic||d.lt?el('div',{class:'siglic'},(d.lt||'ใบอนุญาต')+(d.fld?' สาขา'+d.fld:'')+(d.lic?' เลขทะเบียน '+d.lic:'')+(d.exp?' หมดอายุ '+fmtDate(d.exp):'')):null,
+        d.pos?el('div',{class:'siglic'},d.pos):null,
+        r[1]==='contractor'&&cn&&!d.img?el('div',{class:'siglic'},cn.why==='absent'?'ผู้รับเหมาไม่อยู่หน้างาน':'ผู้รับเหมาอยู่แต่ไม่ยอมลงนาม: '+cn.reason+(cn.note?' “'+cn.note+'”':'')+(cn.wit&&cn.wit.name?' · พยาน '+[cn.wit.name,cn.wit.pos,cn.wit.co].filter(Boolean).join(' '):''),' · '+signAt(cn.at),cn.wit&&cn.wit.img?el('img',{src:cn.wit.img,alt:'ลายมือชื่อพยาน',style:'height:36px'}):null):null,
         el('div',null,'วันที่ '+(fmtDate(d.date)||'....../....../......'))));
     });
     t.appendChild(el('tbody',null,tr));box.appendChild(t);

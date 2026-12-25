@@ -614,6 +614,7 @@
       if(rq&&window.__qcForm&&window.__qcForm.setReq){window.__qcForm.setReq(rq,pt||null);if(rq.loc||pt)z=null}   /* A1: request + its task in one step */
       else if(pt&&window.__qcForm&&window.__qcForm.setTask){window.__qcForm.setTask(pt,ps&&window.QCWF?{wf:window.QCWF.get(ps.wf),stage:pendingStage||''}:null);z=null}
       else if(ps&&window.__qcForm&&window.__qcForm.setForm){window.__qcForm.setForm(ps.wf,pendingStage||'',z||'');z=null}   /* P1-7: a step of the sub-item page */
+      if(UI2)UI2.checkNew(id);
       var t=/** @type {HTMLTextAreaElement} */(document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'));
       if(z&&t&&!t.value.trim()){t.value=z+' · ';t.dispatchEvent(new Event('input',{bubbles:true}))}
     },250);
