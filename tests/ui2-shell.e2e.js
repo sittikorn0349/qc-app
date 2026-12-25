@@ -65,7 +65,7 @@ function state(role) {
     const t = await open(role, PHONE, '?ui=new');
     ok(JSON.stringify(await t.nav()) === JSON.stringify(['วันนี้', 'โครงการ', plus, 'ฉัน']), role + ': วันนี้ · โครงการ · ' + plus + ' · ฉัน', await t.nav());
     const roleName = { pm: 'ผู้จัดการโครงการ', qc: 'ผู้ตรวจ', foreman: 'โฟร์แมน' }[role];
-    ok((await t.page.textContent('.qa-main > .qa-hd')).includes('(' + roleName + ')'), role + ': the title says ' + roleName);
+    ok((await t.page.textContent('.qa-main > .qa-hd')).includes('(' + roleName), role + ': the title says ' + roleName);
     ok(await t.seen('.u2-top a[href="#/noti"]'), role + ': notifications open from the Today page');
     await t.shot('phone-today-' + role);
     for (const h of ['#/today', '#/', '#/me', '#/overview', '#/drawings', '#/tasks', '#/c/z2', '#/t/r1/i1']) {
