@@ -3625,7 +3625,10 @@ body.form-safety .m-wf{display:none}
     /* direct calls (no timed synthetic clicks from other modules) */
     openTrash:function(){if(dlg.hidden)openList();activeF='trash';renamingF=null;addingF=false;var mm=$('#dlg-msg');if(mm)mm.textContent='';renderList()},
     exportBackup:function(){if(dlg.hidden)openList();var b=$('#bk-export');if(b&&!b.disabled)b.click()},
-    pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})}
+    pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})},
+    /* the fix notice for one contractor: these checks of this report, with photos. o = {doc, id, ids, plan, rows: [[label, value]], due: "" , title} */
+    noticePdf:function(o){var d=norm(JSON.parse(JSON.stringify(o.doc)),o.id);d.items=d.items.filter(function(i){return o.ids.indexOf(i.id)>=0});d.notice=o;if(!o.plan)d.plan=null;
+      return new Promise(function(ok,fail){exportPdf('pend',{d:d},{ok:ok,fail:fail})})}
   };
 
   /* ---------- changes from the app shell without opening the form (P2-12 quick capture, P2-13 swipe) ----------
@@ -4097,14 +4100,14 @@ body.form-safety .m-wf{display:none}
     if(any&&loose.length){var cur=getCur(),nt=el('p',{class:'pl-pdf-loose'},'ไม่ได้ระบุบนแบบ: ลำดับ '+loose.map(function(r){return r.n}).join(', ')+' · ดูตำแหน่งตามข้อความในตาราง');
       cur.sb.appendChild(nt);if(cur.sb.offsetHeight>PAGE_H){cur.sb.removeChild(nt);newSheet(false);getCur().sb.appendChild(nt)}}
   }
-  function pendRow(it,no){
+  function pendRow(it,no,due){
     var tr=el('tr');
     tr.appendChild(el('td',{class:'c'},String(no)));
     tr.appendChild(el('td',null,locText(it),roundNote(it),planNote(it)));
     tr.appendChild(chkCell(it));
     tr.appendChild(resCell(it,false));
     tr.appendChild(el('td',null,(it.rres==='bad'?'ตรวจซ้ำยังไม่ผ่าน'+(it.rnote?': '+it.rnote:'')+'\n':'')+it.note));
-    tr.appendChild(el('td',null,''));tr.appendChild(el('td',null,''));
+    tr.appendChild(el('td',null,due&&it.due?fmtDate(it.due):''));tr.appendChild(el('td',null,''));
     return tr;
   }
   function pdfRow(fr){
@@ -4158,11 +4161,13 @@ body.form-safety .m-wf{display:none}
     var heads=pend?['ลำดับ','ตำแหน่ง / อ้างอิง','รายการตรวจ','ผลตรวจ','สิ่งที่ต้องแก้ไข','กำหนดแก้เสร็จ','ผู้รับเหมารับทราบ']
       :['ลำดับ','รูปที่พบ','ตำแหน่ง','รายการตรวจ','ผลตรวจ','หมายเหตุ'].concat(RC?['ตรวจซ้ำหลังแก้ไข']:[]);
     var widths=pend?['7%','20%','20%','12%','20%','11%','10%']:(RC?['7%','17%','14%','16%','11%','13%','22%']:['7%','26%','17%','20%','12%','18%']);
-    var ttl=pend?'สรุปรายการที่ต้องแก้ไข':formName(d);
+    var nt=d.notice,ttl=nt?nt.title:pend?'สรุปรายการที่ต้องแก้ไข':formName(d);
     root.textContent='';
     function newSheet(first){
       var s=el('div',{class:'sheet'}),sb=el('div',{class:'sb'});
-      if(first){sb.appendChild(el('h1',null,ttl));sb.appendChild(metaTable(d));var wt=wfTable(d);if(wt)sb.appendChild(wt)}
+      if(first){sb.appendChild(el('h1',null,ttl));sb.appendChild(metaTable(d));
+        if(nt)sb.appendChild(el('table',{class:'metat'},el('tbody',null,nt.rows.map(function(r){return el('tr',null,el('td',{class:'k'},r[0]),el('td',null,r[1]))}))));
+        var wt=nt?null:wfTable(d);if(wt)sb.appendChild(wt)}
       else sb.appendChild(el('div',{class:'runhead'},el('span',null,d.meta.project||ttl),el('span',null,(d.batch?'รวม ':'เลขที่ ')+(d.meta.docno||'-'))));
       s.appendChild(sb);root.appendChild(s);sheets.push(s);
       cur={s:s,sb:sb,tbody:null};
@@ -4174,7 +4179,8 @@ body.form-safety .m-wf{display:none}
       cur.sb.appendChild(el('table',{class:'itab'},colgroup(widths),el('thead',null,tr),cur.tbody));
     }
     newSheet(true);addTable();
-    var rows=pend?d.items.map(function(it,i){return isPend(it)?pendRow(it,i+1):null}).filter(Boolean)
+    var rows=pend?d.items.reduce(function(a,it,i){if(isPend(it)){a.push(pendRow(it,i+1,nt));
+        if(nt&&it.before.length)a.push(el('tr',null,el('td',{class:'c'},'รูป '+(i+1)),el('td',{colspan:'6'},it.before.slice(0,3).map(function(q){return el('span',{style:'display:inline-block;width:31%;margin-right:1%;vertical-align:top'},pimg(q))}))))}return a},[])
       :fragments().map(pdfRow);
     rows.forEach(function(tr){
       cur.tbody.appendChild(tr);
@@ -4201,9 +4207,9 @@ body.form-safety .m-wf{display:none}
     return sheets;
   }
   /* make sure every stored photo is available as pixels before the sheets are drawn */
-  function prepPhotos(){
+  function prepPhotos(d){
     var need=[];
-    state.items.forEach(function(it){it.before.concat(it.after).forEach(function(p){if(p.a&&!PH[p.a])need.push(p)})});
+    d.items.forEach(function(it){it.before.concat(it.after).forEach(function(p){if(p.a&&!PH[p.a])need.push(p)})});
     var chain=Promise.resolve(),n=0;
     need.forEach(function(p){chain=chain.then(function(){setStatus('กำลังเตรียมรูป '+(++n)+' / '+need.length);return getDataURL(p).then(function(d){return ensureDim(p,d)})})});
     return chain;
@@ -4281,7 +4287,7 @@ body.form-safety .m-wf{display:none}
       if(!dl&&!sink)throw {code:'unavailable'};
       if(!window.jspdf||!window.html2canvas)throw {code:'lib'};
       var ready=(document.fonts&&document.fonts.ready)?document.fonts.ready:Promise.resolve();
-      return ready.then(kind==='pend'?function(){}:prepPhotos).then(function(){return prepPlan(D)}).then(function(){
+      return ready.then(kind==='pend'&&!D.notice?function(){}:function(){return prepPhotos(D)}).then(function(){return prepPlan(D)}).then(function(){
         sheets=buildSheets(kind,D);
         pdfButtons(true,'กำลังสร้าง PDF…');
         return sink?true:previewSheets(sheets);   /* share link: the person already chose to send it */

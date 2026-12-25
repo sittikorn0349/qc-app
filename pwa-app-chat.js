@@ -241,7 +241,7 @@ window.QAchat=function(A){
     function drawHist(evs,msgs){
       hist.textContent='';
       var all=base.slice();
-      (evs||[]).forEach(function(e){var k={assign:'มอบหมาย',status:'เปลี่ยนสถานะ',due:'กำหนดวัน',recheck:'ตรวจซ้ำ',recheck_conflict:'ตรวจซ้ำชนกัน',created:'สร้างรายการ',deleted:'ลบรายการ'}[e.kind]||e.kind;
+      (evs||[]).forEach(function(e){var k={assign:'มอบหมาย',status:'เปลี่ยนสถานะ',due:'กำหนดวัน',recheck:'ตรวจซ้ำ',recheck_conflict:'ตรวจซ้ำชนกัน',created:'สร้างรายการ',deleted:'ลบรายการ',notified:e.to_value?'ส่งใบแจ้งแก้ให้ผู้รับเหมา':'ทวงผู้รับเหมาทาง LINE',extend_req:'ขอเลื่อนวัน',extend_ok:'PM อนุมัติเลื่อนวัน',extend_no:'PM ไม่อนุมัติเลื่อนวัน'}[e.kind]||e.kind;
         if(e.kind==='edited'){var FL={chk:'รายการตรวจ',loc:'ตำแหน่ง',res:'ผลตรวจ',note:'หมายเหตุ',cat:'หมวดงาน',ref:'อ้างอิงแบบ'},RL={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน'},vv=function(x){x=e.note==='res'?(RL[x]||'ว่าง'):(x||'ว่าง');return '“'+(x.length>60?x.slice(0,60)+'…':x)+'”'};
           all.push({t:e.created_at,n:evRow('#8A5A00',A.W.nameOf(e.actor),'แก้'+(FL[e.note]||e.note)+' '+vv(e.from_value)+' → '+vv(e.to_value),e.created_at)});return}
         all.push({t:e.created_at,n:evRow('#5B6B7F',A.W.nameOf(e.actor),k+(e.to_value?' → '+e.to_value:'')+(e.note?' · '+e.note:''),e.created_at)})});
