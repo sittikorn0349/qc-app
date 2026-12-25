@@ -79,6 +79,7 @@ window.QAui2=function(A){
   }
 
   /* ---------- the project menu: beside the page on a computer, the “โครงการ” tab on a phone ---------- */
+  var ALL=null,drawn=null;   /* the project whose whole list is shown; the plan the list was drawn with */
   function side(){
     var box=A.sideEl,M=A.M,p=project(),r=A.route,old=box.querySelector('.qa-scroll'),keep=old?old.scrollTop:0;
     var zones=M.channels.filter(function(c){return c.kind==='zone'&&!c.archived_at});
@@ -103,25 +104,26 @@ window.QAui2=function(A){
       pad.appendChild(el('h1',{class:'u2-pj'},p.name));
     }
     var cuts=el('div',{class:'u2-cuts'});
-    [['#/overview','overview','ภาพรวม'],A.planOn()?['#/plan','plan','แผนงาน']:null,['#/drawings','drawings','แบบ']].forEach(function(c){
-      if(c&&A.menuOn(c[0]))cuts.appendChild(el('a',{class:'u2-cut',href:c[0],'aria-current':r.name===c[1]?'page':null},c[2]))});
+    [!A.wide()&&A.ONLINE&&role()==='qc'&&can('req_create')?['#/tasks/book','book','นัดตรวจ']:['#/overview','overview','ภาพรวม'],A.planOn()?['#/plan','plan','แผนงาน']:null,['#/drawings','drawings','แบบ']].forEach(function(c){
+      if(c&&(c[1]==='book'||A.menuOn(c[0])))cuts.appendChild(el('a',{class:'u2-cut',href:c[0],'aria-current':r.name===c[1]?'page':null},c[2]))});
     var rep=el('button',{type:'button',class:'u2-cut','data-cut':'reports'},'รายงาน');rep.addEventListener('click',A.libOpen);cuts.appendChild(rep);
     pad.appendChild(cuts);
     if(A.wide())pad.appendChild(el('p',{class:'u2-mu'},'งานย่อย แยกตามหมวดงานและชั้น'));
-    QCU.ZCAT.groups(zones).forEach(function(g){
+    /* phone: the sub-items with something open, the rest behind a button (J7-1b) */
+    var gs=QCU.ZCAT.groups(zones),hot=zones.filter(function(c){return J.zone(c).open}),few=!A.wide()&&hot.length&&hot.length<zones.length,cut=few&&ALL!==M.project;
+    if(A.planOn()&&zones.length)J.plan().then(function(D){if(D&&D!==drawn){drawn=D;side()}});
+    gs.forEach(function(g){if(cut)g={name:g.name,zones:g.zones.filter(function(c){return hot.indexOf(c)>=0})};if(!g.zones.length)return;
       var s=el('section',{'data-group':g.name,'aria-label':g.name},el('h2',{class:'u2-h'},g.name));g.zones.forEach(function(c){s.appendChild(zoneRow(c))});pad.appendChild(s)});
     if((M.byChannel['__nozone']||[]).length)pad.appendChild(el('section',{'aria-label':'ทั่วไป'},el('h2',{class:'u2-h'},'ทั่วไป'),zoneRow(A.chById('__nozone'))));
     else if(!zones.length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีงานย่อยในโครงการนี้'+(can('ch_manage')?' · เพิ่มได้ในหน้าเดิม (ฉัน › กลับไปหน้าเดิม)':'')));
+    if(few){var tg=el('button',{type:'button',class:'u2-b','data-all':cut?'0':'1'},cut?'แสดงทั้งหมด ('+zones.length+' งานย่อย · '+gs.length+' หมวด)':'ย่อรายการ (แสดงเฉพาะงานที่มีจุดค้าง)');tg.addEventListener('click',function(){ALL=cut?M.project:null;side()});pad.appendChild(tg)}
     sc.scrollTop=keep;
   }
-  /* one sub-item: its name, its state in words, and what is left. A sub-item with nothing open has no state yet:
-     “ยังไม่เริ่ม / กำลังทำ / ปิดแล้ว” come from the plan with PR 1.8 */
+  /* one sub-item: its name, its state in words, and what is left (with nothing open: how far it is in the plan) */
   function zoneRow(c){
-    var its=A.itemsIn(c.id).filter(function(x){return x.st.open}),re=its.filter(function(x){return x.st.k==='re'}).length,fix=its.length-re,late=its.some(function(x){return x.st.late});
-    var r=A.route,x=r.name==='t'?A.findItem(r.args[0],r.args[1]):null,on=((r.name==='c'||r.name==='cs')&&r.args[0]===c.id)||!!(x&&x.ch===c.id);
-    var st=!its.length?null:late?['red2','เลยกำหนด']:c.hold==='H'?['red','ยังห้ามทำต่อ']:fix?['ora','รอแก้']:['pur','รอตรวจซ้ำ'];
+    var z=J.zone(c),st=z.st,r=A.route,x=r.name==='t'?A.findItem(r.args[0],r.args[1]):null,on=((r.name==='c'||r.name==='cs')&&r.args[0]===c.id)||!!(x&&x.ch===c.id);
     return el('a',{class:'u2-zone'+(on?' on':''),href:'#/c/'+encodeURIComponent(c.id),'data-zone':c.id,'aria-current':on?'page':null},el('b',null,c.name),
-      st?el('span',{class:'u2-st'},el('span',{class:'u2-pill '+st[0]},st[1]),[fix?'ต้องแก้ '+fix:'',re?'รอตรวจซ้ำ '+re:''].filter(Boolean).join(' · ')):null);
+      st||z.sub?el('span',{class:'u2-st'},st?el('span',{class:'u2-pill '+st[0]},st[1]):null,z.sub):null);
   }
 
   /* ---------- the title of the Today page (J6-2, J6-3, J6-5; on a computer JD-1, JD-2) ---------- */

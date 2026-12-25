@@ -134,8 +134,8 @@
         setAccess:function(rows){return sb.from('channel_access').upsert(rows).then(chk)},
         unread:function(p){return sb.rpc('unread_counts',{p:p}).then(chk)},
         markRead:function(ch){return sb.from('channel_reads').upsert({channel_id:ch,last_read:new Date().toISOString()},{onConflict:'user_id,channel_id'}).then(chk)},
-        messages:function(f){var q=sb.from('messages').select('*').is('deleted_at',null).order('created_at',{ascending:true}).limit(f.limit||300);
-          if(f.item)q=q.eq('item_id',f.item);else q=q.eq('channel_id',f.channel).is('item_id',null);return q.then(chk)},
+        messages:function(f){var q=sb.from('messages').select('*').is('deleted_at',null).order('created_at',{ascending:false}).limit(f.limit||300);   /* the newest ones, oldest first. all: with those about one check; project: only those */
+          if(f.item)q=q.eq('item_id',f.item);else if(f.project)q=q.eq('project_id',f.project).not('item_id','is',null);else{q=q.eq('channel_id',f.channel);if(!f.all)q=q.is('item_id',null)}return q.then(chk).then(function(l){return (l||[]).reverse()})},
         search:function(p,text){return sb.from('messages').select('*').eq('project_id',p).is('deleted_at',null).ilike('body','%'+text+'%').limit(50).then(chk)},
         post:function(row){return sb.from('messages').upsert(row,{onConflict:'client_id',ignoreDuplicates:true}).select('*').then(chk)},
         editMessage:function(id,patch){return sb.from('messages').update(patch).eq('id',id).then(chk)},
@@ -1796,9 +1796,9 @@
     access:function(ch){return WS.access(ch)},setAccess:function(rows){return WS.setAccess(rows)},
     unread:function(p){p=p||CUR;return cached('un:'+p,function(){return WS.unread(p)})},
     markRead:function(ch){return WS&&!wsNo?WS.markRead(ch).catch(function(){}):Promise.resolve()},
-    messages:function(f){var k='m:'+(f.item?'i:'+f.item:'c:'+f.channel);
+    messages:function(f){var k='m:'+(f.item?'i:'+f.item:f.project?'p':(f.all?'a:':'c:')+f.channel);
       return cached(k,function(){return WS.messages(f)}).then(function(rows){
-        var pend=msgQ().filter(function(m){return f.item?m.item_id===f.item:(m.channel_id===f.channel&&!m.item_id)});
+        var pend=msgQ().filter(function(m){return f.item?m.item_id===f.item:f.project?!!m.item_id:(m.channel_id===f.channel&&(f.all||!m.item_id))});
         return (rows||[]).concat(pend.map(function(m){return {client_id:m.client_id,author:UID,body:m.body,photos:m.files||[],created_at:m.at,pending:true,failed:m.failed||null,item_id:m.item_id||null}}));
       })},
     post:function(m){
