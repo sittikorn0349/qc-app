@@ -49,7 +49,7 @@ window.QAui2=function(A){
       plus.addEventListener('click',function(){
         if(ask)window.__qcOnline.requestForm({});else A.newReport(A.route.name==='c'?A.route.args[0]:null)});
     }
-    [item('#/today','today','วันนี้','cal',A.todayCount()),item('#/','home','โครงการ','home'),plus,item('#/me','me','ฉัน','user')].forEach(function(x){if(x)box.appendChild(x)});
+    [item('#/today','today','วันนี้','cal',J.count()),item('#/','home','โครงการ','home'),plus,item('#/me','me','ฉัน','user')].forEach(function(x){if(x)box.appendChild(x)});
     box.style.gridTemplateColumns='repeat('+box.children.length+',minmax(0,1fr))';
   }
 
@@ -141,5 +141,5 @@ window.QAui2=function(A){
   function frame(){A.root.classList.add('ui2');topBar();rail();side();nav();J.start()}
   /* the pages inside the frame (pwa-ui2-jobs.js) */
   var J=window.QAui2jobs(A,{top:function(){return topEl},role:role,projectName:function(){var p=project();return p?p.name:''}});
-  return {frame:frame,side:side,todayHead:todayHead,draw:J.draw,editing:J.editing,firmsOn:J.firmsOn};
+  return {frame:frame,side:side,todayHead:todayHead,draw:J.draw,today:J.today,editing:J.editing,firmsOn:J.firmsOn};
 };

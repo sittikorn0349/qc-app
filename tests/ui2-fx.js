@@ -41,7 +41,7 @@ async function run(name, body) {
   const ok = (c, m, x) => { if (c) { T.pass++; console.log('  ✓', m); } else { T.fail++; console.log('  ✗', m, x === undefined ? '' : JSON.stringify(x)); } };
   async function open(who, o) {
     o = o || {}; const s = state(who); if (o.change) o.change(s);
-    const ctx = await browser.newContext({ viewport: o.pc ? { width: 1440, height: 900 } : { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ timezoneId: 'Asia/Bangkok', viewport: o.pc ? { width: 1440, height: 900 } : { width: 390, height: 844 } });
     await ctx.addInitScript(([s, v]) => { if (!sessionStorage.getItem('fakeS')) sessionStorage.setItem('fakeS', s); sessionStorage.setItem('fk-schema', v); localStorage.setItem('qa-ui', 'new'); localStorage.setItem('qa-welcomed', '1'); localStorage.setItem('qc-mode', 'online'); }, [JSON.stringify(s), String(o.schema || 32)]);
     await ctx.addInitScript(FAKE);
     const p = await ctx.newPage(); p.setDefaultTimeout(8000);
@@ -49,7 +49,7 @@ async function run(name, body) {
     await p.goto(BASE + 'index.html', { waitUntil: 'networkidle' });
     await p.waitForFunction(n => window.__qcApp && window.__qcApp.model().items.length === n && window.__qcApp.model().perms.length, Object.keys(s.items).length, { timeout: 15000 });
     await p.waitForTimeout(500);
-    return Object.assign(p, { ctx, go: h => p.evaluate(x => { location.hash = x; }, h).then(() => p.waitForTimeout(500)), text: () => p.$eval('#qa .qa-main', e => e.innerText), fake: f => p.evaluate('(' + f + ')(window.__fake.S)'),
+    return Object.assign(p, { ctx, go: h => p.evaluate(x => { location.hash = x; }, h).then(() => p.waitForTimeout(500)), rows: sel => p.$$eval((sel || '#qa .u2-pg') + ' .u2-row', a => a.map(e => e.innerText.replace(/\s+/g, ' ').trim())), text: () => p.$eval('#qa .qa-main', e => e.innerText), fake: f => p.evaluate('(' + f + ')(window.__fake.S)'),
       wide: () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth), shot: async n => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/' + n + '.png' }); } });
   }
   try { await body({ open, ok, day, ME, OTHER, FM }); } catch (e) { ok(false, name + ' stopped: ' + e.message.split('\n')[0]); }
