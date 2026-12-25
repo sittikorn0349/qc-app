@@ -1307,5 +1307,33 @@ if (readdirSync(migDir).some(f => f.startsWith('20261225000032'))) { // 032: con
   ok(await note(U.pm, 'notified', 'แจ้ง-009') === 'closed' && await note(U.pm, 'notified', '', 'ผลตรวจซ้ำ') === 'ok', 'a closed check takes only the message that sent its result');
   await fails(U.foreman, `insert into item_events(item_id,inspection_id,project_id,kind) values ('i32.a','i32','p1','notified')`, [], 'no direct insert into the history');
 }
+if (readdirSync(migDir).some(f => f.startsWith('20261225000033'))) { // 033: photos in messages; what a foreman cannot do, asked straight from the server
+  console.log('\n[033 message photos, foreman]');
+  await db.exec(readFileSync(join(migDir, readdirSync(migDir).find(f => f.startsWith('20261225000033'))), 'utf8'));
+  ok((await one(null, `select qc_schema() v`)).v === 33, '033 re-runs · qc_schema() says 33');
+  const own = `${U.foreman2}/m33.jpg`, sees = async (u, p) => (await one(u, `select photo_visible($1) v`, [p])).v;
+  await q(`insert into channels(id,project_id,name,kind) values ('z33','p1','ชั้น 33','zone')`);
+  ok(!await sees(U.pm, own), 'a photo nobody sent is not visible');
+  await as(U.foreman2, () => q(`insert into messages(client_id,project_id,channel_id,body,photos) values ('rqp_33','p1','z33','รูปความพร้อม',array[$1])`, [own]));
+  ok(await sees(U.pm, own) && await sees(U.foreman, own), 'sent in a message: the people who read the channel see it'); ok(!await sees(U.outsider, own), 'an outsider does not');
+  const other = `${U.pm}/secret.jpg`; await as(U.foreman2, () => q(`insert into messages(client_id,project_id,channel_id,body,photos) values ('x33','p1','z33','x',array[$1])`, [other]));
+  ok(!await sees(U.foreman2, other), 'naming someone else’s file in a message opens nothing');
+  await as(U.foreman2, () => q(`update messages set deleted_at=now() where client_id='rqp_33'`)); ok(!await sees(U.pm, own), 'a deleted message takes its photo with it');
+  await q(`insert into channel_access(channel_id,role_id,see) values ('z33','foreman','deny')`);
+  ok(!(await rows(U.foreman2, `select id from channels where id='z33'`)).length && !(await rows(U.foreman2, `select id from messages where channel_id='z33'`)).length, 'a floor closed for foremen: neither the sub-item nor its messages');
+  /* the check of an inspector, given to the foreman */
+  await as(U.foreman, async () => { await q(`insert into inspections(id,project_id,docno) values ('i33','p1','QC-33')`); await q(`insert into inspection_items(id,inspection_id,ord,loc,chk,res,assignee_id) values ('i33.a','i33',0,'ชั้น 3','ระยะหุ้ม','fix',$1)`, [U.foreman2]); });
+  ok((await one(U.foreman2, `select report_fixed('i33.a',array[]::text[],'แก้แล้ว') v`)).v === 'ok', 'a foreman says it is fixed');
+  await fails(U.foreman2, `select recheck_item('i33.a','ok','','{}',null)`, [], 'but cannot close it');
+  await fails(U.foreman2, `select recheck_sign('i33.a','k','{"res":"ok"}'::jsonb)`, [], 'nor sign the recheck');
+  await fails(U.foreman2, `select item_note('i33.a','extend_ok')`, [], 'nor move its date');
+  ok(!(await rows(U.foreman2, `update inspections set sign='{"done":{"res":"ok"}}' where id='i33' returning id`)).length, 'nor sign the report');
+  ok(!(await rows(U.foreman2, `update inspection_items set res='ok' where id='i33.a' returning id`)).length, 'nor change the result');
+  const rq = (await as(U.foreman2, () => q(`insert into inspection_requests(project_id,title,inspector_id,scheduled_at) values ('p1','ขอตรวจ 33',$1,now()+interval '1 day') returning id`, [U.foreman]))).rows[0].id;
+  for (const a of ['accept', 'pass', 'fail']) await fails(U.foreman2, `select answer_inspection_request($1,$2)`, [rq, a], `nor ${a} the request`);
+  await as(U.foreman, () => q(`select answer_inspection_request($1,'reschedule','ผู้ตรวจเสนอเวลาใหม่','{}',now()+interval '2 days')`, [rq]));
+  ok((await one(U.foreman2, `select status v from inspection_requests where id=$1`, [rq])).v === 'requested', 'an offered time is not an appointment'); await as(U.foreman, () => q(`select answer_inspection_request($1,'accept')`, [rq]));
+  ok((await one(U.foreman2, `select status v from inspection_requests where id=$1`, [rq])).v === 'accepted', 'the inspector accepts');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

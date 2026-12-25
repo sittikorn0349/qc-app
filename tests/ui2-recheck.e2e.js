@@ -69,6 +69,6 @@ run('ui2-recheck', async ({ open, ok, day, ME }) => {
     if (schema < 32) { await p.go('#/t/rb2/b23'); ok(!(await foot(p)).includes('ขอเลื่อนวัน'), 'today’s server: no asking for more days yet'); }
     await p.ctx.close();
   }
-  p = await open('foreman'); await p.go('#/t/rc3/c31'); ok(await p.locator('.u2-ft .pri').count() === 0 && (await p.text()).includes('ความเคลื่อนไหว'), 'a foreman still has the page as before (1.9)'); await p.ctx.close();
+  p = await open('foreman'); await p.go('#/t/rc3/c31'); ok((await p.text()).includes('งานยังไม่ปิด') && !await p.$('a[href*="/recheck/"]'), 'a foreman cannot recheck (ui2-foreman)'); await p.ctx.close();
   p = await open('qc', { pc: 1 }); await p.go('#/t/rb2/b23'); ok(await p.wide() <= 0, 'computer'); await p.shot('pc'); await p.go('#/t/rb2/b23/chat'); ok((await p.text()).includes('คุยเรื่องงานนี้: B2-3'), 'its chat and history are still there'); await p.ctx.close();
 });

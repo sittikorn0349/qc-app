@@ -34,7 +34,8 @@ run('ui2-booking', async ({ open, ok, day, ME, OTHER, FM }) => {
   await p.click('.u2-row:has-text("เลื่อนนัด")'); await p.waitForTimeout(400); await p.click('.u2-ch button[data-v="ฝนตก"]'); await p.fill('.u2-pg input[type=time]', '10:00'); await p.click('.u2-ft .pri'); await p.waitForTimeout(700);
   q = await p.fake('s=>s.reqs.q1'); ok(new Date(q.scheduled_at).getTime() === Date.parse(day(1) + 'T10:00:00+07:00'), 'moved', q);
   await p.go('#/tasks/req/q3'); ok(/^รับนัด /.test((await foot(p)).pop()), 'the foreman\'s request: accept');
-  await p.click('.u2-ft .pri'); await p.waitForTimeout(600); ok((await p.fake('s=>s.reqs.q3.status')) === 'accepted' && (await foot(p)).pop() === 'เริ่มตรวจ', 'accepted, then it can start');
+  await p.click('.u2-ft .pri'); await p.waitForTimeout(600); ok((await p.fake('s=>s.reqs.q3.status')) === 'accepted' && await p.evaluate(() => location.hash) === '#/tasks/booked/q3', 'accepted: on to telling the contractor');
+  await p.go('#/tasks/req/q3'); ok((await foot(p)).pop() === 'เริ่มตรวจ', 'and it can start');
   /* unplanned work */
   await p.go('#/tasks/book/other'); await p.click('.u2-ft .pri'); await p.waitForTimeout(200); ok(await hash(p) === '#/tasks/book/other', 'a name is needed');
   await p.fill('.u2-pg input[type=text]', 'ตรวจบันได'); await p.selectOption('.u2-pg select >> nth=0', 'm1'); await p.waitForTimeout(100);

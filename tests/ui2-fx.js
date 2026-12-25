@@ -47,7 +47,7 @@ async function run(name, body) {
     const p = await ctx.newPage(); p.setDefaultTimeout(8000);
     p.on('pageerror', e => errs.push(who + ': ' + e.message)); p.on('dialog', d => { errs.push('dialog: ' + d.message()); d.dismiss(); });
     await p.goto(BASE + 'index.html', { waitUntil: 'networkidle' });
-    await p.waitForFunction(n => window.__qcApp && window.__qcApp.model().items.length === n && window.__qcApp.model().perms.length, Object.keys(s.items).length, { timeout: 15000 });
+    await p.waitForFunction(n => window.__qcApp && window.__qcApp.model().items.length === n && window.__qcApp.model().perms.length, o.items || Object.keys(s.items).length, { timeout: 15000 }).catch(async e => { throw Error(e.message + " · items: " + await p.evaluate(() => window.__qcApp && window.__qcApp.model().items.length)); });
     await p.waitForTimeout(500);
     return Object.assign(p, { ctx, go: h => p.evaluate(x => { location.hash = x; }, h).then(() => p.waitForTimeout(500)), rows: sel => p.$$eval((sel || '#qa .u2-pg') + ' .u2-row', a => a.map(e => e.innerText.replace(/\s+/g, ' ').trim())), text: () => p.$eval('#qa .qa-main', e => e.innerText), fake: f => p.evaluate('(' + f + ')(window.__fake.S)'),
       wide: () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth), shot: async n => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/' + n + '.png' }); } });

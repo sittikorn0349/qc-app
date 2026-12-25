@@ -181,20 +181,22 @@
     var byName={};zoneCh.forEach(function(c){byName[c.name]=c.id});
     var pj=M.projects.filter(function(x){return x.id===M.project})[0],alias=pj?aliasOf(pj.name):{},aliasNames=Object.keys(alias),byId={};zoneCh.forEach(function(c){byId[c.id]=c});
     M.items=[];M.byChannel={};
-    M.docs.forEach(function(d){
-      var chs={};
+    var own2=!!UI2&&ONLINE&&zones.length>0&&UI2.role()==='fm',me2=myId();
+    M.docs=M.docs.filter(function(d){
+      var chs={},hid=0;
       (d.data.items||[]).forEach(function(it){
         if(blankRow(it))return;   /* blank row of a new form */
         var z,ch;
         if(it.zid&&byId[it.zid]){ch=it.zid;z=byId[it.zid].name}            /* 007: the server knows the zone by id */
         else{z=zoneOf(it.loc,zones.concat(aliasNames));if(alias[z])z=alias[z];ch=byName[z]||'__nozone'}
         if(M.preview&&M.preview.firm&&!inFirm(it,d))return;   /* item 13: "view as contractor" shows only that firm's work */
+        if(own2&&ch==='__nozone'&&String(it.loc||'').trim()&&it.asg!==me2&&!isMine(d)){hid=1;return}   /* a foreman sees the floors opened for them only */
         chs[ch]=1;
         M.items.push({doc:d,it:it,zone:z,ch:ch,st:statusOf(said(d,it)?Object.assign({},it,{st:'fixed'}):it)});
       });
       if(!Object.keys(chs).length&&!(d.data.items||[]).some(function(it){return it.res||String(it.loc||'').trim()}))chs[zoneOfDoc(d)||'__nozone']=1;
       Object.keys(chs).forEach(function(c){(M.byChannel[c]=M.byChannel[c]||[]).push(d)});
-    });
+      return !hid||Object.keys(chs).length>0});
   }
   function zoneOfDoc(d){var z=String((d.data.meta||{}).zone||'').trim(),c=z&&M.channels.filter(function(c){return c.kind==='zone'&&c.name===z})[0];return c?c.id:null}
   function itemsIn(ch){return M.items.filter(function(x){return x.ch===ch})}
@@ -465,7 +467,7 @@
   function modelSig(){try{return JSON.stringify([location.hash,M.project,M.preview&&M.preview.name,M.perms,M.channels.map(function(c){return [c.id,c.name,c.hold,c.category,c.position,c.level]}),M.unread,
     M.docs.map(function(d){return [d.id,d.data.updatedAt||'',d.data.status||'',(d.data.items||[]).length]}),
     M.items.map(function(x){return [x.doc.id,x.it.id,x.st.k,x.it.asg||'',x.it.due||'',x.it.rres||'',x.ch]}),
-    (window.__qcOnline&&window.__qcOnline.requests?(window.__qcOnline.requests()||[]).map(function(r){return r.id+r.status}):0),window.__qcOnline&&window.__qcOnline.rt?window.__qcOnline.rt():''])}catch(e){return String(Math.random())}}
+    (window.__qcOnline&&window.__qcOnline.requests?(window.__qcOnline.requests()||[]).map(function(r){return r.id+r.status+r.scheduled_at+(r.note||'').length}):0),window.__qcOnline&&window.__qcOnline.rt?window.__qcOnline.rt():''])}catch(e){return String(Math.random())}}
   /* scroll positions inside the view survive a redraw of the same page (async views get them back when they fill) */
   function keepScroll(){var out=[];mainEl.querySelectorAll('.qa-scroll,.qp').forEach(function(n,i){out.push([i,n.scrollTop,n.scrollLeft])});return out}
   function putScroll(list){if(!list.length)return;var tries=0;

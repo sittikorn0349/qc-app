@@ -44,5 +44,5 @@ run('ui2-today', async ({ open, ok }) => {
   await p.click('#qa .u2-row:has-text("ยังไม่แจ้งผู้รับเหมา")'); await p.waitForTimeout(300); const l3 = await p.rows(); ok(l3[0].includes('2 จุด') && l3[0].includes('หจก. ไฟฟ้ารุ่งเรือง') && l3[1].includes('1 จุด') && l3[1].includes('ยังไม่ระบุผู้รับเหมา'), 'then a line for the contractor and one for the check without one', l3); await p.ctx.close();
   p = await open('qc', { change: s => { s.items = {}; s.insp = {}; s.reqs = {}; s.w.plan = {}; } }); await p.go('#/today'); await p.waitForTimeout(300); t = await p.text();
   ok(/วันนี้ไม่มีนัดตรวจ/.test(t) && !/ต้องทำต่อ|undefined|NaN/.test(t), 'an empty project says so', t); await p.ctx.close();
-  p = await open('foreman'); await p.go('#/today'); ok(!!await p.$('[data-today]') && !await p.$('.u2-kpi'), 'foreman: as before until PR 1.9'); await p.ctx.close();
+  p = await open('foreman'); await p.go('#/today'); ok((await p.text()).includes('จุดค้างของฉัน') && !await p.$('.u2-kpi'), 'a foreman has their own page (ui2-foreman)'); await p.ctx.close();
 });

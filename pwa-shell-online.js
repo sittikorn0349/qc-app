@@ -349,7 +349,7 @@
   function tx(stores,mode,fn){
     return new Promise(function(res,rej){
       var t=idb.transaction(stores,mode),out=fn(t);
-      t.oncomplete=function(){res(out&&out.result!==undefined?out.result:out)};t.onerror=t.onabort=function(){rej(t.error||{code:'error'})};
+      t.oncomplete=function(){res(out instanceof IDBRequest?out.result:out)};t.onerror=t.onabort=function(){rej(t.error||{code:'error'})};
     });
   }
   function getAll(s){return tx([s],'readonly',function(t){return t.objectStore(s).getAll()})}
@@ -870,7 +870,7 @@
       if(ob.action==='accept')r.status='accepted';
       else if(ob.action==='pass'||ob.action==='fail'){r.status=ob.action==='pass'?'passed':'failed';r.result_note=ob.note;r.result_by=UID}
       else if(ob.action==='cancel')r.status='cancelled';
-      else if(ob.action==='reschedule'){r.scheduled_at=ob.at;r.status='requested';r.contractor_told_at=null}
+      else if(ob.action==='reschedule'){r.scheduled_at=ob.at;r.status='requested';r.contractor_told_at=null;if(ob.note)r.note=ob.note}
       else if(ob.action==='told')r.contractor_told_at=ob.at;
     });
     if(SCHEMA>=32)out.forEach(function(r){if(r.pend&&r.status==='requested'&&r.inspector_id===r.requested_by)r.status='accepted'});
@@ -1799,10 +1799,10 @@
     messages:function(f){var k='m:'+(f.item?'i:'+f.item:f.project?'p':(f.all?'a:':'c:')+f.channel);
       return cached(k,function(){return WS.messages(f)}).then(function(rows){
         var pend=msgQ().filter(function(m){return f.item?m.item_id===f.item:f.project?!!m.item_id:(m.channel_id===f.channel&&(f.all||!m.item_id))});
-        return (rows||[]).concat(pend.map(function(m){return {client_id:m.client_id,author:UID,body:m.body,photos:m.files||[],created_at:m.at,pending:true,failed:m.failed||null,item_id:m.item_id||null}}));
+        return (rows||[]).map(function(m){return (m.photos||[]).length?Object.assign({},m,{photos:m.photos.map(pathToId)}):m}).concat(pend.map(function(m){return {client_id:m.client_id,author:UID,body:m.body,photos:m.files||[],created_at:m.at,pending:true,failed:m.failed||null,item_id:m.item_id||null}}));
       })},
     post:function(m){
-      var row={client_id:'msg_'+QCU.randHex(10),project_id:CUR,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body||'',files:m.files||[],at:new Date().toISOString()};
+      var row={client_id:m.client_id||'msg_'+QCU.randHex(10),project_id:CUR,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body||'',files:m.files||[],at:new Date().toISOString()};
       setMsgQ(msgQ().concat([row]));sendNow();return row;
     },
     retry:function(cid){setMsgQ(msgQ().map(function(x){if(x.client_id===cid){x=Object.assign({},x);delete x.failed}return x}));sendNow(true)},
