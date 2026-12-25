@@ -115,8 +115,8 @@ window.QAplan=function(A){
     add('path',{d:path(pts),fill:'none',stroke:'#2F5D9A','stroke-width':'2.5'});
     if(fpts.length>1)add('path',{d:path(fpts),fill:'none',stroke:'currentColor','stroke-opacity':'.6','stroke-dasharray':'3 4','stroke-width':'2','data-line':'forecast'});
     if(td>=s&&td<=e)add('line',{x1:tx,y1:MT,x2:tx,y2:MT+Hd,stroke:'#C2372E','stroke-dasharray':'4 4'});
-    if(apts.length>1)add('path',{d:path(apts),fill:'none',stroke:'var(--qa-grn)','stroke-width':'2.5'});
-    if(td>=s)add('circle',{cx:tx,cy:ty,r:5,fill:'var(--qa-grn)'});
+    if(apts.length>1)add('path',{d:path(apts),fill:'none',stroke:'#1E7A46','stroke-width':'2.5'});
+    if(td>=s)add('circle',{cx:tx,cy:ty,r:5,fill:'#1E7A46'});
     /* tap / hover: values of that day */
     var cur=add('line',{x1:0,y1:MT,x2:0,y2:MT+Hd,stroke:'currentColor','stroke-opacity':'.35',visibility:'hidden'});
     var hit=add('rect',{x:ML,y:MT,width:Wd,height:Hd,fill:'transparent','data-sc-hit':'1',style:'cursor:crosshair'});
@@ -128,7 +128,7 @@ window.QAplan=function(A){
       tip.style.left=Math.max(0,Math.min(r.width-180,(ev.clientX-r.left)-90))+'px'}
     function hide(){tip.hidden=true;cur.setAttribute('visibility','hidden')}
     hit.addEventListener('pointermove',show);hit.addEventListener('pointerdown',show);hit.addEventListener('pointerleave',hide);
-    var g=acNow-plNow,started=td>=s;
+    var g=E.gap,started=td>=s;
     var head=el('div',{class:'qp-sc-hd'},el('b',null,'ความคืบหน้าสะสม (S-curve)'),
       started?el('div',{class:'qp-sc-now'},'ข้อมูลถึง '+fullD(td)+': ',el('span',null,'ควรได้ '+plNow.toFixed(1)+'%'),' · ',el('span',{class:'act'},'ทำได้ '+acNow.toFixed(1)+'%'),' · ',el('span',{class:g<0?'bad':'good'},(g<0?'ช้า ':'เร็ว ')+Math.abs(g).toFixed(1)+'%')):null);
     var key=el('div',{class:'qp-sc-key'});
@@ -461,7 +461,7 @@ window.QAplan=function(A){
         el('div',{class:'qp-k '+(kG<0?'bad':'good'),'data-k':'gap'},el('span',null,'ต่าง'),el('b',null,(kG<0?'−':'+')+Math.abs(kG).toFixed(1)+'% '),el('small',null,kG<0?'ช้ากว่าแผน':'เร็วกว่าแผน')),
         el('div',{class:'qp-k'+(kSlip>0?' bad':''),'data-k':'finish'},el('span',null,'คาดว่าเสร็จ'),el('b',null,fullD(D.F.finish)),kSlip?el('small',null,(kSlip>0?'ช้ากว่าแผนฐาน ':'เร็วกว่าแผนฐาน ')+Math.abs(kSlip)+' วัน'):null));
       wrap.appendChild(kp);
-      var em=effMode(ts,S,mode),noVal=leafTs(ts,S).filter(function(t){return !(+t.weight>0)}).length;
+      var em=effMode(ts,S,mode),noVal=leafTs(ts,S).filter(function(t){return !(+t.weight>0)&&!S.R[t.id].ms}).length;
       if(em!==mode){var why=el('button',{type:'button',class:'qp-k-note','data-k':'by-days','aria-expanded':'false'},'คิด % จากจำนวนวัน (ยังไม่ใส่มูลค่างาน)',QCU.ic('help',14));
         var expl=el('div',{class:'qp-k-help',hidden:true},'ใส่ “มูลค่างาน (BOQ)” ในรายละเอียดของแต่ละงาน (แท็บรายละเอียด) หรือนำเข้าแผนจาก Excel ที่มีคอลัมน์มูลค่า เมื่อมีมูลค่าแล้ว % จะคิดตามมูลค่าเอง');
         why.addEventListener('click',function(){expl.hidden=!expl.hidden;why.setAttribute('aria-expanded',expl.hidden?'false':'true')});kp.append(why,expl)}
@@ -551,7 +551,7 @@ window.QAplan=function(A){
       var x=R[t.id];if(!x)return;rowY[t.id]=ri;
       var row=el('div',{class:'qp-row'+(t.id===sel?' sel':'')+(linked[t.id]?' linked':'')+(x.sum?' sum':'')+(x.crit?' crit':'')+(C.near(x)?' near':''),role:'row','aria-rowindex':String(ri+2),'aria-selected':t.id===sel?'true':'false','data-id':t.id,style:'top:'+(ri*RH)+'px'});
       var l=el('div',{class:'qp-l'});
-      var vb=st.cols==='var'&&D.BS?QP.variance(S,D.BS,t.id):null,rd=tab==='3w'&&!x.sum&&!(+t.pct)?PRO.ready(t):null;
+      var vb=st.cols==='var'&&D.BS?QP.variance(S,D.BS,t.id):null,rd=tab==='3w'&&!x.sum&&!x.ms&&!(+t.pct)?PRO.ready(t):null;
       cols.forEach(function(c){var v='',cl='qp-c qp-c-'+c[0];
         if(c[0]==='out'){v=x.out;if(x.conf)cl+=' warn'}
         else if(c[0]==='name'){var nm=el('span',{class:'qp-nm',style:'padding-left:'+(x.lvl*14)+'px'});

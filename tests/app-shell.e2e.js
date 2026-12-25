@@ -19,6 +19,7 @@ const ONLINE = MODE !== 'offline';
     const { FAKE } = require('./online-mode.e2e.js'); await ctx.addInitScript(FAKE); await ctx.addInitScript(() => { window.__qcMsgTimeout = 3000; });
   }
   const page = await ctx.newPage(); const errs = [];
+  await page.addInitScript(() => { try { if (!localStorage.getItem('qa-plan-view')) localStorage.setItem('qa-plan-view', '"tasks"'); } catch (e) {} });   /* these checks are about the task table */
   page.on('pageerror', e => errs.push(e.message)); page.on('dialog', d => { if (d.type() === 'prompt') d.accept('ของยังไม่มา'); else { errs.push('native dialog: ' + d.message()); d.dismiss(); } });
   await page.goto(BASE + 'index.html' + (ONLINE ? '?mode=online' : ''), { waitUntil: 'networkidle' }); await page.waitForTimeout(1500);
   const S = (f, a) => page.evaluate(f, a);
@@ -142,7 +143,7 @@ const ONLINE = MODE !== 'offline';
     await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(700);
     ok((await mainText()).includes('เทพื้นชั้น 3'), 'task in the master plan');
     ok((await heldText()).includes('รอจุดหยุดตรวจ ชั้น 2'), 'task held by the open hold point (chip “รอจุดหยุดตรวจ”)');
-    await page.click('#qa-main summary:has-text("จัดการแผน")'); await page.click('#qa-main button:has-text("ล็อกแผนไว้เทียบ")'); await page.click('#qa-main button:has-text("อนุมัติแผนฐาน"), #qa-main button:has-text("กดอีกครั้ง")'); await page.waitForTimeout(700);
+    await page.click('#qa-main summary:has-text("จัดการแผน")'); await page.click('#qa-main button:has-text("ล็อกแผนไว้เทียบ")'); await page.fill('.qa-sheet input[aria-label="เหตุผลที่ล็อกแผน"]', 'แผนตามสัญญา'); await page.click('.qa-sheet [data-lock]'); await page.waitForTimeout(700);
     ok(await S(() => /ตามแผนถึงวันนี้ \(แผนฐาน\)/.test(document.querySelector('[data-k="plan"]').textContent) && !document.querySelector('[data-k="finish"] small')), 'baseline approved (cards compare with it, on schedule)');
     /* MS Project-style scheduling */
     const addTask = async (name, dur, preds) => {

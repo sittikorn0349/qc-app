@@ -69,7 +69,7 @@
       leafTs(D.bts,D.BS).forEach(function(t){if(!D.S.R[t.id]){same=false;return}
         var lv=leavesOf(D.S,t.id),cw=lv.reduce(function(m,i){return m+(W.w[i]||0)},0),w=useCur?cw:B.w[t.id];lv.forEach(function(i){cov[i]=1});
         if(Math.abs(cw-w)>0.005)same=false;rows.push(row(t.id,w))});
-      var add=leafTs(D.ts,D.S).filter(function(t){return !cov[t.id]}),aw=add.map(function(t){return W.w[t.id]}),val=aw.reduce(function(a,b){return a+b},0);
+      var add=leafTs(D.ts,D.S).filter(function(t){return !cov[t.id]&&!(D.S.R[t.id].ms&&!W.w[t.id])}),aw=add.map(function(t){return W.w[t.id]}),val=aw.reduce(function(a,b){return a+b},0);
       if(add.length)same=false;
       v={rows:rows,mode:useCur?'boq':B.mode,spread:useCur?W.spread:B.spread,same:same,
         vo:add.length?{n:add.length,value:val,mode:W.mode,ids:add.map(function(t){return t.id}),pct:val?add.reduce(function(m,t,i){return m+aw[i]*pct(t.id)},0)/val*100:0}:null}}

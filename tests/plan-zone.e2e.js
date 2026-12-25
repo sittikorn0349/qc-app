@@ -10,6 +10,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage(); const errs = [];
+  await page.addInitScript(() => { try { if (!localStorage.getItem('qa-plan-view')) localStorage.setItem('qa-plan-view', '"tasks"'); } catch (e) {} });   /* these checks are about the task table */
   page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (/planAuto/.test(m.text())) console.log('    console', m.text()); });
   await page.goto(BASE + 'index.html', { waitUntil: 'networkidle' }); await page.waitForTimeout(1200);
   const S = (f, a) => page.evaluate(f, a);
@@ -91,7 +92,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
   console.log('\n[S-curve and ahead/behind use the locked baseline]');
   await hash('#/plan'); await page.waitForTimeout(600);
-  await page.click('#qa-main summary:has-text("จัดการแผน")'); await page.click('#qa-main button:has-text("ล็อกแผนไว้เทียบ")'); await page.waitForTimeout(150); await page.click('#qa-main button:has-text("กดอีกครั้ง")'); await page.waitForTimeout(900);
+  await page.click('#qa-main summary:has-text("จัดการแผน")'); await page.click('#qa-main button:has-text("ล็อกแผนไว้เทียบ")'); await page.waitForTimeout(150); await page.fill('.qa-sheet input[aria-label="เหตุผลที่ล็อกแผน"]', 'แผนตามสัญญา'); await page.click('.qa-sheet [data-lock]'); await page.waitForTimeout(900);
   await page.waitForTimeout(400);
   const pv = await mainText();
   ok(/ตามแผนถึงวันนี้ \(แผนฐาน\)\s*\d+(\.\d)?%/.test(pv) && /ทำได้จริง/.test(pv), 'plan cards compare with the locked baseline');

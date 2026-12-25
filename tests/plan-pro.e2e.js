@@ -48,9 +48,9 @@ const SHOTS = process.env.SHOTS;
   await page.locator('.qx-tools button', { hasText: 'กางทั้งหมด' }).click(); await wait(200);
   ok(await count('.qx-boq tr.tk') > 10, 'expand all shows the tasks');
   await page.locator('.qx-tools button', { hasText: 'ยุบทั้งหมด' }).click(); await wait(200);
-  ok(!await count('.qx-boq tr.fl'), 'fold all leaves the categories');
+  ok(!await count('.qx-boq tr.flr'), 'fold all leaves the categories');
   await page.reload({ waitUntil: 'networkidle' }); await wait(1000);
-  ok(!await count('.qx-boq tr.fl') && await count('.qx-boq tr.cat') > 0, 'folding is remembered');
+  ok(!await count('.qx-boq tr.flr') && await count('.qx-boq tr.cat') > 0, 'folding is remembered');
 
   console.log('\n[2 baselines: numbered, with a reason, never drifting]');
   await menu('manage', 'ล็อกแผนไว้เทียบ');
