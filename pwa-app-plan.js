@@ -833,11 +833,12 @@ window.QAplan=function(A){
     });
   }
   var CM_TH={assigned:'รอรับปาก',promised:'รับปากแล้ว',declined:'ทำไม่ได้',blocked:'ติดอุปสรรค',done:'เสร็จ',held:'รอจุดหยุดตรวจ'};
+  /* after an answer: render(), not reloadAll() — that one skips the redraw when only a commitment changed */
   function answerRow(t,c){
     var w=el('div',{class:'qa-actions'});
     [['promised','รับปาก'],['done','เสร็จ'],['blocked','ติดอุปสรรค'],['declined','ทำไม่ได้']].forEach(function(s){if(c.state===s[0])return;
       var b=el('button',{type:'button',class:'qa-btn sm'+(s[0]==='done'||s[0]==='promised'?' pri':'')},s[1]);
-      function send(why){return A.W.answer(t.id,c.week,s[0],why,s[0]==='done'?100:null).then(function(st){flash(st==='held'?'ยังเริ่มไม่ได้: จุดหยุดตรวจยังไม่ผ่าน':'บันทึกแล้ว');reloadAll()},function(e){flash(e.message)})}
+      function send(why){return A.W.answer(t.id,c.week,s[0],why,s[0]==='done'?100:null).then(function(st){flash(st==='held'?'ยังเริ่มไม่ได้: จุดหยุดตรวจยังไม่ผ่าน':'บันทึกแล้ว');render()},function(e){flash(e.message)})}
       b.addEventListener('click',function(){var h=(s[0]==='done'||s[0]==='promised')&&heldBy(t);
         if(h){flash((s[0]==='done'?'ยังปิดงานไม่ได้':'ยังเริ่มไม่ได้')+': จุดหยุดตรวจ '+h.label+' ยังไม่ผ่าน');return}
         if(s[0]==='blocked'||s[0]==='declined')PRO.whySheet(t.name,s[1],send);else send('')});w.appendChild(b)});
@@ -848,7 +849,7 @@ window.QAplan=function(A){
       var s=el('select',{'aria-label':'มอบให้',style:'min-height:48px;border-radius:8px;border:1px solid #C9D2DC'});
       A.W.projectPeople().then(function(ps){(ps||[]).forEach(function(p){s.appendChild(el('option',{value:p.id},p.name||p.email))})});
       var b=el('button',{type:'button',class:'qa-btn pri big'},'มอบงาน');
-      b.addEventListener('click',function(){if(!s.value)return;b.disabled=true;A.W.assign({task_id:t.id,week:wk,user_id:s.value}).then(function(){close();flash('มอบงานแล้ว · รอรับปาก');reloadAll()},function(e){b.disabled=false;flash(e.message)})});
+      b.addEventListener('click',function(){if(!s.value)return;b.disabled=true;A.W.assign({task_id:t.id,week:wk,user_id:s.value}).then(function(){close();flash('มอบงานแล้ว · รอรับปาก');render()},function(e){b.disabled=false;flash(e.message)})});
       box.append(el('label',{class:'qa-field'},el('span',null,'มอบให้'),s),b);
     });
   }

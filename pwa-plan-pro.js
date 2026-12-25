@@ -140,7 +140,7 @@ window.QAplanPro=function(A,P){
     bar.appendChild(el('span',{class:'qp-hint','data-look':String(L.length)},L.length+' งาน'+(no?' · ยังไม่พร้อมเริ่ม '+no:'')));return bar}
   /* phones: one row per task, grouped by floor */
   function lookList(wrap,D){var st=P.qpState();wrap.textContent='';
-    function redo(){A.reloadAll()}
+    function redo(){A.render()}
     wrap.appendChild(lookBar(D,st,function(){lookList(wrap,D)}));
     var by={},sc=el('div',{class:'qa-scroll'}),list=el('div',{class:'qp-list',role:'list'});lookTasks(D,st).forEach(function(t){var z=P.taskInfo(t).zone||'ไม่ระบุชั้น/โซน';(by[z]=by[z]||[]).push(t)});
     Object.keys(by).sort(function(a,b){return a.localeCompare(b,'th',{numeric:true})}).forEach(function(z){list.appendChild(el('div',{class:'qp-cat-z'},QCU.ic('zone',14),z));

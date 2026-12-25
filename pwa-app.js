@@ -104,7 +104,7 @@
         a=a.filter(function(x){return x.id!==r.id});a.push(r);a.sort(function(x,y){return x.position-y.position});try{lsMust(k,a)}catch(e){return Promise.reject(e)}return Promise.resolve([r])},
       deletePlanTask:function(id){var k=P+'plan:'+api.project();lsMust(k,lsJ(k,[]).filter(function(x){return x.id!==id}));return Promise.resolve()},
       baselines:function(p){return Promise.resolve(lsJ(P+'bl:'+(p||api.project()),[]))},
-      approveBaseline:function(q,o){var p=api.project(),a=lsJ(P+'bl:'+p,[]),n=a.length?(a[0].no!=null?a[0].no:a.length-1)+1:0;a.unshift({id:n+1,no:n,reason:(o&&o.why)||'',dates:(o&&o.dates)||null,approved_by:'me',approved_at:new Date().toISOString(),snapshot:lsJ(P+'plan:'+p,[])});try{lsMust(P+'bl:'+p,a.slice(0,5))}catch(e){return Promise.reject(e)}return Promise.resolve({kept:true})},
+      approveBaseline:function(q,o){var p=api.project(),a=lsJ(P+'bl:'+p,[]),n=a.length?(a[0].no!=null?a[0].no:a.length-1)+1:0;a.unshift({id:n+1,no:n,reason:(o&&o.why)||'',dates:(o&&o.dates)||null,approved_by:'me',approved_at:new Date().toISOString(),snapshot:lsJ(P+'plan:'+p,[])});try{lsMust(P+'bl:'+p,a.filter(function(b,i){return i<4||i===a.length-1}))}catch(e){return Promise.reject(e)}return Promise.resolve({kept:true})},
       commitments:function(){return Promise.resolve([])},assign:function(){return Promise.reject(new Error('การมอบงานในแผนใช้ได้ในโหมดออนไลน์'))},
       answer:function(){return Promise.reject(new Error('ใช้ได้ในโหมดออนไลน์'))},
       calendar:function(p){return Promise.resolve(lsJ(P+'cal:'+(p||api.project()),null))},setCalendar:function(c){try{lsMust(P+'cal:'+api.project(),c)}catch(e){return Promise.reject(e)}return Promise.resolve()},

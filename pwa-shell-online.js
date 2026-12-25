@@ -149,7 +149,7 @@
         ack:function(mid){return sb.from('message_acks').insert({message_id:mid}).then(chk)},
         announceStatus:function(mid){return sb.rpc('announce_status',{mid:mid}).then(chk)},
         progress:function(p){return sb.from('plan_progress_daily').select('day,pct').eq('project_id',p).order('day').then(chk)},
-        baselines:function(p){return sb.from('plan_baselines').select('*').eq('project_id',p).order('approved_at',{ascending:false}).limit(5).then(chk)},
+        baselines:function(p){return sb.from('plan_baselines').select('*').eq('project_id',p).order('approved_at',{ascending:false}).limit(12).then(chk)},
         approveBaseline:function(p,o){return sb.rpc('approve_baseline',o?{p:p,why:o.why||'',dates:o.dates}:{p:p}).then(chk)},
         commitments:function(ids){var q=[];for(var i=0;i<ids.length;i+=100)q.push(sb.from('plan_commitments').select('*').in('task_id',ids.slice(i,i+100)).then(chk));return Promise.all(q).then(function(r){return [].concat.apply([],r)})},
         assign:function(row){return sb.from('plan_commitments').insert(row).then(chk)},

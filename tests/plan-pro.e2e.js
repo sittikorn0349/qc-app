@@ -3,7 +3,7 @@
 // look-ahead with ready-to-start checks, plan quality, A3 print. SHOTS=<folder> also saves screenshots and the PDF.
 const { chromium } = require('playwright');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
-const SHOTS = process.env.SHOTS;
+const SHOTS = process.env.SHOTS, ONLINE = process.argv[3] === 'online';
 
 (async () => {
   const browser = await chromium.launch();
@@ -18,9 +18,46 @@ const SHOTS = process.env.SHOTS;
   const shot = n => SHOTS ? page.screenshot({ path: SHOTS + '/' + n + '.png' }) : Promise.resolve();
   const text = sel => S(s => { const e = document.querySelector(s); return e ? e.textContent : ''; }, sel);
   const count = sel => S(s => document.querySelectorAll(s).length, sel);
-  const menu = (d, name) => S(([d, n]) => { document.querySelector('.qp-bar details[data-menu="' + d + '"]').open = true; [...document.querySelectorAll('.qp-bar details[data-menu="' + d + '"] button')].find(b => b.textContent.indexOf(n) >= 0).click(); }, [d, name]).then(() => wait(500));
+  const menu = (d, name) => page.waitForSelector('.qp-bar details[data-menu="' + d + '"]').then(() => S(([d, n]) => { document.querySelector('.qp-bar details[data-menu="' + d + '"]').open = true; [...document.querySelectorAll('.qp-bar details[data-menu="' + d + '"] button')].find(b => b.textContent.indexOf(n) >= 0).click(); }, [d, name])).then(() => wait(500));
   const closeSheets = async () => { for (let i = 0; i < 3 && await count('.qa-sheet'); i++) { await page.keyboard.press('Escape'); await wait(200); } };
   const edit = (fn, a) => S(fn, a).then(() => page.reload({ waitUntil: 'networkidle' })).then(() => wait(1000));
+
+  /* online: baseline RPC with and without migration 044, weekly promises, PPC, reasons */
+  if (ONLINE) {
+    const { FAKE } = require('./online-mode.e2e.js');
+    await page.addInitScript(() => { if (!sessionStorage.getItem('fakeS')) sessionStorage.setItem('fakeS', JSON.stringify({ insp: {}, items: {}, folders: {}, blobs: {}, events: [], calls: [], zones: ['ชั้น 1'] })); });
+    await page.addInitScript(FAKE);
+    await page.goto(BASE + 'index.html?mode=online', { waitUntil: 'networkidle' }); await wait(1500);
+    if (await S(() => location.hash === '#/welcome')) { await page.click('#qa-main button.qa-btn.pri.big'); await wait(400); }
+    await S(() => {
+      const w = window.__fake.S.w, mon = n => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7 + n * 7); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+      w.my.p1 = ['pm']; const T = (id, name, o) => { w.plan[id] = Object.assign({ id, project_id: 'p1', name, dur: 40, lvl: 0, position: Object.keys(w.plan).length + 1, pct: 0, preds: [], weight: 100, start: mon(-2), cons: { type: 'MSO', date: mon(-2) } }, o); };
+      T('a1', 'ก่ออิฐ ชั้น 1'); T('a2', 'ฉาบ ชั้น 1'); T('a3', 'ทาสี ชั้น 1');
+      const cm = (t, wk, st, why) => { w.cm[t + '|' + wk] = { task_id: t, week: wk, user_id: window.__fake.ME, state: st, blocker: why || '', note: '' }; };
+      cm('a1', mon(-1), 'done'); cm('a2', mon(-1), 'blocked', window.QCPlanCalc.WHY.find(x => /วัสดุ/.test(x)) + ': ปูนฉาบ'); cm('a1', mon(0), 'promised'); cm('a2', mon(0), 'promised');
+    });
+    console.log('\n[online: weekly promises and PPC]');
+    await hash('#/'); await hash('#/plan/week'); await wait(600);
+    const card = () => S(() => { const e = document.querySelector('[data-ppc]'); return e ? e.dataset.ppc + '|' + e.textContent : ''; });
+    ok(/^0\|/.test(await card()) && /50%/.test(await card()), 'PPC this week 0% (0/2), last week 50%'); ok(/วัสดุ/.test(await text('[data-why]')), 'reasons are counted: ' + await text('[data-why]'));
+    await page.locator('#qa-main .qa-card', { hasText: 'ก่ออิฐ' }).locator('button', { hasText: 'เสร็จ' }).click(); await wait(900);
+    ok(/^50\|/.test(await card()), 'one of two done → PPC 50%');
+    await page.locator('#qa-main .qa-card', { hasText: 'ฉาบ' }).locator('button', { hasText: 'ติดอุปสรรค' }).click(); await wait(400);
+    ok(await count('.qa-sheet select[aria-label="สาเหตุ"] option') >= 5, 'an obstacle asks for its kind from a list'); await page.fill('.qa-sheet input[aria-label="รายละเอียด"]', 'รอช่าง');
+    await page.locator('.qa-sheet button', { hasText: 'บันทึก' }).click(); await wait(900);
+    ok(await S(() => Object.values(window.__fake.S.w.cm).some(c => c.task_id === 'a2' && /: รอช่าง$/.test(c.blocker))), 'kind and detail are saved');
+    ok(/ติดอุปสรรค/.test(await S(() => [...document.querySelectorAll('#qa-main .qa-card')].find(c => /ฉาบ/.test(c.textContent)).querySelector('span').textContent)), 'the card shows the new state');
+    await shot('17-week-online');
+    console.log('\n[online: locking a baseline]');
+    const lock = async why => { await hash('#/'); await hash('#/plan'); await menu('manage', 'ล็อกแผนไว้เทียบ'); await page.fill('.qa-sheet input[aria-label="เหตุผลที่ล็อกแผน"]', why); await page.click('.qa-sheet [data-lock]'); await wait(900); };
+    await S(() => { const ws = window.__qcOnlineApi.ws; window.__old = ws.approveBaseline; ws.approveBaseline = function (p, o) { if (o) return Promise.reject(Object.assign(new Error('Could not find the function public.approve_baseline(dates, p, why) in the schema cache'), { code: 'PGRST202' })); return window.__old(p); }; });
+    await lock('แผนตามสัญญา');
+    ok(await S(() => window.__fake.S.w.bl.length === 1) && /ยังไม่เก็บเลขฉบับ/.test(await S(() => document.body.innerText)), 'server without migration 044: locked, and the app says number and reason are not kept');
+    await S(() => { window.__qcOnlineApi.ws.approveBaseline = function (p, o) { window.__got = o; return window.__old(p); }; });
+    await lock('ขยายเวลา'); ok(await S(() => window.__got && window.__got.why === 'ขยายเวลา' && !!window.__got.dates), 'server with 044: reason and dates are sent');
+    ok(!errs.length, 'no page errors ' + errs.join(' | '));
+    console.log('\n' + pass + ' passed, ' + fail + ' failed'); await browser.close(); process.exit(fail ? 1 : 0);
+  }
 
   /* a five-storey project from the template, started 5 weeks ago, with BOQ values */
   await page.goto(BASE + 'index.html', { waitUntil: 'networkidle' }); await wait(1200);

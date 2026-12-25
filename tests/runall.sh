@@ -10,5 +10,5 @@ for f in online-mode online-setup online-workflow online-requests carry library 
 for f in softdelete handoff coverage; do r=$(timeout 400 node $f.e2e.js "$1" online 2>&1 | grep -E "passed|failed|Error" | tail -1); echo "$f online: $r"; done
 for m in offline online no006; do r=$(timeout 400 node app-shell.e2e.js "$1" $m 2>&1 | grep -E "passed|failed|Error" | tail -1); echo "app-shell $m: $r"; done
 r=$(timeout 400 node worktype-menu.e2e.js "$1" online 2>&1 | grep -E "passed|failed|Error" | tail -1); echo "worktype-menu online: $r"
-for f in a4a7 quick; do r=$(timeout 400 node $f.e2e.js "$1" online 2>&1 | grep -E "passed|failed|Error" | tail -1); echo "$f online: $r"; done
+for f in a4a7 quick plan-pro; do r=$(timeout 400 node $f.e2e.js "$1" online 2>&1 | grep -E "passed|failed|Error" | tail -1); echo "$f online: $r"; done
 r=$(timeout 400 node carry.e2e.js "$1" offline 2>&1 | grep -E "passed|failed|Error" | tail -1); echo "carry offline: $r"
