@@ -15,7 +15,7 @@
  * A new edition of the whole set is matched by drawing number (compareSets / mergeSets): changed sheets keep their
  * earlier edition, unchanged ones keep what a person confirmed, sheets missing from the new files stay unless cancelled.
  * Storage: this device (IndexedDB "qc-drawset", one set per project: the source PDFs + the confirmed register).
- * A server register (migration 033, draft) can replace it later; sheets used in a report are uploaded as images
+ * A server register (migration 040, draft) can replace it later; sheets used in a report are uploaded as images
  * through the app's own image pipeline, so they reach every device that opens that report. */
 (function(root){
   'use strict';

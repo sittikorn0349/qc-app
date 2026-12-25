@@ -1,7 +1,9 @@
 -- DRAFT ONLY — not in supabase/migrations, not run anywhere. Do not apply to the live database.
--- Drawing-set import (pwa-drawset.js): what the auto-classifier fills, on top of the drawing register draft 033
--- (docs/migrations-draft/…033_drawings.sql, PR #2: drawings + drawing_revisions). Apply after it, or fold it into it.
--- Renumber when moving into supabase/migrations. Until then the app keeps the set on the device (IndexedDB "qc-drawset").
+-- Drawing-set import (pwa-drawset.js): what the auto-classifier fills, on top of the drawing register draft 040
+-- (20261227000040_drawings.sql, PR #21; numbered 033 before that: drawings + drawing_revisions). Run it after 040;
+-- the IT work order folds it into 040 when that file is moved into supabase/migrations. Who may add or change a sheet is
+-- decided by 040 (adding needs dw_upload, which a site foreman does not have). Until then the app keeps the set on the
+-- device (IndexedDB "qc-drawset").
 --   drawings           one sheet: discipline, kind, floor as read, QC work codes, confirmed, cancelled
 --   drawing_revisions  one edition of it: which page of which imported file, how it was read
 --   drawing_rules      number prefix → discipline, one list for the company (one database = one company)
