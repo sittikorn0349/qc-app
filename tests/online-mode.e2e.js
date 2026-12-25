@@ -153,7 +153,9 @@ const FAKE = `
           if(task&&task.hold_channel_id&&(st==='promised'||st==='done')&&Object.values(S.items).some(function(i){return (i.loc||'').indexOf((w.chs[task.hold_channel_id]||{}).name+' · ')===0&&(i.status==='open'||i.status==='assigned'||i.status==='fixed'||i.status==='rejected')}))return Promise.resolve('held');
           x.state=st;x.blocker=st==='blocked'?why:'';if(pct!=null&&task)task.pct=pct;return Promise.resolve('ok')},
         setProject:function(){return Promise.resolve(null)},
-        share:function(path,blob,days,row){S.blobs['share/'+path]=blob;return Promise.resolve('https://example.test/s/'+encodeURIComponent(path)+'?d='+days)},
+        share:function(path,blob,days,row){var w=W();S.blobs['share/'+path]=blob;w.shares=w.shares||[];w.shares.push(Object.assign({id:w.shares.length+1,created_at:now(),revoked_at:null},c(row)));return Promise.resolve('https://example.test/s/'+encodeURIComponent(path)+'?d='+days)},
+        myShares:function(d){return Promise.resolve((W().shares||[]).filter(function(x){return x.doc_id===d&&!x.revoked_at}).map(c).reverse())},
+        revokeShare:function(r){if(window.__fakeRevokeFail)return Promise.reject(new Error('Failed to fetch'));(W().shares||[]).forEach(function(x){if(x.id===r.id){x.revoked_at=now();delete S.blobs['share/'+x.path]}});return Promise.resolve(true)},
         subscribe:function(p,cb){S.rt.push(cb);(window.__wsSubP=window.__wsSubP||[]).push(p);return function(){}}
       };
     })()

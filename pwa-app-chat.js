@@ -78,13 +78,13 @@ window.QAchat=function(A){
         existing.textContent='';
         (A.W.listShares?A.W.listShares(d.id):Promise.resolve([])).then(function(rows){
           if(!rows||!rows.length)return;
-          existing.appendChild(el('span',{style:'font-size:12px;color:var(--qa-mu)'},'ลิงก์ที่ยังใช้งานได้อยู่'));
+          existing.appendChild(el('span',{style:'font-size:13px;color:var(--qa-mu)'},'ลิงก์ที่ยังใช้งานได้อยู่'));
           rows.forEach(function(r){
             var row=el('div',{style:'display:flex;align-items:center;gap:8px'});
-            row.appendChild(el('span',{style:'font-size:12px;color:var(--qa-mu);flex:1'},'สร้างเมื่อ '+fmtDate(r.created_at)+(r.expires_at?' · หมดอายุ '+fmtDate(r.expires_at):'')));
+            row.appendChild(el('span',{style:'font-size:13px;color:var(--qa-mu);flex:1'},'สร้างเมื่อ '+fmtDate(r.created_at)+(r.expires_at?' · หมดอายุ '+fmtDate(r.expires_at):'')));
             var rv=el('button',{type:'button',class:'qa-btn sm'},'ยกเลิกลิงก์นี้');
             rv.addEventListener('click',function(){rv.disabled=true;rv.textContent='กำลังยกเลิก…';
-              A.W.revokeShare(r.id).then(function(){flash('ยกเลิกลิงก์แล้ว');loadExisting()},function(e){rv.disabled=false;rv.textContent='ยกเลิกลิงก์นี้';flash('ยกเลิกไม่สำเร็จ: '+((e&&e.message)||'ลองใหม่'))})});
+              A.W.revokeShare(r).then(function(){flash('ยกเลิกลิงก์แล้ว');loadExisting()},function(e){rv.disabled=false;rv.textContent='ยกเลิกลิงก์นี้';flash('ยกเลิกไม่สำเร็จ: '+((e&&e.message)||'ลองใหม่'))})});
             row.appendChild(rv);existing.appendChild(row)});
         },function(){});
       }
