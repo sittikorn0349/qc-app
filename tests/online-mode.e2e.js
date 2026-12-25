@@ -81,8 +81,8 @@ const FAKE = `
     reqTaskOk:function(){return Promise.resolve(sessionStorage.getItem('fk-no011')!=='1')},
     schema:function(){return Promise.resolve(+(sessionStorage.getItem('fk-schema')||0))},
     insertRequest:function(row){log('insertRequest');S.reqs=S.reqs||{};if(S.reqs[row.id])return Promise.reject(Object.assign(new Error('duplicate key'),{code:'23505'}));
-      if(row.inspector_id===ME)return Promise.reject(Object.assign(new Error('choose someone else to inspect'),{code:'P0001'}));
-      var r=c(row);r.status='requested';r.result_note='';r.result_photos=[];r.created_at=now();S.reqs[r.id]=r;return Promise.resolve(null)},
+      if(row.inspector_id===ME&&+(sessionStorage.getItem('fk-schema')||0)<32)return Promise.reject(Object.assign(new Error('choose someone else to inspect'),{code:'P0001'}));
+      var r=c(row);r.status=row.inspector_id===ME?'accepted':'requested';r.result_note='';r.result_photos=[];r.created_at=now();S.reqs[r.id]=r;return Promise.resolve(null)},
     answerRequest:function(id,action,note,photos,at){log('answerRequest:'+action);var r=(S.reqs||{})[id];if(!r)return Promise.resolve('gone');
       if(r.status!=='requested'&&r.status!=='accepted')return Promise.resolve('closed');
       if(action==='accept')r.status='accepted';else if(action==='pass'||action==='fail'){r.status=action==='pass'?'passed':'failed';r.result_note=note||'';r.result_by=ME;r.result_at=now()}
@@ -107,7 +107,9 @@ const FAKE = `
         firms:function(p){var w=W();return Promise.resolve({firms:(w.firms||[]).slice(),member:Object.assign({},w.fmem||{})})},
         setFirm:function(p,u,n){var w=W();w.firms=w.firms||[];w.fmem=w.fmem||{};n=(n||'').trim();if(!n){delete w.fmem[u];return Promise.resolve(null)}
           var f=w.firms.filter(function(x){return x.name===n})[0];if(!f){f={id:'ct_'+w.firms.length,name:n};w.firms.push(f)}w.fmem[u]=f.id;return Promise.resolve(f.id)},
-        projectPeople:function(p){var w=W();return Promise.resolve([{id:ME,name:'Foreman Test',email:'foreman@example.com',base:'foreman',roles:w.my[p]||[]},{id:OTHER,name:'PM สมชาย',email:'pm@example.com',base:'pm',roles:['pm']},{id:HM,name:'เฮดแมน สมศักดิ์',email:'hm@example.com',base:'headman',roles:['headman']}])},
+        saveFirm:function(p,f){log('saveFirm');var w=W(),x=c(f);w.firms=w.firms||[];if(perms(p).indexOf('ins_assign')<0&&perms(p).indexOf('*')<0)return Promise.reject(new Error('not allowed'));
+          if(x.id)w.firms=w.firms.map(function(y){return y.id===x.id?Object.assign(y,x):y});else{x.id='ct_n'+w.firms.length;w.firms.push(x)}return Promise.resolve(x.id)},
+        projectPeople:function(p){var w=W();if(w.people)return Promise.resolve(c(w.people));return Promise.resolve([{id:ME,name:'Foreman Test',email:'foreman@example.com',base:'foreman',roles:w.my[p]||[]},{id:OTHER,name:'PM สมชาย',email:'pm@example.com',base:'pm',roles:['pm']},{id:HM,name:'เฮดแมน สมศักดิ์',email:'hm@example.com',base:'headman',roles:['headman']}])},
         perms:function(p){var w=W();return Promise.resolve({perms:perms(p),roles:w.my[p]||[],top:60})},
         roles:function(){return Promise.resolve(c(W().roles))},
         saveRole:function(r){var w=W();if(perms('p1').indexOf('*')<0)return Promise.reject(new Error('ไม่มีสิทธิ์จัดการยศ'));r=c(r);r.id=r.id||('rl_'+Math.random().toString(36).slice(2,8));w.roles=w.roles.filter(function(x){return x.id!==r.id}).concat([r]);return Promise.resolve([r])},

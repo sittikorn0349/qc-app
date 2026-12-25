@@ -114,9 +114,10 @@
         people:function(){return sb.rpc('company_people').then(chk)},
         projectPeople:function(p){return sb.rpc('project_people',{p:p}).then(chk)},
         /* 015: contractor firms and who belongs to which */
-        firms:function(p){return Promise.all([sb.from('contractors').select('id,name').eq('project_id',p).then(chk),sb.from('project_members').select('user_id,contractor_id').eq('project_id',p).then(chk)])
+        firms:function(p){return Promise.all([sb.from('contractors').select('*').eq('project_id',p).then(chk),sb.from('project_members').select('user_id,contractor_id').eq('project_id',p).then(chk)])
           .then(function(r){var by={};(r[1]||[]).forEach(function(m){if(m.contractor_id)by[m.user_id]=m.contractor_id});return {firms:r[0]||[],member:by}})},
         setFirm:function(p,u,name){return sb.rpc('set_member_contractor',{p:p,u:u,firm:name||''}).then(chk)},
+        saveFirm:function(p,f){return sb.rpc('save_contractor',{p:p,p_id:f.id||null,p_name:f.name,p_contact:f.contact||'',p_phone:f.phone||'',p_line:f.line_id||'',p_trades:f.trades||null}).then(chk)},
         perms:function(p){return sb.rpc('my_permissions',{p:p}).then(chk).then(function(r){return r&&r[0]||{perms:[],roles:[],top:-1}})},
         roles:function(){return sb.from('roles').select('*').order('position',{ascending:false}).then(chk)},
         saveRole:function(row){return sb.from('roles').upsert(row).select('*').then(chk)},
@@ -226,6 +227,7 @@
     var x={v:d.v||2,rx:d.rx||null,plan:planToRow(d.plan)};
     if(d.bin&&d.bin.length)x.bin=binMap(d.bin,idToPath);
     if(d.cf&&Object.keys(d.cf).length)x.cf=d.cf;
+    if(d.ntf)x.ntf=d.ntf;   /* fix lists sent to contractors: itemId → {at, by, ct, n} */
     var ms={};(d.items||[]).forEach(function(it){if(it.ms&&(it.ms.v||it.ms.lo||it.ms.hi))ms[it.id]=it.ms});if(Object.keys(ms).length)x.ms=ms;   /* review 11.2: measurements, no schema change */
     /* photo markup layers: shown photo path → {o: original photo path, s: shapes} (018 lets teammates see the originals) */
     var mk={};(d.items||[]).forEach(function(it){if(!it.mk)return;var m={};Object.keys(it.mk).forEach(function(k){var a=idToPath(k),o=it.mk[k]&&idToPath(it.mk[k].o);if(a&&o)m[a]={o:o,s:it.mk[k].s||[]}});if(Object.keys(m).length)mk[it.id]=m});
@@ -249,6 +251,8 @@
         rres:it.rres||'',rdate:it.rdate||'',rnote:it.rnote||'',assignee_id:it.asg||null,due_date:validDate(it.due)};
       if(it.cfrom)out[sid(id,it.id)].carried_from=it.cfrom.indexOf('.')>0?it.cfrom:null;
       if(SCHEMA>=13)out[sid(id,it.id)].severity=it.sev||'';   /* item 12: the column exists from 013 */
+      /* 015: before 032 a trigger replaces the contractor when the same write names an assignee */
+      if(SCHEMA>=32||(SCHEMA>=15&&!it.asg))out[sid(id,it.id)].contractor_id=it.ct||null;
     });
     return out;
   }
@@ -272,14 +276,14 @@
     return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:h.sign||{},summary:h.summary||'',remarks:h.remarks||'',
       items:its,createdAt:h.created_at||'',updatedAt:h.updated_at||'',rev:0,folder:h.folder_id||'',deletedAt:h.deleted_at||'',
       rx:ex.rx||null,plan:planFromRow(ex.plan),_project:h.project_id,_owner:h.owner_id,
-      bin:ex.bin?binMap(ex.bin,pathToId):undefined,cf:ex.cf||undefined};
+      bin:ex.bin?binMap(ex.bin,pathToId):undefined,cf:ex.cf||undefined,ntf:ex.ntf||undefined};
   }
   function baseOf(h,items){
     var d=rowsToDoc(h,items),b={h:headerOf(d),items:itemsOf(h.id,d)};
     (items||[]).forEach(function(r){if(b.items[r.id])b.items[r.id].rchk_at=r.rchk_at||null});
     return b;
   }
-  function contentKey(d){var o={meta:d.meta,sign:d.sign,summary:d.summary,remarks:d.remarks,items:d.items,folder:d.folder||'',deletedAt:d.deletedAt||''};if(d.plan&&d.plan.sheets&&d.plan.sheets.length)o.plan=d.plan;if(d.bin&&d.bin.length)o.bin=d.bin;if(d.cf&&Object.keys(d.cf).length)o.cf=d.cf;return stable(o)}
+  function contentKey(d){var o={meta:d.meta,sign:d.sign,summary:d.summary,remarks:d.remarks,items:d.items,folder:d.folder||'',deletedAt:d.deletedAt||''};if(d.plan&&d.plan.sheets&&d.plan.sheets.length)o.plan=d.plan;if(d.bin&&d.bin.length)o.bin=d.bin;if(d.cf&&Object.keys(d.cf).length)o.cf=d.cf;if(d.ntf)o.ntf=d.ntf;return stable(o)}
 
   /* ---------- 3-way merge for saves made from an outdated copy ----------
      The form saves its whole document. If a sync updated our copy in the meantime (e.g. someone
@@ -291,8 +295,8 @@
   function remember(id,d){var h=hist.get(id);if(!h){h=new Map();hist.set(id,h)}h.delete(+d.rev||0);h.set(+d.rev||0,d);while(h.size>12)h.delete(h.keys().next().value)}
   function recall(id,rev){var h=hist.get(id);return h&&h.get(rev)}
   function syncRev(after){return (Math.floor((+after||0)/1000)+1)*1000}
-  var DOCF=['meta','sign','summary','remarks','folder','deletedAt','bin','cf'];
-  var ITF=['loc','chk','res','note','cat','ref','rres','rdate','rnote','before','after','asg','due','st','rat','fnote','sev'];
+  var DOCF=['meta','sign','summary','remarks','folder','deletedAt','bin','cf','ntf'];
+  var ITF=['loc','chk','res','note','cat','ref','rres','rdate','rnote','before','after','asg','due','st','rat','fnote','sev','ct'];
   function mergeObj(b,m,t){
     if(!b||typeof m!=='object'||typeof t!=='object'||!m||!t||Array.isArray(m))return eq(m,b)?t:m;
     var o={},keys={};[b,m,t].forEach(function(x){Object.keys(x||{}).forEach(function(k){keys[k]=1})});
@@ -301,14 +305,14 @@
   }
   function merge3(b,m,t){
     var out=Object.assign({},m);
-    DOCF.forEach(function(f){out[f]=(f==='meta'||f==='sign')?mergeObj(b[f]||{},m[f]||{},t[f]||{}):(eq(m[f],b[f])?t[f]:m[f])});
+    DOCF.forEach(function(f){out[f]=(f==='meta'||f==='sign'||f==='ntf')?mergeObj(b[f]||{},m[f]||{},t[f]||{}):(eq(m[f],b[f])?t[f]:m[f])});
     var bi={},ti={},mi={};(b.items||[]).forEach(function(x){bi[x.id]=x});(t.items||[]).forEach(function(x){ti[x.id]=x});(m.items||[]).forEach(function(x){mi[x.id]=x});
     var items=[];
     (m.items||[]).forEach(function(x){
       var bx=bi[x.id],tx2=ti[x.id];
       if(!tx2){if(bx&&ITF.every(function(f){return eq(x[f],bx[f])}))return;items.push(x);return}
       if(!bx){items.push(x);return}
-      var y=Object.assign({},x);ITF.forEach(function(f){y[f]=eq(x[f],bx[f])?tx2[f]:x[f]});items.push(y);
+      var y=Object.assign({},x);ITF.forEach(function(f){y[f]=eq(x[f]||'',bx[f]||'')?tx2[f]:x[f]});items.push(y);
     });
     (t.items||[]).forEach(function(x){if(!bi[x.id]&&!mi[x.id])items.push(x)});
     /* deleted on this side, changed on the other since: never drop the other side's work silently.
@@ -615,7 +619,7 @@
             return;
           }
           var ref=bi||si,p=/** @type {any} */({});
-          IF.forEach(function(f){if(!eq(li[f],ref[f]))p[f]=li[f]});
+          IF.forEach(function(f){if(!eq(li[f],ref[f])&&!(f==='contractor_id'&&(li[f]===undefined||(ref[f]===undefined&&!li[f]))))p[f]=li[f]});   /* a copy from before the column was known never clears it */
           if('rres' in p&&(li.rres==='ok'||li.rres==='bad')){
             var added=li.after.filter(function(x){return (ref.after||[]).indexOf(x)<0});
             rech.push({id:k,res:li.rres,note:li.rnote,after:added,seen:(bi?bi.rchk_at:SRaw[k].rchk_at)||null,rdate:li.rdate});
@@ -911,7 +915,7 @@
   var SCHEMA=null;
   function schemaNow(){if(SCHEMA!==null||!api.schema)return Promise.resolve(SCHEMA);return api.schema().then(function(v){if(v!==null)setSchema(v);return SCHEMA})}
   /* columns that exist only on newer servers join the item diff once the server says so */
-  function setSchema(v){SCHEMA=v;if(v>=13&&IF.indexOf('severity')<0)IF.push('severity')}
+  function setSchema(v){SCHEMA=v;if(v>=13&&IF.indexOf('severity')<0)IF.push('severity');if(v>=15&&IF.indexOf('contractor_id')<0)IF.push('contractor_id')}
   var DETK=['cat','resp','unit','qty','note','auto'];
   /* 012 shim: task details live in columns on the server; the app still works with {$d:{...}} inside preds.
      read: columns → $d (a row saved by an old device was already moved by the server trigger)
@@ -1768,7 +1772,8 @@
     updateCompany:function(p){return WS.updateCompany(p)},
     people:function(){return cached('people',WS?WS.people:null)},
     projectPeople:function(p){p=p||CUR;return cached('pp:'+p,function(){return WS.projectPeople(p)})},
-    firms:function(p){p=p||CUR;if(!(SCHEMA>=15)||!WS.firms)return Promise.resolve(null);return WS.firms(p)},
+    firms:function(p){p=p||CUR;if(!WS||!WS.firms)return Promise.resolve(null);return schemaNow().catch(function(){}).then(function(){return SCHEMA!==null&&!(SCHEMA>=15)?null:cached('firms:'+p,function(){return WS.firms(p)})})},
+    saveFirm:function(f){return WS.saveFirm(CUR,f)},
     schema:function(){return SCHEMA},
     setFirm:function(u,name,p){p=p||CUR;return WS.setFirm(p,u,name)},
     perms:function(p){p=p||CUR;return cached('perm:'+p,function(){return WS.perms(p)})},
