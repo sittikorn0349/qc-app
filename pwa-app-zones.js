@@ -123,6 +123,9 @@ window.QAzones=function(A){
         /* item 25: no step to follow — one tap starts the last form used in this zone */
         btn(lf?'เริ่มตรวจ · '+lf.name.replace(/^แบบ(ฟอร์ม)?/,''):'เริ่มตรวจในข้อย่อยนี้','plus','quick',function(){newReport(chId,!!lf)},{'data-quick':lf?lf.id:null})}
       if(mayNew){var other=el('button',{type:'button',class:'qa-btn sm ghost zb-other'},'ใช้แบบฟอร์มอื่น…');other.addEventListener('click',function(){newReport(chId)});ctaHost.appendChild(other)}
+      /* the drawings of this sub-item, suggested by its work and floor (only when the project has a drawing set) */
+      if(A.drawsetCount()){var dw=el('button',{type:'button',class:'qa-btn sm ghost zb-draw'},ic('drawing',18),'ดูแบบ');
+        dw.addEventListener('click',function(){var w=(cur?[cur]:ST).map(function(o){return o.f.id});A.drawsetView({work:w,level:QCU.FLOOR.of(c),title:'แบบของ '+c.name})});ctaHost.appendChild(dw)}
       return b}
     function draw(){var ST=steps();stepBox.textContent='';
       stepBox.appendChild(el('div',{class:'zb-bar'},el('h4',null,'ขั้นตอนตรวจ'),ST.length?el('span',{class:'zb-sub-n'},'ผ่าน '+ST.filter(function(o){return o.st==='ok'}).length+'/'+ST.length):null));

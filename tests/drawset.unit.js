@@ -29,4 +29,35 @@ ok(C.classifyItems(idx, null).notSheet === true, 'index page → not a sheet');
 ok(C.classifyItems([{ s: 'สารบัญแบบ', x: 0.4, y: 0.1, h: 0.02 }], null).notSheet === true, 'cover → not a sheet');
 ok(C.classifyItems([{ s: 'ไม่มีอะไร', x: 0.4, y: 0.1, h: 0.02 }, { s: 'x', x: 0, y: 0, h: 0.01 }, { s: 'y', x: 0, y: 0, h: 0.01 }], null) === null, 'no number → OCR later');
 ok(JSON.stringify(C.learn([{ x: 0.9, y: 0.95 }, { x: 0.92, y: 0.96 }, { x: 0.91, y: 0.94 }])) === JSON.stringify({ x: 0.91, y: 0.95 }), 'learn median');
+// floors the first version missed: basements, roof deck, and the app's own floor levels (QCU.FLOOR)
+ok(C.floorOf('แปลนพื้นชั้นใต้ดิน 1') === 'B1' && C.floorOf('BASEMENT PLAN') === 'B1' && C.floorOf('แปลนดาดฟ้า') === 'R' && C.floorLabel('B2') === 'ชั้นใต้ดิน 2', 'basement and roof deck');
+ok([null, 0, 3, 99, -2].map(C.floorKey).join() === ',F,3,R,B2', 'app floor level → floor key');
+ok(['R', '2', '', 'B1', 'F', '10', 'B2'].sort((a, b) => C.floorRank(a) - C.floorRank(b)).join() === 'B2,B1,F,2,10,R,', 'floors sort bottom to top');
+// edition from the title block
+const tb = l => [{ s: 'S1-01', x: 0.92, y: 0.95, h: 0.014 }].concat(l);
+ok(C.classifyItems(tb([{ s: 'REV. B', x: 0.92, y: 0.90, h: 0.008 }]), null).rev === 'B', 'REV. B in one run');
+{ const r = C.revOf(tb([{ s: 'REVISION', x: 0.86, y: 0.90, h: 0.008 }, { s: '3', x: 0.90, y: 0.90, h: 0.008 }, { s: 'วันที่', x: 0.86, y: 0.92, h: 0.008 }, { s: '12/11/2569', x: 0.90, y: 0.92, h: 0.008 }]), { x: 0.92, y: 0.95 });
+  ok(r.rev === '3' && r.date === '12/11/2569', 'label and value in separate runs: ' + JSON.stringify(r)); }
+ok(C.revOf(tb([{ s: 'REVISION DESCRIPTION', x: 0.86, y: 0.5, h: 0.008 }, { s: 'REV. B', x: 0.1, y: 0.1, h: 0.008 }]), { x: 0.92, y: 0.95 }).rev === '', 'a heading without a value, or text far from the title block, is not an edition');
+// Thai OCR of a title block
+ok(C.cleanThai('| แปลน โครงสร้าง พื้น ชั้น 2 .') === 'แปลนโครงสร้างพื้น ชั้น 2', 'spaces between Thai words removed: ' + C.cleanThai('| แปลน โครงสร้าง พื้น ชั้น 2 .'));
+{ const o = C.fromOcrLines([{ s: 'แปลน พื้น ชั้น 2', x: 0.86, y: 0.88, h: 0.012, c: 88 }, { s: 'ผัง @@ ขยะ', x: 0.86, y: 0.86, h: 0.012, c: 12 }, { s: 'A2-O3', x: 0.93, y: 0.955, h: 0.014, c: 80 }], null);
+  ok(o.name === 'แปลนพื้น ชั้น 2' && o.no === 'A2-03', 'name and number from OCR lines, unsure lines ignored: ' + JSON.stringify(o)); }
+// a new edition of the set
+const ink = (n, v) => { const a = new Uint8Array(20); a[n] = v; return a };
+const sh = (id, no, o) => Object.assign({ id, sheetNo: no, name: 'แปลน ' + no, discipline: 'โครงสร้าง', floor: '1', kind: 'แปลน', qcCats: ['S4'], confidence: 0.9, source: 'text', file: 'old', page: 1, ink: ink(0, 9), inkW: 5, text: 't' + no }, o);
+const old = { project: 'p', files: [{ id: 'old' }], sheets: [sh('a', 'S1-01', { floor: 'F' }), sh('b', 'S1-02', { rev: 'A', page: 2 }), sh('c', 'S1-03'), sh('d', 'S1-04')] };
+const cur = () => ({ project: 'p', files: [{ id: 'new' }], sheets: [sh('n1', 'S1-01', { file: 'new', floor: '' }), sh('n2', 'S1-02', { file: 'new', rev: 'B', ink: ink(3, 40) }), sh('n5', 'S1-05', { file: 'new' })] });
+ok(JSON.stringify(C.compareSets(old, cur())) === JSON.stringify({ changed: ['S1-02'], same: ['S1-01'], added: ['S1-05'], missing: ['S1-03', 'S1-04'] }), 'compare by number and picture');
+ok(!C.samePage(sh('x', 'A', { text: '1' }), sh('y', 'A', { text: '2' })) && C.samePage(sh('x', 'A', { ink: ink(0, 9) }), sh('y', 'A', { ink: ink(0, 11) })), 'different text = changed; rendering noise = same');
+{ const c = C.carryOver(old, cur()); ok(c.sheets[0].floor === 'F', 'unchanged sheet keeps what a person confirmed');
+  const m = C.mergeSets(old, c, { 'S1-04': 1 }), by = {}; m.sheets.forEach(s => by[s.sheetNo] = s);
+  ok(by['S1-02'].id === 'b' && by['S1-02'].rev === 'B' && by['S1-02'].prev.length === 1 && by['S1-02'].prev[0].rev === 'A' && by['S1-02'].prev[0].file === 'old', 'changed sheet: same id, earlier edition kept');
+  ok(by['S1-01'].id === 'a' && by['S1-01'].prev.length === 0, 'unchanged sheet: no new edition');
+  ok(!by['S1-03'].gone && by['S1-04'].gone && C.sheetsOf(m).length === 4, 'missing sheet stays unless cancelled');
+  ok(m.files.map(f => f.id).join() === 'new,old', 'files still pointed at are kept'); }
+{ const c = cur(); c.sheets = c.sheets.concat([sh('n3', 'S1-03', { file: 'new' }), sh('n4', 'S1-04', { file: 'new' })]); c.sheets[1] = sh('n2', 'S1-02', { file: 'new' });
+  ok(C.mergeSets(old, c, {}).files.map(f => f.id).join() === 'new', 'a file nothing points at is dropped'); }
+{ const c = cur(); c.sheets[0].source = 'ocr'; c.sheets[0].sheetNo = 'S7-01'; c.sheets[0].text = ''; ok(C.carryOver(old, c).sheets[0].sheetNo === 'S1-01', 'identical page corrects a misread number'); }
+{ const c = cur(); c.sheets.push(sh('n9', 'S1-02', { file: 'new' })); ok(C.dupes(c)['S1-02'] === 1 && new Set(C.mergeSets(old, c, {}).sheets.map(s => s.id)).size === 6, 'duplicate numbers are reported and never share an id'); }
 console.log(`drawset unit: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

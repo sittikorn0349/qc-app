@@ -100,6 +100,16 @@ const { FAKE } = require('./online-mode.e2e.js');
   console.log('\n[B1.2 RFI]');
   await perms(['rfi_ask']); await hash('#/docs/rfi');
   await until(() => !!document.getElementById('qdc-new')); await page.click('#qdc-new'); await page.waitForTimeout(300);
+  ok(!(await S(() => !!document.querySelector('.qdc-ds'))), 'no drawing set: only ordinary attachments');
+  /* a one-sheet drawing set in this project: the question can carry the sheet itself */
+  await S(async () => { const load = src => new Promise((r, n) => { const e = document.createElement('script'); e.src = src; e.onload = r; e.onerror = n; document.head.appendChild(e); });
+    await load('./pwa-drawset.js'); if (!window.jspdf) await load('./libs/jspdf.umd.min.js');
+    const d = new window.jspdf.jsPDF({ format: 'a4' }); d.text('S-201', 100, 100); const p = window.__qcOnline.project();
+    await window.QCDrawset.putSet({ project: p, files: [{ id: 'f1', name: 's.pdf', pages: 1, blob: d.output('blob') }], sheets: [{ id: 's1', file: 'f1', page: 1, sheetNo: 'S-201', name: 'แปลนคาน ชั้น 3', discipline: 'โครงสร้าง', floor: '3', kind: 'แปลน', qcCats: ['S4'], confidence: 1, thumb: '' }] });
+    localStorage.setItem('qc-drawset-has:' + p, '1'); });
+  await top().locator('[data-close], .qa-ib').first().click(); await page.waitForTimeout(300); await S(() => document.querySelectorAll('.qa-sheet').forEach(n => n.remove())); await page.click('#qdc-new'); await page.waitForTimeout(300);
+  await page.click('.qdc-ds'); await page.waitForSelector('.qds .qds-pick'); await page.click('.qds .qds-pick'); await page.click('.qds-foot button.pri');
+  ok(await until(() => document.querySelectorAll('.qa-sheet .qdc-file').length === 1, null, 10000), 'a sheet of the drawing set is attached to the question');
   await fillTop('subject', 'ระดับคานชั้น 3'); await fillTop('question', 'แบบโครงสร้างกับสถาปัตย์ไม่ตรงกัน', 'textarea'); await fillTop('sheet', 'S-201');
   await save();
   ok(await until(() => /RFI-0001/.test(document.querySelector('.qa-sheet[data-qd]')?.innerText || '')), 'RFI-0001 created');

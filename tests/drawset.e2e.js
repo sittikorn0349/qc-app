@@ -9,7 +9,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const browser = await chromium.launch();
   let pass = 0, fail = 0;
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' /* the policy test rewrites index.html */ });
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(e.message));
   const S = (f, a) => page.evaluate(f, a);
@@ -87,6 +87,71 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
       ok(await until(() => [...document.querySelectorAll('.pl-tab')].some(b => /S1-0|S2-04/.test(b.textContent)), null, 20000), 'sheet added to the report as an image sheet');
     }
   } else console.log('  (plan editor hooks not exposed in this build)');
+  console.log('\n[new edition of the whole set, with scanned Thai pages, under the CSP of the security PR]');
+  /* the policy of the security PR, as the <meta> it adds (no 'wasm-unsafe-eval'): the OCR runs in its own worker file, which a
+     page's <meta> policy does not cover, so the reader must work without loosening it */
+  const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+  const p2 = await ctx.newPage(); p2.on('pageerror', e => errs.push(e.message)); const csp = []; p2.on('console', m => { if (/Content Security Policy/.test(m.text())) csp.push(m.text()); });
+  await p2.route(u => /\/(index\.html)?$/.test(u.pathname), async r => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()).replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + CSP + '">') }); });
+  await p2.goto(BASE + 'index.html#/drawings', { waitUntil: 'networkidle' }); await p2.waitForTimeout(1200);
+  const S2 = (f, a) => p2.evaluate(f, a);
+  const until2 = async (fn, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (await S2(fn)) return true; await p2.waitForTimeout(200); } return false; };
+  /* S1-01 unchanged, S1-02 changed (one dimension), S2-04 and A2-02A and EE-05 missing, two pages drawn as pictures only */
+  const b2 = await S2(async () => {
+    await new Promise((ok, no) => { if (window.jspdf) return ok(); const s = document.createElement('script'); s.src = './libs/jspdf.umd.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a3', orientation: 'landscape' });
+    [['S1-01', 'FOUNDATION PLAN'], ['S1-02', '1ST FLOOR STRUCTURAL PLAN', 'REV. B']].forEach((p, i) => { if (i) pdf.addPage('a3', 'landscape');
+      pdf.setFontSize(10); pdf.rect(10, 10, 400, 277); pdf.setFontSize(9); pdf.text('A3-01', 120, 120); pdf.circle(124, 118, 8);
+      pdf.text('DRAWING TITLE', 352, 250); pdf.setFontSize(12); pdf.text(p[1], 352, 258); pdf.setFontSize(8); if (p[2]) pdf.text(p[2], 385, 270); pdf.text('DWG NO', 352, 270); pdf.setFontSize(18); pdf.text(p[0], 375, 280); });
+    for (const p of [['S2-05', 'แบบขยายคาน ชั้น 2'], ['A2-03', 'แปลนพื้น ชั้น 2']]) { pdf.addPage('a3', 'landscape'); const c = document.createElement('canvas'); c.width = 3360; c.height = 2376; const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000'; g.strokeRect(80, 80, 3200, 2216); g.font = '44px Loma, "Noto Sans Thai", Tahoma, sans-serif'; g.fillText(p[1], 2816, 2064); g.font = 'bold 60px Arial, sans-serif'; g.fillText(p[0], 3000, 2240);
+      pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 420, 297); }
+    return pdf.output('datauristring').split(',')[1];
+  });
+  await p2.click('.qa-ds button:has-text("นำเข้าฉบับใหม่ทั้งเล่ม")'); await p2.waitForSelector('.qds input[type=file]');
+  await p2.setInputFiles('.qds input[type=file]', { name: 'set-b.pdf', mimeType: 'application/pdf', buffer: Buffer.from(b2, 'base64') });
+  ok(await until2(() => !!document.querySelector('.qds-cmp'), 90000), 'review of the new edition');
+  const cmp = await S2(() => (document.querySelector('.qds-cmp') || {}).textContent);
+  ok(/เปลี่ยน 1 · เหมือนเดิม 1 · ใหม่ 2 · หายไป 3/.test(cmp), 'compared by number: ' + cmp);
+  const ocr = await S2(() => [...document.querySelectorAll('.qds-card.flag')].map(c => [c.querySelector('[aria-label="เลขแบบ"]').value, c.querySelector('[aria-label="ชื่อแผ่น"]').value, c.querySelector('[aria-label="ชั้น"]').value]));
+  ok(JSON.stringify(ocr.map(o => o[0]).sort()) === '["A2-03","S2-05"]', 'numbers read from the pictures, flagged for a person: ' + JSON.stringify(ocr));
+  ok(ocr.length === 2 && ocr.every(o => /[ก-๙]{4}/.test(o[1]) && o[2] === '2'), 'Thai sheet names and floor read from the pictures');
+  const seen = csp.slice(), applied = await S2(() => new Promise(r => { document.addEventListener('securitypolicyviolation', () => r(true), { once: true }); new Image().src = 'https://blocked.invalid/x.png'; setTimeout(() => r(false), 3000); }));
+  ok(applied && seen.length === 0, 'reader runs under the security PR\'s CSP' + (applied ? '' : ' (policy not active)') + (seen.length ? ': ' + seen[0] : ''));
+  ok(await S2(() => [...document.querySelectorAll('.qds-card')].some(c => /ฉบับใหม่/.test(c.textContent) && c.querySelector('[aria-label="ฉบับ"]').value === 'B')), 'edition B read from the title block of the changed sheet');
+  await p2.check('.qds-miss input[aria-label="ยกเลิก EE-05"]');
+  await p2.click('.qds-card.flag button:has-text("ถูกต้องแล้ว")');
+  ok(await S2(() => document.querySelectorAll('.qds-card.flag').length === 1 && document.querySelector('.qds-miss input[aria-label="ยกเลิก EE-05"]').checked), 'one tap accepts a flagged sheet; the cancel choice stays');
+  /* drag the picture of A2-03 (or S2-05) onto the group of S1-01 */
+  const moved = await S2(() => { const im = document.querySelector('.qds-card.flag img'), no = im.closest('.qds-card').querySelector('[aria-label="เลขแบบ"]').value, sec = [...document.querySelectorAll('section.qds-drop')].find(s => /โครงสร้าง › ฐานราก/.test(s.textContent)), dt = new DataTransfer();
+    im.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt })); sec.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt })); sec.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    const c = [...document.querySelectorAll('.qds-card')].find(c => c.querySelector('[aria-label="เลขแบบ"]').value === no); return [c.querySelector('[aria-label="หมวดแบบ"]').value, c.querySelector('[aria-label="ชั้น"]').value].join(); });
+  ok(moved === 'โครงสร้าง,F', 'drag and drop onto a group: ' + moved);
+  await p2.click('.qds-foot button:has-text("ยืนยันทั้งชุด")'); await until2(() => !document.querySelector('.qds-back'), 8000);
+  const set = await S2(async () => { const s = await window.QCDrawset.getSet('default'); return { files: s.files.length, by: s.sheets.filter(x => !x.notSheet).map(x => [x.sheetNo, x.gone ? 'gone' : 'use', (x.prev || []).length].join(':')).sort() }; });
+  ok(JSON.stringify(set) === JSON.stringify({ files: 2, by: ['A2-02A:use:0', 'A2-03:use:0', 'EE-05:gone:0', 'S1-01:use:0', 'S1-02:use:1', 'S2-04:use:0', 'S2-05:use:0'] }), 'merged register: ' + JSON.stringify(set));
+  await p2.click('.qa-ds button:has-text("ดูแบบในชุด")'); await p2.click('.qds .qds-pick:has-text("S1-02")');
+  await p2.waitForSelector('.qds select[aria-label="ฉบับของแบบ"]'); await p2.selectOption('.qds select[aria-label="ฉบับของแบบ"]', '1');
+  ok(await until2(() => /ห้ามใช้ก่อสร้าง/.test(document.querySelector('.qds').textContent) && (document.querySelector('.qds-body img') || {}).naturalWidth > 1000, 15000), 'earlier edition opens with a warning');
+  await p2.keyboard.press('Escape'); ok(await S2(() => !document.querySelector('.qds-back')), 'Escape closes');
+  /* the sub-item page offers the drawings of its own work and floor */
+  await S2(() => { location.hash = '#/newproject' }); await p2.waitForSelector('select[aria-label="แม่แบบแผนงาน"]'); await p2.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
+  await p2.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านมีแบบ'); await p2.fill('input[aria-label="จำนวนชั้น"]', '2'); await p2.click('#qa-main button.qa-btn.pri.big'); await p2.waitForTimeout(2500);
+  const zone = () => S2(() => { const a = [...document.querySelectorAll('.qa-ch')].find(x => x.textContent.replace(/^[#!]/, '').trim().startsWith('เสา-คาน-พื้น ชั้น 2')); if (a) location.hash = a.getAttribute('href'); return !!a; });
+  await zone(); await p2.waitForTimeout(1000);
+  ok(await S2(() => !!document.querySelector('.zb-ctas') && !document.querySelector('.zb-draw')), 'another project without a set: no drawings button, and not the other project\'s set');
+  await S2(async () => { const D = window.QCDrawset, s = await D.getSet('default'); s.project = 'บ้านมีแบบ'; await D.putSet(s); localStorage.setItem('qc-drawset-has:บ้านมีแบบ', '6'); window.__qcApp.render(); });
+  ok(await until2(() => !!document.querySelector('.zb-draw'), 5000), 'sub-item page offers “ดูแบบ”');
+  await p2.click('.zb-draw'); await p2.waitForSelector('.qds .qds-pick');
+  const zs = await S2(() => { const g = [...document.querySelectorAll('.qds-body .qds-g')].find(x => /^แนะนำสำหรับ/.test(x.textContent)); return g && g.textContent + ': ' + [...g.nextSibling.querySelectorAll('b')].map(b => b.textContent).join(','); });
+  ok(/ชั้น 2: .*S2-04/.test(zs || '') && !/EE-05/.test(zs || ''), 'suggested by work and floor: ' + zs);
+  await p2.keyboard.press('Escape');
+  await S2(() => { location.hash = '#/drawings' }); await p2.waitForTimeout(600);
+  /* stop while reading: nothing opens afterwards */
+  await p2.click('.qa-ds button:has-text("นำเข้าฉบับใหม่ทั้งเล่ม")'); await p2.waitForSelector('.qds input[type=file]');
+  await p2.setInputFiles('.qds input[type=file]', { name: 'set-b.pdf', mimeType: 'application/pdf', buffer: Buffer.from(b2, 'base64') });
+  await p2.click('.qds-foot button:has-text("ยกเลิก")'); await p2.waitForTimeout(4000);
+  ok(await S2(() => !document.querySelector('.qds-back')), 'cancel while reading: no review opens later');
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   console.log(`\n${pass} passed, ${fail} failed`); await browser.close(); process.exit(fail ? 1 : 0);
 })();

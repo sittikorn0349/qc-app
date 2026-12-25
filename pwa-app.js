@@ -764,14 +764,27 @@
    *  after a person confirms; kept on this device. Sheets from the set are added to a report from its plan editor. */
   function drawsetLib(){return window.QCDrawset?Promise.resolve(window.QCDrawset):new Promise(function(ok,no){var s=document.createElement('script');s.src='./pwa-drawset.js';
     s.onload=function(){window.QCDrawset?ok(window.QCDrawset):no(new Error('drawset'))};s.onerror=function(){no(new Error('โหลดตัวอ่านแบบไม่ได้ · ต้องมีสัญญาณครั้งแรก'))};document.head.appendChild(s)})}
-  function drawsetKey(){var O=window.__qcOnline,pj=M.projects.filter(function(p){return p.id===M.project})[0];return String((O&&O.project&&O.project())||(pj&&pj.name)||M.project||'').trim()||'default'}
-  function drawsetCard(){var key=drawsetKey(),box=el('div',{class:'qa-ds',style:'margin-bottom:12px;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--qa-bd);border-radius:12px;background:var(--qa-card)'});
-    var n=0;try{n=+localStorage.getItem('qc-drawset-has:'+key)||0}catch(e){/* none */}
+  function drawsetKey(){var O=window.__qcOnline,pj=M.projects.filter(function(p){return p.id===M.project})[0];var id=O&&O.project&&O.project();if(id)return String(id);
+    return drawsetKeyOf((pj&&pj.name)||M.project)}
+  /* offline a set imported before the project had a name is under 'default': the first (only) project takes it over and keeps it */
+  function drawsetKeyOf(name){var k=String(name||'').trim()||'default';
+    try{if(localStorage.getItem('qc-drawset-alias:'+k))return 'default';
+      if(k!=='default'&&M.projects.length===1&&!localStorage.getItem('qc-drawset-has:'+k)&&localStorage.getItem('qc-drawset-has:default')){localStorage.setItem('qc-drawset-alias:'+k,'1');return 'default'}}catch(e){/* none */}return k}
+  function drawsetCount(){try{return +localStorage.getItem('qc-drawset-has:'+drawsetKey())||0}catch(e){return 0}}
+  /* the project's sheet picker. ctx: {work: category or list, level: QCU.FLOOR level, title, multi}; each sheet shows its open items */
+  function drawsetPick(ctx){ctx=ctx||{};var key=drawsetKey();return drawsetLib().then(function(D){return D.pick({project:key,work:ctx.work,floor:D.floorKey(ctx.level),title:ctx.title,multi:ctx.multi,
+    info:function(s){var n=defectsOn(D.label(s).slice(0,60)).filter(function(p){return p.x.st.open}).length;return n?'จุดค้าง '+n:''}}).then(function(l){return {lib:D,key:key,sheets:l||[]}})})}
+  /* look at drawings: pick, then open */
+  function drawsetView(ctx){return drawsetPick(ctx).then(function(r){if(r.sheets[0])r.lib.view(r.key,r.sheets[0])}).catch(function(e){flash((e&&e.message)||'เปิดชุดแบบไม่สำเร็จ')})}
+  /* chosen sheets as image files, for attachments */
+  function drawsetFiles(ctx){return drawsetPick(ctx).then(function(r){return r.sheets.reduce(function(p,s){return p.then(function(a){return r.lib.renderSheet(r.key,s,2600).then(function(b){return a.concat(b)})})},Promise.resolve([]))})}
+  function drawsetCard(){var box=el('div',{class:'qa-ds',style:'margin-bottom:12px;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--qa-bd);border-radius:12px;background:var(--qa-card)'});
+    var n=drawsetCount();
     box.appendChild(el('b',null,'ชุดแบบทั้งเล่ม'+(n?' · '+n+' แผ่น':'')));
     var sub=el('span',{class:'qa-sm'},n?'คัดแยกตามหมวด › ชั้นแล้ว · เก็บในเครื่องนี้':'ใส่ไฟล์ PDF แบบทั้งเล่ม ระบบอ่านเลขแบบและคัดแยกตามหมวดงานให้ · เก็บในเครื่องนี้');box.appendChild(sub);
     var row=el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'});box.appendChild(row);
     function btn(t,pri,fn){var b=el('button',{type:'button',class:'qa-btn'+(pri?' pri':'')},t);b.addEventListener('click',function(){b.disabled=true;drawsetLib().then(fn).then(function(){b.disabled=false},function(e){b.disabled=false;flash((e&&e.message)||'ทำไม่สำเร็จ')})});row.appendChild(b)}
-    if(n){btn('ดูแบบในชุด',true,function(D){return D.pick({project:drawsetKey(),title:'ดูแบบในชุด'}).then(function(l){if(l&&l[0])D.view(drawsetKey(),l[0])})});
+    if(n){btn('ดูแบบในชุด',true,function(){return drawsetView({title:'ดูแบบในชุด'})});
       btn('ตรวจการคัดแยก',false,function(D){return D.review(drawsetKey()).then(function(s){if(s)render()})});
       btn('นำเข้าฉบับใหม่ทั้งเล่ม',false,function(D){return D.importFlow(drawsetKey()).then(function(s){if(s)render()})})}
     else btn('นำเข้าแบบเต็มเล่ม',true,function(D){return D.importFlow(drawsetKey()).then(function(s){if(s)render()})});
@@ -873,7 +886,7 @@
   /* Plan module: table + Gantt like Microsoft Project, task details, plan ↔ zone ↔ report automation, S-curve: in pwa-app-plan.js */
   /* context handed to the feature modules (pwa-app-*.js): helpers by reference, shared state through getters */
   var MODS=['QAchat','QAzones','QAnotify','QAplan','QAadmin','QAdocs','QAtoday','QAfield'];
-  var A={chRow:chRow,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()}};
+  var A={chRow:chRow,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,stSet:stSet,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()},drawsetCount:drawsetCount,drawsetView:drawsetView,drawsetFiles:drawsetFiles};
   Object.defineProperties(A,{W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},asideEl:{get:function(){return asideEl}},ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}},root:{get:function(){return root}},sticky:{get:function(){return sticky}},liveFeed:{get:function(){return liveFeed},set:function(v){liveFeed=v}}});
   if(MODS.some(function(m){return !window[m]})){try{console.error('app modules missing: '+MODS.filter(function(m){return !window[m]}).join(', '))}catch(e){}return}
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
@@ -1006,7 +1019,7 @@
     document.addEventListener('keydown',function(e){if(root.hidden)return;if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();palette()}});
     window.addEventListener('resize',function(){var w=window.innerWidth>=900;if(w!==rWide){rWide=w;refresh()}});rWide=window.innerWidth>=900;
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
-      sig:function(){rebuild();return modelSig()},isSample:function(p){return MODX.isSample(p)},calConf:function(c){return MODX.calConf(c)},
+      sig:function(){rebuild();return modelSig()},drawsetKeyOf:drawsetKeyOf,isSample:function(p){return MODX.isSample(p)},calConf:function(c){return MODX.calConf(c)},
       /* A7: the floor of a sub-item by name (undefined = no such sub-item in the open project) */
       floorOf:function(n){n=String(n||'').trim();var c=M.channels.filter(function(z){return z.kind==='zone'&&!z.archived_at&&z.name===n})[0];return c?QCU.FLOOR.of(c):undefined},
       planAuto:function(){return planAuto()},
