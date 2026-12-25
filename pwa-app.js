@@ -478,6 +478,7 @@
     if(soft&&sig===lastSig&&mainEl.children.length){return}
     lastSig=sig;planAutoSoon();
     var sameView=route.name===sticky.name&&route.args.join('/')===sticky.args,scrolls=sameView?keepScroll():[];
+    if(sameView&&UI2&&UI2.editing())return;   /* a page being filled in is not redrawn under the fingers */
     if(M.project!==M._chFor){M._chFor=M.project;reloadAll();}
     root.classList.toggle('qa-home',route.name==='home');
     if(UI2)UI2.frame();else{renderRail();renderSide();renderNav()}
@@ -487,11 +488,11 @@
     if(M.preview){var pb=el('div',{class:'qa-note warn',style:'margin:8px;display:flex;gap:8px;align-items:center'},el('span',{style:'flex:1'},'กำลังดูแอปในฐานะยศ “'+M.preview.name+'”'+(ONLINE?'':' · โหมดออฟไลน์: ทุกรายงานเป็นของคุณ ปุ่มของเจ้าของรายงานจึงยังเห็น')));
       var px=el('button',{type:'button',class:'qa-btn sm'},'กลับเป็นตัวเอง');px.addEventListener('click',function(){var hadFirm=M.preview&&M.preview.firm;M.preview=null;if(hadFirm)rebuild();render()});pb.appendChild(px);mainEl.appendChild(pb)}
     try{MODX.sampleBar()}catch(e){}   /* P3-16: a sample project wears a “ตัวอย่าง” band with its delete button on every page */
-    try{v.apply(null,route.args)}catch(e){mainEl.appendChild(el('p',{class:'qa-empty'},'แสดงหน้านี้ไม่สำเร็จ: '+(e&&e.message)));try{console.error(e)}catch(x){}}
+    var own=false;try{own=!!UI2&&UI2.draw(route);if(!own)v.apply(null,route.args)}catch(e){mainEl.appendChild(el('p',{class:'qa-empty'},'แสดงหน้านี้ไม่สำเร็จ: '+(e&&e.message)));try{console.error(e)}catch(x){}}
     mountQuick();
     if(sameView){mainEl.scrollTop=keep;putScroll(scrolls)}
     sticky={name:route.name,args:route.args.join('/')};
-    startCard();
+    if(own){var sc_=document.getElementById('qa-start');if(sc_)sc_.remove()}else startCard();
     try{MODX.featLoad();tplPending()}catch(e){}
     if(route.name==='home'||route.name==='overview')offlineCard();
   }
@@ -682,6 +683,7 @@
     pad.appendChild(group('งานของฉัน',[row('#/today','cal','วันนี้','สิ่งที่ต้องทำวันนี้ตามบทบาท'),row('#/tasks','list','งานของฉัน','ต้องแก้ · รอตรวจซ้ำ · เลยกำหนด · ยังไม่มอบหมาย'),
       ONLINE?row('#/tasks/req','clipboard-check',UI2?'นัดตรวจ':'ใบขอตรวจ','ขอตรวจ / นัดตรวจ H และ W'):null]));
     pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?(UI2?'นัดตรวจ':'ใบขอตรวจ (H/W)')+' และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
+      UI2&&UI2.firmsOn()?row('#/me/contractors','people','รายชื่อผู้รับเหมา','เบอร์ติดต่อ · จุดค้างของแต่ละราย'):null,
       row('#/matrix','zone','ตารางสถานะ QC','ชั้น/โซน × หมวดงาน · เห็นทั้งโครงการในหน้าเดียว'),row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
       row(null,'doc','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง',function(){if(window.__qcForms)window.__qcForms.library()}),
       row(null,'zip','รับไฟล์ ZIP','งานที่เพื่อนส่งมา',function(){if(window.__qcHome&&window.__qcHome.importZip)window.__qcHome.importZip()})]));

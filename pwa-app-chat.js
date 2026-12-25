@@ -224,7 +224,7 @@ window.QAchat=function(A){
     if(A.ONLINE&&!own&&fixer&&st.open&&st.k!=='re'&&can('ins_fix'))btn('แจ้งแก้แล้ว','pri big',function(){fixSheet(x)});
     if(A.ONLINE&&!own&&st.k==='re'&&!fixer&&can('ins_recheck'))btn('ตรวจซ้ำ','pri big',function(){recheckSheet(x)});
     if(A.ONLINE&&!own&&st.open&&st.k!=='carried'&&can('ins_assign'))btn(it.asg?'เปลี่ยนผู้แก้':'มอบหมายผู้แก้','big',function(){assignSheet_(x)});
-    if(own&&st.open)btn(st.k==='re'?(fixer?'รอผู้ตรวจคนอื่นตรวจซ้ำ':'ตรวจซ้ำในรายงาน'):it.asg?'แก้การมอบหมาย':'มอบหมายผู้แก้',st.k==='re'&&!fixer?'pri big':'big',function(){openDoc(d.id,it.id)});
+    if(own&&st.open)btn(st.k==='re'?(fixer?'รอผู้ตรวจคนอื่นตรวจซ้ำ':'ตรวจซ้ำในรายงาน'):it.asg?'แก้การมอบหมาย':'มอบหมายผู้แก้',st.k==='re'&&!fixer?'pri big':'big',function(){if(A.ui2&&st.k!=='re')go('#/tasks/assign/'+encodeURIComponent(d.id));else openDoc(d.id,it.id)});
     if(A.ONLINE&&st.k==='re'&&fixer)feed.appendChild(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ผู้ตรวจคนอื่นจะตรวจซ้ำ'));
     btn('เปิดในรายงาน','',function(){openDoc(d.id,it.id)});
     if(own)btn((data.plan&&data.plan.pins&&(data.plan.pins[it.id]||[]).length)?'แก้ตำแหน่งบนแบบ':'ระบุบนแบบแปลน','',function(){openDoc(d.id,it.id,{plan:true})});

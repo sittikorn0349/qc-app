@@ -1007,7 +1007,7 @@ body.form-safety .m-wf{display:none}
       before:normPh(r.before||r.photos),after:normPh(r.after),rres:r.rres||'',rdate:r.rdate||'',rnote:r.rnote||'',
       asg:r.asg||'',due:r.due||'',st:r.st||'',rat:r.rat||'',pend:r.pend||'',fnote:r.fnote||'',
       /* defect identity (007): kept across follow-up reports */
-      mk:r.mk&&typeof r.mk==='object'?r.mk:null,sev:['minor','major','critical'].indexOf(r.sev)>=0?r.sev:'',did:r.did||'',rnd:+r.rnd||1,cfrom:r.cfrom||'',cto:r.cto||'',zid:r.zid||'',ms:normMs(r.ms)};
+      mk:r.mk&&typeof r.mk==='object'?r.mk:null,sev:['minor','major','critical'].indexOf(r.sev)>=0?r.sev:'',did:r.did||'',rnd:+r.rnd||1,cfrom:r.cfrom||'',cto:r.cto||'',zid:r.zid||'',ct:r.ct||'',ms:normMs(r.ms)};
   }
   function norm(raw,id){
     raw=raw||{};
@@ -1021,7 +1021,7 @@ body.form-safety .m-wf{display:none}
       sub:(raw.sub&&raw.sub.at)?{rev:+raw.sub.rev||0,at:raw.sub.at}:null,
       rx:(raw.rx&&raw.rx.hash)?raw.rx:null,
       plan:normPlan(raw.plan),
-      bin:normBin(raw.bin),cf:(raw.cf&&typeof raw.cf==='object'&&!Array.isArray(raw.cf))?Object.assign({},raw.cf):{}
+      bin:normBin(raw.bin),cf:(raw.cf&&typeof raw.cf==='object'&&!Array.isArray(raw.cf))?Object.assign({},raw.cf):{},ntf:raw.ntf||null
     };
   }
   /* deleted items and photos of this document (soft delete): kept here, out of the live lists, for BIN_DAYS.
@@ -1141,7 +1141,7 @@ body.form-safety .m-wf{display:none}
       if(it.sev)o.sev=it.sev;
       /* markup layers: only for photos still shown (shown asset id → {o: original asset id, s: shapes}) */
       if(inStore&&it.mk){var mk={},ids=it.before.concat(it.after).map(function(p){return p.a}).filter(Boolean);Object.keys(it.mk).forEach(function(k){if(ids.indexOf(k)>=0&&it.mk[k]&&it.mk[k].o)mk[k]=it.mk[k]});if(Object.keys(mk).length)o.mk=mk}
-      if(it.ms&&normMs(it.ms))o.ms=normMs(it.ms);if(it.did)o.did=it.did;if(+it.rnd>1)o.rnd=+it.rnd;if(it.cfrom)o.cfrom=it.cfrom;if(it.cto)o.cto=it.cto;if(it.zid)o.zid=it.zid;
+      if(it.ms&&normMs(it.ms))o.ms=normMs(it.ms);if(it.did)o.did=it.did;if(+it.rnd>1)o.rnd=+it.rnd;if(it.cfrom)o.cfrom=it.cfrom;if(it.cto)o.cto=it.cto;if(it.zid)o.zid=it.zid;if(it.ct)o.ct=it.ct;   /* ct: the contractor who fixes it (contractors.id, 015) */
       return o;
     }
     var o={
@@ -1158,6 +1158,7 @@ body.form-safety .m-wf{display:none}
     }).filter(Boolean);
     if(bin.length)o.bin=bin;
     if(state.cf&&Object.keys(state.cf).length)o.cf=Object.assign({},state.cf);
+    if(state.ntf)o.ntf=state.ntf;   /* fix lists sent to contractors: itemId → {at, by, ct, n} */
     return o;
   }
   function planOut(){
@@ -3664,19 +3665,22 @@ body.form-safety .m-wf{display:none}
     });
   })}
   /* P2-13: change one check item of an own report (recheck passed, assignee and due date) */
-  function patchItem(docId,itemId,patch){return bgRun(function(){
-    return drain().then(function(){bgReady();
+  function patchItem(docId,itemId,patch){
       var KEYS=['rres','rdate','rnote','asg','due'],p={};Object.keys(patch||{}).forEach(function(k){if(KEYS.indexOf(k)>=0)p[k]=patch[k]});
       var apply=function(s){var it=s.items.filter(function(x){return x.id===itemId})[0];if(!it)throw new Error('ไม่พบรายการนี้');
         if(isCarried(it))throw new Error('จุดนี้ตามต่อในรายงานฉบับใหม่แล้ว ทำต่อในฉบับใหม่');
         if(p.rres&&!canRecheck(it))throw new Error('คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ');
         Object.assign(it,p);return it};
+      return patchDoc(docId,apply)}
+  /* the same for a whole own report: fn changes the document (the new front end's pages, pwa-ui2-*.js) */
+  function patchDoc(docId,apply){return bgRun(function(){
+    return drain().then(function(){bgReady();
       if(docId===state.id&&!viewing){apply(state);save();renderAll();return drain().then(function(){return true})}
       var r=bgRec(docId);if(!r)throw new Error('ไม่พบรายงานนี้ในเครื่อง');
       var s=norm(r.data,docId);apply(s);return bgWrite(s).then(function(){return true});
     });
   })}
-  window.__qcForm={currentId:function(){return state&&state.id},quickAdd:quickAdd,patchItem:patchItem,applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
+  window.__qcForm={currentId:function(){return state&&state.id},quickAdd:quickAdd,patchItem:patchItem,patchDoc:patchDoc,applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
     /* P1-7: a new report from a step of the sub-item page — that work form, at that stage, in that zone */
     setForm:function(id,sk,zone){if(viewing||anySigned()||!WF)return false;var f=WF.get(id);if(!f)return false;if(!wfOf(state)||wfOf(state).id!==f.id)wfChange(f.id);
       if(sk&&WF.stage(f,sk)&&(state.meta.stage!==sk||reportEmpty()))wfSetStage(sk);if(zone){var zs=$('#m-zone');if(zs)zs.value=zone;applyZone(zone)}return true},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
@@ -4402,7 +4406,7 @@ body.form-safety .m-wf{display:none}
 /* the new front end (pwa-ui2.js) loads only when chosen: ฉัน › ลองหน้าใหม่ (remembered on this device), or ?ui=new for this page load */
 (function(){var m=/[?&]ui=(new|old)\b/.exec(location.search),v=m&&m[1];
   if(!v)try{v=localStorage.getItem('qa-ui')}catch(e){}
-  if(v==='new')document.write('<script src="./pwa-ui2.js"><\/script>')})();
+  if(v==='new')document.write('<script src="./pwa-ui2.js"><\/script><script src="./pwa-ui2-jobs.js"><\/script>')})();
 </script>
 <script src="./pwa-app.js"></script>
 <script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){

@@ -138,6 +138,8 @@ window.QAui2=function(A){
     return hd;
   }
 
-  function frame(){A.root.classList.add('ui2');topBar();rail();side();nav()}
-  return {frame:frame,side:side,todayHead:todayHead};
+  function frame(){A.root.classList.add('ui2');topBar();rail();side();nav();J.start()}
+  /* the pages inside the frame (pwa-ui2-jobs.js) */
+  var J=window.QAui2jobs(A,{top:function(){return topEl},role:role,projectName:function(){var p=project();return p?p.name:''}});
+  return {frame:frame,side:side,todayHead:todayHead,draw:J.draw,editing:J.editing,firmsOn:J.firmsOn};
 };

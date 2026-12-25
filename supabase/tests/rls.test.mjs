@@ -272,7 +272,7 @@ const r1 = (await mkReq(U.foreman)).rows[0];
 ok(r1.status === 'requested', 'foreman creates a request (status requested)');
 await fails(U.headman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','x',$1,$2)`, [U.pm, tomorrow], 'headman cannot request');
 await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','x',$1,$2)`, [U.outsider, tomorrow], 'inspector must be a project member');
-await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','x',$1,$2)`, [U.foreman, tomorrow], 'cannot pick yourself as inspector');
+if ((await one(null, `select qc_schema() v`)).v < 32) await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p1','x',$1,$2)`, [U.foreman, tomorrow], 'cannot pick yourself as inspector');
 await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at, requested_by) values ('p1','x',$1,$2,$3)`, [U.pm, tomorrow, U.foreman2], 'cannot request in someone else\'s name');
 await fails(U.foreman, `insert into inspection_requests(project_id, title, inspector_id, scheduled_at) values ('p2','x',$1,$2)`, [U.pm, tomorrow], 'cannot request in another project');
 ok((await rows(U.outsider, `select id from inspection_requests`)).length === 0, 'outsider sees no requests');
@@ -1249,6 +1249,42 @@ if (readdirSync(migDir).some(f => f.startsWith('20261214000029'))) { // 029: cha
   ok((await rows(U.foreman, `update channels set level=3 where id=$1 returning id`, [a.id])).length === 0
     && (await one(U.pm, `select level from channels where id=$1`, [a.id])).level === null, '029: only ch_manage changes the floor (RLS as before)');
   await fails(U.pm, `update channels set level=150 where id=$1`, [a.id], '029: level out of range refused');
+}
+if (readdirSync(migDir).some(f => f.startsWith('20261225000032'))) { // 032: contractors as contacts, own bookings, history of a check
+  console.log('\n[032 contractors, bookings, item_note]');
+  await db.exec(readFileSync(join(migDir, readdirSync(migDir).find(f => f.startsWith('20261225000032'))), 'utf8'));   // a second run changes nothing
+  ok((await one(null, `select qc_schema() v`)).v === 32, '032 re-runs · qc_schema() says 32');
+  const P = 'p1', save = (u, id, n, tr) => one(u, `select save_contractor($1,$2,$3,'คุณ ก','081','', $4) v`, [P, id, n, tr]);
+  const c = (await save(U.foreman, null, 'หจก. ทดสอบ 32', ['งานระบบ'])).v;
+  ok(!!c && (await one(U.foreman, `select phone, trades from contractors where id=$1`, [c])).trades[0] === 'งานระบบ', 'an inspector adds a contractor contact');
+  await save(U.foreman, c, 'หจก. ทดสอบ 32', ['งานโครงสร้าง']);
+  ok((await one(U.pm, `select trades from contractors where id=$1`, [c])).trades[0] === 'งานระบบ', 'an inspector cannot change the work groups');
+  await save(U.pm, c, 'หจก. ทดสอบ 32', ['งานโครงสร้าง']);
+  ok((await one(U.pm, `select trades from contractors where id=$1`, [c])).trades[0] === 'งานโครงสร้าง', 'a PM can');
+  for (const u of ['headman', 'outsider']) await fails(U[u], `select save_contractor('p1',null,'x${u}')`, [], `${u} cannot add a contractor`);
+  await fails(U.foreman, `insert into contractors(project_id,name) values ('p1','ตรง')`, [], 'no direct insert');
+  const rq = (u, who, ct) => one(u, `insert into inspection_requests(project_id,title,inspector_id,scheduled_at,contractor_id,status) values ('p1','นัดเอง',$1,now(),$2,'passed') returning id, status`, [who, ct || null]);
+  const mine = await rq(U.foreman, U.foreman, c);
+  ok(mine.status === 'accepted', 'an inspector books for themselves: accepted at once');
+  await as(U.foreman, () => q(`select answer_inspection_request($1,'reschedule','','{}',now() + interval '1 day')`, [mine.id]));
+  ok((await one(U.foreman, `select status from inspection_requests where id=$1`, [mine.id])).status === 'accepted', 'moving my own booking keeps it accepted');
+  ok((await rq(U.pm, U.foreman2)).status === 'requested', 'a booking for someone else still waits for them');
+  await as(U.pm, () => q(`select set_member_roles('p1',$1,array['foreman'])`, [U.foreman2]));
+  await fails(U.foreman2, `insert into inspection_requests(project_id,title,inspector_id,scheduled_at) values ('p1','x',$1,now())`, [U.foreman2], 'a foreman (no recheck right) cannot book an inspection for themselves');
+  await as(U.foreman, async () => { await q(`insert into inspections(id,project_id,docno) values ('i32','p1','QC-32')`);
+    await q(`insert into inspection_items(id,inspection_id,ord,loc,chk,res,due_date,contractor_id) values ('i32.a','i32',0,'ชั้น 3','ระยะหุ้ม','fix',current_date+3,$1)`, [c]); });
+  ok((await one(U.pm, `select contractor_id v from inspection_items where id='i32.a'`)).v === c, 'a check carries its contractor with no assignee');
+  const note = async (u, k, to, n) => (await one(u, `select item_note('i32.a',$1,$2,$3) v`, [k, to || '', n || ''])).v;
+  ok(await note(U.foreman, 'notified', 'แจ้ง-001') === 'ok', 'notified is written');
+  const d = (await one(null, `select (current_date+5)::text v`)).v;
+  await fails(U.foreman, `select item_note('i32.a','extend_req','2020-01-01','ช้า')`, [], 'an earlier date is refused');
+  await fails(U.foreman, `select item_note('i32.a','extend_req',$1,'')`, [d], 'no reason is refused');
+  ok(await note(U.foreman, 'extend_req', d, 'ช่างไม่พอ') === 'ok' && await note(U.foreman, 'extend_req', d, 'ช่างไม่พอ') === 'waiting', 'one open request at a time');
+  await fails(U.foreman, `select item_note('i32.a','extend_ok')`, [], 'the inspector cannot approve it');
+  for (const u of ['headman', 'outsider']) await fails(U[u], `select item_note('i32.a','notified','x')`, [], `${u} cannot write history`);
+  ok(await note(U.pm, 'extend_ok') === 'ok' && (await one(U.pm, `select due_date::text v from inspection_items where id='i32.a'`)).v === d, 'the PM approves: the due date moves');
+  ok(await note(U.pm, 'extend_no') === 'none', 'nothing left to answer');
+  await fails(U.foreman, `insert into item_events(item_id,inspection_id,project_id,kind) values ('i32.a','i32','p1','notified')`, [], 'no direct insert into the history');
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

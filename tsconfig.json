@@ -37,6 +37,7 @@
     "pwa-swipe.js",
     "pwa-quick.js",
     "pwa-ui2.js",
+    "pwa-ui2-jobs.js",
     "pwa-app.js"
   ]
 }
