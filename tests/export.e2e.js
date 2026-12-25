@@ -29,7 +29,7 @@ const COLS = ['เลขที่เอกสาร', 'วันที่ตร�
     const db = await window.claude.use('db'), now = new Date().toISOString(), col = db.collection('data/users/local');
     const it = (id, loc, res, x) => Object.assign({ id, loc, chk: 'ตรวจ ' + id + ' ระยะหุ้มคอนกรีต', res, note: '', cat: 'เหล็กเสริม', ref: '', before: [], after: [], rres: '', rdate: '', rnote: '' }, x || {});
     await col.doc('e1').set({ v: 2, meta: { project: a.pj, docno: 'EX-1', date: a.d5, work: 'เหล็กคาน-พื้น ชั้น 2', inspector: 'วิศวกร สมชาย' }, sign: {}, createdAt: now, updatedAt: now, rev: 1,
-      items: [it('a1', 'ชั้น 2 · คาน B1', 'ok'), it('a2', 'ชั้น 2 · คาน B2', 'fix', { sev: 'critical', due: a.dm1, note: 'เพิ่มลูกปูน' }),
+      items: [it('a1', 'ชั้น 2 · คาน B1', 'ok'), it('a2', 'ชั้น 2 · คาน B2', 'fix', { sev: 'critical', asg: 'ช่างเหล็ก สมศักดิ์', due: a.dm1, note: 'เพิ่มลูกปูน' }),
         it('a3', 'ชั้น 2 · พื้น S1', 'bad', { sev: 'major' }), it('a4', 'ชั้น 2 · คาน B3', 'fix', { rres: 'ok', rdate: a.d1 }),
         it('a5', 'ชั้น 2 · บันได', 'na'), it('a6', 'ชั้น 2 · คาน B4', 'fix', { cto: 'e2.b1' })] });
     await col.doc('e2').set({ v: 2, meta: { project: a.pj, docno: 'EX-2', date: a.d1, work: 'เหล็กคาน-พื้น ชั้น 2', inspector: 'วิศวกร สมชาย' }, sign: {}, createdAt: now, updatedAt: now, rev: 1,
@@ -54,7 +54,7 @@ const COLS = ['เลขที่เอกสาร', 'วันที่ตร�
   ok(xl && xl.rows.length - 1 === expected && expected === 5, 'one row per checked item (not-applicable and the carried copy left out) (' + (xl ? xl.rows.length - 1 : '-') + ' rows, expected ' + expected + ')');
   ok(xl && xl.rows.filter(r => r[4] === 'ชั้น 2 · คาน B4').length === 1 && xl.rows.some(r => r[0] === 'EX-2' && r[4] === 'ชั้น 2 · คาน B4'), 'the carried item appears once, from the newer report');
   const r2 = xl && xl.rows.find(r => r[4] === 'ชั้น 2 · คาน B2');
-  ok(r2 && r2[0] === 'EX-1' && r2[2] === 'เหล็กคาน-พื้น ชั้น 2' && r2[6] === 'ต้องแก้ไข' && r2[8] === 'วิกฤต' && r2[13] === 'วิศวกร สมชาย' && r2[14] === 'เพิ่มลูกปูน', 'Thai text intact: work, result, severity, inspector, note');
+  ok(r2 && r2[0] === 'EX-1' && r2[2] === 'เหล็กคาน-พื้น ชั้น 2' && r2[6] === 'ต้องแก้ไข' && r2[8] === 'วิกฤต' && r2[9] === 'ช่างเหล็ก สมศักดิ์' && r2[13] === 'วิศวกร สมชาย' && r2[14] === 'เพิ่มลูกปูน', 'Thai text intact: work, result, severity, who fixes it, inspector, note');
   const r4 = xl && xl.rows.find(r => r[4] === 'ชั้น 2 · คาน B3');
   ok(r4 && r4[11] === 'ผ่าน' && r4[12] === await S(() => { const x = new Date(); x.setDate(x.getDate() - 1); return x.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }); }), 'recheck result and date');
   ok(xl && xl.name === 'จุดตรวจ', 'sheet named จุดตรวจ');
