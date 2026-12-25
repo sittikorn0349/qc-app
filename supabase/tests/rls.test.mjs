@@ -1250,5 +1250,58 @@ if (readdirSync(migDir).some(f => f.startsWith('20261214000029'))) { // 029: cha
     && (await one(U.pm, `select level from channels where id=$1`, [a.id])).level === null, '029: only ch_manage changes the floor (RLS as before)');
   await fails(U.pm, `update channels set level=150 where id=$1`, [a.id], '029: level out of range refused');
 }
+const f031 = readdirSync(migDir).find(f => /^\d{8}0*31_/.test(f));
+if (f031) { // 031: share links that can be revoked, security log, x-cron-secret
+  console.log('\n[031 share-link revoke, security log]');
+  await db.exec(readFileSync(join(migDir, f031), 'utf8'));   // again: safe to re-run (and 025–027 above set qc_schema back)
+  ok((await one(null, `select qc_schema() v`)).v === 31, 'qc_schema() says 31');
+  const share = async (u, file, project = 'p1') => { const path = `${u}/${file}`;
+    await as(u, () => q(`insert into storage.objects(bucket_id, name) values ('shares',$1)`, [path]));
+    await as(u, () => q(`insert into share_links(project_id, doc_id, path, expires_at) values ($1,'i1',$2, now() + interval '7 days')`, [project, path]));
+    return { path, id: (await one(null, `select id from share_links where path=$1`, [path])).id }; };
+  const rm = (u, path) => rows(u, `delete from storage.objects where bucket_id='shares' and name=$1 returning id`, [path]);   // what the Storage API runs as the user
+  const live = async (path) => (await one(null, `select count(*)::int n from storage.objects where bucket_id='shares' and name=$1`, [path])).n === 1;
+  const revoked = async (id) => !!(await one(null, `select revoked_at from share_links where id=$1`, [id])).revoked_at;
+  const a = await share(U.foreman, 's31a.pdf'), b = await share(U.foreman, 's31b.pdf');
+
+  await fails(U.foreman, `select revoke_share_link($1)`, [a.id], 'not recorded as revoked while the file (= the signed URL) is alive');
+  ok(await live(a.path) && !(await revoked(a.id)), 'and nothing changed');
+  for (const [u, who] of [[U.headman, 'member who is not a manager'], [U.outsider, 'outsider']]) {
+    ok((await rm(u, a.path)).length === 0 && await live(a.path), `${who} cannot remove the file`);
+    await fails(u, `select revoke_share_link($1)`, [a.id], `${who} cannot revoke`);
+  }
+  let anonErr = null;
+  try { await db.exec(`set role anon`); await q(`select revoke_share_link($1)`, [a.id]); } catch (e) { anonErr = e; } finally { await db.exec(`reset role`); }
+  ok(!!anonErr && !(await revoked(a.id)), 'not signed in: cannot call it');
+  await fails(null, `select revoke_share_link($1)`, [a.id], 'no user id (null) is refused, not let through');
+
+  ok((await rm(U.foreman, a.path)).length === 1 && (await one(U.foreman, `select revoke_share_link($1) r`, [a.id])).r === true && await revoked(a.id), 'owner removes the file, then the link is recorded as revoked');
+  ok((await one(U.foreman, `select revoke_share_link($1) r`, [a.id])).r === false, 'a second time is harmless');
+  ok((await rm(U.pm, b.path)).length === 1 && (await one(U.pm, `select revoke_share_link($1) r`, [b.id])).r === true, 'the project\'s PM can revoke a member\'s link');
+
+  const victim = `${U.foreman}/victim.pdf`;
+  await as(U.foreman, () => q(`insert into storage.objects(bucket_id, name) values ('shares',$1)`, [victim]));
+  await fails(U.pm, `insert into share_links(project_id, doc_id, path) values ('p1','i1',$1)`, [victim], 'a link row cannot name a file in someone else\'s folder');
+  const own = await share(U.pm, 's31c.pdf');
+  await fails(U.pm, `update share_links set path=$1 where id=$2`, [victim, own.id], 'nor be pointed at one later');
+  await fails(U.pm, `update share_links set revoked_at=now() where id=$1`, [own.id], 'nor be marked revoked by hand');
+  ok((await rm(U.pm, victim)).length === 0 && await live(victim), 'so a PM cannot delete files that were never shared from the project');
+
+  const ev = await rows(U.admin, `select kind, actor, detail from security_events where (detail->>'share_id')::bigint = $1 order by id`, [b.id]);
+  ok(ev.length === 2 && ev[0].kind === 'share_created' && ev[0].actor === U.foreman && ev[1].kind === 'share_revoked' && ev[1].actor === U.pm, 'org admin reads who created and who revoked');
+  ok((await rows(U.pm, `select id from security_events`)).length === 0 && (await rows(U.foreman, `select id from security_events`)).length === 0, 'nobody else reads the log');
+  for (const [sql, m] of [[`insert into security_events(kind) values ('x')`, 'written'], [`update security_events set kind='x'`, 'changed'], [`delete from security_events`, 'deleted']])
+    await fails(U.admin, sql, [], `the log cannot be ${m} directly, not even by an admin`);
+
+  // kick_line_notify sends the secret (net.http_post is a stand-in here)
+  await db.exec(`create schema if not exists net; create table net.sent(headers jsonb);
+    create or replace function net.http_post(url text, body jsonb, headers jsonb) returns bigint language sql as $$ insert into net.sent values (headers); select 1::bigint $$;`);
+  await q(`insert into app_settings(key, value) values ('line_notify_cron_secret','s3cret') on conflict (key) do update set value = excluded.value`);
+  await q(`insert into notifications(user_id, kind, title) values ($1,'assign','x')`, [U.pm]);
+  await q(`select kick_line_notify()`);
+  ok((await one(null, `select headers->>'x-cron-secret' s from net.sent limit 1`))?.s === 's3cret', 'line-notify is called with x-cron-secret');
+  await fails(U.pm, `select kick_line_notify()`, [], 'users cannot call it');
+  ok((await rows(U.pm, `select value from app_settings where key='line_notify_cron_secret'`).catch(() => [])).length === 0, 'users cannot read the secret');
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

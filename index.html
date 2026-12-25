@@ -1,5 +1,13 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
+<!-- Security review 2026-12-07 (LOW): no second line of defense existed if an XSS ever slipped
+     past the app's own textContent-only rendering. This doesn't remove 'unsafe-inline' (the app
+     has inline script / style blocks that would need real refactoring to drop it) — what it
+     does is stop an attacker who finds a way in from loading code or exfiltrating data to any
+     host but our own Supabase project. Update the supabase.co origin here if CFG.url in
+     pwa-shell-online.js ever changes (and the same tag in sign.html).
+     connect-src data:/blob: = the app reads its own embedded pictures with fetch() (pwa-matlib.js open). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co wss://kcuhizrtegornpqtaijx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="qc-ver" content="qc-v62">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0B1F3A"><link rel="icon" href="icons/favicon-32.png" sizes="32x32"><link rel="icon" href="icons/icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -3668,7 +3676,9 @@ body.form-safety .m-wf{display:none}
       var s=norm(r.data,docId);apply(s);return bgWrite(s).then(function(){return true});
     });
   })}
-  window.__qcForm={currentId:function(){return state&&state.id},quickAdd:quickAdd,patchItem:patchItem,applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
+  window.__qcForm={currentId:function(){return state&&state.id},
+    /* the report restored at start-up is drawn before the project's zones are loaded: redraw its zone lists when it is opened */
+    refreshZones:function(){if(!viewing){renderItems();renderLink()}return true},quickAdd:quickAdd,patchItem:patchItem,applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
     /* P1-7: a new report from a step of the sub-item page — that work form, at that stage, in that zone */
     setForm:function(id,sk,zone){if(viewing||anySigned()||!WF)return false;var f=WF.get(id);if(!f)return false;if(!wfOf(state)||wfOf(state).id!==f.id)wfChange(f.id);
       if(sk&&WF.stage(f,sk)&&(state.meta.stage!==sk||reportEmpty()))wfSetStage(sk);if(zone){var zs=$('#m-zone');if(zs)zs.value=zone;applyZone(zone)}return true},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
