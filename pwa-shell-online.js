@@ -895,7 +895,9 @@
   function refreshReqs(){REQS=applyReqOps(SRV);notify();announce();schedule(0)}
   function queue(key,ob){ver[key]=(ver[key]||0)+1;outbox.set(key,ob);return persist([['outbox',key,ob]]).then(refreshReqs)}
   function pushReq(key,ob,v){
-    var p=ob.type==='rq'?api.insertRequest(ob.row).then(function(){return 'ok'},function(e){if(e&&(e.code==='23505'||/duplicate/i.test(e.message||'')))return 'ok';throw e})
+    /* booked before the app knew what the server can keep: ask now, and send only that */
+    function rowNow(){return Promise.all([ob.row.task_id?reqTask():true,ob.row.contractor_id?schemaNow():32]).then(function(k){var row=Object.assign({},ob.row);if(k[0]===false)delete row.task_id;if(k[1]!==null&&k[1]<32)delete row.contractor_id;return row})}
+    var p=ob.type==='rq'?rowNow().then(api.insertRequest).then(function(){return 'ok'},function(e){if(e&&(e.code==='23505'||/duplicate/i.test(e.message||'')))return 'ok';throw e})
       :ob.action==='told'?api.requestTold(ob.id):api.answerRequest(ob.id,ob.action,ob.note,ob.photos,ob.at);
     return p.then(function(r){
       if(r==='closed')actMsg('ใบขอตรวจนี้ปิดไปแล้ว ผลของคุณไม่ได้ถูกบันทึก');
@@ -949,8 +951,8 @@
     var id='req_'+hex(16);
     var row={id:id,project_id:CUR,title:o.title,loc:o.loc||'',cat:o.cat||'',hold:!!o.hold,next_step:o.next||'',note:o.note||'',
       inspection_id:o.doc||null,requested_by:UID,inspector_id:o.inspector,scheduled_at:o.at};
-    if(o.task&&REQTASK)row.task_id=o.task;
-    if(o.ct&&SCHEMA>=32)row.contractor_id=o.ct;
+    if(o.task&&REQTASK!==false)row.task_id=o.task;   /* not known yet: pushReq looks again before sending */
+    if(o.ct&&(SCHEMA===null||SCHEMA>=32))row.contractor_id=o.ct;
     return queue('rq:'+id,{type:'rq',row:row}).then(function(){return id});
   }
   /* item 6 — reports written in offline mode on this device (IndexedDB 'qc-offline', before signing in or with no

@@ -56,6 +56,11 @@ run('ui2-booking', async ({ open, ok, day, ME, OTHER, FM }) => {
   ok((await p.$$eval('.u2-pg select', a => [...a[0].options].map(o => o.text))).join() === 'วิศวกรเอก' && /ยังนัดให้ตัวเองไม่ได้/.test(await p.text()), 'schema 25: someone else inspects, and it says why');
   await p.click('.u2-ft .pri'); await p.waitForTimeout(700); q = await p.fake('s=>Object.values(s.reqs).filter(q=>q.task_id==="rb2")[0]');
   ok(q && !('contractor_id' in q) && q.status === 'requested' && /ส่งคำขอแล้ว/.test(await p.text()), 'schema 25: saved without the new column', q);
+  /* booked before the server said it can link a booking to a plan step: the link must not be lost (the hold point of that step depends on it) */
+  await p.evaluate(() => sessionStorage.setItem('fk-late011', '4000')); await p.reload({ waitUntil: 'networkidle' }); await p.waitForFunction(() => window.__qcApp && window.__qcApp.model().items.length && window.__qcApp.model().perms.length); await stub(p);
+  await p.go('#/tasks/book/fw3'); await p.waitForSelector('.u2-pg select option[value]', { state: 'attached' }); await p.evaluate(() => { window.__n = Object.keys(window.__fake.S.reqs).length; }); await p.click('.u2-ft .pri');
+  await p.waitForFunction(() => Object.keys(window.__fake.S.reqs).length > window.__n, null, { timeout: 9000 }); q = await p.fake('s=>Object.values(s.reqs).pop()');
+  ok(q.task_id === 'fw3', 'booked right after opening the app: still linked to the plan step', q);
   await p.click('.u2-ft .pri'); await p.waitForTimeout(400); ok(await hash(p) === '#/today' && !(await p.evaluate(() => window.__fake.S.calls.map(c => c.f || c))).some(c => /requestTold/.test(c)), 'schema 25: no call the server does not know');
   await p.go('#/tasks/inspect'); ok(/ตรวจเลยโดยไม่นัด/.test(await p.text()), 'schema 25: can still inspect without an appointment'); await p.ctx.close();
 });

@@ -78,7 +78,7 @@ const FAKE = `
     putFormTemplate:function(r){log('putFormTemplate');S.ftpl=S.ftpl||{};var x=c(r);x.owner_id=x.owner_id||ME;S.ftpl[r.id]=x;return Promise.resolve([{id:r.id}])},
     setZones:function(p,z){if(sessionStorage.getItem('fk-no005')==='1')return Promise.reject({code:'PGRST202',message:'set_project_zones'});S.zones=z;return Promise.resolve(z)},
     requests:function(){return Promise.resolve(Object.values(S.reqs||{}).map(c))},
-    reqTaskOk:function(){return Promise.resolve(sessionStorage.getItem('fk-no011')!=='1')},
+    reqTaskOk:function(){return new Promise(function(ok){setTimeout(function(){ok(sessionStorage.getItem('fk-no011')!=='1')},+(sessionStorage.getItem('fk-late011')||0))})},
     schema:function(){return Promise.resolve(+(sessionStorage.getItem('fk-schema')||0))},
     insertRequest:function(row){log('insertRequest');S.reqs=S.reqs||{};if(S.reqs[row.id])return Promise.reject(Object.assign(new Error('duplicate key'),{code:'23505'}));
       if(row.inspector_id===ME&&+(sessionStorage.getItem('fk-schema')||0)<32)return Promise.reject(Object.assign(new Error('choose someone else to inspect'),{code:'P0001'}));
