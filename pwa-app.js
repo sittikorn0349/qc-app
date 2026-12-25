@@ -104,7 +104,7 @@
         a=a.filter(function(x){return x.id!==r.id});a.push(r);a.sort(function(x,y){return x.position-y.position});try{lsMust(k,a)}catch(e){return Promise.reject(e)}return Promise.resolve([r])},
       deletePlanTask:function(id){var k=P+'plan:'+api.project();lsMust(k,lsJ(k,[]).filter(function(x){return x.id!==id}));return Promise.resolve()},
       baselines:function(p){return Promise.resolve(lsJ(P+'bl:'+(p||api.project()),[]))},
-      approveBaseline:function(){var p=api.project(),a=lsJ(P+'bl:'+p,[]);a.unshift({id:a.length+1,approved_by:'me',approved_at:new Date().toISOString(),snapshot:lsJ(P+'plan:'+p,[])});try{lsMust(P+'bl:'+p,a.slice(0,5))}catch(e){return Promise.reject(e)}return Promise.resolve(a[0].id)},
+      approveBaseline:function(q,o){var p=api.project(),a=lsJ(P+'bl:'+p,[]),n=a.length?(a[0].no!=null?a[0].no:a.length-1)+1:0;a.unshift({id:n+1,no:n,reason:(o&&o.why)||'',dates:(o&&o.dates)||null,approved_by:'me',approved_at:new Date().toISOString(),snapshot:lsJ(P+'plan:'+p,[])});try{lsMust(P+'bl:'+p,a.slice(0,5))}catch(e){return Promise.reject(e)}return Promise.resolve({kept:true})},
       commitments:function(){return Promise.resolve([])},assign:function(){return Promise.reject(new Error('การมอบงานในแผนใช้ได้ในโหมดออนไลน์'))},
       answer:function(){return Promise.reject(new Error('ใช้ได้ในโหมดออนไลน์'))},
       calendar:function(p){return Promise.resolve(lsJ(P+'cal:'+(p||api.project()),null))},setCalendar:function(c){try{lsMust(P+'cal:'+api.project(),c)}catch(e){return Promise.reject(e)}return Promise.resolve()},
@@ -667,7 +667,7 @@
     pad.appendChild(group('งานของฉัน',[row('#/today','cal','วันนี้','สิ่งที่ต้องทำวันนี้ตามบทบาท'),row('#/tasks','list','งานของฉัน','ต้องแก้ · รอตรวจซ้ำ · เลยกำหนด · ยังไม่มอบหมาย'),
       ONLINE?row('#/tasks/req','clipboard-check','ใบขอตรวจ','ขอตรวจ / นัดตรวจ H และ W'):null]));
     pad.appendChild(group('งานและเอกสาร',[row(null,'doc','คลังเอกสาร','ทุกฉบับ · ค้นหา · เลือกหลายฉบับ · ส่งออก',function(){libOpen()}),row('#/cal','cal','นัดตรวจงาน',ONLINE?'ใบขอตรวจ (H/W) และวันครบกำหนดแก้ · ไม่ใช่กำหนดการของแผนงาน':'วันครบกำหนดแก้งาน'),
-      row('#/matrix','zone','ตารางสถานะ QC','ชั้น/โซน × หมวดงาน · เห็นทั้งโครงการในหน้าเดียว'),row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · 3 สัปดาห์ · สัปดาห์นี้'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
+      row('#/matrix','zone','ตารางสถานะ QC','ชั้น/โซน × หมวดงาน · เห็นทั้งโครงการในหน้าเดียว'),row('#/overview','chart','ภาพรวมโครงการ','ความคืบหน้า · จุดค้าง · จุดหยุดตรวจ'),planOn()?row('#/plan','plan','แผนงาน','แผนหลัก · S-Curve · หมุดหมาย · แผนล่วงหน้า'):null,row('#/drawings','drawing','แบบล่าสุด','แบบแปลนที่ใช้ในโครงการนี้'),
       row(null,'doc','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป / สร้างเอง',function(){if(window.__qcForms)window.__qcForms.library()}),
       row(null,'zip','รับไฟล์ ZIP','งานที่เพื่อนส่งมา',function(){if(window.__qcHome&&window.__qcHome.importZip)window.__qcHome.importZip()})]));
     pad.appendChild(group('เอกสารก่อสร้าง',[row('#/docs','clipboard-check','เอกสารก่อสร้าง','ขออนุมัติวัสดุ · RFI · รายงานประจำวัน · คอนกรีต · ความปลอดภัย · หนังสือ')]));

@@ -149,9 +149,9 @@
         ack:function(mid){return sb.from('message_acks').insert({message_id:mid}).then(chk)},
         announceStatus:function(mid){return sb.rpc('announce_status',{mid:mid}).then(chk)},
         progress:function(p){return sb.from('plan_progress_daily').select('day,pct').eq('project_id',p).order('day').then(chk)},
-        baselines:function(p){return sb.from('plan_baselines').select('id,approved_by,approved_at,snapshot').eq('project_id',p).order('approved_at',{ascending:false}).limit(5).then(chk)},
-        approveBaseline:function(p){return sb.rpc('approve_baseline',{p:p}).then(chk)},
-        commitments:function(taskIds){return taskIds.length?sb.from('plan_commitments').select('*').in('task_id',taskIds).then(chk):Promise.resolve([])},
+        baselines:function(p){return sb.from('plan_baselines').select('*').eq('project_id',p).order('approved_at',{ascending:false}).limit(5).then(chk)},
+        approveBaseline:function(p,o){return sb.rpc('approve_baseline',o?{p:p,why:o.why||'',dates:o.dates}:{p:p}).then(chk)},
+        commitments:function(ids){var q=[];for(var i=0;i<ids.length;i+=100)q.push(sb.from('plan_commitments').select('*').in('task_id',ids.slice(i,i+100)).then(chk));return Promise.all(q).then(function(r){return [].concat.apply([],r)})},
         assign:function(row){return sb.from('plan_commitments').insert(row).then(chk)},
         answer:function(t,w,st,why,pct){return sb.rpc('answer_commitment',{t:t,w:w,st:st,why:why||'',progress:pct==null?null:pct}).then(chk)},
         setProject:function(p,patch){return sb.from('projects').update(patch).eq('id',p).then(chk)},
@@ -1817,7 +1817,9 @@
     announceStatus:function(mid){return WS.announceStatus(mid)},
     /* 016: recorded daily % complete (item 19); null when the server is older */
     progress:function(p){p=p||CUR;return schemaNow().then(function(v){return v>=16&&WS.progress?WS.progress(p).catch(function(){return null}):null})},
-    approveBaseline:function(p){return WS.approveBaseline(p||CUR)},
+    /* 044 keeps the number, the reason and the dates; an older server keeps the plan only (kept:false, the screen says so) */
+    approveBaseline:function(p,o){p=p||CUR;return WS.approveBaseline(p,o).then(function(){return {kept:true}},function(e){
+      if(!o||!/PGRST202|could not find the function|schema cache/i.test(((e&&e.code)||'')+' '+((e&&e.message)||'')))throw e;return WS.approveBaseline(p).then(function(){return {kept:false}})})},
     commitments:function(ids){return cached('cm:'+CUR,function(){return WS.commitments(ids)})},
     assign:function(row){return WS.assign(row)},
     answer:function(t,w,st,why,pct){return WS.answer(t,w,st,why,pct)},

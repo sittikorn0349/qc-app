@@ -59,7 +59,7 @@
    *        the plan's, vo: null | {n, value, pct, ids}} */
   function scope(D,mode){
     if(D._sc&&D._sc.k===mode)return D._sc.v;
-    var W=weights(D.ts,D.S,mode),by={},v;D.ts.forEach(function(t){by[t.id]=t});
+    var W=weights(D.ts,D.S,mode),by={},v=/** @type {any} */(null);D.ts.forEach(function(t){by[t.id]=t});
     function pct(id){var x=D.S.R[id];return Math.max(0,Math.min(1,(x.sum?x.pct:+by[id].pct||0)/100))}
     function row(id,w){return {id:id,w:w,x:D.S.R[id],pct:pct(id)}}
     function sum(a){return a.reduce(function(m,r){return m+r.w},0)}
@@ -75,6 +75,8 @@
         vo:add.length?{n:add.length,value:val,mode:W.mode,ids:add.map(function(t){return t.id}),pct:val?add.reduce(function(m,t,i){return m+aw[i]*pct(t.id)},0)/val*100:0}:null}}
     v.total=sum(v.rows);D._sc={k:mode,v:v};return v}
   function over(sc,f){return sc.total?sc.rows.reduce(function(m,r){return m+r.w*f(r)},0)/sc.total*100:0}
+  /* a − b as printed: both to one decimal first, so the three figures on paper always agree */
+  function diff1(a,b){return (Math.round(a*10)-Math.round(b*10))/10}
   function planAt(D,mode,at){var S=D.BS||D.S;return over(scope(D,mode),function(r){return S.frac(r.id,at)})}
   function actual(D,mode){return over(scope(D,mode),function(r){return r.pct})}
   /* actual % on a past day when there is no record of it: 0 before the actual start, then a straight line to the
@@ -91,7 +93,7 @@
     return over(scope(D,mode),function(r){if(r.pct>=1)return 1;var f=D.F.R[r.id],s=Math.max(f.s,n),d=f.e-s;return r.pct+(1-r.pct)*(d>0?Math.max(0,Math.min(1,(i-s)/d)):i>s?1:0)})}
   /** Earned value today. pv / ev / sv / bac in baht only when weighted by BOQ value (else null). spi = EV ÷ PV. */
   function earned(D,mode){var sc=scope(D,mode),p=planAt(D,mode,D.td),a=actual(D,mode),b=sc.mode==='boq'?sc.total:null;
-    return {plan:p,act:a,gap:a-p,spi:p>0?a/p:null,bac:b,pv:b&&b*p/100,ev:b&&b*a/100,sv:b&&b*(a-p)/100}}
+    return {plan:p,act:a,gap:diff1(a,p),spi:p>0?a/p:null,bac:b,pv:b&&b*p/100,ev:b&&b*a/100,sv:b&&b*(a-p)/100}}
   /** Month by month, cumulative and per month. The monthly plan figures add up to exactly 100.0.
    *  out: [{m 'YYYY-MM', end, plan, planInc, act|null, actInc|null, fc|null (from this month on)}] */
   function monthly(D,mode){
@@ -175,7 +177,7 @@
     reports.forEach(function(r){r.items.forEach(function(it){one(it,r.date,0)})});
     return ok&&n&&last?last:null}
 
-  var API={weights:weights,shares:shares,freeze:freeze,baseline:baseline,scope:scope,planAt:planAt,actual:actual,actualAt:actualAt,estimate:estimate,records:records,forecastAt:forecastAt,earned:earned,monthly:monthly,
+  var API={diff1:diff1,weights:weights,shares:shares,freeze:freeze,baseline:baseline,scope:scope,planAt:planAt,actual:actual,actualAt:actualAt,estimate:estimate,records:records,forecastAt:forecastAt,earned:earned,monthly:monthly,
     near:near,NEAR:NEAR,drivers:drivers,milestone:milestone,quality:quality,ppc:ppc,reasons:reasons,WHY:WHY,passedOn:passedOn,leafTs:leafTs,leavesOf:leavesOf,plus:plus,days:days};
   if(typeof module!=='undefined'&&module.exports)module.exports=API;else root.QCPlanCalc=API;
 })(typeof window!=='undefined'?window:this);
