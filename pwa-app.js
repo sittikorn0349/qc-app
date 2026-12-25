@@ -41,7 +41,7 @@
     {id:'owner',name:'เจ้าของ',color:'#7A2E8E',position:100,base:'pm',perms:['*'],builtin:true},
     {id:'admin',name:'แอดมิน',color:'#B42318',position:90,base:'pm',perms:['*'],builtin:true},
     {id:'pm',name:'PM',color:'#1F5FA8',position:80,base:'pm',perms:['ins_view','ins_create','ins_edit_own','ins_recheck','ins_critical','ins_assign','ins_approve','ch_manage','ch_post','mem_manage','dw_upload','pl_edit','pl_baseline','pl_assign','req_create','req_answer'],builtin:true},
-    {id:'qc',name:'วิศวกร QC',color:'#0E7C66',position:70,base:'foreman',perms:['ins_view','ins_create','ins_edit_own','ins_recheck','ins_assign','ch_post','dw_upload','req_answer'],builtin:true},
+    {id:'qc',name:'วิศวกร QC',color:'#0E7C66',position:70,base:'inspector',perms:['ins_view','ins_create','ins_edit_own','ins_recheck','ins_assign','ins_critical','ch_post','dw_upload','req_create','req_answer'],builtin:true},
     {id:'foreman',name:'โฟร์แมน',color:'#B26B00',position:60,base:'foreman',perms:['ins_view','ins_create','ins_edit_own','ch_post','req_create','pl_progress'],builtin:true},
     {id:'headman',name:'เฮดแมน / ช่าง',color:'#8A5A00',position:50,base:'headman',perms:['ins_view','ins_fix','ch_post','pl_progress'],builtin:true},
     {id:'sub',name:'ผู้รับเหมาช่วง',color:'#5A6B7F',position:40,base:'headman',perms:['ins_view','ins_fix','ch_post'],builtin:true},
@@ -489,7 +489,7 @@
   /* item 6: reports made in offline mode on this device → offer to copy them into this project (once per report) */
   var offShown='';
   function offlineCard(){
-    var O=window.__qcOnline;if(!ONLINE||!O||!O.offlineDrafts||!M.project||!(O.role&&(O.role()==='pm'||O.role()==='foreman')))return;
+    var O=window.__qcOnline;if(!ONLINE||!O||!O.offlineDrafts||!M.project||!(O.role&&(O.canCreate?O.canCreate():O.role()==='pm')))return;
     var at=mainEl;O.offlineDrafts().then(function(list){
       if(!list.length||mainEl!==at||!(route.name==='home'||route.name==='overview')||document.getElementById('qa-offcard'))return;
       var card=el('div',{class:'qa-note',id:'qa-offcard',role:'region','aria-label':'รายงานจากโหมดออฟไลน์',style:'margin:8px;display:flex;flex-direction:column;gap:8px'});
@@ -930,7 +930,7 @@
   /* server without 006 yet: map the 005 project role to permissions so the shell still works */
   function legacyPerms(){
     var r=window.__qcOnline&&window.__qcOnline.role&&window.__qcOnline.role();
-    return r==='pm'?['*']:r==='foreman'?['ins_view','ins_create','ins_recheck','ins_assign','ch_post','req_answer','req_create','pl_progress']:r==='headman'?['ins_view','ins_fix','ch_post','req_create','pl_progress']:['ins_view'];
+    return r==='inspector'?['ins_view','ins_create','ins_edit_own','ins_recheck','ins_assign','ins_critical','ch_post','req_answer','req_create']:r==='pm'?['*']:r==='foreman'?['ins_view','ins_create','ins_recheck','ins_assign','ch_post','req_answer','req_create','pl_progress']:r==='headman'?['ins_view','ins_fix','ch_post','req_create','pl_progress']:['ins_view'];
   }
   var rT=null;
   /* events (qc-change, qc-sync: saves and background syncs) redraw only when the data on screen differ;

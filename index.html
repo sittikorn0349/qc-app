@@ -8,7 +8,7 @@
      pwa-shell-online.js ever changes (and the same tag in sign.html).
      connect-src data:/blob: = the app reads its own embedded pictures with fetch() (pwa-matlib.js open). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co wss://kcuhizrtegornpqtaijx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="qc-ver" content="qc-v61">
+<meta name="qc-ver" content="qc-v62">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0B1F3A"><link rel="icon" href="icons/favicon-32.png" sizes="32x32"><link rel="icon" href="icons/icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -1022,6 +1022,7 @@ body.form-safety .m-wf{display:none}
     var meta=Object.assign({project:'',docno:'',site:'',date:today(),work:'',inspector:'',contractor:'',weather:''},raw.meta||{});
     var sign={};
     ['inspector','supervisor','contractor'].forEach(function(k){sign[k]=Object.assign({name:'',date:''},(raw.sign||{})[k])});
+    if(raw.sign&&raw.sign.ctr_none)sign.ctr_none=raw.sign.ctr_none;   /* the contractor was absent or refused (036) */
     return {
       id:id||raw.id||newId(),meta:meta,sign:sign,summary:raw.summary||'',remarks:raw.remarks||'',
       items:Array.isArray(raw.items)?raw.items.map(normItem):[blankItem(),blankItem(),blankItem()],
@@ -1680,13 +1681,20 @@ body.form-safety .m-wf{display:none}
     document.querySelectorAll('.sign .box').forEach(function(box,i){
       var k=SIGNK[i],line=box.querySelector('.line');if(!k||!line)return;
       var g=(state.sign&&state.sign[k])||{};line.textContent='';line.classList.toggle('has',!!g.img);
-      if(g.img){
+      if(v36()&&(g.srv||(k==='contractor'&&!g.img&&(state.sign||{}).ctr_none))){   /* 036: the server has it; it cannot be taken off or drawn again */
+        var no=k==='contractor'&&!g.srv?state.sign.ctr_none:null;
+        if(g.img)line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
+        line.appendChild(el('span',{class:'hint','data-signed':k},no?(no.why==='absent'?'ผู้รับเหมาไม่อยู่':'ผู้รับเหมาไม่ลงนาม')+(no.reason?': '+no.reason:'')+(no.wit&&no.wit.name?' · พยาน '+no.wit.name:''):
+          (g.mode==='link'?'ลงนามทางลิงก์':g.mode==='legacy'?'ลายเซ็นเดิม (ก่อนระบบบันทึกเวลา)':'ลงนาม')+(g.at&&g.mode!=='legacy'?' '+fmtShort(g.at):'')+(k==='inspector'&&g.mode!=='legacy'&&!g.licOk?' · ใบอนุญาตยังไม่ได้ยืนยันโดย PM':'')));
+        if(no&&no.srv&&!viewing)line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){signPad(k)}},'ผู้รับเหมาเซ็นภายหลัง'));
+      }else if(g.img){
         line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){signPad(k)}},'เซ็นใหม่'));
-        line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){delete state.sign[k].img;save();renderSignPads()}},'ลบลายเซ็น'));
+        line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){delete state.sign[k].img;save();renderSignPads();renderLock()}},'ลบลายเซ็น'));
+        if(v36())line.appendChild(el('span',{class:'hint'},'รอส่งขึ้นระบบ'));
       }else if(k==='supervisor'&&!viewing&&a3Missing().length){var ms=a3Missing();
         line.appendChild(el('button',{type:'button',class:'sp-btn','data-a3':'1',disabled:true,'aria-label':'ลงนามผู้ควบคุมงานไม่ได้ ยังไม่กรอก'+ms.join(' และ ')},'ยังลงนามไม่ได้ · กรอก'+ms.join(' และ ')+'ก่อน'));
-      }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&!signedLock())line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
+      }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&(v36()||!signedLock()))line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
     });
   }
   /* item 22: ask the supervisor / contractor to sign through a one-time link (no account needed). They see a summary of
@@ -1706,7 +1714,18 @@ body.form-safety .m-wf{display:none}
       back.appendChild(box);document.body.appendChild(back);setStatus('สร้างลิงก์ลงนามแล้ว');
     },function(e){setStatus('สร้างลิงก์ไม่ได้: '+((e&&e.message)||'')+' (ต้องออนไลน์ และรายงานต้องส่งขึ้นเซิร์ฟเวอร์แล้ว)')});
   }
+  /* the server keeps signatures and locks the report (migration 036) */
+  function v36(){var O=window.__ONLINE&&window.__qcOnline;return !!(O&&O.v&&O.v()>=36)}
+  /* why this box cannot be signed yet (the server refuses the same things) */
+  function signWhyNot(k){
+    if(!v36())return '';
+    if(k!=='inspector')return ((state.sign[k]||{}).name||'').trim()?'':'กรอกชื่อ'+SIGNL[k]+'ก่อนเซ็น';
+    if(!window.__qcOnline.canCreate())return 'ช่องผู้ตรวจลงนามได้เฉพาะผู้ตรวจของโครงการ';
+    var its=state.items.filter(function(it){return !isBlankItem(it)});
+    return !its.length||its.some(function(it){return !it.res})?'ลงผลให้ครบทุกข้อก่อนลงนาม':'';
+  }
   function signPad(k){
+    var why=signWhyNot(k);if(why){setStatus(why);if(window.__qcApp&&window.__qcApp.flash)window.__qcApp.flash(why);return}
     if(k==='supervisor'&&!(state.sign[k]&&state.sign[k].img)){var ms=a3Missing();if(ms.length){setStatus('ลงนามผู้ควบคุมงานไม่ได้: ยังไม่กรอก'+ms.join(' และ ')+' (จุดหยุดตรวจงานโครงสร้าง)');renderSignPads();return}}
     var cv=el('canvas',{width:'600',height:'240','aria-label':'ช่องเซ็นชื่อ ลากนิ้วเพื่อเซ็น'}),cx=cv.getContext('2d'),drawn=false,down=false,last=null;
     cx.lineWidth=3;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#111';
@@ -1722,8 +1741,9 @@ body.form-safety .m-wf{display:none}
     ok.addEventListener('click',function(){
       if(!drawn){msg.textContent='ยังไม่ได้เซ็น';return}
       state.sign[k]=Object.assign({},state.sign[k]||{name:'',date:''},{img:cv.toDataURL('image/png')});
+      if(v36()){var sg=state.sign[k];delete sg.srv;delete sg.mode;sg.at=nowIso();sg.date=today();if(k==='contractor')delete state.sign.ctr_none;sg.ck=window.__qcOnline.signKey(state.id,ser(true));bindValues()}
       if(!state.sign[k].date){var t=new Date();state.sign[k].date=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');bindValues()}
-      save();close();renderSignPads();renderLock();if(wfOf(state))renderWF();setStatus('บันทึกลายเซ็น'+SIGNL[k]+'แล้ว');
+      save();close();renderSignPads();renderLock();if(wfOf(state))renderWF();setStatus('บันทึกลายเซ็น'+SIGNL[k]+'แล้ว'+(v36()&&k==='inspector'?' · ส่งขึ้นระบบแล้วเนื้อหาจะล็อก':''));
     });
     back.appendChild(el('div',{class:'sp-card'},el('h2',{style:'margin:0;font-size:1.1rem'},'เซ็นชื่อ '+SIGNL[k]+(nm?' · '+nm:'')),cv,msg,
       el('div',{class:'row'},el('button',{type:'button',class:'btn',onclick:function(){cx.clearRect(0,0,cv.width,cv.height);drawn=false}},'ล้าง'),el('button',{type:'button',class:'btn',onclick:close},'ยกเลิก'),ok)));
@@ -2189,10 +2209,13 @@ body.form-safety .m-wf{display:none}
   function canRecheck(it){
     if(!window.__ONLINE||!onl())return true;
     var me=onl().uid&&onl().uid();if(me&&it.asg===me)return false;
+    if(onl().v&&onl().v()>=34)return onl().canCreate();   /* 034: inspectors only, in one's own report too */
     if(!viewing)return true;
     var A=window.__qcApp&&window.__qcApp.model&&window.__qcApp.model(),P=A&&A.perms;
     return !P||!P.length||P.indexOf('*')>=0||P.indexOf('ins_recheck')>=0;
   }
+  /* 035: fixing, rechecking and closing are steps the server records one by one, also in one's own report */
+  function stepsOnly(){return !!(window.__ONLINE&&onl()&&onl().v&&onl().v()>=35)}
   function carriedNote(it){
     var box=el('div',{class:'carried'},el('b',null,'ตามต่อในฉบับใหม่'),el('span',null,' · จุดนี้ปิดในฉบับนี้ ติดตามต่อในรายงานรอบถัดไป (รอบ '+((+it.rnd||1)+1)+')'));
     var to=String(it.cto||''),did=to.slice(0,to.indexOf('.'));
@@ -2202,6 +2225,7 @@ body.form-safety .m-wf{display:none}
   function recheck(it,i){
     if(isCarried(it))return carriedNote(it);
     if(window.__ONLINE&&window.__qcOnline&&viewing)return actPanel(it,i);
+    if(stepsOnly()){var own=actPanel(it,i);if(it.res==='fix'||it.res==='bad')own.insertBefore(assignRow(it,i),own.firstChild);return own}
     var open=isOpen(it),frag=document.createDocumentFragment(),bits=[];
     if(!window.__ONLINE&&(+it.rnd||1)>1)frag.appendChild(el('div',{class:'wf'},el('span',{class:'wf-chip'},'รอบที่ '+it.rnd)));
     if(it.after.length)bits.push('รูปหลังแก้ '+it.after.length);
@@ -2235,7 +2259,7 @@ body.form-safety .m-wf{display:none}
 
   /* ---------- online: workflow status, assignment, actions on someone else's document ---------- */
   var WF_TH={open:'ยังไม่มอบหมาย',assigned:'มอบหมายแล้ว',fixed:'แจ้งแก้แล้ว รอตรวจซ้ำ',approved:'ตรวจซ้ำผ่าน',rejected:'ตรวจซ้ำไม่ผ่าน'};
-  var ROLE_SHORT={pm:'PM',foreman:'โฟร์แมน',headman:'เฮดแมน',viewer:'ผู้ดู'};
+  var ROLE_SHORT={pm:'PM',inspector:'ผู้ตรวจ',foreman:'โฟร์แมน',headman:'เฮดแมน',viewer:'ผู้ดู'};
   function wfState(it){
     if(it.rres==='ok')return 'approved';if(it.rres==='bad'&&it.st!=='fixed')return 'rejected';
     if(it.st==='fixed')return 'fixed';return it.asg?'assigned':'open';
@@ -2255,7 +2279,7 @@ body.form-safety .m-wf{display:none}
     if(it.st==='fixed'&&it.fnote)wrap.appendChild(el('div',{class:'hint'},'ผู้แก้แจ้งว่า: '+it.fnote));
     var sel=el('select',{'aria-label':'มอบหมายรายการที่ '+(i+1)+' ให้'},el('option',{value:''},'— ยังไม่มอบหมาย —'));
     var ms=onl().members().filter(function(m){return m.role!=='viewer'});
-    ms.sort(function(a,b){var o={headman:0,foreman:1,pm:2};return (o[a.role]-o[b.role])||a.name.localeCompare(b.name,'th')});
+    ms.sort(function(a,b){var o={headman:0,foreman:1,inspector:2,pm:3};return (o[a.role]-o[b.role])||a.name.localeCompare(b.name,'th')});
     ms.forEach(function(m){sel.appendChild(el('option',{value:m.id},m.name+' ('+(ROLE_SHORT[m.role]||m.role)+')'))});
     if(it.asg&&!ms.some(function(m){return m.id===it.asg}))sel.appendChild(el('option',{value:it.asg},onl().name(it.asg)));
     sel.value=it.asg||'';
@@ -2293,7 +2317,7 @@ body.form-safety .m-wf{display:none}
       fx.addEventListener('click',function(){
         if(!ready())return;
         var go=function(){fx.disabled=true;
-        onl().reportFixed(state.id,it.id,it._n,after()).then(function(){sent('แจ้งแก้แล้ว · ส่งให้ผู้ตรวจตรวจซ้ำ')},function(e){fx.disabled=false;flash(e.message||'แจ้งไม่สำเร็จ')})};
+        Promise.resolve(viewing?null:drain()).then(function(){return onl().reportFixed(state.id,it.id,it._n,after())}).then(function(){sent('แจ้งแก้แล้ว · ส่งให้ผู้ตรวจตรวจซ้ำ')},function(e){fx.disabled=false;flash(e.message||'แจ้งไม่สำเร็จ')})};
         if(it._na.length||it.after.length){go();return}
         QCU.ask({title:'ยังไม่มีรูปหลังแก้',text:'ผู้ตรวจจะไม่มีรูปไว้เทียบ ต้องการแจ้งแก้แล้วโดยไม่มีรูปใช่ไหม',ok:'แจ้งโดยไม่มีรูป',cancel:'กลับไปถ่ายรูป'}).then(function(y){if(y)go()});
       });
@@ -2309,9 +2333,10 @@ body.form-safety .m-wf{display:none}
     var rx=el('button',{type:'button',class:'btn'+(mine?'':' primary big')},'บันทึกผลตรวจซ้ำ');
     rx.addEventListener('click',function(){
       if(!it._rr){flash('เลือก “ผ่าน” หรือ “ยังไม่ผ่าน” ก่อน');return}
+      if(stepsOnly()&&it._rr==='ok'&&s!=='fixed'&&!it._n.trim()){flash('ยังไม่มีใครแจ้งแก้จุดนี้ บอกเหตุผลที่ปิดในช่องหมายเหตุ');ta.focus();return}   /* decision 8-10 */
       if(!ready())return;
       rx.disabled=true;
-      onl().recheck(state.id,it.id,it._rr,it._n,after()).then(function(){sent('บันทึกผลตรวจซ้ำแล้ว'+(navigator.onLine?'':' · จะส่งขึ้นระบบเมื่อมีสัญญาณ'))},function(e){rx.disabled=false;flash(e.message||'บันทึกไม่สำเร็จ')});
+      Promise.resolve(viewing?null:drain()).then(function(){return onl().recheck(state.id,it.id,it._rr,it._n,after())}).then(function(){sent('บันทึกผลตรวจซ้ำแล้ว'+(navigator.onLine?'':' · จะส่งขึ้นระบบเมื่อมีสัญญาณ'))},function(e){rx.disabled=false;flash(e.message||'บันทึกไม่สำเร็จ')});
     });
     p.appendChild(rx);
     box.appendChild(p);
@@ -2504,7 +2529,7 @@ body.form-safety .m-wf{display:none}
     if(old)old.replaceWith(n);else list.appendChild(n);
     n.querySelectorAll('textarea').forEach(autosize);
     updateCounts();
-    if(viewing||signedLock())lockForm(true);
+    if(viewing||signedLock()||notInspector())lockForm(true);
     return n;
   }
   function renderItems(){
@@ -3333,7 +3358,7 @@ body.form-safety .m-wf{display:none}
         a3.appendChild(el('label',null,t,'ตั้งค่าโครงการ: บังคับเลขทะเบียนวิศวกร'))}
       body.appendChild(a3);
     }
-    if(viewing||signedLock())lockForm(true);
+    if(viewing||signedLock()||notInspector())lockForm(true);
   }
   /* every report of this project this device knows: mine and (in the app shell, online) the team's */
   function projDocs(){var out=[],seen={};
@@ -3537,10 +3562,19 @@ body.form-safety .m-wf{display:none}
       var copy=norm(ser(true),newId());
       copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
       var m=copy.meta;
+      /* P0-07: a copy is a new inspection — nobody has signed it, it answers no request, it is no revision, and its open points
+         are not the same defects as in the original */
+      copy.sign=norm({sign:carryOf(state).sign}).sign;
+      ['req','reqTitle','revOf','revNo','revBy','revByNo','quick'].forEach(function(k){delete m[k]});
+      if(m.docno)m.docno=String(m.docno).replace(/\s*Rev\.\d+$/,'');
+      var ids={},pins=copy.plan&&copy.plan.pins;
+      copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid();
+        ['cto','cfrom','did','st','rat','pend','fnote','rres','rdate','rnote','asg','due'].forEach(function(k){it[k]=''});it.rnd=1;it.after=[]});
+      if(pins){var np={};Object.keys(pins).forEach(function(o){if(ids[o])np[ids[o]]=pins[o]});copy.plan.pins=np}
       if(m.docno)m.docno+=' (สำเนา)';else if(m.work)m.work+=' (สำเนา)';else m.project+=' (สำเนา)';
       state=copy;touched=true;
       renderAll();save();closeList();window.scrollTo({top:0});
-      setStatus('ทำสำเนาแล้ว (รูปใช้ร่วมกับฉบับเดิม)');qcAction('dup');return true;
+      setStatus('ทำสำเนาแล้ว · ยังไม่มีใครลงนาม และไม่ผูกกับใบขอตรวจเดิม (รูปใช้ร่วมกับฉบับเดิม)');qcAction('dup');return true;
     });
   }
   function followUp(){
@@ -3576,6 +3610,8 @@ body.form-safety .m-wf{display:none}
   }
   function deleteRecord(id){
     var isCur=id===state.id;
+    if(v36()){var sr=isCur&&!viewing?state:(records.filter(function(x){return x.id===id})[0]||{}).data;
+      if(sr&&signedOff(sr)){setStatus('รายงานที่ลงนามแล้วย้ายไปถังขยะไม่ได้ ให้ออกฉบับแก้ไข (Rev.) แทน');return Promise.resolve()}}   /* decision 8-13 */
     var pr=isCur?drain():Promise.resolve(true);
     return pr.then(function(){
       var rec=records.filter(function(x){return x.id===id})[0];
@@ -3671,6 +3707,7 @@ body.form-safety .m-wf{display:none}
         if(isCarried(it))throw new Error('จุดนี้ตามต่อในรายงานฉบับใหม่แล้ว ทำต่อในฉบับใหม่');
         if(p.rres&&!canRecheck(it))throw new Error('คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ');
         Object.assign(it,p);return it};
+      if(p.rres&&stepsOnly())return onl().recheck(docId,itemId,p.rres,p.rnote||'',[]).then(function(){return true});
       if(docId===state.id&&!viewing){apply(state);save();renderAll();return drain().then(function(){return true})}
       var r=bgRec(docId);if(!r)throw new Error('ไม่พบรายงานนี้ในเครื่อง');
       var s=norm(r.data,docId);apply(s);return bgWrite(s).then(function(){return true});
@@ -3737,7 +3774,7 @@ body.form-safety .m-wf{display:none}
   function contentKey(d){var m=d.meta||{},o=[];Object.keys(m).sort().forEach(function(k){if(m[k]!==''&&m[k]!=null)o.push(k+'='+(typeof m[k]==='object'?JSON.stringify(m[k]):m[k]))});   /* objects (meta.wfx, meta.wfdocs) by value */
     return JSON.stringify([o,(d.items||[]).map(function(it){return [it.id,it.loc||'',it.chk||'',it.res||'',it.note||'',it.rres||'',it.rnote||'',it.rdate||'',it.asg||'',it.due||'',it.cat||'',it.ref||'',it.cto||'',JSON.stringify(normMs(it.ms)),
       (it.before||[]).map(function(p){return p&&(p.a||p.id||p)}).join(','),(it.after||[]).map(function(p){return p&&(p.a||p.id||p)}).join(',')]}),d.remarks||'',d.summary||'',d.status||'',signKey(d.sign)])}
-  function signKey(g){g=g||{};return ['inspector','supervisor','contractor'].map(function(k){var x=g[k]||{};return [x.name||'',x.date||'',x.lic||'',x.lt||'',(x.img||'').length].join('|')}).join('#')}
+  function signKey(g){g=g||{};return ['inspector','supervisor','contractor'].map(function(k){var x=g[k]||{};return [x.name||'',x.date||'',x.lic||'',x.lt||'',(x.img||'').length,x.srv||'',k==='contractor'&&g.ctr_none?g.ctr_none.srv||'':''].join('|')}).join('#')}
   function sameContent(a,b){try{return contentKey(a)===contentKey(b)}catch(e){return false}}
   function inField(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest('.wrap'))}
   function applyRemote(){
@@ -3802,17 +3839,24 @@ body.form-safety .m-wf{display:none}
    *  (header, items, results, notes, photos before, signatures) becomes read-only. Rechecks, fixes and assignments
    *  (.act-re) stay open because they are later events, not edits of what was signed. To change the signed content,
    *  issue a revision (Rev.N): a new copy with signatures cleared; the signed original stays as it is and points to it. */
-  function signedOff(s){var g=(s||state).sign||{};return SIGNK.every(function(k){return g[k]&&g[k].img})}
+  function signedOff(s){var g=(s||state).sign||{};if(v36())return !!(g.inspector&&g.inspector.img);   /* 036: the inspector's signature closes the content */
+    return SIGNK.every(function(k){return g[k]&&g[k].img})}
   function signedLock(){return !viewing&&signedOff()}
+  /* 034: only an inspector writes a report; what a PM or a foreman still has from before is read-only */
+  function notInspector(){var O=window.__ONLINE&&window.__qcOnline;return !viewing&&!!(O&&O.v&&O.v()>=34&&O.role()&&!O.canCreate())}
+  /* boxes that are still to be signed stay usable after the inspector signed */
+  function openSign(n){var b=v36()&&!viewing&&!notInspector()&&n.closest('.sign .box');if(!b)return false;
+    if(n.classList.contains('sp-btn'))return true;var g=(state.sign||{})[SIGNK[[].indexOf.call(document.querySelectorAll('.sign .box'),b)]];return !(g&&g.img)}
   function renderLock(){
     var on=signedLock(),bar=$('#signlock');
     document.body.classList.toggle('signed',on);
-    if(viewing||on)lockForm(true);else lockForm(false);
-    if(!bar)return;bar.hidden=!on&&!state.meta.revOf;bar.textContent='';
+    if(viewing||on||notInspector())lockForm(true);else lockForm(false);
+    if(!bar)return;bar.hidden=!on&&!state.meta.revOf&&!notInspector();bar.textContent='';
+    if(notInspector()){bar.appendChild(el('span',null,el('b',null,'ดูอย่างเดียว'),' · ผลตรวจบันทึกและลงนามได้เฉพาะผู้ตรวจของโครงการ'));return}
     if(on){
       var n=(+state.meta.revNo||0)+1;
       bar.appendChild(el('span',{class:'sl-ic','aria-hidden':'true'},QCU.ic('lock',18)));
-      bar.appendChild(el('span',null,el('b',null,'ลงนามครบแล้ว · ล็อกเนื้อหา'),' ผลตรวจที่ลงนามแก้ไม่ได้ (ตรวจซ้ำ/แจ้งแก้ยังบันทึกได้)'+(state.meta.revBy?' · มีฉบับแก้ไข Rev.'+state.meta.revByNo+' แล้ว':'')));
+      bar.appendChild(el('span',null,el('b',null,v36()?'ผู้ตรวจลงนามแล้ว · ล็อกเนื้อหา':'ลงนามครบแล้ว · ล็อกเนื้อหา'),' ผลตรวจที่ลงนามแก้ไม่ได้ (ตรวจซ้ำ/แจ้งแก้ยังบันทึกได้)'+(state.meta.revBy?' · มีฉบับแก้ไข Rev.'+state.meta.revByNo+' แล้ว':'')));
       if(state.meta.revBy)bar.appendChild(el('button',{type:'button',class:'btn',onclick:function(){if(window.__qcActions)window.__qcActions.openRecord(state.meta.revBy)}},'เปิด Rev.'+state.meta.revByNo));
       else if(mode==='store'){var b=el('button',{type:'button',class:'btn',id:'btn-rev'},'ออกฉบับแก้ไข (Rev.'+n+')');bar.appendChild(b);armBtn(b,'กดอีกครั้งเพื่อออก Rev.'+n,issueRev)}
     }else if(state.meta.revOf){
@@ -3829,7 +3873,7 @@ body.form-safety .m-wf{display:none}
       copy.items.forEach(function(it){it.id=uid()});
       var m=copy.meta,base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
       m.docno=(base?base+' ':'')+'Rev.'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.req;
-      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date=''}});
+      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date='';['srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]})}});delete copy.sign.ctr_none;
       state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true;
       return flush().then(function(){
         state=copy;touched=true;renderAll();save();closeList();window.scrollTo({top:0});
@@ -3837,11 +3881,13 @@ body.form-safety .m-wf{display:none}
       });
     });
   }
+  /* the role and the server's version may come after the form was drawn */
+  var niLast=null;window.addEventListener('qc-sync',function(){var n=notInspector()+'|'+v36();if(n===niLast)return;niLast=n;renderSignPads();renderLock()});
   function lockForm(on){
     document.body.classList.toggle('ro',!!on);
     var q='.wrap .card:not(.rb) input,.wrap .card:not(.rb) textarea,.wrap .card:not(.rb) select,.wrap .card:not(.rb) button';
     [].forEach.call(document.querySelectorAll(q),function(n){
-      if(on){if(!n.disabled&&n.id!=='flt'&&!n.closest('.act')){n.disabled=true;n.setAttribute('data-ro','1')}}
+      if(on){if(!n.disabled&&n.id!=='flt'&&(!n.closest('.act')||notInspector())&&!openSign(n)){n.disabled=true;n.setAttribute('data-ro','1')}}
       else if(n.getAttribute('data-ro')){n.disabled=false;n.removeAttribute('data-ro')}
     });
   }
@@ -4128,10 +4174,10 @@ body.form-safety .m-wf{display:none}
     box.appendChild(el('div',null,el('b',null,'สรุปผลการตรวจ: '),s.summary||'-'));
     box.appendChild(el('div',null,el('b',null,'ข้อสังเกตเพิ่มเติม: '),s.remarks||'-'));
     [['ผู้ตรวจ','inspector'],['ผู้ควบคุมงาน','supervisor'],['ผู้รับเหมา','contractor']].forEach(function(r){
-      var d=s.sign[r[1]]||{};
+      var d=s.sign[r[1]]||{},cn=s.sign.ctr_none;
       tr.appendChild(el('td',null,
         el('div',{class:'role0'},r[0]),
-        el('div',{class:'sigline'},d.img?el('img',{src:d.img,alt:'ลายมือชื่อ '+r[0]}):'ลายมือชื่อ'),
+        el('div',{class:'sigline'},d.img?el('img',{src:d.img,alt:'ลายมือชื่อ '+r[0]}):cn&&r[1]==='contractor'?(cn.why==='absent'?'ไม่อยู่':'ไม่ลงนาม')+(cn.reason?': '+cn.reason:'')+(cn.wit&&cn.wit.name?' (พยาน '+cn.wit.name+')':''):'ลายมือชื่อ'),
         el('div',null,'('+(d.name||'..............................')+')'),
         d.lic||d.lt?el('div',{class:'siglic'},(d.lt||'ใบอนุญาต')+(d.lic?' เลขทะเบียน '+d.lic:'')):null,
         el('div',null,'วันที่ '+(fmtDate(d.date)||'....../....../......'))));

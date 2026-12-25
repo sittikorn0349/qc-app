@@ -76,7 +76,7 @@ window.QAadmin=function(A){
     ['โซนและการคุย',[['ch_post','ส่งข้อความ','ในโซนที่เห็น'],['ch_manage','จัดการชั้น/โซน','เพิ่ม แก้ ตั้งว่าใครเห็น และประกาศ']]],
     ['คนและโครงการ',[['mem_manage','เพิ่มคนและให้ยศ','ได้เฉพาะยศที่ต่ำกว่าตัวเอง'],['dw_upload','อัปโหลดแบบ','แบบแปลนและรุ่นแบบ'],['req_create','ขอตรวจงาน','ใบขอตรวจ'],['req_answer','รับนัด / ตอบใบขอตรวจ','']]],
     ['แผนงาน',[['pl_edit','แก้แผนงาน','เลื่อนงาน ตั้งงานก่อน-หลัง'],['pl_baseline','อนุมัติแผนฐาน','ล็อกแผนเป็นเส้นฐานวัดความคืบหน้าและงวดงาน'],['pl_assign','มอบงานในแผน','ส่งงานประจำสัปดาห์ให้คน'],['pl_progress','รายงานความคืบหน้า','รับปาก / ติดอุปสรรค / %']]]];
-  var BASE_TH={pm:'ผู้จัดการ (PM)',foreman:'ผู้ตรวจ / โฟร์แมน',headman:'ผู้แก้งาน',viewer:'ผู้ดู'};
+  var BASE_TH={pm:'ผู้จัดการ (PM)',inspector:'ผู้ตรวจ',foreman:'ผู้ตรวจ / โฟร์แมน',headman:'ผู้แก้งาน',viewer:'ผู้ดู'};
 
   /* ---------- view: project members (D-ProjectMembers / M7) ---------- */
   VIEWS.members=function(){
@@ -107,7 +107,7 @@ window.QAadmin=function(A){
       if(O&&O.inviteLink&&(mng||myFirm)&&(A.W.schema?A.W.schema()>=17:true)){
         var ib=el('button',{type:'button',class:'qa-btn pri',id:'qa-invite'},mng?'เชิญด้วยลิงก์ / QR':'เชิญลูกทีมของบริษัทคุณ');
         ib.addEventListener('click',function(){sheet(mng?'เชิญเข้าโครงการ':'เชิญลูกทีม',function(box){
-          var role=el('select',{'aria-label':'เข้าในฐานะ'},el('option',{value:'headman'},'หัวหน้าช่าง / ผู้รับเหมา'),el('option',{value:'foreman'},'ทีมควบคุมงาน (โฟร์แมน / QC)'),el('option',{value:'viewer'},'ผู้ดูอย่างเดียว (เจ้าของ / ที่ปรึกษา)'));
+          var role=el('select',{'aria-label':'เข้าในฐานะ'},el('option',{value:'headman'},'หัวหน้าช่าง / ผู้รับเหมา'),el('option',{value:'foreman'},A.W.schema&&A.W.schema()>=34?'โฟร์แมน (ผู้ตรวจ: เชิญแล้วให้ PM ตั้งยศ “วิศวกร QC”)':'ทีมควบคุมงาน (โฟร์แมน / QC)'),el('option',{value:'viewer'},'ผู้ดูอย่างเดียว (เจ้าของ / ที่ปรึกษา)'));
           var firm=el('select',{'aria-label':'บริษัทผู้รับเหมา'},el('option',{value:''},'ไม่ระบุบริษัท (เห็นทุกงาน)'));(F&&F.firms||[]).forEach(function(f){firm.appendChild(el('option',{value:f.id},'บริษัท '+f.name+' (เห็นเฉพาะงานบริษัทนี้)'))});
           var out=el('div'),go=el('button',{type:'button',class:'qa-btn pri big'},'สร้างลิงก์เชิญ');
           if(mng)box.append(el('label',{class:'qa-field'},el('span',null,'เข้าในฐานะ'),role),F&&F.firms.length?el('label',{class:'qa-field'},el('span',null,'บริษัท'),firm):el('span'));
@@ -132,11 +132,24 @@ window.QAadmin=function(A){
           var acts=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},e);
           if(F){var fb=el('button',{type:'button',class:'qa-btn sm','data-firm-edit':u.id},firmName(u.id)?'เปลี่ยนบริษัท':'ระบุบริษัทผู้รับเหมา');fb.addEventListener('click',function(){firmSheet(u,F)});acts.appendChild(fb)}
           line.appendChild(acts)}
+        line.setAttribute('data-uid',u.id);
         pad.appendChild(line);
       });
+      if(mng)licRows(pad,people);
       if(mng){var add=el('button',{type:'button',class:'qa-btn pri'},ic('plus',18),'เพิ่มคนในบริษัทเข้าโครงการ');add.addEventListener('click',function(){addPeople(people,roles)});pad.insertBefore(add,pad.firstChild)}
     }).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},'โหลดรายชื่อไม่สำเร็จ: '+e.message))});
   };
+  /* 036 (decision 8-16): a PM confirms each inspector's licence number and expiry; not checked with the engineers' council */
+  function licRows(pad,people){
+    var ins=people.filter(function(u){return u.base==='inspector'});if(!ins.length||!A.W.licenses)return;
+    Promise.resolve(A.W.licenses(ins.map(function(u){return u.id}))).then(function(ls){(ls||[]).forEach(function(l){
+      var line=pad.querySelector('[data-uid="'+l.id+'"]');if(!line)return;var has=!!(l.license_no&&l.license_expires),late=has&&l.license_expires<A.today();
+      var row=el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px','data-lic':l.id},el('span',{class:'qa-pill '+(!has||late?'qa-p-bad':l.license_confirmed_at?'qa-p-ok':'qa-p-fix')},
+        !has?'ยังไม่กรอกใบอนุญาตหรือวันหมดอายุ':[l.license_type,l.license_no,(late?'หมดอายุแล้ว ':'หมดอายุ ')+A.fmtDate(l.license_expires),l.license_confirmed_at?'PM ยืนยันแล้ว':'รอ PM ยืนยัน'].filter(Boolean).join(' · ')));
+      if(has&&!late&&!l.license_confirmed_at&&l.id!==myId()){var b=el('button',{type:'button',class:'qa-btn sm'},'ยืนยันใบอนุญาต');
+        QCU.arm(b,{armed:'ตรวจกับบัตรจริงแล้ว กดอีกครั้ง',onConfirm:function(){A.W.confirmLicense(l.id,true).then(function(){flash('ยืนยันใบอนุญาตแล้ว');A.render()},function(e){flash(e.message)})}});row.appendChild(b)}
+      line.appendChild(row)})},function(){});
+  }
   function firmSheet(u,F){
     sheet('บริษัทของ '+(u.name||u.email),function(box,close){
       var cur=F.member[u.id],curName=(F.firms.filter(function(x){return x.id===cur})[0]||{}).name||'';
@@ -431,7 +444,8 @@ window.QAadmin=function(A){
       ['ขอตรวจก่อนทำต่อ','งานที่เป็นจุดหยุดตรวจ ส่ง “ใบขอตรวจ” นัดวันเวลา · ผ่านแล้วเริ่มงานถัดไปได้'],
       ['อัปเดตความคืบหน้า','ถ้ามีสิทธิ์ แตะงานในแผนเพื่อใส่ % เสร็จและวันจริงได้จากมือถือ'],
       ['ไม่มีสัญญาณ','บันทึกได้ตามปกติ แอปส่งให้เองเมื่อมีสัญญาณ · ดูสถานะที่แถบบนสุด']]}};
-  function myHelpRole(){return can('mem_manage')||can('pl_baseline')?'pm':can('ins_create')||can('ins_recheck')?'qc':'ct'}
+  HELP.fm=Object.assign({},HELP.ct,{name:'โฟร์แมน'});   /* 034: a foreman reports fixes, asks for inspections and updates progress */
+  function myHelpRole(){return can('mem_manage')||can('pl_baseline')?'pm':can('ins_create')||can('ins_recheck')?'qc':A.ONLINE&&A.W.schema&&A.W.schema()>=34&&can('req_create')?'fm':'ct'}
   /* install as an app (phone, tablet, Windows, Mac, Linux): one tap where the browser allows, otherwise the steps for this device */
   function platform(){var u=navigator.userAgent||'',p=navigator.platform||'';
     if(/iphone|ipad|ipod/i.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))return 'ios';if(/android/i.test(u))return 'android';

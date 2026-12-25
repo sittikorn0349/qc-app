@@ -10,7 +10,7 @@ window.QAtoday=function(A){
      'pm' (mem_manage / pl_baseline) · 'qc' (ins_create / ins_recheck) · 'ct' contractor (everyone else).
      “ดูในฐานะผู้รับเหมา” changes can(), so a PM sees exactly what the contractor sees. */
   function role(){return A.myHelpRole()}
-  var ROLE_NAME={pm:'ผู้จัดการโครงการ',qc:'ผู้ตรวจ / QC',ct:'ผู้รับเหมา'};
+  var ROLE_NAME={pm:'ผู้จัดการโครงการ',fm:'โฟร์แมน',qc:'ผู้ตรวจ / QC',ct:'ผู้รับเหมา'};
   function dayOf(iso){var d=new Date(iso);if(isNaN(+d))return '';try{return d.toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})}catch(e){return String(iso).slice(0,10)}}
   function byDue(a,b){var x=a.it.due||'9999-99-99',y=b.it.due||'9999-99-99';return x<y?-1:x>y?1:0}
 
@@ -26,7 +26,7 @@ window.QAtoday=function(A){
     var fix=function(){sec('fix','งานที่ต้องแก้ (เรียงตามวันครบกำหนด)',t.fix.slice().sort(byDue),'item','#/tasks/fix','ไม่มีงานแก้ที่มอบให้คุณ')};
     var req=function(){if(A.ONLINE)sec('req','นัดตรวจวันนี้',reqToday,'req','#/tasks/req','วันนี้ไม่มีนัดตรวจ')};
     var re=function(){sec('re','รอตรวจซ้ำ',t.re,'item','#/tasks/re','ไม่มีรายการรอตรวจซ้ำ')};
-    if(r==='ct'){fix();req()}
+    if(r==='ct'||r==='fm'){fix();req()}
     else if(r==='qc'){req();re();if(t.fix.length)fix()}
     else{
       sec('late','เลยกำหนด',t.late,'item','#/tasks/late','ไม่มีงานเลยกำหนด');
@@ -92,7 +92,7 @@ window.QAtoday=function(A){
     if(h==='#/new')return A.can('ins_create');
     if(r==='pm')return true;
     if(h==='#/members')return A.can('mem_manage');
-    if(r==='qc')return true;
+    if(r==='qc'||r==='fm')return true;
     if(/^#\/plan/.test(h))return A.can('pl_progress');   /* rule 3.1: a contractor who reports progress keeps the plan */
     return h==='#/tasks/req'&&A.ONLINE&&A.can('req_create');
   }

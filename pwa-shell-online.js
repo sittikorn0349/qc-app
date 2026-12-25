@@ -11,6 +11,7 @@
   var lsSet=U.lsSet,clone=U.clone,el=U.el;
   window.__PWA=true;window.__ONLINE=true;
   var CFG={url:'https://kcuhizrtegornpqtaijx.supabase.co',key:'sb_publishable_nFtSYV-yofy8A49VPojy3g_TvNUCSgX',bucket:'inspection-photos'};
+  var MSG_PAGE=300;
   var MAXB=20*1024*1024,PK='qc-online-project',PL='qc-online-projects';
   var HF=['docno','insp_date','site','work','weather','meta','sign','summary','remarks','folder_id','extra','deleted_at'];
   var IF=['ord','loc','chk','res','note','cat','ref','before','after','rres','rdate','rnote','assignee_id','due_date'];
@@ -73,6 +74,20 @@
         })},
       updateItem:function(id,patch){return sb.from('inspection_items').update(patch).eq('id',id).select('id').then(chk)},
       deleteItems:function(ids){return ids.length?sb.from('inspection_items').delete().in('id',ids).then(chk):Promise.resolve()},
+      /* 034–038 (docs/PHASE0-ROLLOUT.md): what used to be plain writes goes through functions that check who may do it */
+      purgeInspection:function(id){return sb.rpc('purge_inspection',{p_id:id}).then(chk)},
+      removeItems:function(ids){return ids.length?sb.rpc('remove_items',{p_ids:ids}).then(chk):Promise.resolve([])},
+      reportSha:function(id){return sb.rpc('report_sha',{p_insp:id}).then(chk)},
+      signReport:function(a){return sb.rpc('sign_report',a).then(chk)},
+      signatures:function(ids){
+        return Promise.all(chunks(ids,80).map(function(c){return sb.from('inspection_signatures')
+          .select('id,inspection_id,role,mode,signer_name_snap,license_no_snap,license_ok,sig_img,reason,witness_name,server_at').in('inspection_id',c).is('voided_at',null).then(chk)}))
+          .then(function(r){return [].concat.apply([],r)});
+      },
+      myLicense:function(uid){return sb.from('profiles').select('license_no,license_type,license_expires,license_confirmed_at').eq('id',uid).maybeSingle().then(chk)},
+      saveLicense:function(uid,row){return sb.from('profiles').update(row).eq('id',uid).select('id').then(chk)},
+      licenses:function(ids){return ids.length?sb.from('profiles').select('id,license_no,license_type,license_expires,license_confirmed_at').in('id',ids).then(chk):Promise.resolve([])},
+      confirmLicense:function(p,u,ok){return sb.rpc('confirm_license',{p:p,u:u,ok:ok}).then(chk)},
       /* 005: form-engine documents, team templates, project zones */
       formDocs:function(p){return sb.from('form_docs').select('id,owner_id,form_id,title,data,updated_at,deleted_at').eq('project_id',p).then(chk)},
       putFormDoc:function(row){return sb.from('form_docs').upsert(row,{onConflict:'id'}).select('id').then(chk)},
@@ -93,7 +108,9 @@
       folders:function(){return sb.from('folders').select('id,name,created_at,updated_at,deleted_at').then(chk)},
       upsertFolder:function(row){return sb.from('folders').upsert(row).then(chk)},
       deleteFolder:function(id){return sb.from('folders').delete().eq('id',id).then(chk)},
-      upload:function(path,blob){return sb.storage.from(CFG.bucket).upload(path,blob,{contentType:blob.type||'image/jpeg',upsert:true}).then(chk)},
+      upload:function(path,blob){return sb.storage.from(CFG.bucket).upload(path,blob,{contentType:blob.type||'image/jpeg',upsert:false}).then(chk)
+        /* a photo is never written twice under one name: "already there" means an earlier try got through */
+        .catch(function(e){if(String(e.code)==='409'||/already exists|duplicate/i.test(e.message||''))return null;throw e})},
       download:function(path){return sb.storage.from(CFG.bucket).download(path).then(chk)},
       remove:function(path){return sb.storage.from(CFG.bucket).remove([path]).then(chk)},
       profiles:function(ids){return ids.length?sb.from('profiles').select('id,display_name,email').in('id',ids).then(chk):Promise.resolve([])},
@@ -128,8 +145,10 @@
         setAccess:function(rows){return sb.from('channel_access').upsert(rows).then(chk)},
         unread:function(p){return sb.rpc('unread_counts',{p:p}).then(chk)},
         markRead:function(ch){return sb.from('channel_reads').upsert({channel_id:ch,last_read:new Date().toISOString()},{onConflict:'user_id,channel_id'}).then(chk)},
-        messages:function(f){var q=sb.from('messages').select('*').is('deleted_at',null).order('created_at',{ascending:true}).limit(f.limit||300);
-          if(f.item)q=q.eq('item_id',f.item);else q=q.eq('channel_id',f.channel).is('item_id',null);return q.then(chk)},
+        messages:function(f){/* the newest page, oldest first; f.before (a created_at) = the page up to that time, that time included (messages can share it) */
+          var q=sb.from('messages').select('*').is('deleted_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(f.limit||MSG_PAGE);
+          if(f.before)q=q.lte('created_at',f.before);
+          if(f.item)q=q.eq('item_id',f.item);else q=q.eq('channel_id',f.channel).is('item_id',null);return q.then(chk).then(function(r){return (r||[]).slice().reverse()})},
         search:function(p,text){return sb.from('messages').select('*').eq('project_id',p).is('deleted_at',null).ilike('body','%'+text+'%').limit(50).then(chk)},
         post:function(row){return sb.from('messages').upsert(row,{onConflict:'client_id',ignoreDuplicates:true}).select('*').then(chk)},
         editMessage:function(id,patch){return sb.from('messages').update(patch).eq('id',id).then(chk)},
@@ -212,7 +231,11 @@
   function newAssetId(){return 'u'+UIDH+'_'+hex(12)}
   function idToPath(id){var m=/^u([0-9a-f]{32})_([0-9a-f]+)$/.exec(id||'');if(!m)return null;var u=m[1];return u.slice(0,8)+'-'+u.slice(8,12)+'-'+u.slice(12,16)+'-'+u.slice(16,20)+'-'+u.slice(20)+'/'+m[2]}
   function pathToId(p){var m=/^([0-9a-f-]{36})\/([0-9a-f]+)$/.exec(p||'');return m?'u'+m[1].replace(/-/g,'')+'_'+m[2]:p}
-  function canCreate(){return ROLE==='pm'||ROLE==='foreman'}
+  /* the server's version, also before it answered in this session (a function that is gone must not be called again) */
+  function V(){return SCHEMA!==null?SCHEMA:(+lsGet('qc-schema')||0)}
+  /* 034: results come from an inspector only (decision 8-2: not the PM; P0-02: not the foreman) */
+  function canCreate(){return V()>=34?ROLE==='inspector':ROLE==='pm'||ROLE==='foreman'}
+  function canRequest(){return ROLE==='pm'||ROLE==='foreman'||ROLE==='inspector'}
 
   /* ---------- document <-> rows ---------- */
   function sid(doc,item){return doc+'.'+item}
@@ -220,9 +243,36 @@
   function headerOf(d){
     var m=d.meta||{};
     return {docno:m.docno||'',insp_date:validDate(m.date),site:m.site||'',work:m.work||'',weather:m.weather||'',
-      meta:m,sign:d.sign||{},summary:d.summary||'',remarks:d.remarks||'',folder_id:d.folder||null,
+      meta:m,sign:signText(d.sign),summary:d.summary||'',remarks:d.remarks||'',folder_id:d.folder||null,
       extra:extraOf(d),deleted_at:d.deletedAt||null};
   }
+  /* 036: signature images are rows of their own, made by sign_report(); the header keeps only what was typed in the boxes */
+  var SIGNR=['contractor','supervisor','inspector'];
+  function signText(g){g=g||{};if(V()<36)return g;var o={};
+    Object.keys(g).forEach(function(k){var x=g[k];if(!x||typeof x!=='object'||Array.isArray(x)){o[k]=x;return}
+      x=Object.assign({},x);['img','srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]});
+      if(k==='ctr_none'&&x.wit)x.wit=Object.assign({},x.wit,{img:undefined});o[k]=x});return o}
+  /* put the server's signatures into the boxes; srv = the row, so this box is signed for good */
+  function signMerge(g,rows){
+    if(V()<36||!rows)return g||{};var o={};Object.keys(g||{}).forEach(function(k){o[k]=g[k]&&typeof g[k]==='object'?Object.assign({},g[k]):g[k];if(SIGNR.indexOf(k)>=0&&o[k])delete o[k].img});
+    delete o.ctr_none;
+    rows.forEach(function(r){
+      if(r.mode==='absent'||r.mode==='refused'){o.ctr_none={why:r.mode,reason:r.reason||'',wit:{name:r.witness_name||''},at:r.server_at||'',srv:r.id};return}
+      var x=o[r.role]=Object.assign({name:'',date:''},o[r.role]||{});
+      x.img=r.sig_img||'';x.srv=r.id;x.mode=r.mode;x.at=r.server_at||'';if(r.signer_name_snap)x.name=r.signer_name_snap;
+      if(r.license_no_snap)x.lic=r.license_no_snap;if(r.role==='inspector')x.licOk=!!r.license_ok;
+      if(r.server_at&&r.mode!=='legacy')x.date=new Date(r.server_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'});
+    });
+    return o;
+  }
+  /* what a signature covers, as this device sees it (the same fields as report_content() / item_content() on the server) */
+  function signedPart(H,I){var x=H.extra||{};
+    return {h:[H.docno,H.insp_date,H.site,H.work,H.weather,H.summary,H.remarks],m:Object.assign({},H.meta,{revBy:undefined,revByNo:undefined}),ms:x.ms,cf:x.cf,plan:x.plan||null,
+      i:Object.keys(I).sort().map(function(k){var t=I[k];return [k,t.ord,t.loc,t.chk,t.res,t.note,t.cat,t.ref,t.before]})}}
+  function hash53(t){var a=0xdeadbeef,b=0x41c6ce57;for(var i=0;i<t.length;i++){var c=t.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
+    a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return (b>>>0).toString(36)+(a>>>0).toString(36)}
+  /* taken when somebody signs on this device: if the report is changed before it is sent, that signature does not count */
+  function signKey(id,d){return hash53(stable(signedPart(headerOf(d),itemsOf(id,d))))}
   /* header extra (jsonb, no schema change): plan pins, and the document's deleted items/photos (bin) + open
      "deleted here, edited elsewhere" conflicts (cf). Photo ids become storage paths like everywhere else. */
   function extraOf(d){
@@ -272,7 +322,7 @@
     });
     if(ex.ms)its.forEach(function(it){if(ex.ms[it.id])it.ms=ex.ms[it.id]});
     if(ex.mk)its.forEach(function(it){var m=ex.mk[it.id];if(!m)return;it.mk={};Object.keys(m).forEach(function(pth){var k=pathToId(pth),o=m[pth]&&pathToId(m[pth].o);if(k&&o)it.mk[k]={o:o,s:m[pth].s||[]}})});
-    return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:h.sign||{},summary:h.summary||'',remarks:h.remarks||'',
+    return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:signMerge(h.sign,h._sigs),summary:h.summary||'',remarks:h.remarks||'',
       items:its,createdAt:h.created_at||'',updatedAt:h.updated_at||'',rev:0,folder:h.folder_id||'',deletedAt:h.deleted_at||'',
       rx:ex.rx||null,plan:planFromRow(ex.plan),_project:h.project_id,_owner:h.owner_id,
       bin:ex.bin?binMap(ex.bin,pathToId):undefined,cf:ex.cf||undefined};
@@ -462,7 +512,7 @@
     if(!navigator.onLine){status();return}
     if(authErr){status();return}            /* waiting for a new sign-in; local writes still go to the outbox */
     syncing=true;status();
-    uploadAll().then(pushAll).then(pull).then(applySigned).then(formSync).then(flushMsgs).then(function(){lastErr='';lastOkAt=Date.now();netOk()},function(e){
+    schemaFresh().then(uploadAll).then(pushAll).then(pull).then(applySigned).then(formSync).then(flushMsgs).then(function(){if(pushErr)throw {message:thErr(pushErr)};lastErr='';lastOkAt=Date.now();netOk()},function(e){
       if(isAuth(e)){authErr=true;lastErr='';}
       else{lastErr=isNet(e)?'':(e&&(e.message||e.code))||'error';if(isNet(e))netFail()}
       try{console.warn('[qc-online] sync',e)}catch(x){}
@@ -562,13 +612,20 @@
     });
     return chain;
   }
+  var pushErr=null;
   function pushAll(){
     var chain=Promise.resolve();
-    Array.from(outbox.keys()).forEach(function(id){chain=chain.then(function(){return pushOne(id)})});
+    pushErr=null;
+    /* P0-04/06: a document the server refuses stays in the outbox with its reason; the others, and what comes in, go on */
+    Array.from(outbox.keys()).forEach(function(id){chain=chain.then(function(){return pushOne(id)}).catch(function(e){if(isNet(e)||isAuth(e))throw e;if(!pushErr)pushErr=e;try{console.warn('[qc-online] push',id,e)}catch(x){}})});
     return chain;
   }
+  function heads(f){return api.inspections(f).then(function(hs){
+    if(V()<36||!api.signatures||!hs||!hs.length)return hs;
+    return api.signatures(hs.map(function(h){return h.id})).then(function(rows){var by={};(rows||[]).forEach(function(r){(by[r.inspection_id]=by[r.inspection_id]||[]).push(r)});
+      hs.forEach(function(h){h._sigs=by[h.id]||[]});return hs})})}
   function serverDoc(id){
-    return api.inspections({id:id}).then(function(hs){
+    return heads({id:id}).then(function(hs){
       var h=hs&&hs[0];if(!h)return {h:null,items:[]};
       return api.items([id]).then(function(items){return {h:h,items:items}});
     });
@@ -589,17 +646,23 @@
         .then(function(){return done(id,v,[])});
     }
     if(ob.del){
-      return api.deleteHeader(id).then(function(){base.delete(id);return done(id,v,[['base',id,undefined]])});
+      return (V()>=38&&api.purgeInspection?api.purgeInspection(id).then(function(r){if(r==='signed')actMsg('รายงานที่ลงนามแล้วลบไม่ได้ ระบบเก็บไว้เป็นหลักฐาน')}):api.deleteHeader(id)).then(function(){base.delete(id);return done(id,v,[['base',id,undefined]])});
     }
     var d=cache.get(path);if(!d)return done(id,v,[]);
     var LH=headerOf(d),LI=itemsOf(id,d),B=base.get(id)||null;
     /* know the server's schema before writing items, so new columns (013 severity) are not left out of the first push */
     return schemaNow().catch(function(){}).then(function(){LI=itemsOf(id,d);return serverDoc(id)}).then(function(S){
-      var work=Promise.resolve(),conflictHere=0;
+      var work=Promise.resolve(),conflictHere=0,refused=[];
+      /* 034+: the server may refuse one part (no right, already signed). Say so, go on with the rest; the server's copy comes back below */
+      var soft=function(p){return V()<34?p:p.catch(function(e){if(isNet(e)||isAuth(e))throw e;var m=thErr(e);if(refused.indexOf(m)<0)refused.push(m);return null})};
+      var insRows=function(rows){return V()<34||rows.length<2?soft(api.insertItems(rows)):api.insertItems(rows).catch(function(e){if(isNet(e)||isAuth(e))throw e;
+        return rows.reduce(function(c,r){return c.then(function(){return soft(api.insertItems([r]))})},Promise.resolve())})};
+      var recheckNew=function(rows){if(V()<35)return Promise.resolve();   /* a new check always arrives open: its recheck follows as a recheck */
+        return rows.filter(function(r){return (r.res==='fix'||r.res==='bad')&&(r.rres==='ok'||r.rres==='bad')}).reduce(function(c,r){return c.then(function(){return soft(api.recheck(r.id,r.rres,r.rnote,[],null))})},Promise.resolve())};
       if(!S.h){
         var row=Object.assign({id:id,project_id:d._project||CUR,owner_id:UID,created_at:d.createdAt||new Date().toISOString()},LH);
         var rows=Object.keys(LI).map(function(k){return Object.assign({id:k,inspection_id:id},LI[k])});
-        work=api.insertHeader(row).then(function(){return api.insertItems(rows)});
+        work=api.insertHeader(row).then(function(){return insRows(rows)}).then(function(){return recheckNew(rows)});
       }else if(S.h.owner_id!==UID){
         /* the PM handed this document to someone else: stop syncing our copy */
         cache.delete(path);base.delete(id);outbox.delete(id);
@@ -609,7 +672,9 @@
       }else{
         var SB=baseOf(S.h,S.items),SRaw={};S.items.forEach(function(r){SRaw[r.id]=r});
         var hp={};HF.forEach(function(f){if(!B||!eq(LH[f],B.h[f]))hp[f]=LH[f]});
-        var ins=[],upd=[],rech=[],dels=[];
+        var ins=[],upd=[],rech=[],dels=[],acting={};
+        outbox.forEach(function(o){if((o.type==='rx'||o.type==='fx'||o.type==='as')&&o.doc===id)acting[o.item]=1});
+        (d.items||[]).forEach(function(it){if(it.pend)acting[sid(id,it.id)]=1});
         Object.keys(LI).forEach(function(k){
           var li=LI[k],bi=B&&B.items[k],si=SB.items[k];
           if(!si){
@@ -619,11 +684,13 @@
           }
           var ref=bi||si,p=/** @type {any} */({});
           IF.forEach(function(f){if(!eq(li[f],ref[f]))p[f]=li[f]});
+          if(acting[k])ACTF.forEach(function(f){delete p[f]});   /* on its way as an action of its own (act) */
           if('rres' in p&&(li.rres==='ok'||li.rres==='bad')){
             var added=li.after.filter(function(x){return (ref.after||[]).indexOf(x)<0});
             rech.push({id:k,res:li.rres,note:li.rnote,after:added,seen:(bi?bi.rchk_at:SRaw[k].rchk_at)||null,rdate:li.rdate});
             delete p.rres;delete p.rnote;delete p.after;delete p.rdate;
           }
+          if(V()>=35){delete p.rres;delete p.rnote;delete p.rdate}   /* written by the server only */
           if(Object.keys(p).length)upd.push({id:k,p:p});
         });
         var cfx=[];
@@ -647,18 +714,20 @@
           /* nothing written to the server this round; the next push sends the document with the item kept + flagged */
           return persist([['docs',path,nd]]).then(function(){schedule()});
         }
-        if(Object.keys(hp).length)work=work.then(function(){return api.updateHeader(id,hp).then(function(r){if(!r||!r.length)throw {code:'not_owner',message:'not owner'}})});
-        work=work.then(function(){return api.insertItems(ins)});
-        upd.forEach(function(u){work=work.then(function(){return api.updateItem(u.id,u.p)})});
+        if(Object.keys(hp).length)work=work.then(function(){return soft(api.updateHeader(id,hp).then(function(r){if(!r||!r.length)throw {code:'not_owner',message:'not owner'}}))});
+        work=work.then(function(){return insRows(ins)}).then(function(){return recheckNew(ins)});
+        upd.forEach(function(u){work=work.then(function(){return soft(api.updateItem(u.id,u.p))})});
         rech.forEach(function(r){
-          work=work.then(function(){return api.recheck(r.id,r.res,r.note,r.after,r.seen)}).then(function(res){
+          work=work.then(function(){return soft(api.recheck(r.id,r.res,r.note,r.after,r.seen))}).then(function(res){
             if(res==='conflict'){conflictHere++;return}
-            if(res==='ok'&&r.rdate&&r.rdate!==today())return api.updateItem(r.id,{rdate:r.rdate});
+            if(V()<35&&res==='ok'&&r.rdate&&r.rdate!==today())return api.updateItem(r.id,{rdate:r.rdate});
           });
         });
-        work=work.then(function(){return api.deleteItems(dels)});
+        work=work.then(function(){if(V()<38||!api.removeItems)return api.deleteItems(dels);
+          return soft(api.removeItems(dels)).then(function(kept){if(kept&&kept.length)refused.push('ลบ '+kept.length+' ข้อไม่ได้ เพราะมีคนรับไปแก้หรือตรวจซ้ำแล้ว')})});
       }
-      return work.then(function(){return serverDoc(id)}).then(function(S2){
+      return work.then(function(){return pushSigns(id,d,refused)}).then(function(){return serverDoc(id)}).then(function(S2){
+        if(refused.length)actMsg('รายงาน “'+(LH.docno||LH.work||'ไม่มีเลขที่')+'” บันทึกได้ไม่ครบ: '+refused.join(' · '));
         if(!S2.h)return done(id,v,[]);
         var nb=baseOf(S2.h,S2.items),ops=[['base',id,nb]];base.set(id,nb);
         if(conflictHere){conflicts+=conflictHere}
@@ -674,6 +743,34 @@
     });
   }
 
+  /* 036: signatures made on this device. Ask for the report's fingerprint, read the report, and sign only when it is word for word
+     what was on this screen; the server checks the fingerprint again while it signs. */
+  function pushSigns(id,d,refused){
+    var g=d.sign||{},no=g.ctr_none,todo=SIGNR.filter(function(k){return g[k]&&g[k].img&&!g[k].srv});
+    if(V()<36||!api.signReport||!(todo.length||(no&&no.why&&!no.srv)))return Promise.resolve();
+    var key=signKey(id,d),old=todo.filter(function(k){return g[k].ck&&g[k].ck!==key});
+    if(old.length){todo=todo.filter(function(k){return old.indexOf(k)<0});refused.push('เนื้อหาเปลี่ยนหลังเซ็น ลายเซ็นเดิมจึงใช้ไม่ได้ ให้เซ็นใหม่')}
+    var sha=null;
+    return api.reportSha(id).then(function(h){sha=h;return serverDoc(id)}).then(function(S){
+      if(!S.h)return;
+      var have={};(S.h._sigs||[]).forEach(function(r){have[r.role]=r});
+      todo=todo.filter(function(k){return !(have[k]&&(have[k].sig_img||have[k].mode==='legacy'))});
+      var none=no&&no.why&&!no.srv&&!(g.contractor&&g.contractor.img)&&!have.contractor;
+      if(!todo.length&&!none)return;
+      var sd=rowsToDoc(S.h,S.items);
+      if(hash53(stable(signedPart(headerOf(sd),itemsOf(id,sd))))!==key){refused.push('รายงานบนเซิร์ฟเวอร์ไม่ตรงกับที่เซ็น ตรวจดูแล้วเซ็นใหม่');return}
+      var /** @type {any[]} */calls=todo.map(function(k){var x=g[k];return {p_role:k,p_img:x.img,p_name:x.name||'',p_mode:k!=='inspector'&&x.mode==='foreman'?'foreman':'self',p_reason:'',p_witness_name:'',p_witness_sig:null,
+        p_fields:{lic:x.lic||'',lt:x.lt||'',date:x.date||'',pos:x.pos||''},p_device_at:x.at||null}});
+      if(none){var w=no.wit||{};calls.unshift({p_role:'contractor',p_img:null,p_name:g.contractor&&g.contractor.name||'',p_mode:no.why==='absent'?'absent':'refused',p_reason:[no.reason,no.note].filter(Boolean).join(' · '),
+        p_witness_name:w.name||'',p_witness_sig:w.img||null,p_fields:{pos:w.pos||'',co:w.co||''},p_device_at:no.at||null})}
+      return calls.reduce(function(c,a){return c.then(function(){
+        return api.signReport(Object.assign({p_insp:id,p_sha:sha},a)).then(function(r){
+          if(r==='stale')refused.push('รายงานเปลี่ยนระหว่างลงนาม ตรวจดูแล้วเซ็นใหม่');
+        },function(e){if(isNet(e)||isAuth(e))throw e;refused.push('ลงนามไม่สำเร็จ: '+thErr(e))});
+      })},Promise.resolve());
+    });
+  }
+
   /* ---------- actions on other people's documents (recheck / report fixed) ----------
      Members may not edit someone else's document; they act on single items through RPCs.
      Actions queue in the outbox (key "rx:<doc>.<item>" / "fx:<doc>.<item>") so they work offline,
@@ -681,6 +778,7 @@
   /* server refusals in the words people use (007 permission rules) */
   function thErr(e){
     var m=String((e&&(e.message||e.code))||e||'');
+    var t=QCU.refusal(m);if(t)return t;
     if(/fixed an item cannot close/.test(m))return 'คนที่แก้งานนี้ปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ';
     if(/permission to recheck/.test(m))return 'ยศของคุณไม่มีสิทธิ์ตรวจซ้ำ';
     if(/permission to report fixes/.test(m))return 'ยศของคุณไม่มีสิทธิ์แจ้งแก้แล้ว';
@@ -704,6 +802,7 @@
     });
     return doc;
   }
+  var ACTF=['rres','rdate','rnote','after','assignee_id','due_date'];
   var actListeners=[];
   var toastEl=null,toastT=null;
   function toast(t){
@@ -724,17 +823,22 @@
   }
   function act(type,docId,iid,o){
     return ready.then(function(){
-      var x=shared.get(docId);if(!x)throw new Error('ไม่พบเอกสารนี้');
+      var x=shared.get(docId),own=null;
+      if(!x&&V()>=35&&(own=cache.get(PFX+docId)))x={data:own};   /* 035: my own report too: fixes, rechecks and assignments are steps of their own */
+      if(!x)throw new Error('ไม่พบเอกสารนี้');
       var it=(x.data.items||[]).filter(function(i){return i.id===iid})[0];if(!it)throw new Error('ไม่พบรายการนี้');
       if(type==='fx'&&it.asg!==UID)throw new Error('รายการนี้ไม่ได้มอบหมายให้คุณ');
       if(type==='rx'&&o.res!=='ok'&&o.res!=='bad')throw new Error('เลือกผลตรวจซ้ำก่อน');
       if(type==='rx'&&it.asg===UID)throw new Error('คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ');
       if(it.cto||it.st==='carried')throw new Error('จุดนี้ตามต่อในรายงานฉบับใหม่แล้ว ทำต่อในฉบับใหม่');
+      if(type==='rx'&&V()>=35&&o.res==='ok'&&stOf(it)!=='fixed'&&!String(o.note||'').trim())throw new Error('ยังไม่มีใครแจ้งแก้จุดนี้ บอกเหตุผลที่ปิดในช่องหมายเหตุ');
       var key=type+':'+docId+'.'+iid,prev=outbox.get(key);
       var ob={type:type,doc:docId,iid:iid,item:sid(docId,iid),res:o.res||'',note:o.note||'',
         after:uniq((prev?prev.after:[]).concat((o.after||[]).map(idToPath))),seen:prev?prev.seen:(it.rat||null),user:o.user||'',due:o.due||''};
       ver[key]=(ver[key]||0)+1;outbox.set(key,ob);
       var nd=applyActs(docId,clone(x.data));nd.rev=(+x.data.rev||0)+1;
+      if(own){nd.rev=syncRev(own.rev);nd.by='sync';cache.set(PFX+docId,nd);remember(docId,nd);
+        return persist([['outbox',key,ob],['docs',PFX+docId,nd]]).then(function(){notify();announce();schedule(0)})}
       var nx=Object.assign({},x,{data:nd,key:contentKey(nd)});shared.set(docId,nx);
       return persist([['outbox',key,ob],['shared',docId,nx]]).then(function(){notify();announce();schedule(0)});
     });
@@ -834,7 +938,7 @@
     v.c.append(el('div',{style:'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap'},el('h2',null,'งาน'),
       el('span',{style:'display:flex;gap:8px;flex-wrap:wrap'},
         el('button',{class:'btn',type:'button',onclick:function(){v.close();searchPanel()}},'ค้นหา'),
-        canCreate()?el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm()}},'+ ขอตรวจงาน'):null,
+        canRequest()?el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm()}},'+ ขอตรวจงาน'):null,
         el('button',{class:'btn',type:'button',onclick:v.close},'ปิด'))),bar,body);
     draw();
     var later=false;
@@ -883,7 +987,7 @@
     var all=REQS,open=all.filter(function(r){return r.status==='requested'||r.status==='accepted'});
     /* A1: a failed request stays in view ("ไม่ผ่าน · รอแก้") until it passes after the recheck — unless a newer request
        for the same plan task replaced it (the old "ขอตรวจใหม่" path) */
-    var fixing=all.filter(function(r){return r.status==='failed'&&!all.some(function(q){return q!==r&&r.task_id&&q.task_id===r.task_id&&q.status!=='cancelled'&&String(q.created_at||'')>String(r.created_at||'')})});
+    var fixing=all.filter(function(r){return r.status==='failed'&&!all.some(function(q){return V()>=37?q.replaces_request_id===r.id&&q.status!=='cancelled':q!==r&&r.task_id&&q.task_id===r.task_id&&q.status!=='cancelled'&&String(q.created_at||'')>String(r.created_at||'')})});
     var closed=all.filter(function(r){return !(r.status==='requested'||r.status==='accepted')&&fixing.indexOf(r)<0}).sort(function(a,b){return (b.result_at||b.scheduled_at)<(a.result_at||a.scheduled_at)?-1:1}).slice(0,20);
     return {open:open,fixing:fixing,closed:closed,todo:open.filter(function(r){return r.inspector_id===UID})};
   }
@@ -895,10 +999,12 @@
     return p.then(function(r){
       if(r==='closed')actMsg('ใบขอตรวจนี้ปิดไปแล้ว ผลของคุณไม่ได้ถูกบันทึก');
       else if(r==='gone')actMsg('ใบขอตรวจนี้ถูกลบไปแล้ว');
+      else if(r==='not_ready'){if(reqAuto[ob.id+':'+ob.action])reqAuto[ob.id+':'+ob.action]=Date.now();
+        else actMsg('ใบขอตรวจนี้ยังผ่านไม่ได้: ต้องมีรายงานที่ผู้ตรวจลงนามแล้ว และทุกจุดที่ต้องแก้ปิดครบ')}
     },function(e){
       if(isNet(e))throw e;
       var m=e.message||e.code||String(e);
-      actMsg((ob.type==='rq'?'ส่งใบขอตรวจ':'บันทึกผลใบขอตรวจ')+'ไม่สำเร็จ: '+(/inspector must be/.test(m)?'ผู้ตรวจไม่ได้อยู่ในโครงการแล้ว':/only the/.test(m)?'คุณไม่มีสิทธิ์ทำขั้นนี้':m));
+      actMsg((ob.type==='rq'?'ส่งใบขอตรวจ':'บันทึกผลใบขอตรวจ')+'ไม่สำเร็จ: '+(V()<34&&/inspector must be/.test(m)?'ผู้ตรวจไม่ได้อยู่ในโครงการแล้ว':/only the (inspector can|requester)/.test(m)||(V()<34&&/only the/.test(m))?'คุณไม่มีสิทธิ์ทำขั้นนี้':thErr(e)));
     }).then(function(){return done(key,v,[])});
   }
   /* 011: a hold-point request can name the plan task it unlocks. Older servers: the column is not there, the form hides the choice */
@@ -913,8 +1019,12 @@
   /* which migration the server is at (012+: qc_schema()). 0 = older than 012, null = not known yet (offline) */
   var SCHEMA=null;
   function schemaNow(){if(SCHEMA!==null||!api.schema)return Promise.resolve(SCHEMA);return api.schema().then(function(v){if(v!==null)setSchema(v);return SCHEMA})}
+  /* the app can stay open for days: look again now and then, so it does not keep writing the old way after the server moved on */
+  var schemaAt=0;
+  function schemaFresh(){if(!api.schema||(SCHEMA!==null&&Date.now()-schemaAt<600000))return Promise.resolve();
+    return api.schema().then(function(v){if(v!==null)setSchema(v)}).catch(function(){})}
   /* columns that exist only on newer servers join the item diff once the server says so */
-  function setSchema(v){SCHEMA=v;if(v>=13&&IF.indexOf('severity')<0)IF.push('severity')}
+  function setSchema(v){SCHEMA=v;schemaAt=Date.now();lsSet('qc-schema',String(v));if(v>=13&&IF.indexOf('severity')<0)IF.push('severity')}
   var DETK=['cat','resp','unit','qty','note','auto'];
   /* 012 shim: task details live in columns on the server; the app still works with {$d:{...}} inside preds.
      read: columns → $d (a row saved by an old device was already moved by the server trigger)
@@ -944,6 +1054,7 @@
     var row={id:id,project_id:CUR,title:o.title,loc:o.loc||'',cat:o.cat||'',hold:!!o.hold,next_step:o.next||'',note:o.note||'',
       inspection_id:o.doc||null,requested_by:UID,inspector_id:o.inspector,scheduled_at:o.at};
     if(o.task&&REQTASK)row.task_id=o.task;
+    if(o.replaces&&V()>=37)row.replaces_request_id=o.replaces;   /* the new request takes over the hold point of the failed one */
     return queue('rq:'+id,{type:'rq',row:row}).then(function(){return id});
   }
   /* item 6 — reports written in offline mode on this device (IndexedDB 'qc-offline', before signing in or with no
@@ -975,7 +1086,7 @@
   function offlineDrafts(){return offList().then(function(x){if(!x)return [];x.db.close();
     return x.rows.map(function(r){var m=r.data.meta||{};return {path:r.path,title:m.docno||m.work||m.project||'ไม่มีชื่อ',date:m.date||'',n:r.data.items.length}})},function(){return []})}
   function adoptOffline(paths){
-    if(!CUR||!canCreate())return Promise.reject(new Error('ต้องอยู่ในโครงการ และเป็น PM หรือโฟร์แมน'));
+    if(!CUR||!canCreate())return Promise.reject(new Error(V()>=34?'ต้องอยู่ในโครงการ และเป็นผู้ตรวจ':'ต้องอยู่ในโครงการ และเป็น PM หรือโฟร์แมน'));
     return offList().then(function(x){if(!x)return 0;
       var rows=x.rows.filter(function(r){return !paths||paths.indexOf(r.path)>=0}),n=0,chain=Promise.resolve();
       rows.forEach(function(r){chain=chain.then(function(){
@@ -998,7 +1109,7 @@
   /* item 22 contract — signatures given through a link (no account) land in the owner's report: once per request,
    *  into sign[role] (img, name, date), never over a signature already there; the request is then marked applied. */
   function applySigned(){
-    if(!(SCHEMA>=17)||!WS.signedReqs)return;
+    if(!(SCHEMA>=17)||V()>=36||!WS.signedReqs)return;   /* 036: a signature by link is written into the report by the server */
     return WS.signedReqs().then(function(rs){var ch=Promise.resolve();
       (rs||[]).forEach(function(r){var d=cache.get(PFX+r.doc_id);if(!d||!d.sign)return;
         ch=ch.then(function(){var cur=d.sign[r.signer_role]||{};
@@ -1016,6 +1127,8 @@
       return location.origin+location.pathname.replace(/[^/]*$/,'')+'sign.html?t='+t})}
   function inviteLink(role,firm,days){return WS.createInvite(CUR,role,firm,days).then(function(t){return location.origin+location.pathname+'?mode=online&invite='+t})}
   /* item 7: the local report started from this request (meta.req), newest first */
+  /* 034: any inspector of the project records the result, never the PM */
+  function canAns(r){return V()>=34?ROLE==='inspector':r.inspector_id===UID||ROLE==='pm'}
   function reqReport(rid){var best=null,bt='';
     cache.forEach(function(d,p){if(p.indexOf(PFX)!==0||!d||d.deletedAt||!d.meta||d.meta.req!==rid)return;var t=d.updatedAt||d.createdAt||'';if(!best||t>bt){best=p.slice(PFX.length);bt=t}});
     return best}
@@ -1029,17 +1142,23 @@
    *  open list; when every one of those checks is rechecked ok (or carried on to a newer report) it passes by itself
    *  (server 030+: a failed request may pass after its recheck; older servers keep the "ขอตรวจใหม่" path). */
   var reqAuto={};
-  function stillOpen(it){return (it.res==='fix'||it.res==='bad')&&it.rres!=='ok'&&!it.cto&&it.st!=='carried'&&it.status!=='carried'}
+  function stillOpen(it){
+    if(V()>=37&&(it.res==='fix'||it.res==='bad')&&it.cto){   /* carried on: open until it is closed in the newest report (the server looks there too) */
+      for(var n=0,to=it.cto;n<50;n++){var i=to.indexOf('.'),x=cache.get(PFX+to.slice(0,i))||(shared.get(to.slice(0,i))||{}).data,t=x&&(x.items||[]).filter(function(q){return q.id===to.slice(i+1)})[0];
+        if(!t)return true;if(!t.cto)return t.rres!=='ok';to=t.cto}return true}
+    return (it.res==='fix'||it.res==='bad')&&it.rres!=='ok'&&!it.cto&&it.st!=='carried'&&it.status!=='carried'}
   function reqFromReport(d){
     var m=d&&d.meta;if(!m||!m.req||d.deletedAt)return;
     var r=REQS.filter(function(x){return x.id===m.req})[0];if(!r)return;
     var open=r.status==='requested'||r.status==='accepted',fixing=r.status==='failed';if(!open&&!fixing)return;
-    if(!(r.inspector_id===UID||ROLE==='pm'))return;
+    if(!canAns(r)||(V()>=34&&r.inspector_id!==UID&&d._owner!==UID))return;
     var its=(d.items||[]).filter(function(it){return (it.loc||'').trim()||(it.chk||'').trim()||it.res});
     if(!its.length||its.some(function(it){return !it.res}))return;
-    if(!(d.sign&&d.sign.inspector&&d.sign.inspector.img))return;   /* the inspector's signature says the results are final */
+    if(!(d.sign&&d.sign.inspector&&d.sign.inspector.img)||(V()>=36&&!d.sign.inspector.srv))return;
+    if(V()>=35&&its.some(function(it){return it.pend}))return;   /* a recheck still on its way */   /* the inspector's signature says the results are final */
     var bad=its.filter(function(it){return it.res==='fix'||it.res==='bad'}),left=bad.filter(stillOpen),no=m.docno?' '+m.docno:'';
-    var act=open?(left.length?'fail':'pass'):(!left.length&&SCHEMA>=30?'pass':'');if(!act||reqAuto[r.id+':'+act])return;
+    var act=open?(left.length?'fail':'pass'):(!left.length&&SCHEMA>=30?'pass':'');if(!act)return;
+    var was=reqAuto[r.id+':'+act];if(was===1||(was&&Date.now()-was<60000))return;   /* a time = the server said "not ready": ask again later */
     reqAuto[r.id+':'+act]=1;
     requestAnswer(r.id,act,act==='fail'?'ไม่ผ่านตามรายงาน'+no+' · รอแก้ '+left.length+' รายการ: '+left.slice(0,3).map(function(it){return (it.chk||it.loc||'').trim().slice(0,40)}).join(' / ')+(left.length>3?' …':''):
       (fixing||bad.length?'ผ่านหลังตรวจซ้ำครบตามรายงาน':'ผ่านตามรายงาน')+no);
@@ -1059,7 +1178,7 @@
   var reqDraft={};
   function drawRequests(body,RL,v){
     function card(r){
-      var meIns=r.inspector_id===UID,meReq=r.requested_by===UID,open=r.status==='requested'||r.status==='accepted';
+      var meIns=r.inspector_id===UID,ans=canAns(r),meReq=r.requested_by===UID,open=r.status==='requested'||r.status==='accepted';
       var chips=el('span',{class:'qo-chips'},el('span',{class:'qo-chip rq-'+r.status},RQ_TH[r.status]||r.status));
       if(r.hold)chips.appendChild(el('span',{class:'qo-chip late',title:'จุดหยุดตรวจ: งานถัดไปต้องรอผลตรวจผ่าน'},'H จุดหยุดตรวจ'));
       chips.appendChild(el('span',{class:'qo-chip'},'นัด '+fmtAt(r.scheduled_at)));
@@ -1075,18 +1194,19 @@
       if(r.inspection_id)acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){v.close();openItem(r.inspection_id,'')}},'เปิดเอกสาร'));
       var rep=reqReport(r.id);
       if(rep&&rep!==r.inspection_id)acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){v.close();openItem(rep,'')}},'เปิดรายงานตรวจ'));
-      if(open&&(meIns||ROLE==='pm')){
-        if(r.status==='requested')acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){requestAnswer(r.id,'accept')}},'รับนัด'));
-        if(!rep&&window.__qcApp&&window.__qcApp.reportForRequest)acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-start':r.id,onclick:function(){v.close();window.__qcApp.reportForRequest(r)}},'เริ่มตรวจ (เปิดรายงาน)'));
+      if(open&&(meIns||ROLE==='pm'||ans)){
+        if(r.status==='requested'&&(meIns||ROLE==='pm'))acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){requestAnswer(r.id,'accept')}},'รับนัด'));
+        if(ans&&!rep&&window.__qcApp&&window.__qcApp.reportForRequest)acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-start':r.id,onclick:function(){v.close();window.__qcApp.reportForRequest(r)}},'เริ่มตรวจ (เปิดรายงาน)'));
       }
       /* A1: a request whose work has its own form gets its result from the report only (no second result tap here) */
       var byForm=!!(window.QCWF&&window.__qcApp&&window.__qcApp.reportForRequest&&window.QCWF.get(r.cat,r.title));
-      if(r.status==='failed'&&(meIns||ROLE==='pm')&&rep){
+      if(V()>=37&&r.hold)byForm=true;   /* a hold point passes by a signed report only */
+      if(r.status==='failed'&&ans&&rep){
         box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'รอผู้รับเหมาแก้ แล้วตรวจซ้ำในรายงาน · ตรวจซ้ำผ่านครบแล้วใบขอตรวจนี้ผ่านเองและปลดจุดหยุดตรวจ'));
         acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-recheck':r.id,onclick:function(){v.close();openItem(rep,'')}},'ตรวจซ้ำ (เปิดรายงาน)'));
-      }else if(open&&(meIns||ROLE==='pm')&&(rep||byForm)){
+      }else if(open&&ans&&(rep||byForm)){
         box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'ผลตรวจมาจากรายงาน: ผู้ตรวจลงนามแล้ว ผ่านครบ → ใบขอตรวจผ่านเอง · มีข้อต้องแก้ → ไม่ผ่าน รอแก้ แล้วผ่านเองเมื่อตรวจซ้ำผ่านครบ'));
-      }else if(open&&(meIns||ROLE==='pm')){
+      }else if(open&&ans){
         var ta=el('textarea',{rows:2,placeholder:'ผลตรวจ / สิ่งที่ต้องแก้','aria-label':'บันทึกผลตรวจ '+r.title,class:'qo-note'});
         ta.value=reqDraft[r.id]||'';ta.addEventListener('input',function(){reqDraft[r.id]=ta.value});
         box.appendChild(ta);
@@ -1103,11 +1223,11 @@
         }},'เลื่อนนัด')));
       }
       if(open&&(meReq||ROLE==='pm'))acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){QCU.ask({title:'ยกเลิกใบขอตรวจ',text:'“'+r.title+'” จะถูกยกเลิก และแจ้งผู้เกี่ยวข้อง',ok:'ยกเลิกใบขอตรวจ',cancel:'ไม่ยกเลิก'}).then(function(y){if(y)requestAnswer(r.id,'cancel')})}},'ยกเลิก'));
-      if(!open&&r.status==='failed'&&meReq)acts.appendChild(el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm({title:r.title,loc:r.loc,cat:r.cat,hold:r.hold,task:r.task_id||null,next:r.next_step,inspector:r.inspector_id,doc:r.inspection_id,note:'แก้แล้ว ขอตรวจใหม่'})}},'ขอตรวจใหม่'));
+      if(!open&&r.status==='failed'&&meReq)acts.appendChild(el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm({title:r.title,loc:r.loc,cat:r.cat,hold:r.hold,task:r.task_id||null,next:r.next_step,inspector:r.inspector_id,doc:r.inspection_id,note:'แก้แล้ว ขอตรวจใหม่',replaces:r.id})}},'ขอตรวจใหม่'));
       if(acts.childNodes.length)box.appendChild(acts);
       return box;
     }
-    if(!RL.open.length)body.appendChild(el('p',{class:'qo-sm',style:'padding:10px 4px'},canCreate()?'ยังไม่มีใบขอตรวจที่เปิดอยู่ กด “+ ขอตรวจงาน” เมื่องานพร้อมให้ตรวจ':'ยังไม่มีใบขอตรวจที่เปิดอยู่'));
+    if(!RL.open.length)body.appendChild(el('p',{class:'qo-sm',style:'padding:10px 4px'},canRequest()?'ยังไม่มีใบขอตรวจที่เปิดอยู่ กด “+ ขอตรวจงาน” เมื่องานพร้อมให้ตรวจ':'ยังไม่มีใบขอตรวจที่เปิดอยู่'));
     RL.open.forEach(function(r){body.appendChild(card(r))});
     if(RL.fixing&&RL.fixing.length){body.appendChild(el('div',{class:'qo-sm',style:'font-weight:700;margin-top:6px'},'ไม่ผ่าน · รอแก้แล้วตรวจซ้ำ'));RL.fixing.forEach(function(r){body.appendChild(card(r))})}
     if(RL.closed.length){body.appendChild(el('div',{class:'qo-sm',style:'font-weight:700;margin-top:6px'},'ปิดแล้วล่าสุด'));RL.closed.forEach(function(r){body.appendChild(card(r))})}
@@ -1126,7 +1246,7 @@
     var t=new Date(Date.now()+86400000);t.setHours(9,0,0,0);
     var at=el('input',{type:'datetime-local'});at.value=localInput(t);
     var ins=el('select',null,el('option',{value:''},'— เลือกผู้ตรวจ —'));
-    MEMBERS.filter(function(m){return m.id!==UID&&m.role!=='headman'}).forEach(function(m){ins.appendChild(el('option',{value:m.id},m.name+' ('+(ROLE_TH[m.role]||m.role)+')'))});
+    MEMBERS.filter(function(m){return m.id!==UID&&(V()>=34?m.role==='inspector':m.role!=='headman')}).forEach(function(m){ins.appendChild(el('option',{value:m.id},m.name+' ('+(ROLE_TH[m.role]||m.role)+')'))});
     ins.value=pre.inspector||'';
     var hold=el('input',{type:'checkbox'});hold.checked=pre.hold!==false;
     var next=el('input',{placeholder:'เช่น เทคอนกรีตพื้นชั้น 3'});next.value=pre.next||'';
@@ -1146,7 +1266,7 @@
       var d=new Date(at.value);if(isNaN(+d)){at.focus();err.textContent='ระบุวันเวลานัด';return}
       send.disabled=true;
       requestCreate({title:title.value.trim(),loc:loc.value.trim(),cat:cat.value,hold:hold.checked,next:next.value.trim(),note:note.value.trim(),
-        inspector:ins.value,at:d.toISOString(),task:hold.checked&&tsel.value||null,doc:link.checked?(pre.doc||(canLink?curId:null)):null}).then(function(){
+        inspector:ins.value,at:d.toISOString(),task:hold.checked&&tsel.value||null,replaces:pre.replaces||null,doc:link.checked?(pre.doc||(canLink?curId:null)):null}).then(function(){
         v.close();toast(navigator.onLine?'ส่งใบขอตรวจแล้ว · ผู้ตรวจจะได้รับแจ้งทาง LINE':'บันทึกใบขอตรวจแล้ว · จะส่งเมื่อมีสัญญาณ');tasksPanel('req');
       },function(e){send.disabled=false;err.textContent=e.message||String(e)});
     });
@@ -1157,6 +1277,7 @@
       tf,field('งานถัดไปที่รอผลนี้',next),field('หมายเหตุถึงผู้ตรวจ',note),
       (pre.doc||canLink)?el('label',{class:'qo-chk'},link,el('span',null,'แนบเอกสาร “'+((cm.docno||cm.work||'ที่เปิดอยู่'))+'”')):null,
       err,send,el('button',{class:'btn',type:'button',onclick:v.close},'ยกเลิก'));
+    if(V()>=34&&MEMBERS.length&&ins.options.length<2)err.textContent='ยังไม่มีผู้ตรวจคนอื่นในโครงการ ให้ PM ตั้งยศ “วิศวกร QC” ให้ผู้ตรวจก่อน';
     if(!MEMBERS.length)err.textContent='ยังโหลดรายชื่อสมาชิกไม่ได้ ต่ออินเทอร์เน็ตแล้วลองใหม่';
     title.focus();
   }
@@ -1258,7 +1379,7 @@
 
   function pull(){
     var own,fl,sh;
-    return Promise.all([api.inspections({project:CUR,owner:UID}),api.folders(),api.inspections({project:CUR,notOwner:UID})]).then(function(r){
+    return Promise.all([heads({project:CUR,owner:UID}),api.folders(),heads({project:CUR,notOwner:UID})]).then(function(r){
       own=r[0]||[];fl=r[1]||[];sh=r[2]||[];
       return api.items(own.map(function(h){return h.id}).concat(sh.map(function(h){return h.id})));
     }).then(function(items){
@@ -1268,7 +1389,7 @@
       own.forEach(function(h){
         seen[h.id]=1;
         if(outbox.has(h.id))return;                  /* local edits win until they are pushed */
-        var path=PFX+h.id,doc=keepLinks(rowsToDoc(h,by[h.id]||[]),cache.get(path)),cur=cache.get(path),nb=baseOf(h,by[h.id]||[]);
+        var path=PFX+h.id,doc=applyActs(h.id,keepLinks(rowsToDoc(h,by[h.id]||[]),cache.get(path))),cur=cache.get(path),nb=baseOf(h,by[h.id]||[]);
         base.set(h.id,nb);ops.push(['base',h.id,nb]);
         if(!cur||contentKey(cur)!==contentKey(doc)){
           doc.rev=syncRev(cur?cur.rev:0);doc.by='sync';if(cur)doc.createdAt=cur.createdAt||doc.createdAt;
@@ -1316,7 +1437,7 @@
   }
   window.__qcSync=syncState;
   window.__qcPendingUpload=function(id){return uploads.has(id)};
-  var ROLE_TH={pm:'PM',foreman:'โฟร์แมน',headman:'เฮดแมน',viewer:'ผู้ดู'};
+  var ROLE_TH={pm:'PM',inspector:'ผู้ตรวจ (QC)',foreman:'โฟร์แมน',headman:'เฮดแมน',viewer:'ผู้ดู'};
   function status(){
     var s=syncState();
     try{window.dispatchEvent(new Event('qc-sync'))}catch(e){}
@@ -1379,7 +1500,7 @@
     var inv=lsGet('qc-invite'),ib=el('div',{class:'qo-invite',hidden:true});
     if(inv&&WS.inviteInfo)WS.inviteInfo(inv).then(function(i){if(!i)return;ib.hidden=false;
       ib.append(el('b',null,i.valid?(i.invited_by+' เชิญคุณเข้าโครงการ “'+i.project+'”'+(i.company?' ของ '+i.company:'')):'ลิงก์เชิญนี้หมดอายุหรือถูกยกเลิกแล้ว'),
-        el('p',null,i.valid?'ในฐานะ '+({foreman:'ทีมควบคุมงาน',headman:'หัวหน้าช่าง / ผู้รับเหมา',viewer:'ผู้ดูอย่างเดียว'}[i.role]||i.role)+(i.firm?' · บริษัท '+i.firm:''):'ขอลิงก์ใหม่จากผู้เชิญ'),
+        el('p',null,i.valid?'ในฐานะ '+({foreman:V()>=34?'โฟร์แมน':'ทีมควบคุมงาน',headman:'หัวหน้าช่าง / ผู้รับเหมา',viewer:'ผู้ดูอย่างเดียว'}[i.role]||i.role)+(i.firm?' · บริษัท '+i.firm:''):'ขอลิงก์ใหม่จากผู้เชิญ'),
         el('ul',null,el('li',null,'QC App คือแอปตรวจงานก่อสร้าง: เห็นจุดที่ต้องแก้ ถ่ายรูปหลังแก้ แล้วกด “แจ้งแก้แล้ว”'),el('li',null,'คุยงานในห้องของแต่ละโซน · ได้แจ้งเตือนทาง LINE'),el('li',null,'ใช้ฟรีสำหรับผู้ได้รับเชิญ · ใช้บัญชี Google ที่มีอยู่')))
       b.textContent=i.valid?'เข้าร่วมด้วยบัญชี Google':'เข้าสู่ระบบด้วย Google'},function(){});
     v.c.append(ib,el('h2',null,'QC App · ออนไลน์'),
@@ -1387,6 +1508,12 @@
       b,err,el('button',{class:'btn',type:'button',onclick:toOffline},'กลับไปใช้แบบออฟไลน์ (เฉพาะเครื่องนี้)'));
     return new Promise(function(){});   /* the page redirects to Google */
   }
+  /* 034: members and roles are changed by set_member_roles() only; whoever makes a project is its first PM by itself */
+  var ROLE_ID={pm:'pm',inspector:'qc',foreman:'foreman',headman:'headman',viewer:'everyone'};
+  function memberSet(p,u,role){return schemaNow().catch(function(){}).then(function(){
+    if(V()>=34)return WS.setMemberRoles(p,u,role?[ROLE_ID[role]||role]:[]).catch(function(e){throw isNet(e)?e:new Error(thErr(e))});
+    return role?api.addMember(p,u,role):api.removeMember(p,u)})}
+  function firstPm(p){return schemaNow().catch(function(){}).then(function(){return V()>=34?null:api.addMember(p,UID,'pm')})}
   function pickProject(isAdmin){
     return new Promise(function(resolve){
       var v=overlay(),list=el('div',{class:'qo-list'}),err=el('div',{class:'qo-err'});
@@ -1406,7 +1533,7 @@
         mk.addEventListener('click',function(){
           var name=n.value.trim();if(!name){n.focus();return}
           mk.disabled=true;err.textContent='';
-          api.createProject(name,s.value.trim()).then(function(p){return api.addMember(p.id,UID,'pm').then(function(){return p.id})})
+          api.createProject(name,s.value.trim()).then(function(p){return firstPm(p.id).then(function(){return p.id})})
             .then(function(id){return loadProjects().then(function(){v.close();resolve(id)})})
             .catch(function(e){mk.disabled=false;err.textContent='สร้างไม่สำเร็จ: '+(e.message||e)});
         });
@@ -1419,7 +1546,7 @@
     var v=overlay(),list=el('div',{class:'qo-list'}),err=el('div',{class:'qo-err'});
     var p=PROJECTS.filter(function(x){return x.id===CUR})[0]||{};
     var em=el('input',{type:'email',placeholder:'อีเมล Google ของสมาชิก'}),rl=el('select');
-    ['foreman','headman','viewer','pm'].forEach(function(r){rl.appendChild(el('option',{value:r},ROLE_TH[r]))});
+    (V()>=34?['inspector','foreman','headman','viewer','pm']:['foreman','headman','viewer','pm']).forEach(function(r){rl.appendChild(el('option',{value:r},ROLE_TH[r]))});
     var add=el('button',{class:'btn primary',type:'button'},'เพิ่มสมาชิก');
     function render(){
       list.textContent='กำลังโหลด…';
@@ -1429,7 +1556,7 @@
           ms.forEach(function(m){
             var pr=by[m.user_id]||{};
             var rm=el('button',{class:'btn sm',type:'button'},'นำออก');
-            rm.addEventListener('click',function(){if(m.user_id===UID){err.textContent='นำตัวเองออกจากตรงนี้ไม่ได้';return}api.removeMember(CUR,m.user_id).then(render,function(e){err.textContent=e.message})});
+            rm.addEventListener('click',function(){if(m.user_id===UID){err.textContent='นำตัวเองออกจากตรงนี้ไม่ได้';return}memberSet(CUR,m.user_id,'').then(render,function(e){err.textContent=e.message})});
             list.appendChild(el('div',{class:'qo-row'},el('span',null,(pr.display_name||pr.email||m.user_id)+' ',el('span',{class:'qo-sm'},pr.email||'')),el('span',{class:'qo-sm'},ROLE_TH[m.role]||m.role),rm));
           });
         });
@@ -1440,7 +1567,7 @@
       err.textContent='';add.disabled=true;
       api.profileByEmail(e).then(function(pr){
         if(!pr)throw new Error('ไม่พบบัญชีนี้ ให้เจ้าของอีเมลเปิดแอปโหมดออนไลน์และเข้าสู่ระบบด้วย Google หนึ่งครั้งก่อน');
-        return api.addMember(CUR,pr.id,rl.value);
+        return memberSet(CUR,pr.id,rl.value);
       }).then(function(){em.value='';render()},function(x){err.textContent=x.message||String(x)}).then(function(){add.disabled=false});
     });
     v.c.append(el('h2',null,'สมาชิก · '+(p.name||'')),list,el('p',{class:'qo-sm'},'เพิ่มสมาชิก (เจ้าของอีเมลต้องเข้าสู่ระบบในแอปมาแล้วอย่างน้อยหนึ่งครั้ง)'),em,rl,add,err,
@@ -1665,7 +1792,7 @@
     delete:function(id){
       var p=idToPath(id),pending=uploads.has(id);uploads.delete(id);
       return persist([['blobs',id,undefined],['uploads',id,undefined]]).then(function(){
-        if(!pending&&p&&p.indexOf(UID+'/')===0&&navigator.onLine)return api.remove(p).catch(function(){});
+        if(!pending&&p&&V()<38&&p.indexOf(UID+'/')===0&&navigator.onLine)return api.remove(p).catch(function(){});
       }).then(function(){return {deleted:true}});
     }
   };
@@ -1770,6 +1897,9 @@
     saveRole:function(r){return WS.saveRole(r)},deleteRole:function(id){return WS.deleteRole(id)},
     setMemberRoles:function(p,u,ids){return WS.setMemberRoles(p||CUR,u,ids)},
     audit:function(){return WS.audit()},
+    /* 036 (decision 8-16): licence number + expiry, typed by its owner, confirmed by a PM */
+    licenses:function(ids){return V()>=36&&api.licenses?api.licenses(ids):Promise.resolve(null)},
+    confirmLicense:function(u,ok){return api.confirmLicense(CUR,u,ok!==false).catch(function(e){throw new Error(thErr(e))})},
     channels:function(p){p=p||CUR;return cached('ch:'+p,function(){return WS.ensureChannels(p).then(function(){return WS.channels(p)})})},
     /* A7: the floor (channels.level) goes to servers that have the column (029); older ones keep reading it from the name */
     saveChannel:function(r){var row=Object.assign({project_id:CUR},r);if(!('level' in row))return WS.saveChannel(row);
@@ -1777,7 +1907,9 @@
     access:function(ch){return WS.access(ch)},setAccess:function(rows){return WS.setAccess(rows)},
     unread:function(p){p=p||CUR;return cached('un:'+p,function(){return WS.unread(p)})},
     markRead:function(ch){return WS&&!wsNo?WS.markRead(ch).catch(function(){}):Promise.resolve()},
-    messages:function(f){var k='m:'+(f.item?'i:'+f.item:'c:'+f.channel);
+    MSG_PAGE:MSG_PAGE,
+    messages:function(f){if(f.before)return WS&&!wsNo?WS.messages(f):Promise.resolve([]);   /* earlier pages are not kept on the device */
+      var k='m:'+(f.item?'i:'+f.item:'c:'+f.channel);
       return cached(k,function(){return WS.messages(f)}).then(function(rows){
         var pend=msgQ().filter(function(m){return f.item?m.item_id===f.item:(m.channel_id===f.channel&&!m.item_id)});
         return (rows||[]).concat(pend.map(function(m){return {client_id:m.client_id,author:UID,body:m.body,photos:m.files||[],created_at:m.at,pending:true,failed:m.failed||null,item_id:m.item_id||null}}));
@@ -1837,8 +1969,8 @@
     nameOf:nameOf,
     members:function(){return MEMBERS.slice()},
     /* the person who creates a project becomes its PM — without this the project was made but nobody could see it */
-    createProject:function(name,site){return api.createProject(name,site).then(function(p){return api.addMember(p.id,UID,'pm').then(function(){return loadProjects().catch(function(){})}).then(function(){return p})})},
-    addMember:function(p,u,role){return api.addMember(p,u,role)}
+    createProject:function(name,site){return api.createProject(name,site).then(function(p){return firstPm(p.id).then(function(){return loadProjects().catch(function(){})}).then(function(){return p})})},
+    addMember:memberSet
   };
   window.__qcWS=wsApi;
   window.addEventListener('online',function(){schedule(0)});
@@ -1868,7 +2000,9 @@
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
   window.__qc={importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
   window.__qcOnline={askSign:askSign,inviteLink:inviteLink,sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
-    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_schema:function(v){setSchema(v)},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
+    uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,canRequest:canRequest,v:V,signKey:signKey,thErr:thErr,
+    license:function(){return V()>=36&&api.myLicense?api.myLicense(UID):Promise.resolve(null)},
+    saveLicense:function(r){return V()>=36&&api.saveLicense?api.saveLicense(UID,{license_no:r.no||'',license_type:r.type||'',license_expires:validDate(r.expires)}):Promise.resolve(null)},reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_schema:function(v){setSchema(v)},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
     assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},
