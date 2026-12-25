@@ -35,6 +35,7 @@ const SHOTS = process.env.SHOTS, ONLINE = process.argv[3] === 'online';
       T('a1', 'ก่ออิฐ ชั้น 1'); T('a2', 'ฉาบ ชั้น 1'); T('a3', 'ทาสี ชั้น 1');
       const cm = (t, wk, st, why) => { w.cm[t + '|' + wk] = { task_id: t, week: wk, user_id: window.__fake.ME, state: st, blocker: why || '', note: '' }; };
       cm('a1', mon(-1), 'done'); cm('a2', mon(-1), 'blocked', window.QCPlanCalc.WHY.find(x => /วัสดุ/.test(x)) + ': ปูนฉาบ'); cm('a1', mon(0), 'promised'); cm('a2', mon(0), 'promised');
+      return window.__qcApp.reload();
     });
     console.log('\n[online: weekly promises and PPC]');
     await hash('#/'); await hash('#/plan/week'); await wait(600);
