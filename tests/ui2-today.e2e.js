@@ -23,8 +23,8 @@ run('ui2-today', async ({ open, ok }) => {
   ok(!!await p.$('.u2-back[href="#/today"]'), 'back to Today');
   await p.go('#/today'); await p.click('#qa .u2-row:has-text("ยังไม่แจ้งผู้รับเหมา 1 ราย")'); await p.waitForTimeout(300);
   ok(/หจก. ไฟฟ้ารุ่งเรือง/.test(await p.text()), 'not told: opens that contractor');
-  await p.go('#/today'); await p.click('#qa .u2-pg button:has-text("+ นัดตรวจ")'); await p.waitForTimeout(300);
-  ok(/ขอตรวจงาน|นัดตรวจ/.test(await p.evaluate(() => document.body.innerText)), '+ นัดตรวจ opens the form'); await p.ctx.close();
+  await p.go('#/today'); await p.click('#qa .u2-pg a:has-text("+ นัดตรวจ")'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => location.hash) === '#/tasks/book', '+ นัดตรวจ: pick the work'); await p.ctx.close();
 
   /* ---------- PM ---------- */
   p = await open('pm'); await p.go('#/today'); await p.waitForTimeout(500); t = await p.text(); r = await p.rows();

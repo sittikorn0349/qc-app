@@ -83,10 +83,11 @@ const FAKE = `
     insertRequest:function(row){log('insertRequest');S.reqs=S.reqs||{};if(S.reqs[row.id])return Promise.reject(Object.assign(new Error('duplicate key'),{code:'23505'}));
       if(row.inspector_id===ME&&+(sessionStorage.getItem('fk-schema')||0)<32)return Promise.reject(Object.assign(new Error('choose someone else to inspect'),{code:'P0001'}));
       var r=c(row);r.status=row.inspector_id===ME?'accepted':'requested';r.result_note='';r.result_photos=[];r.created_at=now();S.reqs[r.id]=r;return Promise.resolve(null)},
+    requestTold:function(id){log('requestTold');S.reqs[id].contractor_told_at=now();return Promise.resolve('ok')},
     answerRequest:function(id,action,note,photos,at){log('answerRequest:'+action);var r=(S.reqs||{})[id];if(!r)return Promise.resolve('gone');
       if(r.status!=='requested'&&r.status!=='accepted')return Promise.resolve('closed');
       if(action==='accept')r.status='accepted';else if(action==='pass'||action==='fail'){r.status=action==='pass'?'passed':'failed';r.result_note=note||'';r.result_by=ME;r.result_at=now()}
-      else if(action==='cancel')r.status='cancelled';else if(action==='reschedule'){r.scheduled_at=at;r.status='requested'}
+      else if(action==='cancel')r.status='cancelled';else if(action==='reschedule'){r.scheduled_at=at;r.status=r.inspector_id===r.requested_by?'accepted':'requested';r.contractor_told_at=null}
       return Promise.resolve('ok')},
     lineStatus:function(){return Promise.resolve({linked:!!S.linked,oa:'@qcapp'})},lineLinkStart:function(){return Promise.resolve({code:'123456',oa:'@qcapp',linked:false})},lineUnlink:function(){S.linked=false;return Promise.resolve(null)},
     subscribe:function(p,cb){S.rt.push(cb);return function(){}},

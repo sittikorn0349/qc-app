@@ -85,6 +85,7 @@
       insertRequest:function(row){return sb.from('inspection_requests').insert(row).then(chk)},
       schema:function(){return sb.rpc('qc_schema').then(function(r){return r.error?0:(+r.data||0)},function(){return null})},
       reqTaskOk:function(){return sb.from('inspection_requests').select('task_id').limit(1).then(function(r){return !r.error},function(){return null})},
+      requestTold:function(id){return sb.rpc('request_told',{p_id:id}).then(chk)},
       answerRequest:function(id,action,note,photos,at){return sb.rpc('answer_inspection_request',{p_id:id,p_action:action,p_note:note||'',p_photos:photos||[],p_scheduled:at||null}).then(chk)},
       lineStatus:function(){return sb.rpc('line_status').then(chk)},
       lineLinkStart:function(){return sb.rpc('line_link_start').then(chk)},
@@ -867,8 +868,10 @@
       if(ob.action==='accept')r.status='accepted';
       else if(ob.action==='pass'||ob.action==='fail'){r.status=ob.action==='pass'?'passed':'failed';r.result_note=ob.note;r.result_by=UID}
       else if(ob.action==='cancel')r.status='cancelled';
-      else if(ob.action==='reschedule'){r.scheduled_at=ob.at;r.status='requested'}
+      else if(ob.action==='reschedule'){r.scheduled_at=ob.at;r.status='requested';r.contractor_told_at=null}
+      else if(ob.action==='told')r.contractor_told_at=ob.at;
     });
+    if(SCHEMA>=32)out.forEach(function(r){if(r.pend&&r.status==='requested'&&r.inspector_id===r.requested_by)r.status='accepted'});
     out.sort(function(a,b){return a.scheduled_at<b.scheduled_at?-1:1});
     return out;
   }
@@ -892,7 +895,7 @@
   function queue(key,ob){ver[key]=(ver[key]||0)+1;outbox.set(key,ob);return persist([['outbox',key,ob]]).then(refreshReqs)}
   function pushReq(key,ob,v){
     var p=ob.type==='rq'?api.insertRequest(ob.row).then(function(){return 'ok'},function(e){if(e&&(e.code==='23505'||/duplicate/i.test(e.message||'')))return 'ok';throw e})
-      :api.answerRequest(ob.id,ob.action,ob.note,ob.photos,ob.at);
+      :ob.action==='told'?api.requestTold(ob.id):api.answerRequest(ob.id,ob.action,ob.note,ob.photos,ob.at);
     return p.then(function(r){
       if(r==='closed')actMsg('ใบขอตรวจนี้ปิดไปแล้ว ผลของคุณไม่ได้ถูกบันทึก');
       else if(r==='gone')actMsg('ใบขอตรวจนี้ถูกลบไปแล้ว');
@@ -946,6 +949,7 @@
     var row={id:id,project_id:CUR,title:o.title,loc:o.loc||'',cat:o.cat||'',hold:!!o.hold,next_step:o.next||'',note:o.note||'',
       inspection_id:o.doc||null,requested_by:UID,inspector_id:o.inspector,scheduled_at:o.at};
     if(o.task&&REQTASK)row.task_id=o.task;
+    if(o.ct&&SCHEMA>=32)row.contractor_id=o.ct;
     return queue('rq:'+id,{type:'rq',row:row}).then(function(){return id});
   }
   /* item 6 — reports written in offline mode on this device (IndexedDB 'qc-offline', before signing in or with no
@@ -1889,7 +1893,7 @@
     signOut:function(){return confirmLeave().then(function(y){if(!y)return false;return api.signOut().then(function(){location.reload();return true})})},
     /* P1-9: what was only in the old status-pill menu, for the app shell's own pages (the pill is not shown there) */
     line:function(){linePanel()},askDue:function(){return askDue()},dueOn:function(){return 'Notification' in window?Notification.permission:'unsupported'},
-    toOffline:function(){return confirmLeave().then(function(y){if(y)toOffline();return y})},relogin:function(){showLogin()},formSync:function(){return formSync()},lists:lists,search:function(q){searchPanel(q)},requestForm:function(o){requestForm(o)},requests:function(){return REQS.slice()},parseQuery:parseQuery,onMessage:function(f){actListeners.push(f)},docs:docsApi};
+    toOffline:function(){return confirmLeave().then(function(y){if(y)toOffline();return y})},relogin:function(){showLogin()},formSync:function(){return formSync()},lists:lists,search:function(q){searchPanel(q)},requestForm:function(o){requestForm(o)},requestCreate:requestCreate,requestAnswer:requestAnswer,requests:function(){return REQS.slice()},parseQuery:parseQuery,onMessage:function(f){actListeners.push(f)},docs:docsApi};
 
   var caps={db:db,user:user,assets:assets,downloads:downloads};
   window.claude={use:function(n){return ready.then(function(){return caps[n]||null},function(){return null})}};

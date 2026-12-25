@@ -47,7 +47,7 @@ window.QAui2=function(A){
     if(ask||can('ins_create')){
       plus=el('button',{type:'button',class:'u2-plus','data-plus':ask?'request':'inspect'},ask?'+ ขอตรวจ':'+ ตรวจงาน');
       plus.addEventListener('click',function(){
-        if(ask)window.__qcOnline.requestForm({});else A.newReport(A.route.name==='c'?A.route.args[0]:null)});
+        if(ask)window.__qcOnline.requestForm({});else if(A.ONLINE&&A.route.name!=='c')A.go('#/tasks/inspect');else A.newReport(A.route.name==='c'?A.route.args[0]:null)});
     }
     [item('#/today','today','วันนี้','cal',J.count()),item('#/','home','โครงการ','home'),plus,item('#/me','me','ฉัน','user')].forEach(function(x){if(x)box.appendChild(x)});
     box.style.gridTemplateColumns='repeat('+box.children.length+',minmax(0,1fr))';

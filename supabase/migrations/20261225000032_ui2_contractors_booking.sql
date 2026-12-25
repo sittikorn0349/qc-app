@@ -47,6 +47,7 @@ end $$;
 
 -- 2. bookings -----------------------------------------------------------------------------------------------------
 alter table public.inspection_requests add column if not exists contractor_id text references public.contractors(id) on delete set null;
+alter table public.inspection_requests add column if not exists contractor_told_at timestamptz;   -- the person who booked says the message was sent
 
 create or replace function public.guard_inspection_request() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -67,8 +68,9 @@ begin
       new.result_note := ''; new.result_photos := '{}';
       new.result_by := null; new.result_at := null; new.created_at := now();
     end if;
-  elsif own and new.status = 'requested' then
-    new.status := 'accepted';                                              -- the same after I move it
+  else
+    if own and new.status = 'requested' then new.status := 'accepted'; end if;   -- the same after I move it
+    if new.scheduled_at is distinct from old.scheduled_at then new.contractor_told_at := null; end if;   -- a new time must be told again
   end if;
   if new.contractor_id is not null and not exists (select 1 from contractors where id = new.contractor_id and project_id = new.project_id) then
     raise exception 'contractor is not in this project';
@@ -76,6 +78,21 @@ begin
   new.updated_at := now();
   return new;
 end $$;
+
+create or replace function public.request_told(p_id text) returns text
+language plpgsql security definer set search_path = public as $$
+declare r inspection_requests;
+begin
+  select * into r from inspection_requests where id = p_id for update;
+  if not found then return 'gone'; end if;
+  if not public.is_member(r.project_id) or not (auth.uid() in (r.requested_by, r.inspector_id) or coalesce(public.project_role(r.project_id) = 'pm', false)) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  update inspection_requests set contractor_told_at = now() where id = p_id;
+  return 'ok';
+end $$;
+revoke execute on function public.request_told(text) from public, anon;
+grant execute on function public.request_told(text) to authenticated;
 
 -- 3. history of a check -------------------------------------------------------------------------------------------
 alter table public.item_events drop constraint if exists item_events_kind_check;
