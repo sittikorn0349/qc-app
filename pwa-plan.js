@@ -77,7 +77,8 @@
     return c||{type:'ASAP'};
   }
 
-  /* schedule(tasks, {cal, start, status}) — tasks in display order */
+  /* schedule(tasks, {cal, start, status, forecast}) — tasks in display order
+     forecast: work not started yet cannot start before the status date (the plan itself keeps its planned dates) */
   /** CPM schedule, like MS Project (working days only).
    *  in:  tsIn = tasks in outline order {id, lvl, dur (working days, 0 = milestone), preds:[{id,type FS|SS|FF|SF,lag}],
    *       cons:{type ASAP|SNET|FNLT|MSO|..., date}, pct, astart, afinish}; opt = {start (project start), cal (Calendar)}
@@ -109,6 +110,7 @@
       var s=Math.min.apply(null,lv.map(function(r){return r.s})),e=Math.max.apply(null,lv.map(function(r){return r.e}));
       R[t.id]=Object.assign(R[t.id]||{},{s:s,e:e,sum:true})})}
     function val(id){return R[id]}
+    function fix0(t){return !!(t.astart&&okDate(t.astart))||!!(t.afinish&&okDate(t.afinish))||(+t.pct||0)>0}   /* started or finished */
     /* forward pass by relaxation: converges in (longest chain) rounds; still moving after n rounds = a loop */
     leafIds.forEach(function(id){R[id]={s:P,e:P+Math.max(0,Math.round(+by[id].dur||0))}});roll();
     var moved=true,round=0,n=ts.length+2;
@@ -128,6 +130,7 @@
           if(c.type==='MFO'&&okDate(c.date)){var m2=cal.iFinish(c.date)+1-d;if(m2<s)conf='ต้องเสร็จ '+c.date+' แต่งานก่อนหน้ายังไม่เสร็จ';s=m2;drv='';fix=true}
         }
         if(!fix&&(+t.pct||0)>0&&(+t.pct||0)<100&&status!=null&&s<=status){fix=true;drv='actual'}   /* progress without an actual start: started as planned */
+        if(opt.forecast&&!fix0(t)&&status!=null&&s<status){s=status;drv=''}
         var e=s+d,done=false,slip=0;
         if(t.afinish&&okDate(t.afinish)){e=Math.max(s,cal.iFinish(t.afinish)+(d===0&&cal.iFinish(t.afinish)<s?0:1));if(d===0)e=s;done=true}
         else if(fix&&drv==='actual'&&status!=null&&(+t.pct||0)<100){var rem=Math.ceil(d*(1-(+t.pct||0)/100));if(status+rem>e){slip=status+rem-e;e=status+rem}}
@@ -161,6 +164,9 @@
         if(r.lf!==lf){r.lf=lf;moved=true}
       });
     }
+    /* free float: how far a task can slip before it moves any successor */
+    leafIds.forEach(function(id){var r=R[id],ff=F-r.e;
+      succ[id].forEach(function(x){var q=R[x.id];ff=Math.min(ff,(x.type==='FS'||x.type==='SS'?q.s:q.e)-x.lag-(x.type==='FS'||x.type==='FF'?r.e:r.s))});r.ff=Math.max(0,ff)});
     /* outputs */
     var out={};
     ts.forEach(function(t){var r=R[t.id],o=O[t.id];if(!r)return;var d=r.e-r.s,ms=!isSum(t.id)&&Math.round(+t.dur||0)===0;
@@ -168,7 +174,7 @@
       x.es=cal.dateAt(r.s);
       x.ef=d>0?cal.dateAt(r.e-1):(r.drv==='finish'&&r.s>0?cal.dateAt(r.s-1):x.es);   /* milestone at the end of the day it follows */
       if(ms)x.es=x.ef;
-      if(!x.sum){x.lf_i=r.lf;x.ls_i=r.lf-d;x.tf=r.lf-r.e;x.crit=x.tf<=0&&!r.done;x.lf=d>0?cal.dateAt(r.lf-1):cal.dateAt(r.lf);x.ls=cal.dateAt(r.lf-d)}
+      if(!x.sum){x.lf_i=r.lf;x.ls_i=r.lf-d;x.tf=r.lf-r.e;x.ff=Math.min(r.ff,Math.max(0,x.tf));x.crit=x.tf<=0&&!r.done;x.lf=d>0?cal.dateAt(r.lf-1):cal.dateAt(r.lf);x.ls=cal.dateAt(r.lf-d)}
       x.late=status!=null&&!t.astart&&!x.sum&&r.s<status&&(+t.pct||0)===0;
       x.lateFinish=status!=null&&!x.sum&&!x.done&&r.e<=status&&(+t.pct||0)<100;
       out[t.id]=x});
@@ -179,14 +185,15 @@
       x.astart=lv.map(function(z){return z.t.astart}).filter(okDate).sort()[0]||'';
       x.afinish=x.done?lv.map(function(z){return z.t.afinish}).filter(okDate).sort().pop()||'':''});
     var end=cal.dateAt(Math.max(P,F-1));
-    return {R:out,start:cal.dateAt(P),finish:end,days:F-P,cal:cal,warn:warn,loop:loop,
+    return {R:out,links:L,start:cal.dateAt(P),finish:end,days:F-P,cal:cal,warn:warn,loop:loop,
       /* share of a task's working days done by a date (for the planned S-curve) */
       frac:function(id,at){var x=out[id];if(!x)return 0;var i=cal.iFinish(at)+1;if(x.dur<=0)return i>x.s?1:0;return Math.max(0,Math.min(1,(i-x.s)/x.dur))}};
   }
-  /* variance against a baseline schedule, in working days (+ = later than baseline) */
+  /* variance against a baseline schedule, in working days (+ = later than baseline). Compared by date on the
+     current calendar: a locked baseline keeps its own calendar, so its day numbers are not the plan's. */
   function variance(cur,base,id){
-    var a=cur.R[id],b=base&&base.R[id];if(!a||!b)return null;
-    return {start:a.s-b.s,finish:a.e-b.e,dur:a.dur-b.dur,bs:b.es,bf:b.ef};
+    var a=cur.R[id],b=base&&base.R[id];if(!a||!b)return null;var c=cur.cal;
+    return {start:c.iStart(a.es)-c.iStart(b.es),finish:c.iFinish(a.ef)-c.iFinish(b.ef),dur:a.dur-b.dur,bs:b.es,bf:b.ef};
   }
   /* "12FS+2", "5SS", "7FF-1" → link list; and back */
   function parsePreds(txt,byOut){
