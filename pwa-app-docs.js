@@ -50,6 +50,8 @@ window.QAdocs=function(A){
   /* ---------- module definitions ---------- */
   var D={},ORDER=[];
   function def(o){D[o.key]=o;ORDER.push(o.key)}
+  /* the types as the switches see them (pwa-app-feat.js) */
+  function docTypes(){return ORDER.map(function(k){return D[k]})}
   var SUB_CAT={material:'วัสดุ',shop_drawing:'แบบขยาย (Shop drawing)',sample:'ตัวอย่าง',method:'วิธีการทำงาน',other:'อื่น ๆ'};
   def({key:'submittals',group:'doc',title:'ขออนุมัติวัสดุ',desc:'วัสดุ · แบบขยาย · ตัวอย่าง · วิธีการทำงาน',icon:'package',min:19,table:'submittals',type:'submittal',act:'submittal_act',create:'sm_submit',
     st:{draft:['ร่าง','mu'],submitted:['รอพิจารณา','fix'],approved:['อนุมัติ','ok'],approved_as_noted:['อนุมัติตามเงื่อนไข','ok'],revise_resubmit:['แก้ไขแล้วส่งใหม่','pur'],rejected:['ไม่อนุมัติ','bad'],withdrawn:['ถอนแล้ว','mu']},
@@ -353,29 +355,38 @@ window.QAdocs=function(A){
   VIEWS.docs=function(key,id){
     if(key==='matlib'&&window.QCLIB)return window.QCLIB.page(A,id);   /* A5 library (pwa-matlib.js): offline too */
     if(key&&D[key])return listView(D[key],id);
-    A.mainEl.appendChild(header('เอกสารก่อสร้าง','ขออนุมัติ · คำถามเรื่องแบบ · รายงานประจำวัน · คอนกรีต · ความปลอดภัย',{back:'#/me'}));
+    A.mainEl.appendChild(header('เอกสารก่อสร้าง','เฉพาะเอกสารที่โครงการนี้เปิดใช้',{back:'#/me'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad qdc'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(window.QCLIB)pad.appendChild(A.group('คลังเอกสาร',[el('a',{class:'qa-row',href:'#/docs/matlib','data-mod':'matlib'},el('span',{class:'qa-ico'},ic('package',20)),
       el('span',{class:'qa-rt'},el('b',null,'คลังเอกสารวัสดุ'),el('span',null,'ใบรับรอง · ผลทดสอบ · อนุมัติวัสดุ · ใช้ซ้ำในหลายรายงาน')),ic('chev',20))]));
-    gate(pad,0,function(v){
+    gate(pad,0,function(v){A.featReady().then(function(){if(!pad.isConnected)return;
       [['site','หน้างาน'],['doc','เอกสารโครงการ'],['safe','ความปลอดภัย']].forEach(function(g){
-        var rows=ORDER.map(function(k){return D[k]}).filter(function(m){return m.group===g[0]&&(!m.see||m.see())}).map(function(m){
+        var rows=ORDER.map(function(k){return D[k]}).filter(function(m){return m.group===g[0]&&A.docOn(m.key)&&(!m.see||m.see())}).map(function(m){
           var on=v>=m.min,a=el(on?'a':'div',{class:'qa-row'+(on?'':' qdc-off'),href:on?'#/docs/'+m.key:null,'data-mod':m.key,'aria-disabled':on?null:'true'},
             el('span',{class:'qa-ico'},ic(m.icon,20)),el('span',{class:'qa-rt'},el('b',null,m.title),el('span',null,on?m.desc:'เซิร์ฟเวอร์ของบริษัทยังไม่รองรับ · ต้องอัปเดตก่อน')),on?ic('chev',20):null);return a});
         if(rows.length)pad.appendChild(A.group(g[1],rows))});
-    });
+      if(!A.featKnown()){pad.appendChild(el('div',{class:'qa-note warn'},'ยังโหลดการตั้งค่าของโครงการไม่ได้ · ตรวจสัญญาณแล้วเปิดหน้านี้อีกครั้ง'));return}
+      if(A.can('ch_manage')){var fb=el('button',{type:'button',class:'qa-btn',id:'qdc-feat'},'เลือกเอกสารที่โครงการนี้ใช้');fb.addEventListener('click',function(){A.featSheet()});pad.appendChild(fb)}
+      oldTypes(pad,v)})});
   };
+  /* types switched off that have documents: they open from here to read; new ones cannot be made */
+  function oldTypes(pad,v){
+    var off=docTypes().filter(function(m){return !A.docOn(m.key)&&v>=m.min&&(!m.see||m.see())});
+    Promise.all(off.map(function(m){return O().list(m.table,{order:false,cols:'id',limit:1}).then(function(r){return (r||[]).length?m:null},function(){return null})})).then(function(ms){
+      ms=ms.filter(Boolean);if(!ms.length||!pad.isConnected)return;
+      pad.appendChild(A.group('ฉบับเดิม · ปิดการสร้างใหม่แล้ว',ms.map(function(m){return el('a',{class:'qa-row',href:'#/docs/'+m.key,'data-old':m.key},el('span',{class:'qa-ico'},ic(m.icon,20)),el('span',{class:'qa-rt'},el('b',null,m.title),el('span',null,'เปิดอ่านได้')),ic('chev',20))})))})}
 
   /* ---------- list of one module ---------- */
   var FILTER={};
   function listView(m,openId){
     closeAll();
     var right=[];
-    if(m.create&&can(m.create)&&A.ONLINE){var nb=el('button',{type:'button',class:'qa-btn pri sm qdc-new',id:'qdc-new'},ic('plus',18),m.newLabel||'สร้าง');nb.addEventListener('click',function(){newDoc(m)});right.push(nb)}
+    if(m.create&&can(m.create)&&A.ONLINE&&A.docOn(m.key)){var nb=el('button',{type:'button',class:'qa-btn pri sm qdc-new',id:'qdc-new'},ic('plus',18),m.newLabel||'สร้าง');nb.addEventListener('click',function(){newDoc(m)});right.push(nb)}
     A.mainEl.appendChild(header(m.title,m.desc,{back:'#/docs',right:right}));
     var sc=scroller(),pad=el('div',{class:'qa-pad qdc'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(m.see&&!m.see()){pad.appendChild(el('p',{class:'qa-empty'},'ส่วนนี้เห็นได้เฉพาะผู้มีสิทธิ์ทำหรือรับรองเบิกงวด'));return}
     gate(pad,m.min,function(){
+      if(A.featKnown()&&!A.docOn(m.key))pad.appendChild(el('div',{class:'qa-note info qdc-offnote'},offText(m)));
       var box=el('div',{class:'qdc-list'},el('p',{class:'qa-empty'},'กำลังโหลด…'));pad.appendChild(box);
       O().list(m.table,{order:m.order||'created_at'}).then(function(rows){if(!box.isConnected)return;box.textContent='';rows=rows||[];CACHE[m.key]=rows;
         if(m.pre)m.pre(box,rows);
@@ -407,7 +418,7 @@ window.QAdocs=function(A){
           el('span',{class:'qdc-l1'},el('b',{class:'qdc-no'},m.name(r)),pill(st),lt?el('span',{class:'qa-pill qa-p-bad'},m.key==='incidents'?'ด่วน':'เลยกำหนด'):null),
           el('span',{class:'qdc-t'},m.head(r)),el('span',{class:'m'},m.meta(r).filter(Boolean).join(' · ')));
         a.addEventListener('click',function(){go(m,r.id)});list.appendChild(a)});
-      if(!shown.length)list.appendChild(el('p',{class:'qa-empty'},rows.length?'ไม่มีเอกสารที่ตรงกับตัวกรอง':(m.create&&can(m.create)?'ยังไม่มีเอกสาร · กด “'+(m.newLabel||'สร้าง')+'” ด้านบน':'ยังไม่มีเอกสาร')));
+      if(!shown.length)list.appendChild(el('p',{class:'qa-empty'},rows.length?'ไม่มีเอกสารที่ตรงกับตัวกรอง':(m.create&&can(m.create)&&A.docOn(m.key)?'ยังไม่มีเอกสาร · กด “'+(m.newLabel||'สร้าง')+'” ด้านบน':'ยังไม่มีเอกสาร')));
       requestAnimationFrame(function(){var on=chips.querySelector('[aria-selected="true"]');if(on&&on.scrollIntoView)try{on.scrollIntoView({inline:'nearest',block:'nearest'})}catch(e){}})}
     var t;q.addEventListener('input',function(){f.q=q.value;clearTimeout(t);t=setTimeout(draw,150)});
     box.append(el('div',{class:'qdc-bar'},chips,q),list);draw();
@@ -431,7 +442,7 @@ window.QAdocs=function(A){
       var w=m.warn&&m.warn(r);if(w)box.appendChild(el('div',{class:'qa-note bad qdc-warn',role:'alert'},ic('warn',18),el('span',null,w)));
       /* actions first: on a phone the buttons are what people came for */
       var acts=el('div',{class:'qdc-acts'});
-      (m.actions?m.actions(r):[]).forEach(function(x){var b=el('button',{type:'button',class:'qa-btn '+(x.c||''),'data-act':x.a||x.fn||x.go},x.l);
+      (m.actions?m.actions(r):[]).filter(function(x){return !x.go||A.docOn(x.go)}).forEach(function(x){var b=el('button',{type:'button',class:'qa-btn '+(x.c||''),'data-act':x.a||x.fn||x.go},x.l);
         b.addEventListener('click',function(){runAction(m,r,x)});acts.appendChild(b)});
       if(m.edit&&m.edit(r)){var eb=el('button',{type:'button',class:'qa-btn','data-act':'edit'},ic('pencil',18),m.editLabel?m.editLabel():'แก้ไข');eb.addEventListener('click',function(){editDoc(m,r)});acts.appendChild(eb)}
       if(m.del&&m.del(r)){var db=el('button',{type:'button',class:'qa-btn danger','data-act':'delete'},ic('trash',18),'ลบร่าง');
@@ -492,7 +503,10 @@ window.QAdocs=function(A){
   function simple(q,fn,m,r,ok){ask(q,false).then(function(y){if(y)fn().then(function(){closeAll();flash(ok);reload(m,r.id)},function(e){flash(thErr(e))})})}
 
   /* ---------- create / edit ---------- */
+  function offText(m){return 'โครงการนี้ปิด “'+m.title+'” ไว้ · ฉบับเดิมเปิดอ่านได้ แต่สร้างใหม่ไม่ได้ · PM เปิดได้ที่ ฉัน › ตั้งค่าโครงการ › ฟีเจอร์เสริม'}
   function newDoc(m,pre){
+    /* the one place every new document starts (button, calendar day, link …/new, “go” action): the switch is checked here */
+    if(!A.docOn(m.key)){if(A.featKnown())flash(offText(m));else A.featReady().then(function(){if(A.docOn(m.key))newDoc(m,pre);else flash(A.featKnown()?offText(m):'ยังโหลดการตั้งค่าของโครงการไม่ได้ · ตรวจสัญญาณแล้วลองอีกครั้ง')});return}
     if(m.newForm)return m.newForm(function(id){reload(m,id)});
     openSheet((m.newLabel||'สร้าง')+' · '+m.title,function(box){
       var fs=m.fields.filter(function(f){return !f.edit}),F=form(box,fs,pre||{});
@@ -708,5 +722,5 @@ window.QAdocs=function(A){
       b.addEventListener('click',function(){if(!u.value.trim()){flash('ใส่ชื่อยูนิต');return}b.disabled=true;O().insert('warranty_links',{unit_label:u.value.trim()}).then(load,function(e){b.disabled=false;flash(thErr(e))})});
       body.appendChild(el('div',{class:'qdc-inline'},u,b))},function(e){body.appendChild(el('p',{class:'qa-sm'},thErr(e)))})}}
 
-  return {};
+  return {docTypes:docTypes};
 };

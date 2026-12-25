@@ -173,7 +173,7 @@
         function ok(t){if(T.indexOf(t)<0)throw new Error('unknown table '+t)}
         function where(q,m){Object.keys(m||{}).forEach(function(k){q=q.eq(k,m[k])});return q}
         return {
-          list:function(t,f){ok(t);f=f||{};var q=where(sb.from(t).select('*'),f.eq);if(f.inn)q=q.in(f.inn[0],f.inn[1]);
+          list:function(t,f){ok(t);f=f||{};var q=where(sb.from(t).select(f.cols||'*'),f.eq);if(f.inn)q=q.in(f.inn[0],f.inn[1]);
             if(f.order!==false)q=q.order(f.order||'created_at',{ascending:!!f.asc});return q.limit(f.limit||500).then(chk)},
           insert:function(t,row){ok(t);return sb.from(t).insert(row).select('*').then(chk).then(function(r){return (r||[])[0]||null})},
           update:function(t,m,patch){ok(t);return where(sb.from(t).update(patch),m).select('*').then(chk).then(function(r){if(!r||!r.length)throw new Error('not allowed');return r[0]})},
@@ -935,6 +935,7 @@
   function rtChanged(){var s=rtState();if(s===rtLast)return;rtLast=s;try{status()}catch(e){}}
   function reqTask(){if(REQTASK!==null||!api.reqTaskOk)return Promise.resolve(REQTASK);return api.reqTaskOk().then(function(v){if(v!==null)REQTASK=v;return REQTASK},function(){return REQTASK})}
   function requestCreate(o){
+    if(ctrOff())return Promise.reject(new Error(OFF_MSG));
     var id='req_'+hex(16);
     var row={id:id,project_id:CUR,title:o.title,loc:o.loc||'',cat:o.cat||'',hold:!!o.hold,next_step:o.next||'',note:o.note||'',
       inspection_id:o.doc||null,requested_by:UID,inspector_id:o.inspector,scheduled_at:o.at};
@@ -1005,11 +1006,16 @@
           return localPut(r.doc_id,nd).then(function(){return WS.markApplied(r.token)}).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')})})});
       return ch}).catch(function(){});
   }
+  /* W2: optional features are switches of the project (pwa-app-feat.js); checked here too, where things are created */
+  function featOn(k){var X=window.__qcApp;return !X||!X.feat||X.feat(k)}
+  function ctrOff(){return ROLE==='headman'&&!featOn('ctr_users')}
+  var OFF_MSG='โครงการนี้ปิดส่วนนี้ไว้ · PM เปิดได้ที่ ฉัน › ตั้งค่าโครงการ › ฟีเจอร์เสริม';
   function askSign(docId,role,hint,summary){
+    if(!featOn('remote_sign'))return Promise.reject(new Error(OFF_MSG));
     if(!(SCHEMA>=17))return Promise.reject(new Error('เซิร์ฟเวอร์ยังไม่รองรับ'));
     return WS.askSign({project_id:CUR,doc_id:docId,signer_role:role,signer_hint:hint||'',summary:summary||{}}).then(function(t){
       return location.origin+location.pathname.replace(/[^/]*$/,'')+'sign.html?t='+t})}
-  function inviteLink(role,firm,days){return WS.createInvite(CUR,role,firm,days).then(function(t){return location.origin+location.pathname+'?mode=online&invite='+t})}
+  function inviteLink(role,firm,days){if((role==='headman'||firm)&&!featOn('ctr_users'))return Promise.reject(new Error(OFF_MSG));return WS.createInvite(CUR,role,firm,days).then(function(t){return location.origin+location.pathname+'?mode=online&invite='+t})}
   /* item 7: the local report started from this request (meta.req), newest first */
   function reqReport(rid){var best=null,bt='';
     cache.forEach(function(d,p){if(p.indexOf(PFX)!==0||!d||d.deletedAt||!d.meta||d.meta.req!==rid)return;var t=d.updatedAt||d.createdAt||'';if(!best||t>bt){best=p.slice(PFX.length);bt=t}});
@@ -1098,7 +1104,7 @@
         }},'เลื่อนนัด')));
       }
       if(open&&(meReq||ROLE==='pm'))acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){QCU.ask({title:'ยกเลิกใบขอตรวจ',text:'“'+r.title+'” จะถูกยกเลิก และแจ้งผู้เกี่ยวข้อง',ok:'ยกเลิกใบขอตรวจ',cancel:'ไม่ยกเลิก'}).then(function(y){if(y)requestAnswer(r.id,'cancel')})}},'ยกเลิก'));
-      if(!open&&r.status==='failed'&&meReq)acts.appendChild(el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm({title:r.title,loc:r.loc,cat:r.cat,hold:r.hold,task:r.task_id||null,next:r.next_step,inspector:r.inspector_id,doc:r.inspection_id,note:'แก้แล้ว ขอตรวจใหม่'})}},'ขอตรวจใหม่'));
+      if(!open&&r.status==='failed'&&meReq&&!ctrOff())acts.appendChild(el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm({title:r.title,loc:r.loc,cat:r.cat,hold:r.hold,task:r.task_id||null,next:r.next_step,inspector:r.inspector_id,doc:r.inspection_id,note:'แก้แล้ว ขอตรวจใหม่'})}},'ขอตรวจใหม่'));
       if(acts.childNodes.length)box.appendChild(acts);
       return box;
     }
@@ -1109,7 +1115,7 @@
   }
   var REQ_CATS=['เหล็กเสริม','แบบหล่อ / นั่งร้าน','คอนกรีต','งานก่ออิฐ / ฉาบ','งานไฟฟ้า','งานสุขาภิบาล','งานสถาปัตย์ / อื่นๆ','ความปลอดภัย'];
   function requestForm(pre){
-    pre=pre||{};
+    pre=pre||{};if(ctrOff()){toast(OFF_MSG);return}
     var v=overlay(),err=el('div',{class:'qo-err'});
     var curId=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur(),cd=curId&&cache.get(PFX+curId),canLink=!!(cd&&base.has(curId));
     var cm=(cd&&cd.meta)||{};
@@ -1414,7 +1420,7 @@
     var v=overlay(),list=el('div',{class:'qo-list'}),err=el('div',{class:'qo-err'});
     var p=PROJECTS.filter(function(x){return x.id===CUR})[0]||{};
     var em=el('input',{type:'email',placeholder:'อีเมล Google ของสมาชิก'}),rl=el('select');
-    ['foreman','headman','viewer','pm'].forEach(function(r){rl.appendChild(el('option',{value:r},ROLE_TH[r]))});
+    ['foreman','headman','viewer','pm'].filter(function(r){return r!=='headman'||featOn('ctr_users')}).forEach(function(r){rl.appendChild(el('option',{value:r},ROLE_TH[r]))});
     var add=el('button',{class:'btn primary',type:'button'},'เพิ่มสมาชิก');
     function render(){
       list.textContent='กำลังโหลด…';
@@ -1710,6 +1716,9 @@
   var WS=api.ws||null,wsNo=false;
   function wsKey(k){return 'qc-wsc:'+UID+':'+k}
   var PLAN008=null;   /* does the server have the 008 plan columns? null = not known yet */
+  /* a server without project_calendar (008) keeps the calendar in a plan row */
+  function calRow(p){return WS.plan(p).then(function(rows){var row=(rows||[]).filter(function(r){return r.id==='pcal_'+p})[0],c=null;
+    (row&&row.preds||[]).forEach(function(e){if(e&&e.$cal)c=e.$cal});return c})}
   function cached(k,fn){
     if(!WS||wsNo)return Promise.resolve(JSON.parse(lsGet(wsKey(k))||'null'));
     return fn().then(function(v){try{lsSet(wsKey(k),JSON.stringify(v))}catch(e){}return v},function(e){
@@ -1802,8 +1811,12 @@
     /* the working calendar (Mon–Sat + Thai holidays by default) */
     calendar:function(p){p=p||CUR;return cached('cal:'+p,function(){
       return (WS.projectCalendar?WS.projectCalendar(p):Promise.reject(new Error('no rpc'))).then(function(c){return c||null},function(){return null}).then(function(c){
-        if(c)return c;return WS.plan(p).then(function(rows){var row=(rows||[]).filter(function(r){return r.id==='pcal_'+p})[0],c2=null;
-          (row&&row.preds||[]).forEach(function(e){if(e&&e.$cal)c2=e.$cal});return c2})})})},
+        return c||calRow(p)})})},
+    /* the calendar as the server has it now: rejects when it cannot be read, so a change is never laid over an empty one */
+    readCalendar:function(p){p=p||CUR;if(!WS||wsNo)return Promise.reject(new Error('ใช้ได้เมื่อต่อเซิร์ฟเวอร์'));
+      return (WS.projectCalendar?WS.projectCalendar(p):Promise.reject(new Error('function project_calendar not found'))).then(function(c){return c||calRow(p)},function(e){
+        if(!/project_calendar|PGRST202/i.test((e&&(e.message||e.code))||''))throw e;return calRow(p)})},
+    updateCalendar:function(fn,p){p=p||CUR;return wsApi.readCalendar(p).then(function(c){c=fn(Object.assign({},c||{}));return wsApi.setCalendar(c,p).then(function(){return c})})},
     setCalendar:function(c,p){p=p||CUR;
       return (WS.setProjectCalendar?WS.setProjectCalendar(p,c):Promise.reject(new Error('function set_project_calendar not found'))).catch(function(e){
         if(!/set_project_calendar|function|PGRST202/i.test((e&&(e.message||e.code))||''))throw e;
@@ -1862,7 +1875,7 @@
   window.__qcOnline={askSign:askSign,inviteLink:inviteLink,sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
     uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_schema:function(v){setSchema(v)},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
-    reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
+    reportFixed:function(doc,iid,note,after){if(ctrOff())return Promise.reject(new Error(OFF_MSG));return act('fx',doc,iid,{note:note,after:after})},
     assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},
     tasks:function(t){tasksPanel(t)},dueSoon:dueSoon,dueCheck:dueCheck,saveZones:saveZones,
     /* finding 35: the app's own "ฉัน" page signs out here (asks first while anything is still waiting to send) */

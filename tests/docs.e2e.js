@@ -12,7 +12,9 @@ const { FAKE } = require('./online-mode.e2e.js');
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.addInitScript(() => {
-    if (!sessionStorage.getItem('fakeS')) sessionStorage.setItem('fakeS', JSON.stringify({ insp: {}, items: {}, folders: {}, blobs: {}, events: [], calls: [], zones: ['ชั้น 1'] }));
+    if (!sessionStorage.getItem('fakeS')) sessionStorage.setItem('fakeS', JSON.stringify({ insp: {}, items: {}, folders: {}, blobs: {}, events: [], calls: [], zones: ['ชั้น 1'],
+      /* W2: every optional feature switched on in this project (what off does: feat.e2e.js) */
+      cals: { p1: { feat: { ctr_users: true, conditional: true, remote_sign: true, scores: true, docs: Object.fromEntries(['submittals', 'rfi', 'vo', 'claims', 'meetings', 'delays', 'transmittals', 'warranty', 'daily', 'concrete', 'incidents', 'permits'].map(k => [k, true])) } } } }));
     try { localStorage.setItem('qa-welcomed', '1'); } catch (e) {}
   });
   await ctx.addInitScript(FAKE);
