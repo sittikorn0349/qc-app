@@ -732,7 +732,7 @@ window.QAplan=function(A){
         mine.slice(-2).forEach(function(r){pP.appendChild(el('div',{class:'qa-note '+(r.status==='passed'?'ok':'')},'ใบขอตรวจ “'+r.title+'”: '+({requested:'รอผู้ตรวจรับนัด',accepted:'รับนัดแล้ว',passed:'ตรวจผ่าน · งานนี้เริ่มได้',failed:'ตรวจไม่ผ่าน'}[r.status]||r.status)))});
         if((O.canRequest||O.canCreate||function(){return false})()&&!mine.some(function(r){return r.status==='requested'||r.status==='accepted'})){
           var rb=el('button',{type:'button',class:'qa-btn'},ic('lock',16),'ขอตรวจจุดหยุดตรวจก่อนเริ่มงานนี้');
-          rb.addEventListener('click',function(){close();O.requestForm({hold:true,task:t.id,next:t.name})});pP.appendChild(rb)}})();
+          rb.addEventListener('click',function(){close();A.go('#/tasks/'+(A.ui2.role()==='fm'?'ask':'book')+'/'+encodeURIComponent(t.id))});pP.appendChild(rb)}})();
       var acts=el('div',{class:'qa-actions qp-tacts'});
       if(edit||prog){var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึก');sv.addEventListener('click',function(){
           if(!String(d.name||'').trim()){flash('ใส่ชื่องาน');return}

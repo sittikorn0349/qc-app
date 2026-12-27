@@ -7,7 +7,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
-  await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });
+  await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));

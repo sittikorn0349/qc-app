@@ -335,7 +335,7 @@ const FAKE = `
 module.exports = { FAKE };
 if (require.main === module) (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });   // these suites drive the classic home
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
   await ctx.addInitScript(FAKE);
   const page = await ctx.newPage();
   const errs = [];

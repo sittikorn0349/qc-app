@@ -84,6 +84,7 @@ window.QAui2set=function(A){
     var U=A.u,M=A.M,s=A.ONLINE&&window.__qcSync?window.__qcSync():null,q=A.W.pendingMessages?A.W.pendingMessages():0,pend=s?s.pending||0:0,mine=M.docs.filter(A.isMine),ph=0,bin=0;
     mine.forEach(function(d){(d.data.items||[]).forEach(function(i){ph+=(i.before||[]).length+(i.after||[]).length});bin+=(d.data.bin||[]).length});
     var p=U.page({title:'ข้อมูลในเครื่อง',sub:A.ONLINE?'ใช้ได้ตอนไม่มีอินเทอร์เน็ต · ส่งเองเมื่อมีสัญญาณ':'เก็บในเครื่องนี้เท่านั้น · สำรองเป็นไฟล์อย่างสม่ำเสมอ',back:['ฉัน','#/me']}),use=el('dd',null,'กำลังตรวจ…');
+    ((window.__qcHome||{}).notes||[]).forEach(function(n){if(n.id==='qc-bar')p.add(n)});
     var dl=U.rows([A.ONLINE?['รอส่ง',(pend+q)+' รายการ'+(pend+q?'':' · ส่งครบแล้ว')]:null,['รายงานของคุณ',mine.length+' ฉบับ · รูป '+ph+' รูป'],A.ONLINE&&s&&s.forms?['รายงานแบบอื่น',s.forms.ready?'ส่งให้ทีมได้':'ยังอยู่ในเครื่องนี้']:null,['ที่ถูกลบ (กู้คืนได้ 30 วัน)',bin+' รายการ']]);
     dl.appendChild(el('div',null,el('dt',null,'ใช้ที่เก็บในเครื่อง'),use));
     p.add(U.set('สถานะ',[el('b',{id:'qa-data-sync'},A.syncLine()),dl]));
@@ -96,6 +97,10 @@ window.QAui2set=function(A){
       U.item(function(){var a=window.__qcActions;if(a)a.openTrash()},'ถังขยะ','เอกสารที่ลบ · กู้คืนได้ 30 วัน')]));
     if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(function(ok){if(ok||!p.pad.isConnected)return;
       p.add(U.set('เก็บข้อมูลถาวร',[U.mu('เบราว์เซอร์อาจลบข้อมูลเมื่อเครื่องเต็ม'),U.btn('ขอให้เก็บถาวร','',function(){navigator.storage.persist().then(function(y){A.flash(y?'เก็บถาวรแล้ว':'เบราว์เซอร์ยังไม่อนุญาต · สำรองเป็นไฟล์ไว้ด้วย')})})]))},function(){});
+    var H=window.__qcHome,cov=H&&H.coverage?U.set('ข้อมูลของคุณเก็บไว้ที่ไหน',[]):null;
+    if(cov){cov.id='qa-cov';p.add(cov);H.coverage().then(function(c){
+      cov.appendChild(U.rows(c.rows.map(function(r){return [r[0]+(r[1]!==''?' ('+r[1]+')':''),r[3]?r[2]:el('b',{class:'u2-red'},r[2])]})));
+      cov.appendChild(U.mu(c.lb?'สำรองเป็นไฟล์ล่าสุด '+A.fmtDate(new Date(c.lb).toISOString())+(c.changed?' · มี '+c.changed+' ฉบับแก้หลังจากนั้น':' · ไม่มีอะไรแก้หลังจากนั้น'):'ยังไม่เคยสำรองเป็นไฟล์'))},function(){})}
     var log=QCU.errLog?QCU.errLog():[];
     p.add(U.set('บันทึกปัญหา',[U.mu(log.length?'มีข้อผิดพลาด '+log.length+' ครั้ง ล่าสุด '+A.fmtDate(log[log.length-1].t)+' · คัดลอกแล้วส่งให้ผู้ดูแลแอป':'ยังไม่มีข้อผิดพลาด'),
       log.length?U.btn('คัดลอกบันทึกปัญหา','',function(){copy(JSON.stringify({ua:navigator.userAgent,at:new Date().toISOString(),log:log},null,1))}):null]));

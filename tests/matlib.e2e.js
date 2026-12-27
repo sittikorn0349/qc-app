@@ -161,7 +161,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 
   console.log('\n[online: material_docs on the fake server]');
   ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
-  await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); if (!sessionStorage.getItem('fk-schema')) sessionStorage.setItem('fk-schema', '27'); } catch (e) {} });
+  await ctx.addInitScript(() => { try { window.__qcNoApp = 1; if (!sessionStorage.getItem('fk-schema')) sessionStorage.setItem('fk-schema', '27'); } catch (e) {} });
   await ctx.addInitScript(FAKE);
   page = await ctx.newPage(); errs = [];
   page.on('pageerror', e => errs.push(e.message));

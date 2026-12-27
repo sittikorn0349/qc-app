@@ -6,7 +6,7 @@
 (function(){
   'use strict';
   if(window.__qcApp)return;
-  try{if(localStorage.getItem('qa-shell')==='off')return}catch(e){}   /* “ใช้หน้าแรกแบบเดิม” in settings */
+  if(window.__qcNoApp)return;   /* set only by tests of the report form on its own */
   var U=window.QCU,$=U.$,el=U.el;
   var ONLINE=!!window.__ONLINE;
 
@@ -451,12 +451,12 @@
   VIEWS.cal=function(dayArg){
     var base=new Date();base.setHours(0,0,0,0);var dow=(base.getDay()+6)%7;var mon=new Date(base.getTime()-dow*864e5);
     var sel=dayArg||QCU.today();
-    mainEl.appendChild(header('นัดตรวจงาน',mon.toLocaleDateString('th-TH',{month:'long',year:'numeric'}),{back:'#/me',right:[ONLINE?(function(){var b=el('button',{type:'button',class:'qa-ib','aria-label':'ขอตรวจ / นัดตรวจใหม่'},ic('plus'));b.addEventListener('click',function(){window.__qcOnline.requestForm({})});return b})():null]}));
+    mainEl.appendChild(header('นัดตรวจงาน',mon.toLocaleDateString('th-TH',{month:'long',year:'numeric'}),{back:'#/me',right:[ONLINE&&can('req_create')?el('a',{class:'u2-tb',href:UI2.role()==='fm'?'#/tasks/ask':'#/tasks/book'},UI2.role()==='fm'?'+ ขอตรวจ':'+ นัดตรวจ'):null]}));
     var ev={};
     function add(day,o){(ev[day]=ev[day]||[]).push(o)}
     if(ONLINE&&window.__qcOnline.requests)(window.__qcOnline.requests()||[]).forEach(function(r){if(r.status==='cancelled')return;var d=QCU.today.call?String(r.scheduled_at).slice(0,10):'';
       var dl=new Date(r.scheduled_at);d=dl.getFullYear()+'-'+String(dl.getMonth()+1).padStart(2,'0')+'-'+String(dl.getDate()).padStart(2,'0');
-      add(d,{time:fmtTime(r.scheduled_at),title:r.title,sub:'ขอโดย '+W.nameOf(r.requested_by)+' · ผู้ตรวจ '+W.nameOf(r.inspector_id),tag:r.hold||'',state:r.status==='requested'?'รอรับนัด':r.status==='accepted'?'รับนัดแล้ว':r.status==='passed'?'ผ่าน':'ไม่ผ่าน',href:'#/tasks/req'})});
+      add(d,{time:fmtTime(r.scheduled_at),title:r.title,sub:'ขอโดย '+W.nameOf(r.requested_by)+' · ผู้ตรวจ '+W.nameOf(r.inspector_id),tag:r.hold||'',state:r.status==='requested'?'รอรับนัด':r.status==='accepted'?'รับนัดแล้ว':r.status==='passed'?'ผ่าน':'ไม่ผ่าน',href:'#/tasks/req/'+r.id})});
     M.items.forEach(function(x){if(x.st.open&&x.it.due)add(x.it.due,{time:'ครบกำหนด',title:itemTitle(x.it),sub:(x.zone?'#'+x.zone:'')+(x.it.asg?' · '+W.nameOf(x.it.asg):''),state:x.st.label,href:'#/t/'+encodeURIComponent(x.doc.id)+'/'+encodeURIComponent(x.it.id)})});
     var strip=el('div',{role:'tablist','aria-label':'วันในสัปดาห์',style:'padding:10px 8px;background:var(--qa-card);border-bottom:1px solid var(--qa-bd);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px'});
     var WD=['จ','อ','พ','พฤ','ศ','ส','อา'];
@@ -469,7 +469,7 @@
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);mainEl.appendChild(sc);
     var list=ev[sel]||[];
     pad.appendChild(el('h3',{style:'margin:0 4px;font-size:15px;color:var(--qa-mu)'},new Date(sel).toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'short'})+' · '+list.length+' รายการ'));
-    list.forEach(function(e){pad.appendChild(el('a',{class:'qa-task',href:e.href,style:'border-left-color:var(--qa-blu)'},el('span',{class:'qa-pill qa-p-re'},e.time+' · '+e.state),el('b',null,e.title),el('span',{class:'m'},el('span',null,e.sub),el('span',null,''))))});
+    list.forEach(function(e){pad.appendChild(A.u.line(e.href,e.time+' · '+e.title,['blu',e.state],e.sub))});
     if(!list.length)pad.appendChild(el('p',{class:'qa-empty'},'ไม่มีนัดตรวจหรือกำหนดส่งงานวันนี้'));
     pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'H = จุดหยุดตรวจ ขั้นต่อไปเริ่มไม่ได้จนกว่าจะผ่าน · W = จุดเชิญตรวจ ไม่มาตามนัดทำต่อได้'));
   };

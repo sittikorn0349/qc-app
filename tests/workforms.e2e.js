@@ -178,7 +178,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await ctx.close();
 
   console.log('\n[online: the header JSON round-trips through the server]');
-  ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });
+  ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });
   await ctx.addInitScript(FAKE);
   page = await ctx.newPage(); const oerr = [];
   page.on('pageerror', e => oerr.push(e.message));

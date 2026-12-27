@@ -10,7 +10,7 @@ const OFFLINE = process.argv[3] === 'offline';
   const browser = await chromium.launch();
   /* a phone whose clock is set to another zone: dates must still be Thai dates */
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, timezoneId: 'America/Los_Angeles' });
-  await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });
+  await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });
   if (!OFFLINE) await ctx.addInitScript(FAKE);
   const page = await ctx.newPage();
   const errs = [];

@@ -47,7 +47,7 @@ window.QAadmin=function(A){
   /* ---------- view: project members (D-ProjectMembers / M7) ---------- */
   VIEWS.members=function(){
     var p=A.M.projects.filter(function(x){return x.id===A.M.project})[0]||{};
-    A.mainEl.appendChild(header('สมาชิกโครงการ',p.name||'',{back:'#/'}));
+    A.mainEl.appendChild(header('คนและสิทธิ์',p.name||'',{back:'#/'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(!A.ONLINE){pad.appendChild(el('div',{class:'qa-note info'},'โหมดออฟไลน์ใช้คนเดียว · เพิ่มคนเข้าโครงการและให้ยศได้ในโหมดออนไลน์'));return}
     var mng=can('mem_manage');
@@ -206,8 +206,8 @@ window.QAadmin=function(A){
     A.mainEl.appendChild(header('ประวัติการเปลี่ยนสิทธิ์','ใคร เปลี่ยนอะไร เมื่อไร',{back:'#/company'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(!A.ONLINE||!A.W.audit){pad.appendChild(el('p',{class:'qa-empty'},'ใช้ได้ในโหมดออนไลน์'));return}
-    var A={insert_role:'สร้างยศ',update_role:'แก้ยศ',delete_role:'ลบยศ',set_roles:'ให้ยศ',remove_member:'นำออกจากโครงการ',approve_baseline:'อนุมัติแผนฐาน'};
-    A.W.audit().then(function(rows){(rows||[]).forEach(function(r){var d=r.detail||{};var what=A[r.action]||r.action;
+    var ACT={insert_role:'สร้างยศ',update_role:'แก้ยศ',delete_role:'ลบยศ',set_roles:'ให้ยศ',remove_member:'นำออกจากโครงการ',approve_baseline:'อนุมัติแผนฐาน'};
+    A.W.audit().then(function(rows){(rows||[]).forEach(function(r){var d=r.detail||{};var what=ACT[r.action]||r.action;
       var det=r.action==='set_roles'?(d.roles||[]).join(', '):r.action==='update_role'&&d.after?(d.after.name||''):'';
       pad.appendChild(el('div',{class:'qa-ev'},el('span',{class:'dot'}),el('div',null,el('b',null,A.W.nameOf(r.actor)),txt(' '+what+' '+(r.action==='set_roles'||r.action==='remove_member'?A.W.nameOf(r.target):'')+(det?' · '+det:'')),el('span',{style:'margin-left:6px;font-size:13px'},fmtDay(r.at)+' '+fmtTime(r.at)))))});
       if(!(rows||[]).length)pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีการเปลี่ยนแปลง'))},function(e){pad.appendChild(el('p',{class:'qa-empty'},e.message))});
@@ -364,7 +364,7 @@ window.QAadmin=function(A){
      first, then make the plan once (by someone who may edit the plan). Anything that fails (no signal) stays pending
      and is tried again later; the zones work meanwhile, under "ยังไม่จัดหมวด". */
   var tplBusy=false,tplAt=0,tplWarned=false;
-  function tplPending(){var p=lsJ('qa-newproj-plan',null);if(!p||p.id!==A.M.project||A.M.chProject!==A.M.project||!can('pl_edit')||tplBusy)return;
+  function tplPending(){firmsPending();var p=lsJ('qa-newproj-plan',null);if(!p||p.id!==A.M.project||A.M.chProject!==A.M.project||!can('pl_edit')||tplBusy)return;
     if(!p.subs&&!p.opts){try{localStorage.removeItem('qa-newproj-plan')}catch(e){}return}   /* a job of an older version: nothing to finish */
     if(Date.now()-tplAt<15000)return;   /* after a failure: try again a little later */
     var md=tplModel(p.tpl,p.opts||{}),Z=QCU.ZCAT;
@@ -527,52 +527,62 @@ window.QAadmin=function(A){
     pad.appendChild(el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},cp,navigator.share?(function(){var sh=el('button',{type:'button',class:'qa-btn'},'แชร์ลิงก์');sh.addEventListener('click',function(){navigator.share({title:document.title,url:u}).catch(function(){})});return sh})():null));
   };
   window.addEventListener('qc-install',function(){if(A.route&&A.route.name==='install')render()});
+  /* J14-1 … J14-6: a new project step by step. Everything stays on this page until the last button; the steps that need a
+     server (team, contractors) are left out offline. Owner and drawings have no step yet: nothing on the server keeps an owner. */
   VIEWS.newproject=function(){
-    A.mainEl.appendChild(header('สร้างโครงการ','ใส่จำนวนชั้น แล้วแอปแบ่งหมวดงานและข้อย่อยให้',{back:'#/'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
-    if(A.ONLINE&&!(A.M.me&&A.M.me.org_role==='admin')){pad.appendChild(el('div',{class:'qa-note info'},'สร้างโครงการได้เฉพาะแอดมินบริษัท · ขอให้แอดมินสร้าง แล้วเพิ่มคุณเป็น PM'));return}
-    var name=el('input',{'aria-label':'ชื่อโครงการ',placeholder:'เช่น อาคารพักอาศัย 8 ชั้น'}),site=el('input',{'aria-label':'สถานที่',placeholder:'เช่น บางนา'});
-    var floors=el('input',{type:'number',min:'0',max:'80',value:'5','aria-label':'จำนวนชั้น'}),base=el('input',{type:'checkbox',checked:true,id:'qa-np-b'}),roof=el('input',{type:'checkbox',checked:true,id:'qa-np-r'});
+    var U=A.u,none=A.ONLINE&&!(A.M.me&&A.M.me.org_role==='admin'),p=U.page({title:'ตั้งโครงการ',sub:'',back:['โครงการ','#/'],edit:!none});
+    if(none){p.add(el('p',{class:'u2-ok inf'},'สร้างโครงการได้เฉพาะแอดมินบริษัท · ขอให้แอดมินสร้าง แล้วเพิ่มคุณเป็น PM'));return}
+    var name=el('input',{type:'text','aria-label':'ชื่อโครงการ',placeholder:'เช่น อาคารพักอาศัย 8 ชั้น'}),site=el('input',{type:'text','aria-label':'สถานที่',placeholder:'เช่น บางนา'});
+    var floors=el('input',{type:'number',min:'0',max:'80',value:'5','aria-label':'จำนวนชั้น',inputmode:'numeric'}),base=el('input',{type:'checkbox',checked:true,id:'qa-np-b'}),roof=el('input',{type:'checkbox',checked:true,id:'qa-np-r'});
     /* 3.5: the wait for props to come out before brickwork; a starting value, remembered on this device for the next project */
-    var lag=el('input',{type:'number',min:'0',max:'90',value:String(lsJ('qa-prop-lag',7)),'aria-label':'ระยะรอถอดค้ำยันก่อนก่ออิฐ (วัน)',id:'qa-np-lag',inputmode:'numeric'});
-    var lagBox=el('label',{class:'qa-field'},el('span',null,'ระยะรอถอดค้ำยันก่อนก่ออิฐ (วัน)'),lag,el('span',{style:'font-size:13px;color:var(--qa-mu)'},'ค่าเริ่มต้น ปรับตามรายการประกอบแบบ แก้ทีละชั้นได้ในแผนงาน'));
-    var prev=el('div',{class:'qa-np-prev',id:'qa-np-prev'});
-    var tpl=el('select',{'aria-label':'แม่แบบแผนงาน'});TEMPLATES.forEach(function(t){tpl.appendChild(el('option',{value:t.id},t.name))});tpl.value='bldg';
-    var tplHelp=el('span',{style:'font-size:13px;color:var(--qa-mu)'});
-    function T(){return TEMPLATES.filter(function(x){return x.id===tpl.value})[0]}
-    function tplNote(){tplHelp.textContent=T().note;lagBox.hidden=!T().lag}
-    tpl.addEventListener('change',function(){var t=T();if(t.floors!=null){floors.value=t.floors;base.checked=t.base;roof.checked=t.roof}tplNote();draw()});tplNote();
+    var lag=el('input',{type:'number',min:'0',max:'90',value:String(lsJ('qa-prop-lag',7)),'aria-label':'ระยะรอถอดค้ำยันก่อนก่ออิฐ (วัน)',id:'qa-np-lag',inputmode:'numeric'}),lagBox=el('label',{class:'u2-f'},el('span',null,'ระยะรอถอดค้ำยันก่อนก่ออิฐ (วัน)'),lag,U.mu('ปรับตามรายการประกอบแบบ · แก้ทีละชั้นได้ในแผนงาน'));
+    var prev=el('div',{class:'u2-list',id:'qa-np-prev'}),tpl='bldg',tp=el('div',{role:'radiogroup','aria-label':'แม่แบบแผนงาน',class:'u2-list'}),pick={},firms=[];
+    function T(){return TEMPLATES.filter(function(x){return x.id===tpl})[0]}
+    TEMPLATES.forEach(function(t){var b=el('button',{type:'button',role:'radio',class:'u2-row','data-v':t.id,'aria-checked':String(t.id===tpl)},el('span',null,el('b',null,t.name),el('span',{class:'u2-mu'},t.note)));
+      b.addEventListener('click',function(){tpl=t.id;tp.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-checked',String(x===b))});if(t.floors!=null){floors.value=t.floors;base.checked=t.base;roof.checked=t.roof}draw()});tp.appendChild(b)});
     function opts(){return {floors:+floors.value||0,base:base.checked,roof:roof.checked,lag:T().lag?Math.max(0,Math.round(+lag.value||0)):null}}
-    function model(){return tplModel(tpl.value,opts())}
-    /* preview: the sub-items in their work groups, as the menu will show them */
-    function draw(){prev.textContent='';var md=model();
-      QCU.ZCAT.groups(md.subs.map(function(s,i){return {name:s.name,category:s.cat,position:i}})).forEach(function(g){
-        var w=el('div',{class:'qa-np-g','data-group':g.name},el('b',null,g.name+' · '+g.zones.length+' ข้อย่อย'));
-        var pills=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});g.zones.forEach(function(z){pills.appendChild(el('span',{class:'qa-pill qa-p-mu'},z.name))});w.appendChild(pills);prev.appendChild(w)});
-      prev.appendChild(el('div',{class:'qa-np-g'},el('b',null,'ทั่วไป'),el('div',null,el('span',{class:'qa-pill qa-p-mu'},'ประกาศ'))))}
+    function model(){return tplModel(tpl,opts())}
+    /* the sub-items in their work groups, as the menu will show them */
+    function draw(){prev.textContent='';lagBox.hidden=!T().lag;var md=model();prev.appendChild(el('b',null,'งานย่อยที่ระบบสร้างให้ ('+md.subs.length+' งานย่อย)'));
+      QCU.ZCAT.groups(md.subs.map(function(s,i){return {name:s.name,category:s.cat,position:i}})).forEach(function(g){prev.appendChild(el('div',{class:'u2-card qa-np-g','data-group':g.name},el('b',null,g.name+' ('+g.zones.length+')'),U.mu(g.zones.map(function(z){return z.name}).join(' · '))))})}
     [floors,base,roof].forEach(function(i){i.addEventListener('input',draw);i.addEventListener('change',draw)});draw();
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('label',{class:'qa-field'},el('span',null,'ชื่อโครงการ'),name),el('label',{class:'qa-field'},el('span',null,'สถานที่'),site),
-      el('label',{class:'qa-field'},el('span',null,'เริ่มจากแม่แบบ'),tpl,tplHelp),
-      el('label',{class:'qa-field'},el('span',null,'จำนวนชั้น'),floors),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},base,txt('มีฐานราก')),el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},roof,txt('มีหลังคา')),
-      lagBox,
-      el('div',{class:'qa-field'},el('span',null,'หมวดงานและข้อย่อยที่จะมี'),prev)));
-    pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'เพิ่ม ย้าย หรือแก้ข้อย่อยภายหลังได้ · แบบฟอร์มตรวจงานทุกแบบใช้ได้ทุกโครงการ'));
-    var go_=el('button',{type:'button',class:'qa-btn pri big'},'สร้างโครงการ');
-    go_.addEventListener('click',function(){var n=name.value.trim();if(!n){name.focus();return}go_.disabled=true;var o=opts(),md=model(),z=md.subs.map(function(s){return s.name});
+    function step(n){floors.value=String(Math.max(0,Math.min(80,(+floors.value||0)+n)));draw()}
+    function chk(i,t){return el('label',{class:'u2-ck'},i,t)}
+    var team=el('div',{class:'u2-list'}),fl=el('div',{class:'u2-list'}),sum=el('div'),S=[
+      ['ข้อมูล',[el('b',null,'แม่แบบ'),tp,U.field('ชื่อโครงการ',name),U.field('ที่ตั้ง',site)]],
+      ['ชั้นและหมวดงาน',[el('b',null,'จำนวนชั้น'),el('div',{class:'u2-num'},U.btn('−','',function(){step(-1)}),floors,U.btn('+','',function(){step(1)}),'ชั้น'),chk(base,'มีฐานราก'),chk(roof,'มีหลังคา'),lagBox,prev,U.mu('แก้ชื่อหรือเพิ่มงานย่อยได้ทีหลัง')]]]
+      .concat(A.ONLINE?[['ทีม',[U.line(function(){},((A.M.me||{}).name||'ฉัน')+' (คุณ)',null,'ผู้จัดการโครงการ'),team,U.mu('คนที่ยังไม่อยู่ในบริษัท เชิญได้หลังสร้างโครงการ ที่ ฉัน › คนและสิทธิ์')]],['ผู้รับเหมา',[fl,U.mu('ใบแจ้งแก้ส่งถึงผู้รับเหมาทาง LINE · ไม่ต้องให้ผู้รับเหมาลงแอป')]]]:[],[['ตรวจทาน',[sum,U.mu('เพิ่มแบบก่อสร้างได้ที่ โครงการ › แบบ · ปรับวันเริ่มและระยะเวลาได้ในแผนงาน')]]]);
+    if(A.ONLINE){
+      var me=(A.M.me||{}).id;
+      A.W.people().then(function(ps){(ps||[]).filter(function(x){return x.id!==me}).forEach(function(x){
+        var c=U.choice('บทบาทของ '+(x.name||x.email),[['','ยังไม่เชิญ'],['qc','ผู้ตรวจ'],['foreman','โฟร์แมน']],'',function(v){if(v)pick[x.id]={r:v,n:x.name||x.email};else delete pick[x.id]});team.appendChild(el('div',{class:'u2-card','data-person':x.id},el('b',null,x.name||x.email),x.name&&x.email?U.mu(x.email):null,c))})},function(){});
+      (function(){var n=el('input',{type:'text',placeholder:'เช่น หจก. ประปาดี'}),c=el('input',{type:'text',placeholder:'เช่น คุณสมหญิง'}),t=el('input',{type:'tel',placeholder:'08x-xxx-xxxx'}),l=el('div',{class:'u2-list'});
+        function list(){l.textContent='';firms.forEach(function(f,i){l.appendChild(el('div',{class:'u2-card'},el('b',null,f.name),U.mu(U.dot(f.contact,f.phone)),U.btn('เอาออก','',function(){firms.splice(i,1);list()})))})}
+        fl.append(l,U.field('ชื่อบริษัท / ร้าน',n),U.field('ชื่อผู้ติดต่อ',c),U.field('เบอร์โทร',t),U.btn('+ เพิ่มผู้รับเหมา','dash',function(){var v=n.value.trim();if(!v){flash('ใส่ชื่อบริษัทหรือร้านก่อน');n.focus();return}if(firms.some(function(f){return f.name===v}))return;firms.push({name:v,contact:c.value.trim(),phone:t.value.trim()});n.value=c.value=t.value='';list()}))})()}
+    var at=0,secs=S.map(function(s){var x=el('div',{class:'u2-list','data-setup':s[0]},s[1]);p.add(x);return x}),bar=el('div',{class:'u2-steps','aria-hidden':'true'},S.map(function(){return el('i')})),tt=p.head.querySelector('.qa-tt'),bk=U.btn('กลับ','',function(){show(at-1)}),nx=U.btn('','pri',function(){
+      if(!name.value.trim()){show(0);flash('ใส่ชื่อโครงการก่อน');name.focus();return}if(at<S.length-1)show(at+1);else make()});
+    tt.appendChild(bar);p.foot(bk,nx);nx.id='qa-np-next';show(0);
+    function show(i){at=Math.max(0,i);secs.forEach(function(x,k){x.hidden=k!==at});bar.querySelectorAll('i').forEach(function(x,k){x.className=k<=at?'on':''});tt.querySelector('h2').textContent='ตั้งโครงการ · '+S[at][0];
+      var sb=tt.querySelector('.qa-sub')||tt.insertBefore(el('div',{class:'qa-sub'}),bar);sb.textContent='ขั้น '+(at+1)+' จาก '+S.length;bk.hidden=!at;nx.textContent=at<S.length-1?'ถัดไป: '+S[at+1][0]:'สร้างโครงการ';
+      if(at===S.length-1){sum.textContent='';var o=opts(),ks=Object.keys(pick);sum.appendChild(U.set(name.value.trim(),[U.rows([['แม่แบบ',U.dot(T().name,o.floors+' ชั้น')],site.value.trim()?['ที่ตั้ง',site.value.trim()]:null,['งานย่อย',model().subs.length+' งานย่อย'],
+        A.ONLINE?['ทีม',ks.map(function(k){return pick[k].n+' ('+(pick[k].r==='qc'?'ผู้ตรวจ':'โฟร์แมน')+')'}).join(' · ')||'ยังไม่ได้เชิญ']:null,A.ONLINE?['ผู้รับเหมา',firms.map(function(f){return f.name}).join(' · ')||'ยังไม่ได้เพิ่ม']:null])]))}
+      p.pad.parentNode.scrollTop=0}
+    function make(){var n=name.value.trim();nx.disabled=true;var o=opts(),z=model().subs.map(function(s){return s.name});
       if(o.lag!=null)lsSJ('qa-prop-lag',o.lag);
       try{localStorage.setItem('qc-zones:'+n,JSON.stringify(z))}catch(e){}
-      A.W.createProject(n,site.value.trim()).then(function(r){
+      A.W.createProject(n,site.value.trim()).then(function(r){var pid=r&&r.id,ks=Object.keys(pick);p.pad.textContent='';
         /* work groups, order and the starter plan are set once the project's zones exist (tplPending) */
-        if(r&&r.id)lsSJ('qa-newproj-plan',{id:r.id,tpl:tpl.value,opts:o});
-        if(r&&r.id)A.featNew(r.id,tpl.value);
-        if(r&&r.id)A.markReal(r.id,n);   /* gap 5: a real project, even when its name starts like the sample's */
-        if(!A.ONLINE){A.W.switchProject(r.id);flash('สร้างโครงการแล้ว');go('#/');return}
-        var pid=r&&r.id;
-        flash('สร้างโครงการแล้ว · เพิ่มคนเข้าโครงการได้ที่ “สมาชิก”');
-        setTimeout(function(){A.W.switchProject(pid)},600);
-      },function(e){go_.disabled=false;flash('สร้างไม่สำเร็จ: '+e.message)})});
-    pad.appendChild(go_);
+        if(pid){lsSJ('qa-newproj-plan',{id:pid,tpl:tpl,opts:o});A.featNew(pid,tpl);A.markReal(pid,n);   /* gap 5: a real project, even when its name starts like the sample's */
+          if(firms.length)lsSJ('qa-newproj-firms',{id:pid,l:firms})}
+        if(!A.ONLINE){A.W.switchProject(pid);flash('สร้างโครงการแล้ว');go('#/');return}
+        return Promise.all(ks.map(function(u){return A.W.setMemberRoles(pid,u,[pick[u].r]).then(function(){return 0},function(){return 1})})).then(function(x){var bad=x.filter(Boolean).length;
+          flash(bad?'สร้างโครงการแล้ว · เชิญไม่สำเร็จ '+bad+' คน เพิ่มได้ที่ คนและสิทธิ์':'สร้างโครงการแล้ว');setTimeout(function(){A.W.switchProject(pid)},600)});
+      },function(e){nx.disabled=false;flash('สร้างไม่สำเร็จ: '+QCU.errText(e))})}
   };
+  /* the contractors typed in while making the project: saved once it is open */
+  function firmsPending(){var f=lsJ('qa-newproj-firms',null);if(!f||f.id!==A.M.project||!A.ONLINE||!A.W.saveFirm||!can('mem_manage'))return;
+    try{localStorage.removeItem('qa-newproj-firms')}catch(e){}
+    f.l.reduce(function(q,x){return q.then(function(){return A.W.saveFirm(Object.assign({trades:[]},x))})},Promise.resolve()).then(function(){A.u.firms()},function(e){flash('บันทึกผู้รับเหมาไม่สำเร็จ: '+QCU.errText(e)+' · เพิ่มได้ที่ ฉัน › รายชื่อผู้รับเหมา')})}
 
   return {helpText:function(){return HELP},myScoreBadge:myScoreBadge,myHelpRole:myHelpRole,tplPending:tplPending};
 };
