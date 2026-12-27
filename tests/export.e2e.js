@@ -25,6 +25,8 @@ const COLS = ['เลขที่เอกสาร', 'วันที่ตร�
   /* one project, two reports: passed, to fix (late, critical), failed, rechecked ok, not applicable,
      one item carried to the newer report (listed once) — 5 rows; not applicable is not a checked item */
   const PJ = 'อาคารส่งออก 4 ชั้น';
+  /* W2: the scores are an optional feature: switched on in the project's calendar on this device, before the app asks for it */
+  await S(() => { const g = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return /^qc-loc-cal:/.test(k) ? JSON.stringify({ feat: { scores: true, docs: { daily: true } } }) : g.call(this, k); }; });
   await S(async (a) => {
     const db = await window.claude.use('db'), now = new Date().toISOString(), col = db.collection('data/users/local');
     const it = (id, loc, res, x) => Object.assign({ id, loc, chk: 'ตรวจ ' + id + ' ระยะหุ้มคอนกรีต', res, note: '', cat: 'เหล็กเสริม', ref: '', before: [], after: [], rres: '', rdate: '', rnote: '' }, x || {});

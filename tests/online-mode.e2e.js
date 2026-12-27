@@ -131,6 +131,10 @@ const FAKE = `
         editMessage:function(){return Promise.resolve(null)},
         replies:function(ch){return Promise.resolve(W().msgs.filter(function(m){return m.channel_id===ch&&m.item_id}).map(function(m){return {item_id:m.item_id}}))},
         itemEvents:function(ids){return Promise.resolve(S.events.filter(function(e){return ids.indexOf(e.item)>=0}).map(function(e){return {item_id:e.item,kind:e.kind,actor:ME,detail:{res:e.res},created_at:now()}}))},
+        /* 008 project calendar, only for tests that set S.cals ({p1:{feat:{…}}}); without it the app falls back to the pcal_ plan row */
+        projectCalendar:function(p){return S.cals?Promise.resolve(c(S.cals[p]||null)):Promise.reject({code:'PGRST202',message:'function project_calendar not found'})},
+        setProjectCalendar:function(p,x){if(!S.cals)return Promise.reject({code:'PGRST202',message:'function set_project_calendar not found'});
+          if(perms(p).indexOf('pl_edit')<0&&perms(p).indexOf('*')<0)return Promise.reject(new Error('no permission to edit the plan'));log('setProjectCalendar');S.cals[p]=c(x);return Promise.resolve(null)},
         progress:function(p){return Promise.resolve((W().progress||[]).slice())},
         createInvite:function(p,role,firm,days){var w=W();w.invites=w.invites||[];var t=Array(65).join('c').slice(0,60)+('000'+w.invites.length).slice(-4);w.invites.push({t:t,role:role,firm:firm});return Promise.resolve(t)},
         inviteInfo:function(t){return Promise.resolve({project:'โครงการทดสอบ',company:'บริษัท ทดสอบ',role:'headman',firm:null,invited_by:'PM สมชาย',valid:true})},
@@ -361,6 +365,9 @@ if (require.main === module) (async () => {
   const bpath = await S((s) => window.__fake.S.items[s].before[0], sidA);
   ok(/^11111111-2222-3333-4444-555555555555\/[0-9a-f]+$/.test(bpath), 'photo stored under uploader folder: ' + bpath);
   ok(await until(() => /ออนไลน์ · ซิงก์แล้ว/.test(document.querySelector('#badge').textContent)), 'badge shows online + synced');
+  const far = await S(async () => { const F = window.__fake, p = '99999999-2222-3333-4444-555555555555/abc123'; F.S.blobs[p] = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+    const b = await window.__qcOnline.docs.file(p); return b instanceof Blob ? b.type + ':' + b.size : String(b); });
+  ok(far === 'image/png:4', 'a photo taken on another device is fetched from the server: ' + far);
 
   console.log('\n[someone else rechecks; owner edits the same item without seeing it yet]');
   await S((s) => window.__fake.otherRecheck(s, 'ok', 'ผ่านแล้ว (PM)'), sidA);   // no realtime event fired

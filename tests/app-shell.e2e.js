@@ -13,7 +13,9 @@ const ONLINE = MODE !== 'offline';
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   if (ONLINE) {
     await ctx.addInitScript((no006) => {
-      if (!sessionStorage.getItem('fakeS')) sessionStorage.setItem('fakeS', JSON.stringify({ insp: {}, items: {}, folders: {}, blobs: {}, events: [], calls: [], zones: ['ชั้น 1', 'ชั้น 2'] }));
+      if (!sessionStorage.getItem('fakeS')) sessionStorage.setItem('fakeS', JSON.stringify({ insp: {}, items: {}, folders: {}, blobs: {}, events: [], calls: [], zones: ['ชั้น 1', 'ชั้น 2'],
+        /* W2: the optional features this test uses are switched on (what off does: feat.e2e.js) */
+        cals: { p1: { feat: { ctr_users: true, conditional: true, remote_sign: true, scores: true, docs: { daily: true } } } } }));
       if (no006) sessionStorage.setItem('fk-no006', '1');
     }, MODE === 'no006');
     const { FAKE } = require('./online-mode.e2e.js'); await ctx.addInitScript(FAKE); await ctx.addInitScript(() => { window.__qcMsgTimeout = 3000; });

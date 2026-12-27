@@ -168,7 +168,7 @@ window.QAtoday=function(A){
         if(!A.ONLINE){
           var ls=A.lsJ('qc-loc-projects',[]).filter(function(n){return n!==p.name});A.lsSJ('qc-loc-projects',ls);
           mark(p.id,false);
-          ['qc-zones:'+p.name,'qc-loc-chmeta:'+p.name,'qc-zone-alias:'+p.name,'qc-loc-plan:'+p.id,'qc-loc-bl:'+p.id,'qc-loc-cal:'+p.id,'qc-loc-proj:'+p.id].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});
+          ['qc-zones:'+p.name,'qc-loc-chmeta:'+p.name,'qc-zone-alias:'+p.name,'qc-loc-plan:'+p.id,'qc-loc-bl:'+p.id,'qc-loc-cal:'+p.id,'qc-loc-proj:'+p.id,'qa-feat:'+p.id].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});
           if(other)A.lsSJ('qc-loc-cur',other.id);else try{localStorage.removeItem('qc-loc-cur')}catch(e){}
           A.flash('ลบโครงการตัวอย่างแล้ว');A.reloadAll();A.go(other?'#/':'#/today');return;
         }
