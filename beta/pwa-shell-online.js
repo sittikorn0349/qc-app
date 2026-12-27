@@ -157,10 +157,15 @@
         setProject:function(p,patch){return sb.from('projects').update(patch).eq('id',p).then(chk)},
         projectCalendar:function(p){return sb.rpc('project_calendar',{p:p}).then(chk)},
         setProjectCalendar:function(p,c){return sb.rpc('set_project_calendar',{p:p,cal:c}).then(chk)},
+        /* cacheControl 0: a cached copy would outlive a revoked link */
         share:function(path,blob,days,row){
-          return sb.storage.from('shares').upload(path,blob,{contentType:'application/pdf',upsert:true}).then(chk)
+          return sb.storage.from('shares').upload(path,blob,{contentType:'application/pdf',cacheControl:'0',upsert:true}).then(chk)
             .then(function(){return sb.storage.from('shares').createSignedUrl(path,Math.max(60,Math.round(days*86400)))}).then(chk)
             .then(function(r){return sb.from('share_links').insert(row).then(chk).then(function(){return r.signedUrl})})},
+        myShares:function(docId){return sb.from('share_links').select('id,path,created_at,expires_at').eq('doc_id',docId).is('revoked_at',null).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).then(chk)},
+        /* the file goes first, through the Storage API (Supabase refuses SQL deletes on storage tables): that is what kills
+           the signed URL. Then the server records it, and refuses if the file is still there. Safe to repeat. */
+        revokeShare:function(r){return sb.storage.from('shares').remove([r.path]).then(chk).then(function(){return sb.rpc('revoke_share_link',{p_id:r.id}).then(chk)})},
         subscribe:function(p,cb){return liveChannel('qcw-'+p,[{table:'messages',filter:'project_id=eq.'+p},{table:'channels',filter:'project_id=eq.'+p}],cb)}
       },
       /* 019–023 Part B construction documents (docs/PLAN-CONSTRUCTION.md): plain reads/writes on the Part B tables
@@ -1824,6 +1829,9 @@
     setProject:function(patch){return WS.setProject(CUR,patch)},
     share:function(docId,blob,days){var path=UID+'/'+docId+'-'+Date.now()+'.pdf';
       return WS.share(path,blob,days,{project_id:CUR,doc_id:docId,path:path,expires_at:new Date(Date.now()+days*864e5).toISOString()})},
+    /* 031+: older servers cannot revoke, so no list (and no button) there */
+    listShares:function(docId){return schemaNow().then(function(v){return v>=31&&WS.myShares?WS.myShares(docId):[]})},
+    revokeShare:function(r){return WS.revokeShare(r)},
     photoUrl:function(id){return window.__qcUrl?window.__qcUrl(id):null},
     subscribe:function(cb){wsSubs.push(cb);wsResub();return function(){wsSubs=wsSubs.filter(function(x){return x!==cb});wsResub()}},
     nameOf:nameOf,

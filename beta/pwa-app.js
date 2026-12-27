@@ -548,7 +548,7 @@
   function openDoc(docId,itemId,opts){
     var A=window.__qcActions;if(!A)return;
     backTo=location.hash||'#/';
-    var p=docId===((window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur())||'')?Promise.resolve(true):A.openRecord(docId);
+    var p=docId===((window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur())||'')?Promise.resolve(window.__qcForm.refreshZones()):A.openRecord(docId);
     return Promise.resolve(p).then(function(){
       setBackLabel();window.__qcHome.go('form');
       setTimeout(function(){
