@@ -70,7 +70,7 @@ run('ui2-inspect', async ({ open, ok }) => {
 
   /* ---------- signed before the contractor's step was taken out: what was signed is still shown ---------- */
   const G = { inspector: { name: 'วิศวกรสมชาย', img: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }, done: { res: 'fix', at: new Date().toISOString() } };
-  for (const [x, re] of [[{ contractor: { name: 'คุณบุญมี', pos: 'หัวหน้าช่าง', img: G.inspector.img } }, /คุณบุญมี · หัวหน้าช่าง · เซ็นรับทราบแล้ว/], [{ ctr_none: { why: 'refused', reason: 'ไม่เห็นด้วยกับผล', wit: { name: 'คุณประภา' } } }, /อยู่แต่ไม่ยอมลงนาม · ไม่เห็นด้วยกับผล · พยาน คุณประภา/], [{}, null]]) {
+  for (const [x, re] of [[{ contractor: { name: 'คุณบุญมี', pos: 'หัวหน้าช่าง', img: G.inspector.img } }, /คุณบุญมี · หัวหน้าช่าง · เซ็นรับทราบแล้ว/], [{}, null]]) {
     p = await open('qc', { change: s => { s.insp.rb2.sign = Object.assign({}, G, x); } }); await p.go('#/tasks/done/rb2'); t = await p.text();
     ok(re ? re.test(t) : !/\nผู้รับเหมา\n/.test(t), re ? 'an old report keeps it: ' + Object.keys(x)[0] : 'a new one has no line for the contractor', t); await p.ctx.close(); }
 

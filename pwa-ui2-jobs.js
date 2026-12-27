@@ -445,7 +445,7 @@ window.QAui2jobs=function(A,U){
     if(U.role()!=='qc'||l)return;
     p.foot(open.length?link('ตรวจครบ · ถัดไป: จุดที่ต้องแก้','#/tasks/assign/'+id,'pri'):link('ถัดไป: ลงนาม','#/tasks/sign/'+id,'pri'));
   };
-  function ctrTx(g){var c=g.contractor||{},n=g.ctr_none;return c.img?dot(c.name,c.pos,'เซ็นรับทราบแล้ว'):n?n.why==='absent'?'ไม่อยู่หน้างาน':dot('อยู่แต่ไม่ยอมลงนาม',n.reason,n.note,n.wit&&n.wit.name?'พยาน '+n.wit.name:''):''}   /* only on reports signed before the contractor's step was taken out */
+  function ctrTx(g){var c=g.contractor||{};return c.img?dot(c.name,c.pos,'เซ็นรับทราบแล้ว'):''}   /* only on reports signed before the contractor's step was taken out */
   /* ---------- J3-1 → J3-3: the fix notice of one report for one contractor, sent by the person in LINE ---------- */
   var NT={};   /* what was made for sending while the app is open: report/contractor → {n, blob, url} */
   function docOf(id){return M.docs.filter(function(d){return d.id===id})[0]||null}
@@ -676,9 +676,8 @@ window.QAui2jobs=function(A,U){
   /* J4-3: what this result changes: what is left, and which work may go on */
   PAGES['tasks/result']=function(id,iid){
     var x=find(id,iid);if(!x)return nope(x,'ผลตรวจซ้ำ');
-    var all=M.items.filter(function(y){return y.ch===x.ch&&(y.doc.id===id||y.st.open)&&(y.it.res==='fix'||y.it.res==='bad')&&y.st.k!=='carried'}),left=all.filter(function(y){return y.st.open}),n=all.length-left.length,bad=x.st.open,sg=lastRx(x),no=sg&&sg.none,
+    var all=M.items.filter(function(y){return y.ch===x.ch&&(y.doc.id===id||y.st.open)&&(y.it.res==='fix'||y.it.res==='bad')&&y.st.k!=='carried'}),left=all.filter(function(y){return y.st.open}),n=all.length-left.length,bad=x.st.open,sg=lastRx(x),
       p=page({title:(left.length?'ผ่าน ':'ผ่านครบ ')+n+'/'+all.length+' จุด',sub:dot((x.doc.data.meta||{}).work||x.zone),back:['วันนี้','#/today']}),st=el('div',{class:'u2-in'});
-    if(no&&no.why==='refused')p.add(el('div',{class:'u2-card'},el('b',null,'ผู้รับเหมาไม่ยอมลงนามผลตรวจซ้ำ'),rows([['เหตุผล',dot(no.reason,no.note)],['บันทึก',clock(no.at)+' · เวลาเครื่อง'],no.wit&&['พยาน',dot(no.wit.name,no.wit.pos,no.wit.co)]]),mu('ผลตรวจไม่เปลี่ยน · ผลยังส่งให้ผู้รับเหมาทาง LINE')));
     p.add(st,rows(all.map(function(y){return [code(y)||A.itemTitle(y.it),!y.st.open?'ผ่าน'+(y.it.rdate?' · '+A.fmtDate(y.it.rdate):''):y.st.k==='again'||(y===x&&bad)?'ต้องแก้อีก · '+(y.it.rnote||''):y.st.k==='re'?'ยังไม่ตรวจซ้ำ':'รอแก้']})));
     if(sg&&sg.early&&sg.note)p.add(mu('เหตุผลที่ปิดก่อนมีคนแจ้งแก้: '+sg.note));
     plan().then(function(D){if(!st.isConnected)return;var ts=(D&&D.ts||[]).filter(function(t){return t.hold_channel_id===x.ch&&(+t.pct||0)<100}),h=ts.filter(function(t){return A.heldBy(t)}),fr=ts.filter(function(t){return !A.heldBy(t)});

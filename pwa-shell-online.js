@@ -83,7 +83,7 @@
       signReport:function(a){return sb.rpc('sign_report',a).then(chk)},
       signatures:function(ids){
         return Promise.all(chunks(ids,80).map(function(c){return sb.from('inspection_signatures')
-          .select('id,inspection_id,role,mode,signer_name_snap,license_no_snap,license_ok,sig_img,reason,witness_name,server_at').in('inspection_id',c).is('voided_at',null).then(chk)}))
+          .select('id,inspection_id,role,mode,signer_name_snap,license_no_snap,license_ok,sig_img,server_at').in('inspection_id',c).is('voided_at',null).then(chk)}))
           .then(function(r){return [].concat.apply([],r)});
       },
       myLicense:function(uid){return sb.from('profiles').select('license_no,license_type,license_expires,license_confirmed_at').eq('id',uid).maybeSingle().then(chk)},
@@ -257,15 +257,12 @@
   var SIGNR=['contractor','supervisor','inspector'];
   function signText(g){g=g||{};if(V()<36)return g;var o={};
     Object.keys(g).forEach(function(k){var x=g[k];if(!x||typeof x!=='object'||Array.isArray(x)){o[k]=x;return}
-      if(SIGNR.indexOf(k)<0&&k!=='ctr_none'){o[k]=x;return}   /* the result, the rechecks and the foreman's receipt keep their own times */
-      x=Object.assign({},x);['img','srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]});
-      if(k==='ctr_none'&&x.wit)x.wit=Object.assign({},x.wit,{img:undefined});o[k]=x});return o}
+      if(SIGNR.indexOf(k)<0){o[k]=x;return}   /* the result, the rechecks and the foreman's receipt keep their own times */
+      x=Object.assign({},x);['img','srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]});o[k]=x});return o}
   /* put the server's signatures into the boxes; srv = the row, so this box is signed for good */
   function signMerge(g,rows){
     if(V()<36||!rows)return g||{};var o={};Object.keys(g||{}).forEach(function(k){o[k]=g[k]&&typeof g[k]==='object'?Object.assign({},g[k]):g[k];if(SIGNR.indexOf(k)>=0&&o[k])delete o[k].img});
-    delete o.ctr_none;
     rows.forEach(function(r){
-      if(r.mode==='absent'||r.mode==='refused'){o.ctr_none={why:r.mode,reason:r.reason||'',wit:{name:r.witness_name||''},at:r.server_at||'',srv:r.id};return}
       var x=o[r.role]=Object.assign({name:'',date:''},o[r.role]||{});
       x.img=r.sig_img||'';x.srv=r.id;x.mode=r.mode;x.at=r.server_at||'';if(r.signer_name_snap)x.name=r.signer_name_snap;
       if(r.license_no_snap)x.lic=r.license_no_snap;if(r.role==='inspector')x.licOk=!!r.license_ok;
@@ -757,8 +754,8 @@
   /* 036: signatures made on this device. Ask for the report's fingerprint, read the report, and sign only when it is word for word
      what was on this screen; the server checks the fingerprint again while it signs. */
   function pushSigns(id,d,refused){
-    var g=d.sign||{},no=g.ctr_none,todo=SIGNR.filter(function(k){return g[k]&&g[k].img&&!g[k].srv});
-    if(V()<36||!api.signReport||!(todo.length||(no&&no.why&&!no.srv)))return Promise.resolve();
+    var g=d.sign||{},todo=SIGNR.filter(function(k){return g[k]&&g[k].img&&!g[k].srv});
+    if(V()<36||!api.signReport||!todo.length)return Promise.resolve();
     var key=signKey(id,d),old=todo.filter(function(k){return g[k].ck&&g[k].ck!==key});
     if(old.length){todo=todo.filter(function(k){return old.indexOf(k)<0});refused.push('เนื้อหาเปลี่ยนหลังเซ็น ลายเซ็นเดิมจึงใช้ไม่ได้ ให้เซ็นใหม่')}
     var sha=null;
@@ -766,14 +763,10 @@
       if(!S.h)return;
       var have={};(S.h._sigs||[]).forEach(function(r){have[r.role]=r});
       todo=todo.filter(function(k){return !(have[k]&&(have[k].sig_img||have[k].mode==='legacy'))});
-      var none=no&&no.why&&!no.srv&&!(g.contractor&&g.contractor.img)&&!have.contractor;
-      if(!todo.length&&!none)return;
+      if(!todo.length)return;
       var sd=rowsToDoc(S.h,S.items);
       if(hash53(stable(signedPart(headerOf(sd),itemsOf(id,sd))))!==key){refused.push('รายงานบนเซิร์ฟเวอร์ไม่ตรงกับที่เซ็น ตรวจดูแล้วเซ็นใหม่');return}
-      var /** @type {any[]} */calls=todo.map(function(k){var x=g[k];return {p_role:k,p_img:x.img,p_name:x.name||'',p_mode:k!=='inspector'&&x.mode==='foreman'?'foreman':'self',p_reason:'',p_witness_name:'',p_witness_sig:null,
-        p_fields:{lic:x.lic||'',lt:x.lt||'',date:x.date||'',pos:x.pos||''},p_device_at:x.at||null}});
-      if(none){var w=no.wit||{};calls.unshift({p_role:'contractor',p_img:null,p_name:g.contractor&&g.contractor.name||'',p_mode:no.why==='absent'?'absent':'refused',p_reason:[no.reason,no.note].filter(Boolean).join(' · '),
-        p_witness_name:w.name||'',p_witness_sig:w.img||null,p_fields:{pos:w.pos||'',co:w.co||''},p_device_at:no.at||null})}
+      var /** @type {any[]} */calls=todo.map(function(k){var x=g[k];return {p_role:k,p_img:x.img,p_name:x.name||'',p_fields:{lic:x.lic||'',lt:x.lt||'',date:x.date||'',pos:x.pos||''},p_device_at:x.at||null}});
       return calls.reduce(function(c,a){return c.then(function(){
         return api.signReport(Object.assign({p_insp:id,p_sha:sha},a)).then(function(r){
           if(r==='stale')refused.push('รายงานเปลี่ยนระหว่างลงนาม ตรวจดูแล้วเซ็นใหม่');
