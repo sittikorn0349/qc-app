@@ -24,10 +24,17 @@ globalThis.fetch = (async (input: any, init?: any) => {
 }) as any;
 Deno.env.set('SUPABASE_URL', 'https://x.supabase.co'); Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'svc');
 Deno.env.set('LINE_CHANNEL_ACCESS_TOKEN', 'tok'); Deno.env.set('LINE_CHANNEL_SECRET', 'sec');
+Deno.env.set('CRON_SECRET', 'cronsec');
 await import(Deno.args[0]);
 let pass = 0, fail = 0; const ok = (c: boolean, m: string) => { c ? pass++ : fail++; console.log(c ? '  ✓' : '  ✗', m); };
+const flushReq = (h: Record<string, string> = {}) => new Request('http://f', { method: 'POST', body: '{}', headers: h });
 
-const r1 = await (await handler!(new Request('http://f', { method: 'POST', body: '{}' }))).json();
+const noAuth = await handler!(flushReq());
+ok(noAuth.status === 401, 'flush without x-cron-secret is rejected (2026-12-07 security fix)');
+const wrongAuth = await handler!(flushReq({ 'x-cron-secret': 'nope' }));
+ok(wrongAuth.status === 401, 'flush with wrong x-cron-secret is rejected');
+
+const r1 = await (await handler!(flushReq({ 'x-cron-secret': 'cronsec' }))).json();
 const pushes = calls.filter(c => c.url.endsWith('/push'));
 ok(pushes.length === 2, 'one push per LINE user (2 users with LINE)');
 const p1 = pushes.find(p => p.body.to === 'Uaaa');
@@ -55,6 +62,6 @@ ok(/เชื่อมบัญชี HEADMAN แล้ว/.test(rep?.body.messa
 b = ev('999999'); const n1 = calls.length;
 await handler!(new Request('http://f', { method: 'POST', body: b, headers: { 'x-line-signature': await sign(b) } }));
 ok(/หมดอายุ/.test(calls.slice(n1).filter(c => c.url.endsWith('/reply')).pop()?.body.messages[0].text), 'wrong code explained');
-const r2 = await (await handler!(new Request('http://f', { method: 'POST', body: '{}' }))).json();
+const r2 = await (await handler!(flushReq({ 'x-cron-secret': 'cronsec' }))).json();
 ok(r2.sent === 0, 'empty queue sends nothing');
 console.log(`\n${pass} passed, ${fail} failed`); Deno.exit(fail ? 1 : 0);
