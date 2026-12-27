@@ -1680,12 +1680,13 @@ body.form-safety .m-wf{display:none}
     document.querySelectorAll('.sign .box').forEach(function(box,i){
       var k=SIGNK[i],line=box.querySelector('.line');if(!k||!line)return;
       var g=(state.sign&&state.sign[k])||{};line.textContent='';line.classList.toggle('has',!!g.img);
-      if(k==='contractor')box.style.display=ctrBox(state)?'':'none';
+      if(k==='contractor'){box.style.display=ctrBox(state)?'':'none';if(!g.img)return}
       if(v36()&&g.srv){   /* 036: the server has it; it cannot be taken off or drawn again */
         if(g.img)line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
         line.appendChild(el('span',{class:'hint','data-signed':k},(g.mode==='link'?'ลงนามทางลิงก์':g.mode==='legacy'?'ลายเซ็นเดิม (ก่อนระบบบันทึกเวลา)':'ลงนาม')+(g.at&&g.mode!=='legacy'?' '+fmtShort(g.at):'')+(k==='inspector'&&g.mode!=='legacy'&&!g.licOk?' · ใบอนุญาตยังไม่ได้ยืนยันโดย PM':'')));
       }else if(g.img){
         line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
+        if(k==='contractor')return;
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){signPad(k)}},'เซ็นใหม่'));
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){delete state.sign[k].img;save();renderSignPads();renderLock()}},'ลบลายเซ็น'));
         if(v36())line.appendChild(el('span',{class:'hint'},'รอส่งขึ้นระบบ'));
@@ -1694,7 +1695,7 @@ body.form-safety .m-wf{display:none}
       }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&(v36()||!signedLock()))line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
     });
   }
-  /* item 22: ask the supervisor / contractor to sign through a one-time link (no account needed). They see a summary of
+  /* item 22: ask the supervisor to sign through a one-time link (no account needed). They see a summary of
      this report only; their signature comes back into this box by itself when it syncs. */
   function remoteSign(k){
     if(k==='supervisor'){var ms=a3Missing();if(ms.length){setStatus('ขอลายเซ็นผู้ควบคุมงานไม่ได้: ยังไม่กรอก'+ms.join(' และ ')+' (จุดหยุดตรวจงานโครงสร้าง)');return}}
@@ -1713,8 +1714,8 @@ body.form-safety .m-wf{display:none}
   }
   /* the server keeps signatures and locks the report (migration 036) */
   function v36(){var O=window.__ONLINE&&window.__qcOnline;return !!(O&&O.v&&O.v()>=36)}
-  /* contractors no longer sign (owner, 27 Dec 2026): from 036 on their box is there only on a report they had signed */
-  function ctrBox(s){return !v36()||!!((s.sign||{}).contractor||{}).img}
+  /* contractors no longer sign (owner, 27 Dec 2026): their box is there only on a report they had signed */
+  function ctrBox(s){return !!((s.sign||{}).contractor||{}).img}
   /* why this box cannot be signed yet (the server refuses the same things) */
   function signWhyNot(k){
     if(!v36())return '';
@@ -3834,12 +3835,12 @@ body.form-safety .m-wf{display:none}
       renderList();renderSubUi();
     }).catch(function(){need.forEach(function(u){NAMES[u]='เพื่อนร่วมทีม'})});
   }
-  /* item 9 contract — a report signed by all three (inspector, supervisor, contractor) is evidence: the inspection itself
+  /* item 9 contract — a report signed by the inspector and the supervisor is evidence: the inspection itself
    *  (header, items, results, notes, photos before, signatures) becomes read-only. Rechecks, fixes and assignments
    *  (.act-re) stay open because they are later events, not edits of what was signed. To change the signed content,
    *  issue a revision (Rev.N): a new copy with signatures cleared; the signed original stays as it is and points to it. */
   function signedOff(s){var g=(s||state).sign||{};if(v36())return !!(g.inspector&&g.inspector.img);   /* 036: the inspector's signature closes the content */
-    return SIGNK.every(function(k){return g[k]&&g[k].img})}
+    return ['inspector','supervisor'].every(function(k){return g[k]&&g[k].img})}
   function signedLock(){return !viewing&&signedOff()}
   /* 034: only an inspector writes a report; what a PM or a foreman still has from before is read-only */
   function notInspector(){var O=window.__ONLINE&&window.__qcOnline;return !viewing&&!!(O&&O.v&&O.v()>=34&&O.role()&&!O.canCreate())}
