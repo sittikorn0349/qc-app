@@ -1,14 +1,20 @@
 // QC App · Edge Function "line-notify"
 //
-// Two jobs on one URL (deploy with "Verify JWT" OFF):
+// Two jobs on one URL (deploy with "Verify JWT" OFF, since LINE's own webhook calls can't carry
+// a Supabase JWT):
 //  1. LINE webhook (request has x-line-signature): someone sends the 6-digit code from the app
 //     to the LINE OA → link their LINE account (line_link_complete). Signature is checked with
 //     LINE_CHANNEL_SECRET; unsigned/invalid requests are ignored.
 //  2. Anything else = "send what is queued": claims unsent rows from public.notifications and
 //     pushes them, one LINE message per person per run (keeps the monthly message quota low).
-//     It only ever sends what the database queued, so being callable without a token is harmless.
+//     It only ever sends what the database queued, so a call can't make it leak or forge data —
+//     but with "Verify JWT" off, this path has NO auth of its own, and the project URL is public
+//     (shipped in pwa-shell-online.js), so anyone can find it and spam it. Security review
+//     2026-12-07 (MEDIUM): require a shared secret so only our own cron call can trigger a flush.
 //
-// Secrets (Supabase → Edge Functions → Secrets): LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET.
+// Secrets (Supabase → Edge Functions → Secrets): LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET,
+// and now CRON_SECRET (any long random string — set it, then pass the same value as the
+// `x-cron-secret` header from pg_cron/kick_line_notify() when calling this function's flush path).
 // SUPABASE_URL and the service key are provided by Supabase automatically.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -17,6 +23,7 @@ const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ??
   (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}').default; } catch { return undefined; } })();
 const TOKEN = Deno.env.get('LINE_CHANNEL_ACCESS_TOKEN') ?? '';
 const SECRET = Deno.env.get('LINE_CHANNEL_SECRET') ?? '';
+const CRON_SECRET = Deno.env.get('CRON_SECRET') ?? '';
 const db = createClient(URL_, SERVICE, { auth: { persistSession: false } });
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
@@ -95,5 +102,15 @@ Deno.serve(async (req) => {
     try { await handleWebhook(body); } catch (e) { console.error('webhook', e); }
     return json({ ok: true });   // LINE expects 200 quickly
   }
+  // flush path: not a LINE call, so it must prove it's our own cron, not a stranger with the URL.
+  if (!CRON_SECRET || !constantTimeEqual(req.headers.get('x-cron-secret') ?? '', CRON_SECRET)) {
+    return json({ error: 'unauthorized' }, 401);
+  }
   try { return json(await flush()); } catch (e) { console.error('flush', e); return json({ error: String(e) }, 500); }
 });
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length === 0) return false;
+  let diff = 0; for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
