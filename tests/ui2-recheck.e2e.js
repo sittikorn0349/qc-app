@@ -7,6 +7,8 @@ run('ui2-recheck', async ({ open, ok, day, ME }) => {
   const sign = async p => { const c = p.locator('.u2-pg canvas:visible'); await c.scrollIntoViewIfNeeded(); const b = await c.boundingBox(); await p.mouse.move(b.x + 40, b.y + 40); await p.mouse.down(); await p.mouse.move(b.x + 160, b.y + 80, { steps: 5 }); await p.mouse.up(); };
   const photo = async p => { await p.setInputFiles('.u2-pg input[type=file]', { name: 'a.png', mimeType: 'image/png', buffer: PNG }); await p.waitForSelector('.u2-pg [data-v=ok]'); };
   const me = async p => { await next(p); await sign(p); await p.check('.u2-ck input'); await next(p); };
+  /* not on site: only with a reason */
+  const absent = async p => { const b = p.locator('.u2-ft >> text=ไม่อยู่หน้างาน'), f = p.locator('.u2-pg label:has-text("เหตุผลที่ไม่อยู่")'); const was = await f.isVisible(); await b.click(); await b.click(); ok(!was && await f.isVisible() && (await hash(p)).endsWith('/ctr'), 'a contractor who is not here: no reason, no signature'); await f.locator('input').fill('ออกไปซื้อของ'); await b.click(); await p.waitForTimeout(300); ok((await p.text()).includes('ออกไปซื้อของ'), 'the reason is shown'); };
   let p = await open('qc'), t, r, d;
 
   /* ---------- the check, then the contractor calls ---------- */
@@ -21,7 +23,7 @@ run('ui2-recheck', async ({ open, ok, day, ME }) => {
   ok(await hash(p) === '#/tasks/recheck/rb2/b23' && t.includes('ต้องมีรูปหลังแก้ก่อน') && await p.locator('.u2-pg [data-v=ok]').count() === 0 && await p.$eval('.u2-ft .pri', e => e.disabled), 'no photo after the fix: no result can be chosen', t); await p.shot('nophoto');
   await photo(p); await p.fill('.u2-pg input[placeholder="ค่าที่วัดได้"]', '2.5 ซม.'); await p.waitForTimeout(500); await p.click('[data-v=ok]'); await p.shot('photo'); await next(p);
   t = await p.text(); ok(t.includes('ผ่านหลังแก้') && t.includes('2.5') && t.includes('ลงนามแล้วแก้ไม่ได้') && (await foot(p)).join() === 'ถัดไป: เซ็นชื่อผู้ตรวจ', 'then the signature', t);
-  await me(p); await p.click('text=ไม่อยู่หน้างาน'); await p.waitForTimeout(300); await p.shot('sign');
+  await me(p); await absent(p); await p.shot('sign');
   ok(!(await rep(p, 'rb2')).items.find(i => i.id === 'b23').rres, 'nothing is closed before the signature is confirmed'); await next(p, 1200);
   d = await rep(p, 'rb2'); let it = d.items.find(i => i.id === 'b23'), rx = Object.values(d.sign.rx || {});
   ok(it.rres === 'ok' && it.after.length === 1 && rx.length === 1 && rx[0].item === 'b23' && rx[0].res === 'ok' && rx[0].ms === '2.5 ซม.' && rx[0].ins.img && rx[0].none.why === 'absent', 'closed, with the photo and the signed recheck in the report', [it, rx.map(x => x.res)]);
@@ -57,14 +59,14 @@ run('ui2-recheck', async ({ open, ok, day, ME }) => {
   await p.click('.u2-ch button >> nth=1'); await next(p, 900); t = await p.text(); ok(t.includes('เลื่อนวันแล้ว') && await p.fake(S => S.items['rb2.s205'].due_date) === day(5), 'approved with another date', t);
   await next(p); ok((await p.text()).includes('PM อนุมัติแล้ว') && (await hash(p)).endsWith('/due'), 'then told in LINE');
   await p.go('#/tasks/recheck/rb2/b23'); ok((await p.text()).includes('ผู้ตรวจเป็นผู้ตรวจซ้ำ') && await p.locator('.u2-ft .pri').count() === 0, 'a PM does not recheck or sign'); await p.ctx.close();
-  p = await open('pm', { change: asked }); await p.go('#/tasks/extend/rb2/s205'); await p.waitForTimeout(300); await p.click('text=ไม่อนุมัติ (ใส่เหตุผล)'); await p.waitForTimeout(500); await next(p, 700);
+  p = await open('pm', { change: asked }); await p.go('#/tasks/extend/rb2/s205'); await p.waitForTimeout(300); await p.click('text=ไม่อนุมัติ (ใส่เหตุผล)'); await p.waitForTimeout(500); await next(p, 700); t = await p.text(); await p.shot('refused-ext'); ok(t.includes('ไม่อนุมัติแล้ว') || await p.$eval('#qa h2', e => e.innerText) === 'ไม่อนุมัติแล้ว', 'says so'); ok(t.includes('ครบกำหนดคงเดิม') && t.includes('แจ้งวิศวกรสมชายแล้ว') && (await foot(p)).join().includes('ไปประวัติงาน'), 'the date that stays, the reason, the history', t);
   r = (await p.fake(S => S.events)).pop(); ok(r.kind === 'extend_no' && r.note.includes('ต้องแก้ตามเดิม') && await p.fake(S => S.items['rb2.s205'].due_date) === day(3), 'refused with a reason: the date stays', r); await p.ctx.close();
 
   /* ---------- another inspector's report; today's server ---------- */
   const other = S => { S.w.people[1].id; Object.values(S.insp).forEach(i => { i.owner_id = S.w.people[0].id; }); S.items['rc3.c32'].status = 'fixed'; };
   for (const schema of [32, 25]) {
     p = await open('qc', { schema, change: other }); await p.go('#/tasks/recheck/rc3/c32'); await photo(p); await p.click('[data-v=ok]'); await next(p); t = await p.text();
-    ok(t.includes('ยังเก็บลายเซ็นไม่ได้') === (schema < 32), schema + ': says when the signature cannot be kept yet'); await me(p); await p.click('text=ไม่อยู่หน้างาน'); await p.waitForTimeout(300); await next(p, 2500);
+    ok(t.includes('ยังเก็บลายเซ็นไม่ได้') === (schema < 32), schema + ': says when the signature cannot be kept yet'); await me(p); await absent(p); await next(p, 2500);
     r = await p.fake(S => [S.items['rc3.c32'].rres || S.items['rc3.c32'].status, Object.keys(S.insp.rc3.sign.rx || {}).length]); ok(/ok|approved/.test(r[0]) && r[1] === (schema < 32 ? 0 : 1), schema + ': someone else’s report is rechecked on the server', r);
     if (schema < 32) { await p.go('#/t/rb2/b23'); ok(!(await foot(p)).includes('ขอเลื่อนวัน'), 'today’s server: no asking for more days yet'); }
     await p.ctx.close();

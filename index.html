@@ -4182,7 +4182,7 @@ body.form-safety .m-wf{display:none}
         if(it.rnote)rc.appendChild(el('div',null,it.rnote));
         /* the signed rechecks of this check (new front end) */
         Object.keys(state.sign.rx||{}).sort().forEach(function(k){var x=state.sign.rx[k];if(x.item!==it.id)return;var g=x.ins||{},c=x.ctr,n=x.none;
-          rc.appendChild(el('div',{class:'siglic'},'ลงนามตรวจซ้ำ: '+(RLAB[x.res]||'')+(x.ms?' วัดได้ '+x.ms:'')+' · '+[g.name,g.lt&&g.lt+(g.fld?' สาขา'+g.fld:''),g.lic].filter(Boolean).join(' ')+' · '+signAt(x.at)+(c?' · ผู้รับเหมารับทราบ '+c.name:n?n.why==='absent'?' · ผู้รับเหมาไม่อยู่หน้างาน':' · ผู้รับเหมาไม่ยอมลงนาม: '+n.reason+(n.wit?' (พยาน '+n.wit.name+')':''):''),
+          rc.appendChild(el('div',{class:'siglic'},'ลงนามตรวจซ้ำ: '+(RLAB[x.res]||'')+(x.ms?' วัดได้ '+x.ms:'')+' · '+[g.name,g.lt&&g.lt+(g.fld?' สาขา'+g.fld:''),g.lic].filter(Boolean).join(' ')+' · '+signAt(x.at)+(c?' · ผู้รับเหมารับทราบ '+c.name:n?n.why==='absent'?' · ผู้รับเหมาไม่อยู่หน้างาน'+(n.reason?': '+n.reason:''):' · ผู้รับเหมาไม่ยอมลงนาม: '+n.reason+(n.wit?' (พยาน '+n.wit.name+')':''):''),
             g.img?el('img',{src:g.img,alt:'ลายมือชื่อผู้ตรวจ',style:'display:block;height:30px'}):null,c&&c.img?el('img',{src:c.img,alt:'ลายมือชื่อผู้รับเหมา',style:'display:block;height:30px'}):null))});
       }
       fr.after.forEach(function(p){rc.appendChild(pimg(p))});

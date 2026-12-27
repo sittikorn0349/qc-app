@@ -58,7 +58,7 @@ const U = { pm: '00000000-0000-0000-0000-000000000001', qc: '00000000-0000-0000-
 
     console.log('\n[recheck of a signed report]');
     const ph = { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
-    const recheck = async (i, v, why) => { await go(qc, '#/tasks/recheck/' + d1 + '/' + i); await qc.setInputFiles('.u2-pg input[type=file]', ph); await qc.waitForTimeout(700); await qc.click('.u2-r3 [data-v=' + v + ']'); if (why) await qc.fill('.u2-pg textarea', why); await next(qc); await me(qc); await qc.click('text=ไม่อยู่หน้างาน'); await qc.waitForTimeout(400); await next(qc); await sync(qc); };
+    const recheck = async (i, v, why) => { await go(qc, '#/tasks/recheck/' + d1 + '/' + i); await qc.setInputFiles('.u2-pg input[type=file]', ph); await qc.waitForTimeout(700); await qc.click('.u2-r3 [data-v=' + v + ']'); if (why) await qc.fill('.u2-pg textarea', why); await next(qc); await me(qc); await qc.click('text=ไม่อยู่หน้างาน'); await qc.fill('.u2-pg label:has-text("เหตุผลที่ไม่อยู่") input', 'ออกไปซื้อของ'); await qc.click('text=ไม่อยู่หน้างาน'); await qc.waitForTimeout(400); await next(qc); await sync(qc); };
     const it = i => db.query(`select status, rnote, cardinality(after) n from inspection_items where id=$1`, [d1 + '.' + i]).then(x => x.rows[0]);
     await recheck('i0', 'ok', 'เห็นแก้หน้างาน'); let x = await it('i0'); ok(x.status === 'approved' && x.n === 1 && /เห็นแก้หน้างาน/.test(x.rnote), 'closed with a reason, by the server, with the photo', x);
     await recheck('i2', 'bad'); x = await it('i2'); ok(x.status === 'rejected', 'not fixed yet', x);

@@ -5,7 +5,7 @@ run('ui2-today', async ({ open, ok }) => {
   /* ---------- inspector ---------- */
   let p = await open('qc'); await p.go('#/today'); await p.waitForTimeout(500);
   let t = await p.text(), r = await p.rows();
-  const heads = ['นัดวันนี้', 'คำขอตรวจ', 'ต้องทำต่อ', 'ปลดล็อกงาน (ยังห้ามทำต่อ)', 'ตรวจแล้ววันนี้'].map(h => t.indexOf(h));
+  const heads = ['นัดวันนี้', 'คำขอตรวจ', 'ต้องทำต่อ', 'งานที่ยังห้ามทำต่อ', 'ตรวจแล้ววันนี้'].map(h => t.indexOf(h));
   ok(heads.every((x, i) => x >= 0 && (!i || x > heads[i - 1])), 'inspector: the headings of the board, in order', heads);
   ok(has(r, /^เหล็กเสา ชั้น 3 ?หยุดรอตรวจ ?นัดแล้ว 23:00/) === 0, 'today\'s appointment first, with its hold point', r);
   ok(has(r, /^แบบหล่อคาน-พื้น ชั้น 3.*รอรับ.*โฟร์แมนวิชัย · ขอ .*13:00/) === 1, 'the foreman\'s request waits to be accepted', r[1]);

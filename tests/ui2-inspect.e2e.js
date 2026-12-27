@@ -51,6 +51,8 @@ run('ui2-inspect', async ({ open, ok }) => {
   await p.click('.u2-ft .pri'); await p.waitForTimeout(200); ok((await hash(p)).endsWith('/no'), 'another witness needs a name');
   const w = p.locator('.u2-in:visible input'); await w.nth(0).fill('คุณประภา'); await w.nth(1).fill('ตัวแทนเจ้าของงาน'); await sign(p); await p.shot('refused'); await next(p);
   t = await p.text(); ok(t.includes('อยู่แต่ไม่ยอมลงนาม') && t.includes('ไม่เห็นด้วยกับผล · วัดจากผิวแบบหล่อ · พยาน คุณประภา') && (await foot(p))[0] === 'ยืนยันลงนาม', 'back to signing with the refusal', t);
+  await p.ctx.setOffline(true); const back = await hash(p); await p.go('#/today'); await p.go(back); t = await p.text(); await p.shot('no-signal'); ok(t.includes('ไม่มีอินเทอร์เน็ต') && (await foot(p))[0] === 'ยืนยันลงนาม (บันทึกในเครื่อง)', 'no signal: says it is kept on this phone', t);
+  await p.ctx.setOffline(false); await p.go('#/today'); await p.go(back);
   await next(p); await p.waitForTimeout(1500); d = await rep(p, id); const s = (await p.fake('s=>s.insp'))[id], g = d.sign;
   ok(g.done && g.done.res === 'fix' && g.done.cert.startsWith('ข้าพเจ้ารับรองว่า') && g.inspector.exp === '2028-06-30' && g.inspector.img.startsWith('data:image/png') && g.ctr_none.why === 'refused' && g.ctr_none.wit.name === 'คุณประภา', 'signed: result, statement, licence, refusal and witness', Object.keys(g));
   ok(s && s.sign.done && s.sign.ctr_none.reason === 'ไม่เห็นด้วยกับผล', 'and on the server');
