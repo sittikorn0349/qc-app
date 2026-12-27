@@ -44,7 +44,7 @@ const ONLINE = process.argv[3] === 'online';
   await page.locator('.item').nth(0).locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-1');
   await page.locator('.item').nth(0).locator('.irow .seg button[data-k="fix"]').click();
   await page.waitForTimeout(400);
-  ok(await page.locator('.sign .sp-btn').count() === 3, 'three "เซ็นชื่อด้วยนิ้ว" buttons');
+  ok(await page.locator('.sign .sp-btn').count() === 2, 'two "เซ็นชื่อด้วยนิ้ว" buttons (inspector, supervisor)');
   await page.locator('.sign .sp-btn').first().click(); await page.waitForTimeout(200);
   const cv = await page.locator('.sp-card canvas').boundingBox();
   await page.mouse.move(cv.x + 30, cv.y + 120); await page.mouse.down();

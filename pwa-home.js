@@ -464,10 +464,14 @@
     var name=el('input',{type:'text',id:'qs-name',value:ls(NAME_K)||'',placeholder:'เช่น สมชาย ใจดี',autocomplete:'name'});
     var lic=el('input',{type:'text',id:'qs-lic',value:ls('qc-lic')||'',placeholder:'เช่น ภว.12345'});
     var lt=el('select',{id:'qs-lt'},el('option',{value:''},'ไม่ระบุ'));['วุฒิวิศวกร','สามัญวิศวกร','ภาคีวิศวกร','ภาคีวิศวกรพิเศษ','วุฒิสถาปนิก','สามัญสถาปนิก','ภาคีสถาปนิก'].forEach(function(t){lt.appendChild(el('option',null,t))});lt.value=ls('qc-lic-type')||'';
+    /* 036: online, the licence belongs to the account (what a signature carries), with its expiry date */
+    var lx=el('input',{type:'date',id:'qs-lic-exp'}),LO=window.__ONLINE&&window.__qcOnline,lxF=el('div',{class:'qh-row',hidden:true},el('label',{class:'qh-lbl','for':'qs-lic-exp'},'วันหมดอายุใบอนุญาต'),lx);
+    if(LO&&LO.license)Promise.resolve(LO.license()).then(function(r){if(!r)return;lxF.hidden=false;if(r.license_no)lic.value=r.license_no;if(r.license_type)lt.value=r.license_type;lx.value=r.license_expires||''},function(){});
     var saved=el('div',{class:'qh-kv',role:'status'});
     var save=el('button',{type:'button',class:'btn primary'},'บันทึกการตั้งค่า');
     save.addEventListener('click',function(){
       lsSet(CODE_K,code.value.trim().replace(/[^A-Za-z0-9ก-๙]/g,'').slice(0,6));lsSet(NAME_K,name.value.trim());lsSet('qc-lic',lic.value.trim());lsSet('qc-lic-type',lt.value);
+      if(!lxF.hidden)LO.saveLicense({no:lic.value.trim(),type:lt.value,expires:lx.value}).then(function(){saved.textContent='บันทึกแล้ว · PM ต้องยืนยันใบอนุญาตที่หน้าสมาชิก'},function(e){saved.textContent='บันทึกใบอนุญาตขึ้นระบบไม่สำเร็จ: '+QCU.errText(e)});
       code.value=ls(CODE_K)||'';saved.textContent='บันทึกแล้ว (รหัสนำหน้าเลขที่เอกสาร ชื่อและใบอนุญาตจะใส่ในช่องผู้ตรวจของฉบับใหม่ให้เอง)';
     });
     var store=el('div',{class:'qh-kv'},'กำลังตรวจที่เก็บข้อมูล…'),ver=el('div',{class:'qh-kv'},'');
@@ -494,7 +498,7 @@
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-code'},'รหัสผู้ตรวจ (นำหน้าเลขที่เอกสาร สูงสุด 6 ตัว)'),code),
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-name'},'ชื่อ-สกุล (ผู้ส่งไฟล์และผู้ตรวจในลายเซ็น)'),name),
       el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lt'},'ประเภทใบอนุญาตประกอบวิชาชีพ'),lt),
-      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lic'},'เลขทะเบียนใบอนุญาต'),lic),
+      el('div',{class:'qh-row'},el('label',{class:'qh-lbl','for':'qs-lic'},'เลขทะเบียนใบอนุญาต'),lic),lxF,
       save,saved,store,persist,ver,
       window.__ONLINE||window.__QC_DEMO?null:toOnlineBtn(),
       window.__ONLINE?null:demoBtn(),

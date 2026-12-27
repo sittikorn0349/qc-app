@@ -38,7 +38,7 @@ window.QAdocs=function(A){
   /* ---------- people with a permission (pickers) ---------- */
   var PEOPLE=null;
   function people(){if(!PEOPLE)PEOPLE=Promise.resolve(A.W.projectPeople()).then(function(p){return (p||[]).filter(function(x){return x.base!=='viewer'})},function(){PEOPLE=null;return []});return PEOPLE}
-  function holds(p,perm){var R=A.M.roles||[],ids=(p.roles&&p.roles.length)?p.roles:[p.base==='foreman'?'qc':p.base];
+  function holds(p,perm){var R=A.M.roles||[],ids=(p.roles&&p.roles.length)?p.roles:[p.base==='inspector'?'qc':p.base==='foreman'&&!(A.W.schema&&A.W.schema()>=34)?'qc':p.base];
     return ids.some(function(id){var r=R.filter(function(x){return x.id===id})[0];return r&&(r.perms.indexOf('*')>=0||r.perms.indexOf(perm)>=0)})}
 
   /* ---------- labels ---------- */

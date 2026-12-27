@@ -34,21 +34,11 @@ ok((await as(IN, `select approve_baseline('p1','x','{}'::jsonb)`)).err && (await
 ok((await as(IN, `select add_baseline('p1','x','{}'::jsonb)`)).err, 'the inner function is not callable');
 ok((await one(`select detail from role_audit where action='approve_baseline' and detail->>'no'='1'`)).detail.reason === 'ขยายเวลา', 'recorded in the audit log');
 
-console.log('[hold points]');
-ok(!(await as(PM, `update plan_tasks set pct=40 where id='t1'`)).err, 'nothing open in the hold zone → % goes up');
-await db.exec(`insert into inspections(id,project_id,channel_id,owner_id,work,insp_date) values ('i1','p1','z1','${IN}','เหล็ก','2026-12-22'); insert into inspection_items(id,inspection_id,chk,res) values ('i1.a','i1','ระยะหุ้ม','bad');`);
-const no = await as(PM, `update plan_tasks set pct=100 where id='t1'`); ok(/จุดหยุดตรวจ/.test(no.err || '') && +(await one(`select pct from plan_tasks where id='t1'`)).pct === 40, 'open item in the hold zone → 100% refused, even for the PM: ' + no.err);
-ok(!(await as(PM, `update plan_tasks set pct=30 where id='t1'`)).err && !(await as(PM, `update plan_tasks set name='เทคาน ชั้น 1' where id='t1'`)).err, 'lowering % and other edits stay possible');
+console.log('[hold points stay as 037 made them]');
+const def = async f => (await one(`select pg_get_functiondef('public.${f}'::regprocedure) d`)).d;
+ok(/task_hold_points/.test(await def('task_is_held(text)')), 'task_is_held() is still the one of 037');
+await db.exec(`insert into task_hold_points(task_id,topic,project_id) values ('t1','x','p1'); insert into plan_commitments(task_id,week,user_id) values ('t1','${week}','${IN}')`);
+ok(/is held/.test((await as(PM, `update plan_tasks set pct=100 where id='t1'`)).err || ''), 'plan % refused on a held task, even for the PM');
 ok(!(await as(PM, `update plan_tasks set pct=100 where id='t2'`)).err, 'a task without a hold point is not affected');
-await db.exec(`update plan_tasks set pct=0 where id='t2'; insert into plan_commitments(task_id,week,user_id) values ('t1','${week}','${IN}'),('t2','${week}','${IN}')`);
 ok((await as(IN, `select answer_commitment('t1','${week}','done') a`)).rows?.[0].a === 'held' && (await one(`select state from plan_commitments where task_id='t1'`)).state === 'assigned', '“done” on a held task → held, and nothing is written');
-ok((await as(IN, `select answer_commitment('t1','${week}','blocked','รอเหล็ก') a`)).rows?.[0].a === 'ok', 'reporting an obstacle still works');
-await db.exec(`update inspection_items set rres='ok' where id='i1.a'`);
-ok((await as(IN, `select answer_commitment('t1','${week}','done') a`)).rows?.[0].a === 'ok' && +(await one(`select pct from plan_tasks where id='t1'`)).pct === 100, 'recheck passed → done, 100%');
-await db.exec(`insert into inspection_requests(id,project_id,title,hold,requested_by,inspector_id,scheduled_at,task_id,status) values ('r1','p1','ตรวจก่อนก่อ',true,'${PM}','${IN}',now(),'s1','requested')`);
-ok((await as(PM, `update plan_tasks set pct=10 where id='t2'`)).err, 'a pending H request on the summary task holds its sub-tasks');
-await db.exec(`update inspection_requests set status='passed' where id='r1'`);
-ok(!(await as(PM, `update plan_tasks set pct=10 where id='t2'`)).err, 'the request passed → free');
-ok((await as(PM, `insert into plan_tasks(id,project_id,name,dur,position,lvl,pct) values ('t3','p1','งานใหม่',1,4,1,100)`)).err === undefined, 'a new finished task without a hold point is accepted');
-ok((await as(IN, `select task_is_held('t1')`)).err, 'the check is not callable from outside');
 console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
