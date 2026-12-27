@@ -7,6 +7,7 @@
 //     the actions of a check item stay at the bottom of a phone screen.
 // online: the fake server of online-mode.e2e.js (own report → the store; someone else's → the recheck action).
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 const ONLINE = process.argv[3] === 'online';
 const PHOTO = '/tmp/qc-photo.jpg';
@@ -46,9 +47,7 @@ const PHOTO = '/tmp/qc-photo.jpg';
   } else {
     PJ = 'บ้านบันทึกด่วน';
     await hash('#/newproject');
-    await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-    await page.fill('input[aria-label="ชื่อโครงการ"]', PJ); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-    await page.tap('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(1500);
+    await newProject(page, { tpl: 'house', name: PJ, floors: 2 }); await page.waitForTimeout(1500);
     await until(() => !localStorage.getItem('qa-newproj-plan'), null, 8000); await page.waitForTimeout(600);
   }
   /* "opening the app": the project page of the phone */

@@ -2,6 +2,7 @@
 // Plan ↔ zone ↔ report (docs/PLAN-ZONE-LINK.md): task details, zone board lists its plan tasks (no chat),
 // report header picks zone + plan task, and the plan updates itself from linked reports.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -29,9 +30,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(400);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'none');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower P'); await page.fill('input[aria-label="จำนวนชั้น"]', '3');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(800);
+  await newProject(page, { tpl: 'none', name: 'Tower P', floors: 3 }); await page.waitForTimeout(800);
 
   ok(await S(() => { const c = document.getElementById('qa-start'); return !!c && c.classList.contains('min') && !c.querySelector('.qa-start-r'); }), 'overview: first steps folded to a chip (nothing over the S-curve)');
   await page.click('#qa-start .qa-start-chip'); await page.waitForTimeout(300);
@@ -155,9 +154,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await hash('#/me'); ok(/แผนงาน/.test(await S(() => document.querySelector('#qa-main').innerText)), 'owner still sees the plan');
   console.log('\n[project template]');
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'bldg');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower T'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(1500);
+  await newProject(page, { tpl: 'bldg', name: 'Tower T', floors: 2 }); await page.waitForTimeout(1500);
   ok(await until(() => window.__qcApp.planTasks().then(l => l.length >= 15), null, 10000), 'starter plan created from the template');
   const tp = await S(() => window.__qcApp.planTasks());
   const pour = tp.find(t => t.name === 'เทคอนกรีตคาน-พื้น' && t.zone === 'เสา-คาน-พื้น ชั้น 2');

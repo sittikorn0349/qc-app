@@ -3,6 +3,7 @@
 // floor with a known category, a report linked to a task starts from that task's checklist (by stage), criteria
 // typed once in the project come back in the project's next report, also on a phone that never typed them.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -27,9 +28,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
   console.log('\n[plan template: every task has a floor and a known category]');
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านทดสอบ 2 ชั้น'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'house', name: 'บ้านทดสอบ 2 ชั้น', floors: 2 }); await page.waitForTimeout(2500);
   const ts = await S(() => window.__qcApp.planTasks());
   ok(ts.length > 20, ts.length + ' plan tasks from the template');
   const cats = await S(() => QCU.WORK.cats);

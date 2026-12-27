@@ -1,6 +1,7 @@
 // Run: python3 -m http.server 8911 (repo root) & node tests/plan-ui.e2e.js [path]
 // Plan page per docs: claude/qc-app-plan-ui-spec.md (A0–A14) — one check per "ตรวจรับ" line.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -23,9 +24,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'bldg');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'อาคารพักอาศัย 5 ชั้น'); await page.fill('input[aria-label="จำนวนชั้น"]', '5');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2000);
+  await newProject(page, { tpl: 'bldg', name: 'อาคารพักอาศัย 5 ชั้น', floors: 5 }); await page.waitForTimeout(2000);
   await editPlan(() => { const d = new Date(); d.setDate(d.getDate() - 35); const start = d.toISOString().slice(0, 10);
     const pk = Object.keys(localStorage).find(k => /^qc-loc-plan:/.test(k)); localStorage.setItem('qc-loc-cal:' + pk.slice(12), JSON.stringify({ start })); });
 

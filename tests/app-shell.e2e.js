@@ -40,15 +40,15 @@ const ONLINE = MODE !== 'offline';
   console.log('\n[' + MODE + ': first run → welcome, then the shell replaces the old home]');
   ok(await until(() => location.hash === '#/welcome' && !document.getElementById('qa').hidden), 'first run opens the welcome page in the shell');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(400);
-  ok(await S(() => getComputedStyle(document.getElementById('qc-home')).display === 'none'), 'old home grid is hidden behind the shell');
+  ok(await S(() => !document.getElementById('qc-home')), 'there is no old home page');
   ok(await S(() => !!document.querySelector('.qa-rail') && !!document.querySelector('.qa-side')), 'rail + channel sidebar shown');
 
   if (!ONLINE) {
     console.log('\n[new project: channels from floors]');
     await hash('#/newproject');
-    await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'none'); await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower B'); await page.fill('input[aria-label="จำนวนชั้น"]', '3');
+    await page.click('#qa-main [data-v="none"]'); await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower B'); await page.click('#qa-np-next'); await page.fill('input[aria-label="จำนวนชั้น"]', '3');
     ok((await mainText()).includes('ชั้น 3') && (await mainText()).includes('หลังคา'), 'preview lists ฐานราก, ชั้น 1–3, หลังคา');
-    await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(800);
+    await page.click('#qa-np-next'); await page.click('#qa-np-next'); await page.waitForTimeout(800);
     const names = await S(() => [...document.querySelectorAll('.qa-ch')].map(a => a.textContent.trim()));
     ok(names.some(n => n.startsWith('ประกาศ')) && ['ฐานราก', 'ชั้น 1', 'ชั้น 2', 'ชั้น 3', 'หลังคา'].every(z => names.some(n => n.startsWith(z))), 'channels: ประกาศ + every floor (' + names.join(', ') + ')');
     ok(await S(() => document.querySelector('.qa-pj.on') && document.querySelector('.qa-pj.on').getAttribute('aria-label').includes('Tower B')), 'project icon on the rail is current');

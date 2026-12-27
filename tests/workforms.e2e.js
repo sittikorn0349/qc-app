@@ -3,6 +3,7 @@
 // structural hold points) and A6 (use data from the previous floor). Offline app shell, then online with the fake server.
 const { chromium } = require('playwright');
 const { FAKE } = require('./online-mode.e2e.js');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -29,9 +30,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านฟอร์มเฉพาะงาน'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'house', name: 'บ้านฟอร์มเฉพาะงาน', floors: 2 }); await page.waitForTimeout(2500);
 
   console.log('\n[form picker: work forms grouped on top, record-only duplicates at the bottom]');
   await hash('#/'); await S(() => window.__qcHome.picker()); await page.waitForTimeout(400);

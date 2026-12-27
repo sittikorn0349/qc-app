@@ -3,6 +3,7 @@
 // (remembered per device), the #/cat/<name> view (items per floor linking to their thread + plan tasks per floor),
 // the plan grouped by category (wide: มุมมอง menu; phone: list toggle), no horizontal scroll on a phone, dark theme.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -22,9 +23,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านหมวดงาน'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'house', name: 'บ้านหมวดงาน', floors: 2 }); await page.waitForTimeout(2500);
 
   /* one report: concrete on two floors (one late), electrical on floor 1, a passed check */
   await S(async () => {

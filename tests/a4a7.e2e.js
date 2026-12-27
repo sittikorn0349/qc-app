@@ -8,6 +8,7 @@
 // online: the fake server of online-mode.e2e.js at schema 29 (channels.level) — the floor is stored on the channel; at
 //     an older schema it is not sent.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 const ONLINE = process.argv[3] === 'online';
 
@@ -159,9 +160,7 @@ const ONLINE = process.argv[3] === 'online';
 
     console.log('\n[A7: templates set the floor]');
     await hash('#/newproject');
-    await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-    await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านชั้นจากแม่แบบ'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-    await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(1500);
+    await newProject(page, { tpl: 'house', name: 'บ้านชั้นจากแม่แบบ', floors: 2 }); await page.waitForTimeout(1500);
     await until(() => !localStorage.getItem('qa-newproj-plan'), null, 8000); await page.waitForTimeout(600);
     const meta = await S(() => JSON.parse(localStorage.getItem('qc-loc-chmeta:บ้านชั้นจากแม่แบบ') || '{}'));
     ok(meta['ก่ออิฐ ชั้น 2'] && meta['ก่ออิฐ ชั้น 2'].lv === 2 && meta['ฐานราก'].lv === 0 && meta['มุงหลังคา'].lv === 99 && meta['ฝ้า / พื้น / สี'].lv === null, 'stored per sub-item: ก่ออิฐ ชั้น 2 → 2, ฐานราก → 0, มุงหลังคา → 99, ฝ้า / พื้น / สี → whole building');

@@ -6,6 +6,7 @@
 // (tests/library.e2e.js is the older report-list library test; this file is the material library.)
 const { chromium } = require('playwright');
 const { FAKE } = require('./online-mode.e2e.js');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 
@@ -39,9 +40,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านคลังวัสดุ'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'house', name: 'บ้านคลังวัสดุ', floors: 2 }); await page.waitForTimeout(2500);
 
   console.log('\n[library page (offline): #/docs → คลังเอกสารวัสดุ]');
   await hash('#/docs');

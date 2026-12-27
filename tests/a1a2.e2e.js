@@ -4,6 +4,7 @@
 // Offline app shell first (A2 + pre-pour), then online with the fake server (A1).
 const { chromium } = require('playwright');
 const { FAKE } = require('./online-mode.e2e.js');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -37,9 +38,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านทดสอบ A1A2'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'house', name: 'บ้านทดสอบ A1A2', floors: 2 }); await page.waitForTimeout(2500);
   const Z1 = 'เสา-คาน-พื้น ชั้น 1';
 
   console.log('\n[3: concrete before the pour — formwork and rebar of the same sub-item, from signed reports]');

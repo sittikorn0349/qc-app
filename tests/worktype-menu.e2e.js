@@ -5,6 +5,7 @@
 // sub-items move between groups and keep their reports and plan tasks; report zone pickers are grouped; old projects,
 // old plans and old reports (งานก่ออิฐ / ฉาบ) keep working; masonry and plastering are separate checklists.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 const ONLINE = process.argv[3] === 'online';   // online (fake server of online-mode.e2e.js): the template's pending job makes the sub-items
 
@@ -30,10 +31,7 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
 
   async function newProject(name, tpl, floors, lag) {
     await hash('#/'); await hash('#/newproject');
-    await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', tpl);
-    await page.fill('input[aria-label="ชื่อโครงการ"]', name); await page.fill('input[aria-label="จำนวนชั้น"]', String(floors));
-    if (lag != null) await page.fill('#qa-np-lag', String(lag));
-    await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(1500);
+    await newProject(page, { tpl: tpl, name: name, floors: floors, lag }); await page.waitForTimeout(1500);
     await until(() => !localStorage.getItem('qa-newproj-plan'), null, 8000); await page.waitForTimeout(600);
   }
   const menu = () => S(() => [...document.querySelectorAll('.qa-side .qa-grp')].map(g => ({ g: g.dataset.group, n: [...g.querySelectorAll('a.qa-ch')].map(a => a.querySelector('span[title]').textContent), c: g.querySelector('.qa-grp-c').textContent, open: g.querySelector('.qa-grp-t').getAttribute('aria-expanded') })));
@@ -77,7 +75,7 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
 
   console.log('\n[8.1 house 2 floors: menu by work group]');
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
+  await page.click('#qa-main [data-v="house"]'); await page.fill('input[aria-label="ชื่อโครงการ"]', 'ดูตัวอย่าง'); await page.click('#qa-np-next'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
   ok(await S(() => !document.getElementById('qa-np-lag').closest('label').hidden && document.getElementById('qa-np-lag').value === '7'), 'new-project page: prop-removal wait, 7 days by default');
   ok(await S(() => [...document.querySelectorAll('#qa-np-prev .qa-np-g')].map(g => g.dataset.group || 'ทั่วไป').join('|') === 'งานโครงสร้าง|งานสถาปัตย์|งานระบบ|ทั่วไป'), 'preview grouped by work group');
   await newProject('บ้านทดสอบหมวดงาน', 'house', 2);

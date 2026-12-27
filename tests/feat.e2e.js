@@ -5,6 +5,7 @@
 const { chromium } = require('playwright');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 const { FAKE } = require('./online-mode.e2e.js');
+const { newProject } = require('./np.js');
 const SHOTS = process.env.SHOTS || '';
 const DOCS = ['submittals', 'rfi', 'vo', 'claims', 'meetings', 'delays', 'transmittals', 'warranty', 'daily', 'concrete', 'incidents', 'permits'];
 const feat = (o, docs) => Object.assign({ ctr_users: false, conditional: false, remote_sign: false, scores: false, rfi: false }, o, { docs: Object.fromEntries(DOCS.map(k => [k, (docs || []).includes(k)])) });
@@ -143,8 +144,7 @@ const HM = '77777777-6666-5555-4444-333333333333', OTHER = '99999999-8888-7777-6
     await ctx.addInitScript(() => { try { localStorage.setItem('qa-welcomed', '1'); } catch (e) {} });
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
     await p.goto(BASE + 'index.html#/newproject', { waitUntil: 'networkidle' }); await p.waitForSelector('[aria-label="ชื่อโครงการ"]');
-    await p.fill('[aria-label="ชื่อโครงการ"]', 'โครงการ ' + tpl); await p.selectOption('[aria-label="แม่แบบแผนงาน"]', tpl);
-    await p.click('button:has-text("สร้างโครงการ")'); await p.waitForTimeout(2500);
+    await newProject(p, { tpl, name: 'โครงการ ' + tpl }); await p.waitForTimeout(2500);
     const got = await p.evaluate(t => { const c = JSON.parse(localStorage.getItem('qc-loc-cal:L:โครงการ ' + t) || '{}').feat; return c && { on: Object.keys(c.docs).filter(k => c.docs[k]).sort().join(), x: c.ctr_users || c.conditional || c.remote_sign || c.scores, left: localStorage.getItem('qa-feat-new') }; }, tpl);
     ok(got && got.on === want && !got.x && !got.left, tpl + ': ' + (got && got.on));
     await ctx.close();

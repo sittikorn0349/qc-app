@@ -11,6 +11,7 @@
 // Offline first, then online with the fake server of online-mode.e2e.js (schema 29).
 const { chromium } = require('playwright');
 const { FAKE } = require('./online-mode.e2e.js');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
 
@@ -166,8 +167,7 @@ const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
   ok(await S(n => !window.__qcApp.isSample(window.__qcApp.model().projects.find(p => p.name === n)), PJ), 'an ordinary project: not a sample');
   /* a real project that happens to start like the sample's name */
   await hash('#/newproject');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'โครงการตัวอย่างบ้านคุณสมชาย'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { name: 'โครงการตัวอย่างบ้านคุณสมชาย', floors: 2 }); await page.waitForTimeout(2500);
   const real = await S(() => { const p = window.__qcApp.model().projects.find(x => x.name === 'โครงการตัวอย่างบ้านคุณสมชาย'); return { id: p && p.id, s: p && window.__qcApp.isSample(p), cur: window.__qcApp.model().project, band: !!document.getElementById('qa-sample-bar') }; });
   ok(real.id && real.s === false && !real.band, 'a real project named “โครงการตัวอย่าง…” made in “สร้างโครงการ”: no sample band');
   /* the sample made with the button: marked on this device */

@@ -4,6 +4,7 @@
 // app shell). Offline app shell first, then online with the fake server.
 const { chromium } = require('playwright');
 const { FAKE } = require('./online-mode.e2e.js');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -32,9 +33,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านหน้าเดียว'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'house', name: 'บ้านหน้าเดียว', floors: 2 }); await page.waitForTimeout(2500);
 
   console.log('\n[P1-8: one “+ สร้าง”, two groups]');
   ok(await S(() => { const f = document.querySelector('.qa-fab'); return f && /สร้าง/.test(f.textContent); }), 'bottom button reads “สร้าง”');
