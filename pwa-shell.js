@@ -166,7 +166,7 @@
   window.claude={use:function(n){return ready.then(function(){return caps[n]||null},function(){return null})}};
 
   /* restore from a backup ZIP made by the form (QC.buildBackup) */
-  window.__qc={importData:function(data,readPhoto,onProgress){
+  window.__qc={downloads:downloads,importData:function(data,readPhoto,onProgress){
     var prj={},ppl={},items={},n={inspections:0,skipped:0,photos:0},chain=ready;
     (data.projects||[]).forEach(function(p){prj[p.id]=p});(data.parties||[]).forEach(function(p){ppl[p.id]=p});
     (data.items||[]).forEach(function(i){(items[i.inspectionId]=items[i.inspectionId]||[]).push(i)});
