@@ -35,6 +35,9 @@ run('ui2-foreman', async ({ open, ok, day, ME, OTHER, FM }) => {
   r = await p.fake('S=>[S.reqs,S.w.msgs]'); const q = r[0][id], m = r[1].filter(x => x.client_id === 'rqp_' + id)[0];
   ok(q && q.status === 'requested' && q.task_id === 'st3' && q.inspector_id === OTHER && q.contractor_id === 'ct_ksd' && q.note === 'พร้อมตรวจ' && m && m.photos.length === 1 && m.channel_id === 's3', 'on the server: the request, and its photo in the history of the sub-item', [q, m]);
 
+  { const f = await open('foreman', { items: 5, change: s => { ready(s); s.reqs.q9 = Object.assign({}, s.reqs.q3, { id: 'q9', title: 'บันได ชั้น 3', task_id: 'st3', status: 'failed', hold: true }); } });
+    await f.go('#/tasks/ask/st3'); const b = await f.$$eval('.u2-ch >> nth=0', a => [...a[0].querySelectorAll('button')].map(x => [x.innerText, x.disabled])); ok(b.some(c => c[0] === 'บันได ชั้น 3' && !c[1]), 'a failed hold request can be asked for again', b); }
+
   /* ---------- fixed, with a photo ---------- */
   await p.go('#/t/rc3/c31'); t = await p.text(); await p.shot('fm-item'); ok(['ไม่ผ่าน (รื้อทำใหม่) · วิกฤต', 'บจก. ก่อสร้างดี · ได้ใบแจ้งแก้ แจ้ง-001', 'เลย 1 วัน', 'งานยังไม่ปิด'].every(x => t.includes(x)), 'the check', t);
   ok((await foot(p)).join() === 'ส่งใบแจ้งแก้ทาง LINE อีกครั้ง,ขอเลื่อนวัน,ถ่ายรูปหลังแก้ก่อน' && await p.$eval('.u2-ft .pri', e => e.disabled), 'no photo: cannot say it is fixed', await foot(p));
