@@ -784,6 +784,14 @@ window.QAplan=function(A){
       })}).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},e.message))});
   }
   /* figures, look-ahead, milestones, baselines, print: pwa-plan-pro.js */
-  var API={actualPct:actualPct,baseName:baseName,baseNo:baseNo,btn:btn,calConf:calConf,CM_TH:CM_TH,dAdd:dAdd,detOf:detOf,effMode:effMode,extOf:extOf,fld:fld,fullD:fullD,heldBy:heldBy,pick:pick,planAuto:planAuto,planAutoSoon:planAutoSoon,planData:planData,planMode:planMode,planRow:planRow,planTasksMine:planTasksMine,refName:refName,refPct:refPct,saveRows:saveRows,slipOf:slipOf,taskInfo:taskInfo,TH_MON:TH_MON,voText:voText,zoneHead:zoneHead};
+  function assignSheet(t,wk){
+    sheet('มอบงาน · '+t.name,function(box,close){
+      var s=el('select',{'aria-label':'มอบให้',style:'min-height:48px;border-radius:8px;border:1px solid #C9D2DC'});
+      A.W.projectPeople().then(function(ps){(ps||[]).forEach(function(p){s.appendChild(el('option',{value:p.id},p.name||p.email))})});
+      var b=btn('qa-btn pri big','มอบงาน',function(){if(!s.value)return;b.disabled=true;A.W.assign({task_id:t.id,week:wk,user_id:s.value}).then(function(){close();flash('มอบงานแล้ว · รอรับปาก');render()},function(e){b.disabled=false;flash(e.message)})});
+      box.append(fld('มอบให้',s),b);
+    });
+  }
+  var API={actualPct:actualPct,answerRow:answerRow,assignSheet:assignSheet,dDiff:dDiff,dIso:dIso,leafTs:leafTs,monday:monday,qpSave:qpSave,qpState:qpState,scurve:scurve,shortD:shortD,taskSheet:taskSheet,baseName:baseName,baseNo:baseNo,btn:btn,calConf:calConf,CM_TH:CM_TH,dAdd:dAdd,detOf:detOf,effMode:effMode,extOf:extOf,fld:fld,fullD:fullD,heldBy:heldBy,pick:pick,planAuto:planAuto,planAutoSoon:planAutoSoon,planData:planData,planMode:planMode,planRow:planRow,planTasksMine:planTasksMine,refName:refName,refPct:refPct,saveRows:saveRows,slipOf:slipOf,taskInfo:taskInfo,TH_MON:TH_MON,voText:voText,zoneHead:zoneHead};
   var PRO=window.QAplanPro(A,API);return API;
 };

@@ -24,8 +24,8 @@ const MAX = require('./guard-baseline.json').plus_max, APPROVED = process.env.AP
     await ctx.addInitScript(FAKE);
     const page = await ctx.newPage();
     await page.goto(BASE + 'index.html?mode=online', { waitUntil: 'networkidle' });
-    await page.waitForSelector('.qa-fab', { timeout: 15000 });
-    await page.click('.qa-fab'); await page.waitForSelector('#qh-sheet [data-form]', { timeout: 5000 });
+    await page.waitForSelector('#qa-main', { timeout: 15000 }); await page.waitForFunction(() => window.__qcHome && window.__qcApp);
+    await page.evaluate(() => window.__qcHome.picker()); await page.waitForSelector('#qh-sheet [data-form]', { timeout: 5000 });
     const forms = await page.evaluate(() => [...document.querySelectorAll('#qh-sheet [data-form]')].map(b => b.getAttribute('data-form')));
     ok(forms.length <= MAX || APPROVED, role + ': “+ สร้าง” offers ' + forms.length + ' forms, limit ' + MAX + (forms.length > MAX ? (APPROVED ? ' (approved-feature)' : ' — ' + forms.join(', ')) : ''));
     await ctx.close();

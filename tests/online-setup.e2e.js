@@ -39,10 +39,10 @@ const KNOBS = `(function(){var A=window.__qcOnlineApi,f=function(k){try{return s
   ok(await A.S(() => window.__qcSync().setup === true && window.__qcSync().state === 'ok'), '__qcSync reports setup done, state ok');
 
   console.log('\n[3.3 send button wording in online mode]');
-  ok(/คนนอก/.test(await A.page.textContent('#qh-t-send')), 'home tile says it is for people outside the project');
+  ok(/คนนอก/.test(await A.page.textContent('#qf-send')), 'the send button says it is for people outside the project');
 
   console.log('\n[3.4 per-photo "not uploaded yet"]');
-  await A.page.click('button.qh-tile.primary'); await A.page.click('#qh-sheet [data-form="qc-inspection"]'); await A.page.waitForTimeout(500);
+  await A.page.evaluate(() => window.__qcHome.picker()); await A.page.click('#qh-sheet [data-form="qc-inspection"]'); await A.page.waitForTimeout(500);
   await A.page.fill('#m-docno', 'QC-SET-1');
   const r0 = A.page.locator('.item').nth(0);
   await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-1');
@@ -60,10 +60,10 @@ const KNOBS = `(function(){var A=window.__qcOnlineApi,f=function(k){try{return s
   await A.ctx.setOffline(true);
   await A.page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await A.page.waitForTimeout(1500);
   ok(await A.S(() => !document.querySelector('.qo-ov')), 'no login / error overlay');
-  ok(await A.S(() => !!document.querySelector('.qo-pill') && window.__qcSync().state === 'offline'), 'pill shown, state offline');
+  ok(await A.S(() => window.__qcSync().state === 'offline'), 'state offline');
   const dl = await A.S(() => (window.__qcDocs() || []).map(d => (d.data.meta || {}).docno));
   ok(dl.includes('QC-SET-1'), 'documents available from the device cache ' + JSON.stringify(dl));
-  await A.page.click('button.qh-tile.primary'); await A.page.click('#qh-sheet [data-form="qc-inspection"]'); await A.page.waitForTimeout(500);
+  await A.page.evaluate(() => window.__qcHome.picker()); await A.page.click('#qh-sheet [data-form="qc-inspection"]'); await A.page.waitForTimeout(500);
   await A.page.fill('#m-docno', 'QC-SET-OFF');
   await A.page.locator('.item').nth(0).locator('textarea[aria-label="ตำแหน่ง"]').fill('คาน B-1'); await A.page.waitForTimeout(900);
   ok(await until(A.page, () => window.__qcSync().pending > 0 && (window.__qcDocs() || []).some(d => (d.data.meta || {}).docno === 'QC-SET-OFF'), null, 6000), 'new work saved locally into the outbox while offline');
@@ -74,7 +74,6 @@ const KNOBS = `(function(){var A=window.__qcOnlineApi,f=function(k){try{return s
   await A.page.reload({ waitUntil: 'networkidle' }); await A.page.waitForTimeout(1500);
   ok(await A.S(() => !document.querySelector('.qo-ov')), 'still opens from cache (no login wall)');
   ok(await A.S(() => window.__qcSync().state === 'auth'), 'state "auth"');
-  ok(/เข้าสู่ระบบใหม่/.test(await A.page.textContent('.qo-pill')), 'pill asks to sign in again');
   ok(await A.S(() => window.__qcSync().pending > 0 && !Object.values(window.__fake.S.insp).some(h => h.docno === 'QC-SET-OFF')), 'outbox kept, nothing pushed without a session');
   await A.S(() => sessionStorage.removeItem('fk-nosess'));
   await A.page.reload({ waitUntil: 'networkidle' });

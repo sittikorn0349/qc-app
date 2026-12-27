@@ -29,12 +29,12 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   const grab = (src, start) => { const i = src.indexOf(start), s0 = src.indexOf('{', i); let d = 0, j = s0; for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; } return Function('return ' + src.slice(s0, j + 1))(); };
   const TPL = grab(html, 'var TPL={'), SPEC = grab(html, 'var ITP_SPEC={');
 
-  async function newProject(name, tpl, floors, lag) {
+  async function mkProject(name, tpl, floors, lag) {
     await hash('#/'); await hash('#/newproject');
     await newProject(page, { tpl: tpl, name: name, floors: floors, lag }); await page.waitForTimeout(1500);
     await until(() => !localStorage.getItem('qa-newproj-plan'), null, 8000); await page.waitForTimeout(600);
   }
-  const menu = () => S(() => [...document.querySelectorAll('.qa-side .qa-grp')].map(g => ({ g: g.dataset.group, n: [...g.querySelectorAll('a.qa-ch')].map(a => a.querySelector('span[title]').textContent), c: g.querySelector('.qa-grp-c').textContent, open: g.querySelector('.qa-grp-t').getAttribute('aria-expanded') })));
+  const menu = () => S(() => [...document.querySelectorAll('.qa-side section[data-group]')].map(g => ({ g: g.dataset.group, n: [...g.querySelectorAll('.u2-zone > b')].map(b => b.textContent) })));
   const plan = () => S(() => window.__qcApp.ws().plan());
   const chans = () => S(() => window.__qcApp.model().channels.filter(c => c.kind === 'zone').map(c => ({ id: c.id, name: c.name, category: c.category, position: c.position, hold: c.hold })));
 
@@ -78,15 +78,12 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   await page.click('#qa-main [data-v="house"]'); await page.fill('input[aria-label="ชื่อโครงการ"]', 'ดูตัวอย่าง'); await page.click('#qa-np-next'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
   ok(await S(() => !document.getElementById('qa-np-lag').closest('label').hidden && document.getElementById('qa-np-lag').value === '7'), 'new-project page: prop-removal wait, 7 days by default');
   ok(await S(() => [...document.querySelectorAll('#qa-np-prev .qa-np-g')].map(g => g.dataset.group || 'ทั่วไป').join('|') === 'งานโครงสร้าง|งานสถาปัตย์|งานระบบ|ทั่วไป'), 'preview grouped by work group');
-  await newProject('บ้านทดสอบหมวดงาน', 'house', 2);
+  await mkProject('บ้านทดสอบหมวดงาน', 'house', 2);
   const m1 = await menu();
   ok(m1.map(g => g.g + ':' + g.n.length).join('|') === 'งานโครงสร้าง:4|งานสถาปัตย์:7|งานระบบ:2', 'groups in table order: ' + m1.map(g => g.g + ' ' + g.n.length).join(' · '));
   ok(m1[0].n.join('|') === 'ฐานราก|เสา-คาน-พื้น ชั้น 1|เสา-คาน-พื้น ชั้น 2|โครงหลังคา', 'งานโครงสร้าง in order');
   ok(m1[1].n.join('|') === 'ก่ออิฐ ชั้น 1|ก่ออิฐ ชั้น 2|ฉาบ ชั้น 1|ฉาบ ชั้น 2|มุงหลังคา|ฝ้า / พื้น / สี|ตรวจรับก่อนส่งมอบ', 'งานสถาปัตย์ in the order of 3.1');
   ok(m1[2].n.join('|') === 'ไฟฟ้า-สุขาภิบาล ชั้น 1|ไฟฟ้า-สุขาภิบาล ชั้น 2', 'งานระบบ in order');
-  ok(m1.map(g => g.c).join() === '4,7,2', 'each group header shows its sub-item count');
-  ok(await S(() => [...document.querySelectorAll('.qa-side .qa-grp [data-add]')].map(b => b.dataset.add).join('|') === 'งานโครงสร้าง|งานสถาปัตย์|งานระบบ'), 'every group has its own +');
-  ok(await S(() => Math.min(...[...document.querySelectorAll('.qa-grp-t, .qa-grp [data-add], .qa-navby button')].map(b => b.getBoundingClientRect().height)) >= 44), 'group buttons ≥ 44 px');
 
   console.log('\n[8.2 plan: 3 levels bound to the sub-items]');
   const P = await plan(), C = await chans(), chId = n => (C.find(c => c.name === n) || {}).id;
@@ -120,7 +117,7 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   ok(await S(() => (window.__qcApp.model().channels.find(c => c.name === 'ก่ออิฐ ชั้น 1') || {}).hold === 'H' && !(window.__qcApp.model().channels.find(c => c.name === 'ฉาบ ชั้น 1') || {}).hold), 'sub-items others wait for are marked H');
 
   console.log('\n[prop-removal wait set to 10 when creating]');
-  await newProject('บ้านรอค้ำยัน 10 วัน', 'house', 2, 10);
+  await mkProject('บ้านรอค้ำยัน 10 วัน', 'house', 2, 10);
   const P10 = await plan(), idOf = {}; P10.forEach(t => { idOf[t.id] = t });
   const brk = P10.filter(t => t.lvl === 2 && t.name === 'ก่ออิฐ');
   ok(brk.length === 2 && brk.every(t => (t.preds || []).some(p => p.id && idOf[p.id].name === 'เทคอนกรีตคาน-พื้น' && p.lag === 10)), 'every brickwork link waits 10 days');
@@ -129,7 +126,7 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   ok(await S(() => document.getElementById('qa-np-lag').value === '10'), 'the next new project starts from 10 (remembered on this device)');
 
   console.log('\n[8.4 building, 5 floors]');
-  await newProject('อาคาร 5 ชั้น ทดสอบ', 'bldg', 5);
+  await mkProject('อาคาร 5 ชั้น ทดสอบ', 'bldg', 5);
   const C5 = await chans(), names5 = C5.map(c => c.name), P5 = await plan();
   ok([1, 2, 3, 4, 5].every(i => names5.indexOf('ฝ้า / พื้น / สี ชั้น ' + i) >= 0 && names5.indexOf('ตรวจรับก่อนส่งมอบ ชั้น ' + i) >= 0), 'ฝ้า / พื้น / สี ชั้น 1–5 and ตรวจรับก่อนส่งมอบ ชั้น 1–5');
   const T5 = (sub, name) => { const s = P5.findIndex(t => t.lvl === 1 && t.name === sub); for (let k = s + 1; k < P5.length && P5[k].lvl === 2; k++) if (P5[k].name === name) return P5[k]; return null; };
@@ -141,7 +138,7 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   ok(m5.map(g => g.g + ':' + g.n.length).join('|') === 'งานโครงสร้าง:7|งานสถาปัตย์:21|งานระบบ:5', 'menu ' + m5.map(g => g.g + ' ' + g.n.length).join(' · '));
 
   console.log('\n[factory / warehouse template]');
-  await newProject('โกดังทดสอบ', 'shed', 1);
+  await mkProject('โกดังทดสอบ', 'shed', 1);
   const ms = await menu(), Ps = await plan();
   ok(ms.map(g => g.g + ':' + g.n.join(',')).join('|') === 'งานโครงสร้าง:ฐานราก,เสาและพื้นโรงงาน,โครงหลังคาเหล็ก|งานสถาปัตย์:มุงหลังคาและผนัง|งานระบบ:ไฟฟ้า-ประปา', 'shed: groups and sub-items of 3.3');
   const Cs = await chans();
@@ -156,17 +153,13 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
       items: [{ id: 'w1', loc: 'ก่ออิฐ ชั้น 1 · ผนังห้องนอน', chk: 'ช่องเปิด D5 เยื้อง', res: 'fix', note: '', cat: 'งานก่ออิฐ', ref: '', before: [], after: [], rres: '', rdate: '', rnote: '' }] });
   });
   await page.waitForTimeout(1000); await hash('#/');
-  ok((await menu()).find(g => g.g === 'งานสถาปัตย์').open === 'true', 'a group with open items is open');
-  await page.click('.qa-grp [data-add="งานระบบ"]'); await page.waitForTimeout(300);
-  ok(await S(() => document.querySelector('.qa-addsub input').placeholder === 'เช่น ไฟฟ้า-สุขาภิบาล ชั้น 3'), 'the + of งานระบบ suggests a name of that group');
-  await page.fill('.qa-addsub input', 'ไฟฟ้า-สุขาภิบาล ชั้น 3'); await page.click('.qa-addsub button[type="submit"]'); await page.waitForTimeout(1200); await hash('#/');
+  await hash('#/me/newsub'); await page.selectOption('#ns-group', 'งานระบบ');
+  await page.fill('#ns-name', 'ไฟฟ้า-สุขาภิบาล ชั้น 3'); await page.click('.u2-ft .pri'); await page.waitForTimeout(1200); await hash('#/');
   ok((await menu()).find(g => g.g === 'งานระบบ').n.join('|') === 'ไฟฟ้า-สุขาภิบาล ชั้น 1|ไฟฟ้า-สุขาภิบาล ชั้น 2|ไฟฟ้า-สุขาภิบาล ชั้น 3', 'new sub-item at the end of งานระบบ');
-  await page.click('.qa-grp [data-add="งานสถาปัตย์"]'); await page.waitForTimeout(300);
-  await page.fill('.qa-addsub input', 'ฉาบ ชั้น 1'); await page.click('.qa-addsub button[type="submit"]'); await page.waitForTimeout(600);
-  ok(await S(() => { const w = document.querySelector('.qa-addsub .qa-warn'); return w && !w.hidden && /มีข้อย่อยชื่อ/.test(w.textContent); }), 'a duplicate name is refused with a warning');
+  await hash('#/me/newsub'); await page.selectOption('#ns-group', 'งานสถาปัตย์');
+  await page.fill('#ns-name', 'ฉาบ ชั้น 1'); await page.click('.u2-ft .pri'); await page.waitForTimeout(600);
+  ok(await S(() => location.hash === '#/me/newsub' && /มีข้อย่อยชื่อ|มีงานย่อยชื่อ|มีชื่อนี้/.test(document.getElementById('qa').innerText)), 'a duplicate name is refused with a warning');
   ok((await chans()).filter(c => c.name === 'ฉาบ ชั้น 1').length === 1, '… and nothing was added');
-  await page.click('.qa-addsub button:has-text("ยกเลิก")'); await page.waitForTimeout(300);
-
   const before = await chans(), brickCh = before.find(c => c.name === 'ก่ออิฐ ชั้น 1').id;
   const boundBefore = (await plan()).filter(t => t.channel_id === brickCh).map(t => t.id).sort().join();
   await hash('#/cs/' + encodeURIComponent(brickCh));
@@ -188,21 +181,7 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   ok((await plan()).filter(t => t.channel_id === brickCh).map(t => t.id).sort().join() === boundBefore && await S(id => window.__qcApp.model().items.some(x => x.ch === id && x.it.id === 'w1'), brickCh), 'after going and coming back: plan rows and report still bound');
   ok(await S(() => window.__qcApp.model().items.filter(x => x.it.id === 'w1')[0].ch !== '__nozone'), 'the item never fell into “ไม่ระบุโซน”');
 
-  console.log('\n[fold / unfold, remembered]');
-  await S(() => Object.keys(localStorage).filter(k => k.startsWith('qa-grp:')).forEach(k => localStorage.removeItem(k))); await hash('#/overview'); await hash('#/');
-  ok((await menu()).map(g => g.open).join() === 'false,true,false', 'by default only the group with open items is open');
-  await page.click('.qa-grp[data-group="งานสถาปัตย์"] .qa-grp-t'); await page.waitForTimeout(300);
-  ok(await S(() => document.querySelector('.qa-grp[data-group="งานสถาปัตย์"] .qa-grp-t').getAttribute('aria-expanded') === 'false' && document.querySelector('.qa-grp[data-group="งานสถาปัตย์"] [id^="qa-grp-"]').hidden), 'a group folds');
-  await page.click('.qa-grp[data-group="งานโครงสร้าง"] .qa-grp-t'); await page.waitForTimeout(300);
-  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(1200); await hash('#/');
-  ok((await menu()).map(g => g.open).join() === 'true,false,false', 'folded / unfolded as left, after reopening the app');
-  await page.click('.qa-grp[data-group="งานสถาปัตย์"] .qa-grp-t'); await page.waitForTimeout(300);
-
-  console.log('\n[overview: open items by work group › sub-item]');
-  await hash('#/overview');
-  ok(await S(() => { const c = document.querySelector('.qa-ov-grp'); return c && /แยกตามหมวดงาน/.test(c.textContent) && [...c.querySelectorAll('.qa-ov-gh')].map(h => h.dataset.group).join('|') === 'งานโครงสร้าง|งานสถาปัตย์|งานระบบ'; }), 'groups in menu order');
-  ok(await S(() => { const a = document.querySelector('.qa-ov-z[data-zone="ก่ออิฐ ชั้น 1"]'); return a && /งานสถาปัตย์ › ก่ออิฐ ชั้น 1 · ค้าง 1/.test(a.getAttribute('aria-label')); }), 'row reads งานสถาปัตย์ › ก่ออิฐ ชั้น 1 · ค้าง 1');
-
+  await S(() => { location.hash = '#/'; }); await page.waitForTimeout(300);
   console.log('\n[8.6 report zone pickers grouped]');
   await S(() => window.__qcApp.open('wm1')); await page.waitForTimeout(1500);
   await until(() => window.__qcHome && window.__qcHome.view() === 'form');
@@ -231,7 +210,7 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   await until(() => window.__qcApp.reload().then(() => window.__qcApp.model().projects.some(x => x.name === 'บ้านคุณเดิม')), null, 8000);
   await S(() => { const p = window.__qcApp.model().projects.find(x => x.name === 'บ้านคุณเดิม'); window.__qcApp.ws().switchProject(p.id); }); await page.waitForTimeout(1500); await hash('#/');
   const mo = await menu();
-  ok(mo.length === 1 && mo[0].g === 'ยังไม่จัดหมวด' && mo[0].n.join('|') === 'ฐานราก|ชั้น 1|ชั้น 2' && mo[0].open === 'true', 'old zones under “ยังไม่จัดหมวด”, open (it has open items)');
+  ok(mo.length === 1 && mo[0].g === 'ยังไม่จัดหมวด' && mo[0].n.join('|') === 'ฐานราก|ชั้น 1|ชั้น 2', 'old zones under “ยังไม่จัดหมวด”');
   ok(await S(() => window.__qcApp.model().items.filter(x => x.it.id === 'o1')[0].zone === 'ชั้น 2'), 'old items stay in their zones');
   ok(JSON.stringify((await plan()).map(t => [t.id, t.lvl, t.name, t.channel_id])) === JSON.stringify([['op1', 0, 'ชั้น 2', 'L:บ้านคุณเดิม::ชั้น 2'], ['op2', 1, 'ก่ออิฐ', 'L:บ้านคุณเดิม::ชั้น 2']]), 'old plan unchanged');
   await S(() => window.__qcApp.open('old1')); await page.waitForTimeout(1500);
@@ -241,28 +220,14 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   ok(await S(() => document.getElementById('m-zone').querySelector('optgroup') && document.getElementById('m-zone').querySelector('optgroup').label === 'ยังไม่จัดหมวด'), 'old project: zone picker shows the one group “ยังไม่จัดหมวด”');
   await S(() => { location.hash = '#/'; window.__qcHome.go('home'); }); await page.waitForTimeout(1000);
 
-  console.log('\n[the checklist-category view stays reachable]');
-  ok(await S(() => [...document.querySelectorAll('.qa-navby button')].map(b => b.textContent + '=' + b.getAttribute('aria-pressed')).join('|') === 'ตามหมวดงาน (ปกติ)=true|ตามหมวดรายการตรวจ=false|ตามชั้น=false'), 'toggle: ตามหมวดงาน (ปกติ) / ตามหมวดรายการตรวจ / ตามชั้น (A7)');
-  await page.click('.qa-navby button[data-by="cat"]'); await page.waitForTimeout(800);
-  ok(await S(() => !!document.querySelector('#qa a.qa-ch[data-cat="งานก่ออิฐ / ฉาบ"]') && !document.querySelector('.qa-grp')), 'by checklist category: the old category is listed (under งานสถาปัตย์)');
-  await page.click('.qa-navby button[data-by="zone"]'); await page.waitForTimeout(600);
-
-  console.log('\n[phone 390×844, dark and light]');
+  console.log('\n[phone 390×844]');
   await S(() => { const p = window.__qcApp.model().projects.find(x => x.name === 'อาคาร 5 ชั้น ทดสอบ'); window.__qcApp.ws().switchProject(p.id); }); await page.waitForTimeout(1200);
   await page.setViewportSize({ width: 390, height: 844 }); await hash('#/');
   ok(await noHScroll(), 'no horizontal scroll (menu with 33 sub-items)');
-  ok(await S(() => [...document.querySelectorAll('.qa-side .qa-ch')].every(a => a.getBoundingClientRect().height >= 44)), 'rows ≥ 44 px');
+  ok(await S(() => [...document.querySelectorAll('.qa-side .u2-zone')].every(a => a.getBoundingClientRect().height >= 44)), 'rows ≥ 44 px');
   await hash('#/cs/' + encodeURIComponent((await chans())[3].id));
   ok(await noHScroll(), 'no horizontal scroll (sub-item settings)');
   await hash('#/newproject'); ok(await noHScroll(), 'no horizontal scroll (new project)');
-  const col = () => S(() => { const t = document.querySelector('.qa-grp-t'); return t ? getComputedStyle(t).color : ''; });
-  for (const th of ['dark', 'light']) {
-    await S(t => localStorage.setItem('qa-theme', JSON.stringify(t)), th); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(1200); await hash('#/');
-    const c = await col(), bg = await S(() => getComputedStyle(document.querySelector('.qa-side')).backgroundColor);
-    const lum = s => { const m = (s.match(/\d+/g) || [0, 0, 0]).map(Number); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
-    ok(c && Math.abs(lum(c) - lum(bg)) > 100, th + ': group header readable (' + c + ' on ' + bg + ')');
-  }
-  await S(() => localStorage.removeItem('qa-theme'));
 
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   console.log(`\n${pass} passed, ${fail} failed`);

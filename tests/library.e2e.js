@@ -19,7 +19,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const yest = await S(() => { const d = new Date(Date.now() - 864e5); return d.toLocaleDateString('sv-SE'); });
 
   async function makeDoc(docno, date, loc, chk, note, res, safety) {
-    await page.click('#qh-t-new'); await page.click('#qh-sheet [data-form="' + (safety ? 'safety' : 'qc-inspection') + '"]').catch(() => page.click('#qh-sheet [data-form="qc-inspection"]'));
+    await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="' + (safety ? 'safety' : 'qc-inspection') + '"]').catch(() => page.click('#qh-sheet [data-form="qc-inspection"]'));
     await page.waitForTimeout(500);
     await page.fill('#m-project', 'Tower L'); await page.fill('#m-docno', docno); await page.fill('#m-date', date);
     const r = page.locator('.item').nth(0);

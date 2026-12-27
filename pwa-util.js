@@ -366,7 +366,7 @@
     return {ROOF:ROOF,parse:parse,readable:readable,label:label,of:of,cmp:cmp,choices:choices};
   })();
   /* a snackbar at the bottom: a message and one action (e.g. "เลิกทำ"), gone after ms. One at a time: a new one closes
-     the earlier one (its onClose runs). Returns {close}. Used by quick capture (pwa-quick.js) and swipe (P2-13). */
+     the earlier one (its onClose runs). Returns {close}. */
   /* save a file the user asked for: the shell's downloads.save when there is one (it also records a backup), else a
      link that is put in the page before the click (some browsers ignore a click on a link that is not in the page)
      and taken out after; the object URL is freed a minute later, once the download has started. */

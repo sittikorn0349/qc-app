@@ -26,8 +26,8 @@ const watchCsp = () => { window.__csp = []; document.addEventListener('securityp
     await until(() => window.__qcApp && window.__qcApp.model().channels.some(c => c.name === 'ชั้น 1'));
     await S(() => { window.__fake.addShared('ish1', 'PM-9', window.__fake.HM); window.__fake.S.items['ish1.x1'].loc = 'ชั้น 1 · คาน B1'; window.__fake.fire(); window.__qcOnline.sync(); });
     await page.waitForTimeout(1500); await S(() => window.__qcApp.reload()); await page.waitForTimeout(800);
-    const sheet = async () => { await S(() => { location.hash = '#/'; }); await page.waitForTimeout(300); await S(() => { location.hash = '#/c/' + encodeURIComponent('ch_ชั้น 1'); });
-      await page.locator('#qa-main .qa-rep button:has-text("ส่ง")').first().click(); await page.waitForSelector('.qa-sheet button:has-text("สร้างลิงก์")'); await page.waitForTimeout(300); };
+    const sheet = async () => { await S(() => { location.hash = '#/'; }); await page.waitForTimeout(300); await S(() => { location.hash = '#/reports/view/ish1'; });
+      await page.locator('#qa-main button:has-text("ส่ง"), #qa-main button:has-text("แชร์")').first().click(); await page.waitForSelector('.qa-sheet button:has-text("สร้างลิงก์")'); await page.waitForTimeout(300); };
     return { ctx, page, errs, S, until, sheet };
   }
   const nRevoke = () => [...document.querySelectorAll('.qa-sheet button')].filter(b => /ยกเลิกลิงก์นี้/.test(b.textContent)).length;

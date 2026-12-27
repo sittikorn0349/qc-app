@@ -1094,6 +1094,48 @@
   function reqSweep(){if(!REQS.length)return;clearTimeout(sweepT);sweepT=setTimeout(function(){
     try{cache.forEach(function(d,p){if(p.indexOf(PFX)===0&&d&&d.meta&&d.meta.req)reqFromReport(d)});
       shared.forEach(function(x){if(x&&x.data&&x.data.meta&&x.data.meta.req)reqFromReport(x.data)})}catch(e){}},400)}
+  function canAns(r){return V()>=34?ROLE==='inspector':r.inspector_id===UID||ROLE==='pm'}
+  /* item 7 contract — closes an open request from its linked report.
+   *  in: a saved report document d with d.meta.req; the request must be open, I must be its inspector or the PM.
+   *  rule: only when every non-blank item has a result (ok / fix / bad) AND the inspector has signed (results final).
+   *        Any fix or bad → 'fail' with the failed items
+   *        in the note; otherwise 'pass'. Queued like a manual answer (works offline), once per request. */
+  /* A1: the result is entered once, in the report. Signed with every check passed → the request passes (the plan's hold
+   *  point is released by that). Signed with checks to fix → the request fails = "ไม่ผ่าน · รอแก้" and stays on the
+   *  open list; when every one of those checks is rechecked ok (or carried on to a newer report) it passes by itself
+   *  (server 030+: a failed request may pass after its recheck; older servers keep the "ขอตรวจใหม่" path). */
+  var reqAuto={};
+  function stillOpen(it){
+    if(V()>=37&&(it.res==='fix'||it.res==='bad')&&it.cto){   /* carried on: open until it is closed in the newest report (the server looks there too) */
+      for(var n=0,to=it.cto;n<50;n++){var i=to.indexOf('.'),x=cache.get(PFX+to.slice(0,i))||(shared.get(to.slice(0,i))||{}).data,t=x&&(x.items||[]).filter(function(q){return q.id===to.slice(i+1)})[0];
+        if(!t)return true;if(!t.cto)return t.rres!=='ok';to=t.cto}return true}
+    return (it.res==='fix'||it.res==='bad')&&it.rres!=='ok'&&!it.cto&&it.st!=='carried'&&it.status!=='carried'}
+  function reqFromReport(d){
+    var m=d&&d.meta;if(!m||!m.req||d.deletedAt)return;
+    var r=REQS.filter(function(x){return x.id===m.req})[0];if(!r)return;
+    var open=r.status==='requested'||r.status==='accepted',fixing=r.status==='failed';if(!open&&!fixing)return;
+    if(!canAns(r)||(V()>=34&&r.inspector_id!==UID&&d._owner!==UID))return;
+    var its=(d.items||[]).filter(function(it){return (it.loc||'').trim()||(it.chk||'').trim()||it.res});
+    if(!its.length||its.some(function(it){return !it.res}))return;
+    if(!(d.sign&&d.sign.inspector&&d.sign.inspector.img)||(V()>=36&&!d.sign.inspector.srv))return;
+    if(V()>=35&&its.some(function(it){return it.pend}))return;   /* a recheck still on its way */   /* the inspector's signature says the results are final */
+    var bad=its.filter(function(it){return it.res==='fix'||it.res==='bad'}),left=bad.filter(stillOpen),no=m.docno?' '+m.docno:'';
+    var act=open?(left.length?'fail':'pass'):(!left.length&&SCHEMA>=30?'pass':'');if(!act)return;
+    var was=reqAuto[r.id+':'+act];if(was===1||(was&&Date.now()-was<60000))return;   /* a time = the server said "not ready": ask again later */
+    reqAuto[r.id+':'+act]=1;
+    requestAnswer(r.id,act,act==='fail'?'ไม่ผ่านตามรายงาน'+no+' · รอแก้ '+left.length+' รายการ: '+left.slice(0,3).map(function(it){return (it.chk||it.loc||'').trim().slice(0,40)}).join(' / ')+(left.length>3?' …':''):
+      (fixing||bad.length?'ผ่านหลังตรวจซ้ำครบตามรายงาน':'ผ่านตามรายงาน')+no);
+    toast('ใบขอตรวจ “'+r.title+'” '+(act==='fail'?'ไม่ผ่าน · รอแก้ '+left.length+' รายการ (ผ่านเองเมื่อตรวจซ้ำผ่านครบ)':fixing?'ผ่านแล้วหลังตรวจซ้ำ':'ผ่านตามรายงาน'));
+  }
+  /* reports change without being saved here too (someone else's recheck arrives in a pull): look again, quietly */
+  var sweepT=null;
+  function reqSweep(){if(!REQS.length)return;clearTimeout(sweepT);sweepT=setTimeout(function(){
+    try{cache.forEach(function(d,p){if(p.indexOf(PFX)===0&&d&&d.meta&&d.meta.req)reqFromReport(d)});
+      shared.forEach(function(x){if(x&&x.data&&x.data.meta&&x.data.meta.req)reqFromReport(x.data)})}catch(e){}},400)}
+  function requestAnswer(id,action,note,at){
+    var key='ra:'+id+':'+action,ob={type:'ra',id:id,action:action,note:note||'',photos:[],at:at||null};
+    return queue(key,ob);
+  }
   function requestAnswer(id,action,note,at){
     var key='ra:'+id+':'+action,ob={type:'ra',id:id,action:action,note:note||'',photos:[],at:at||null};
     return queue(key,ob);

@@ -3,7 +3,7 @@
    M, W, mainEl, asideEl, ONLINE, route, root, liveFeed, sticky); the module returns what the shell uses from it. Loaded before pwa-app.js. */
 window.QAzones=function(A){
   'use strict';
-  var blankRow=A.blankRow,can=A.can,chById=A.chById,colorOf=A.colorOf,el=A.el,findItem=A.findItem,fmtDate=A.fmtDate,header=A.header,heldBy=A.heldBy,ic=A.ic,ini=A.ini,isMine=A.isMine,itemTitle=A.itemTitle,itemsIn=A.itemsIn,locRest=A.locRest,lsJ=A.lsJ,lsSJ=A.lsSJ,myId=A.myId,newReport=A.newReport,newReportFor=A.newReportFor,photoImg=A.photoImg,planData=A.planData,planOn=A.planOn,render=A.render,sidOf=A.sidOf,statusOf=A.statusOf,today=A.today,txt=A.txt;
+  var blankRow=A.blankRow,can=A.can,chById=A.chById,colorOf=A.colorOf,el=A.el,findItem=A.findItem,fmtDate=A.fmtDate,go=A.go,header=A.header,heldBy=A.heldBy,ic=A.ic,ini=A.ini,isMine=A.isMine,itemTitle=A.itemTitle,itemsIn=A.itemsIn,locRest=A.locRest,lsJ=A.lsJ,lsSJ=A.lsSJ,myId=A.myId,newReport=A.newReport,newReportFor=A.newReportFor,photoImg=A.photoImg,planData=A.planData,planOn=A.planOn,render=A.render,sidOf=A.sidOf,statusOf=A.statusOf,today=A.today,txt=A.txt;
   /* ---------- a zone = where reports are sent (no chat here): progress at a glance + the reports ---------- */
   function zoneStats(chId){
     var its=itemsIn(chId).filter(function(x){return x.st.k!=='none'||x.it.chk||x.it.note}),open=0,late=0,re=0,done=0,checked=0;

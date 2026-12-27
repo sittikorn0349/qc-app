@@ -182,7 +182,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   page = await ctx.newPage(); const oerr = [];
   page.on('pageerror', e => oerr.push(e.message));
   await page.goto(BASE + 'index.html?mode=online', { waitUntil: 'networkidle' }); await page.waitForTimeout(1200);
-  await page.click('button.qh-tile.primary'); await page.click('#qh-sheet [data-form="wf:เหล็กเสริม"]'); await page.waitForTimeout(800);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="wf:เหล็กเสริม"]'); await page.waitForTimeout(800);
   ok((await page.textContent('.top h1')).trim() === 'แบบฟอร์มตรวจงานเหล็กเสริม' && (await chks()).length === 6, 'rebar form from the picker (one stage → checklist loaded)');
   await page.fill('#m-project', 'Tower A'); await page.fill('#m-docno', 'ON-RB-1');
   await setWf('steelGr', 'SD50'); await setWf('cover', '25'); await setWf('grid', 'B/1-2');

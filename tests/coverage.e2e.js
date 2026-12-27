@@ -11,7 +11,7 @@ const ONLINE = process.argv[3] === 'online';
   let pass = 0, fail = 0;
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
   async function mk(init) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => localStorage.setItem('qa-welcomed', '1'));
     if (ONLINE) { const { FAKE } = require('./online-mode.e2e.js'); await ctx.addInitScript(FAKE); }
     if (init) await ctx.addInitScript(init);
     const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
@@ -38,13 +38,12 @@ const ONLINE = process.argv[3] === 'online';
 
     console.log('\n[offline: coverage panel + reminder counts form documents]');
     await mkDaily(A.S, 'd1');
-    await A.page.click('#qh-t-bk'); await A.page.waitForTimeout(800);
-    const cov = await A.page.textContent('#qh-cov');
-    ok(/ข้อมูลของคุณเก็บไว้ที่ไหน/.test(cov), 'backup sheet shows "ข้อมูลของคุณเก็บไว้ที่ไหน"');
+    await A.S(() => { location.hash = '#/data'; }); await A.page.waitForSelector('#qa-cov dl');
+    const cov = await A.page.textContent('#qa-cov');
+    ok(/ข้อมูลของคุณเก็บไว้ที่ไหน/.test(cov), 'the data page shows "ข้อมูลของคุณเก็บไว้ที่ไหน"');
     ok(/รายงานแบบอื่น[^]*\(1\)[^]*ไฟล์สำรอง/.test(cov), 'form documents listed as in the backup (1)');
     ok(/รายชื่อโซน/.test(cov) && /ยังไม่เคยสำรอง|สำรองเป็นไฟล์ล่าสุด/.test(cov), 'zones row and last-backup line');
-    await A.page.keyboard.press('Escape'); await A.page.waitForTimeout(200);
-    await A.S(() => window.__qcHome.go('form')); await A.page.waitForTimeout(1500);
+    await A.page.waitForTimeout(1500);
     ok(await A.S(() => !document.getElementById('qc-bar').hidden && /1/.test(document.getElementById('qc-bar').textContent)), 'backup reminder appears for a form document alone');
     ok(!A.errs.length, 'no page errors' + (A.errs.length ? ': ' + A.errs.join(' | ') : ''));
     await A.ctx.close();
@@ -57,14 +56,14 @@ const ONLINE = process.argv[3] === 'online';
     ok(st.ready === false && /migration 005/.test(st.why), 'sync state: forms not ready, reason given');
     ok(st.pending >= 1, 'pending counts the local form document');
     ok(await B.S(() => window.__qcSync().state !== 'error'), 'inspection sync is not marked as failed because of it');
-    await B.page.click('#qh-t-bk'); await B.page.waitForTimeout(800);
-    ok(/ในเครื่องนี้เท่านั้น ยังไม่ซิงก์/.test(await B.page.textContent('#qh-cov')), 'coverage panel: "ในเครื่องนี้เท่านั้น ยังไม่ซิงก์"');
-    ok(await B.S(() => !!document.querySelector('#qh-cov .qh-covr.warn')), 'that row is highlighted');
+    await B.S(() => { location.hash = '#/data'; }); await B.page.waitForSelector('#qa-cov dl');
+    ok(/ในเครื่องนี้เท่านั้น ยังไม่ซิงก์/.test(await B.page.textContent('#qa-cov')), 'coverage panel: "ในเครื่องนี้เท่านั้น ยังไม่ซิงก์"');
+    ok(await B.S(() => !!document.querySelector('#qa-cov b.u2-red')), 'that row is highlighted');
     ok(!B.errs.length, 'no page errors' + (B.errs.length ? ': ' + B.errs.join(' | ') : ''));
     await B.ctx.close();
 
     console.log('\n[online, server WITH migration 005]');
-    const C = await mk();
+    const C = await mk('window.__qcNoApp = 1');
     const id = await mkDaily(C.S, 'c1');
     await C.S(() => window.__qcOnline.formSync()); await C.page.waitForTimeout(300);
     ok(await C.S((i) => !!(window.__fake.S.fdocs || {})[i], id), 'form document pushed to the server');
@@ -89,7 +88,7 @@ const ONLINE = process.argv[3] === 'online';
     await C.S(() => window.__qcOnline.formSync());
     ok(await C.S(() => !!(window.__fake.S.ftpl || {}).cT), 'my custom form is shared as a team template');
     /* zones */
-    await C.page.click('#qh-t-new'); await C.page.click('#qh-sheet [data-form="qc-inspection"]'); await C.page.waitForTimeout(500);
+    await C.S(() => window.__qcHome.picker()); await C.page.click('#qh-sheet [data-form="qc-inspection"]'); await C.page.waitForTimeout(500);
     await C.page.fill('#m-project', 'Tower A');
     await C.page.locator('.item .zadd').click(); await C.page.fill('#phsheet-b textarea', 'ชั้น 1\nชั้น 2'); await C.page.locator('#phsheet-b .btn.primary').click();
     ok(await until(C.page, () => JSON.stringify(window.__fake.S.zones) === '["ชั้น 1","ชั้น 2"]'), 'zones saved for the whole project on the server');

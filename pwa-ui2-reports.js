@@ -18,7 +18,7 @@ window.QAui2reports=function(A){
     q.addEventListener('input',function(){Q=q.value;list()});
     p.add(U.field('ค้นหา',q),U.choice('ประเภท',[['all','ทั้งหมด'],['rep','ผลตรวจ'],['fix','ใบแจ้งแก้'],['open','มีจุดค้าง']],KIND,function(v){KIND=v;list()}),box);
     if(A.can('ins_assign')||A.can('mem_manage')||A.can('pl_edit'))p.add(U.line('#/weekly','ส่งรายงานให้เจ้าของงาน',null,'สรุปสัปดาห์ · พิมพ์ PDF'));
-    p.add(U.btn('จัดการหลายฉบับ · โฟลเดอร์ · ส่งออก','',function(){var a=window.__qcActions;if(a)a.openList()}));
+    p.add(U.btn('จัดการหลายฉบับ · โฟลเดอร์ · ส่งออก','',function(){window.__qcHome.list()}));
     function list(){
       var v=Q.trim().toLowerCase(),n=0,lim=60;box.textContent='';
       M.docs.slice().sort(function(a,b){var x=(a.data.meta||{}).date||'',y=(b.data.meta||{}).date||'';return x<y?1:x>y?-1:String(b.data.updatedAt||'').localeCompare(String(a.data.updatedAt||''))}).forEach(function(d){

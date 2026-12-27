@@ -17,16 +17,16 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await page.waitForTimeout(800);
 
   /* settings: name + licence */
-  await S(() => window.__qcHome.settings()); await page.waitForTimeout(300);
-  await page.fill('#qs-name', 'สมชาย ใจดี');
-  await page.selectOption('#qs-lt', 'สามัญวิศวกร');
-  await page.fill('#qs-lic', 'สย.12345');
-  await page.click('#qh-sheet button:has-text("บันทึกการตั้งค่า")');
+  const p2 = await ctx.newPage(); await p2.addInitScript(() => { delete window.__qcNoApp; localStorage.setItem('qa-welcomed', '1'); }); await p2.goto(BASE + 'index.html#/me/set', { waitUntil: 'networkidle' });
+  await p2.fill('#st-name', 'สมชาย ใจดี');
+  await p2.click('[role=radio]:has-text("สามัญวิศวกร")');
+  await p2.fill('#st-lic', 'สย.12345');
+  await p2.click('.u2-foot button:has-text("บันทึก"), button.u2-b.pri:has-text("บันทึก")'); await p2.waitForTimeout(400); await p2.close();
   ok(await S(() => localStorage.getItem('qc-lic') === 'สย.12345' && localStorage.getItem('qc-lic-type') === 'สามัญวิศวกร'), 'licence saved in settings');
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 
   /* a new report: inspector box filled, others left alone */
-  await page.click('#qh-t-new'); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(500);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(500);
   await S(() => window.__qcHome.go('form')); await page.waitForTimeout(300);
   ok(await page.inputValue('[data-path="sign.inspector.name"]') === 'สมชาย ใจดี', 'inspector name filled');
   ok(await page.inputValue('[data-path="sign.inspector.lic"]') === 'สย.12345' && await page.inputValue('[data-path="sign.inspector.lt"]') === 'สามัญวิศวกร', 'inspector licence filled');

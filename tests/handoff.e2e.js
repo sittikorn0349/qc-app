@@ -130,11 +130,6 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(pz.reset, '"พอดีจอ" resets the zoom');
   await page.locator('.an-head button:has-text("ยกเลิก")').click(); await page.waitForTimeout(200);
 
-  console.log('\n[settings: test page link only with ?dev=1]');
-  await S(() => window.__qcHome && window.__qcHome.go('home')); await page.waitForTimeout(300);
-  await page.click('#qh-t-set'); await page.waitForTimeout(400);
-  ok(await S(() => !document.querySelector('a[href="./share-test.html"]')), 'no debug link for normal users');
-
   ok(nativeDialogs === 0, 'no native confirm/alert dialogs were opened (' + nativeDialogs + ')');
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   console.log(`\n${pass} passed, ${fail} failed`);

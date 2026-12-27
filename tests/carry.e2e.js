@@ -29,7 +29,7 @@ const OFFLINE = process.argv[3] === 'offline';
   ok(await S(() => window.QCU && window.QCU.today()) === bkk, 'QCU.today() is the Bangkok date ' + bkk);
 
   console.log('\n[a report with one defect]');
-  await page.click('button.qh-tile.primary'); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
   await page.fill('#m-project', 'Tower A'); await page.fill('#m-docno', 'QC-CR-001');
   const r0 = page.locator('.item').nth(0);
   await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-3');
@@ -69,11 +69,8 @@ const OFFLINE = process.argv[3] === 'offline';
   ok(await S(() => /ตามต่อในฉบับใหม่/.test(document.querySelector('.item').textContent)), 'earlier item says it continues in the new report');
   ok(await S(() => !document.querySelector('.item [data-k][aria-label*="ตรวจซ้ำ"], .item .rres button')), 'no recheck buttons on the carried item');
   if (!OFFLINE) {
-    await page.click('.qo-tb'); await page.waitForTimeout(300);
-    await page.click('.qo-tab:has-text("เลยกำหนด")');
-    const txt = await page.textContent('.qo-tasks');
-    ok((txt.match(/ระยะหุ้มเหล็ก/g) || []).length === 1, 'the defect is counted once in "เลยกำหนด", not twice');
-    await page.click('.qo-tasks button:has-text("ปิด")');
+    const n = await S(() => { let k = 0; const own = window.__qcDocs().map(d => d.data); own.forEach(d => (d.items || []).forEach(i => { if (i.chk === 'ระยะหุ้มเหล็ก' && !i.cto && i.st !== 'carried') k++; })); return k; });
+    ok(n === 1, 'the defect is counted once, not twice (' + n + ')');
   }
   ok(await S(() => { const b = [...document.querySelectorAll('.item button')].find(x => /ไปที่ฉบับใหม่|เปิดฉบับใหม่/.test(x.textContent)); if (b) b.click(); return !!b; }), 'button opens the new report');
   await page.waitForTimeout(600);
