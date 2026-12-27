@@ -20,6 +20,8 @@
     "pwa-util.js",
     "pwa-matlib.js",
     "pwa-plan.js",
+    "pwa-plan-calc.js",
+    "pwa-plan-pro.js",
     "pwa-extras.js",
     "pwa-shell.js",
     "pwa-forms.js",
