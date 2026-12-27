@@ -366,7 +366,7 @@ window.QAdocs=function(A){
             el('span',{class:'qa-ico'},ic(m.icon,20)),el('span',{class:'qa-rt'},el('b',null,m.title),el('span',null,on?m.desc:'เซิร์ฟเวอร์ของบริษัทยังไม่รองรับ · ต้องอัปเดตก่อน')),on?ic('chev',20):null);return a});
         if(rows.length)pad.appendChild(A.group(g[1],rows))});
       if(!A.featKnown()){pad.appendChild(el('div',{class:'qa-note warn'},'ยังโหลดการตั้งค่าของโครงการไม่ได้ · ตรวจสัญญาณแล้วเปิดหน้านี้อีกครั้ง'));return}
-      if(A.can('ch_manage')){var fb=el('button',{type:'button',class:'qa-btn',id:'qdc-feat'},'เลือกเอกสารที่โครงการนี้ใช้');fb.addEventListener('click',function(){A.featSheet()});pad.appendChild(fb)}
+      if(A.can('ch_manage')){var fb=el('button',{type:'button',class:'qa-btn',id:'qdc-feat'},'เลือกเอกสารที่โครงการนี้ใช้');fb.addEventListener('click',function(){A.go('#/me/features')});pad.appendChild(fb)}
       oldTypes(pad,v)})});
   };
   /* types switched off that have documents: they open from here to read; new ones cannot be made */

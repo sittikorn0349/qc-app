@@ -3,7 +3,7 @@
    M, W, mainEl, asideEl, ONLINE, route, root, liveFeed, sticky); the module returns what the shell uses from it. Loaded before pwa-app.js. */
 window.QAchat=function(A){
   'use strict';
-  var VIEWS=A.VIEWS,can=A.can,chById=A.chById,colorOf=A.colorOf,docTitle=A.docTitle,el=A.el,feedKey=A.feedKey,findItem=A.findItem,flash=A.flash,fmtDate=A.fmtDate,fmtDay=A.fmtDay,fmtTime=A.fmtTime,go=A.go,header=A.header,ic=A.ic,ini=A.ini,isMine=A.isMine,itemTitle=A.itemTitle,locRest=A.locRest,lsJ=A.lsJ,lsSJ=A.lsSJ,markSeen=A.markSeen,myId=A.myId,openDoc=A.openDoc,refresh=A.refresh,repStats=A.repStats,scroller=A.scroller,stColor=A.stColor,stKey=A.stKey,stSet=A.stSet,statusOf=A.statusOf,txt=A.txt,zoneBoard=A.zoneBoard,zoneOf=A.zoneOf,zonePanel=A.zonePanel;
+  var VIEWS=A.VIEWS,can=A.can,chById=A.chById,colorOf=A.colorOf,docTitle=A.docTitle,el=A.el,feedKey=A.feedKey,findItem=A.findItem,flash=A.flash,fmtDate=A.fmtDate,fmtDay=A.fmtDay,fmtTime=A.fmtTime,go=A.go,header=A.header,ic=A.ic,ini=A.ini,isMine=A.isMine,itemTitle=A.itemTitle,locRest=A.locRest,lsJ=A.lsJ,lsSJ=A.lsSJ,markSeen=A.markSeen,myId=A.myId,openDoc=A.openDoc,refresh=A.refresh,repStats=A.repStats,scroller=A.scroller,stColor=A.stColor,stKey=A.stKey,statusOf=A.statusOf,txt=A.txt,zoneBoard=A.zoneBoard,zoneOf=A.zoneOf,zonePanel=A.zonePanel;
   /* ---------- view: channel feed (M2 / desktop Main) ---------- */
   function photoImg(id,alt){var u=A.W.photoUrl?A.W.photoUrl(id):'';var i=el('img',{src:u||'',alt:alt||'รูป',loading:'lazy'});return i}
   function avatar(uidv,name){return el('span',{class:'qa-av',style:'background:'+colorOf(uidv),'aria-hidden':'true'},ini(name))}
@@ -121,7 +121,7 @@ window.QAchat=function(A){
     send.addEventListener('click',function(){
       var body=ta.value.trim();if(!body&&!files.length)return;
       try{A.W.post({channel_id:opts.channel,item_id:opts.item||null,inspection_id:opts.doc||null,body:body,files:files.slice()})}catch(e){flash(e.message);return}
-      if(A.route.name==='t')stSet('thread');
+      
       ta.value='';files=[];tray.textContent='';tray.hidden=true;upd();if(A.liveFeed)A.liveFeed();refresh();
     });
     var row=el('div',{class:'qa-comp'},cam,ta,send);

@@ -251,11 +251,10 @@ window.QAzones=function(A){
   function stKey(st){return st.k==='ok'||st.k==='closed'?'ok':st.k==='re'?'re':(st.late||st.k==='bad'||st.k==='again')?'bad':st.k==='none'?'mu':'fix'}
   function stColor(st){return {ok:'var(--qa-grn)',re:'var(--qa-blu)',bad:'var(--qa-red)',fix:'var(--qa-ora)',mu:'var(--qa-mu)'}[stKey(st)]}
   function taskCard(x,extra){
-    var c=stColor(x.st),b=el('a',{class:'qa-task',href:'#/t/'+encodeURIComponent(x.doc.id)+'/'+encodeURIComponent(x.it.id),style:'border-left-color:'+c});
-    var sh=window.__qcStatusHelp&&window.__qcStatusHelp[x.st.k];
-    b.append(el('span',{class:'qa-pill qa-p-'+stKey(x.st),title:sh?sh[1]:null},x.st.label),el('b',null,itemTitle(x.it)),
-      el('span',{class:'m'},el('span',null,(x.zone||'ไม่ระบุโซน')+(function(){var r=locRest(x.it.loc,x.zone),t=itemTitle(x.it);return r&&r!==t?' · '+r:''})()+' · '+(x.doc.data.meta&&x.doc.data.meta.docno||'')+(x.it.asg?' · '+A.W.nameOf(x.it.asg):'')+(extra?' · '+extra:'')),el('span',null,x.it.due?(x.st.late?'เลย '+fmtDate(x.it.due):'ครบ '+fmtDate(x.it.due)):'')));
-    return b;
+    var U=A.u,sh=window.__qcStatusHelp&&window.__qcStatusHelp[x.st.k],r=locRest(x.it.loc,x.zone),t=itemTitle(x.it),m=x.doc.data.meta||{};
+    var b=U.line('#/t/'+encodeURIComponent(x.doc.id)+'/'+encodeURIComponent(x.it.id),r&&r!==t?r+' '+t:t,x.st.open?[U.state(x),x.it.sev==='critical'?['red','วิกฤต']:null].filter(Boolean):['grn',x.st.label],
+      U.dot(x.zone||'ไม่ระบุงานย่อย',m.docno,x.it.asg&&A.W.nameOf(x.it.asg),x.it.due&&x.st.open&&'ครบกำหนด '+A.fmtDate(x.it.due),extra));
+    b.classList.add('qa-task');if(sh)b.title=sh[1];return b;
   }
 
   /* ---------- work categories across floors (design doc 13 Dec 2569 “หมวดงาน × พื้นที่”, screens 2–3) ----------

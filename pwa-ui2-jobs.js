@@ -1,7 +1,5 @@
-/* The new front end, PRs 1.2–1.9: the pages of the canvas boards J1–J8 (pwa-ui2.js is the frame around them).
-   No new VIEWS: a page is a sub-path of a page that exists (#/me/contractors, #/tasks/assign/<report>…), so with the old
-   front end the same link still opens something. PAGES['view/sub'] draws it; everything is read and written through
-   the same data as before (A.M, A.W, __qcForm.patchDoc, __qcOnline). Its CSS: .u2-* in pwa-app.css. */
+/* The pages of the five jobs (canvas boards J1–J8), inside the frame of pwa-ui2.js. PAGES['view/sub'] draws #/view/sub;
+   everything is read and written through A.M, A.W, __qcForm.patchDoc and __qcOnline. CSS: .u2-* in pwa-app.css. */
 window.QAui2jobs=function(A,U){
   'use strict';
   var el=A.el,can=A.can,M=A.M,PAGES={},SEV={critical:'วิกฤต',major:'สำคัญ',minor:'ทั่วไป'};
@@ -30,14 +28,18 @@ window.QAui2jobs=function(A,U){
   /* title block, body, and the big buttons at the bottom. back = [label, href] */
   var touched=null;   /* the edit page someone has started to fill in */
   function page(o){
-    var hd=el('header',{class:'qa-hd'},el('div',{class:'qa-tt'},el('h2',null,o.title),o.sub?el('div',{class:'qa-sub'},o.sub):null)),b=el('a',{class:'u2-back',href:o.back[1]},'‹ '+o.back[0]);
-    if(A.wide())hd.insertBefore(b,hd.firstChild);else{var was=U.top().querySelector('.u2-back');if(was)was.remove();   /* a page that replaces itself */
-      U.top().hidden=false;U.top().insertBefore(b,U.top().firstChild)}
+    var hd=U.head(o);
     var sc=A.scroller(),pad=el('div',{class:'u2-pg'}),ft=el('div',{class:'u2-ft',hidden:true});
     sc.appendChild(pad);A.mainEl.append(hd,sc,ft);touched=null;
     if(o.edit)['input','click'].forEach(function(e){pad.addEventListener(e,function(){touched=pad})});
     return {add:function(){[].slice.call(arguments).forEach(function(x){if(x)pad.appendChild(x)})},foot:function(){[].slice.call(arguments).forEach(function(x){if(x)ft.appendChild(x)});ft.hidden=!ft.children.length},pad:pad,head:hd};
   }
+  /* rows inside one card with a small title (J8-2, J19-*); a switch row; label–value rows are rows() below */
+  function set(title,list){return add.apply(null,[el('section',{class:'u2-set','aria-label':title},title?el('h3',null,title):null)].concat(list))}
+  function item(to,title,sub,at){var go=typeof to==='function',n=el(go?'button':'a',Object.assign(go?{type:'button',class:'u2-it'}:{class:'u2-it',href:to},at),el('span',null,el('b',null,title),sub?el('span',{class:'u2-mu'},sub):null),el('i',{'aria-hidden':'true'},'›'));return go?on(n,to):n}
+  function sw(title,sub,val,fn,at){var s=el('span',{class:'u2-on'},val?'เปิด':'ปิด'),b=el('button',Object.assign({type:'button',role:'switch',class:'qa-sw','aria-checked':String(!!val),'aria-label':title},at));
+    on(b,function(){val=!val;b.setAttribute('aria-checked',String(val));s.textContent=val?'เปิด':'ปิด';fn(val,b)});return el('div',{class:'u2-it'},el('span',null,el('b',null,title),sub?el('span',{class:'u2-mu'},sub):null),s,b)}
+  A.u={page:page,btn:btn,link:link,card:card,mu:mu,pill:pill,dot:dot,line:line,add:add,field:field,choice:choice,busy:function(b,p){return busy(b,p)},set:set,item:item,sw:sw,rows:function(l){return rows(l)},on:on,name:function(x){return name(x)},state:function(x){return state(x)},detail:function(x){return detail(x)},firm:function(id){return firm(id)},firms:function(){return loadFirms()}};
   function busy(b,p){b.disabled=true;return Promise.resolve(p).then(function(v){b.disabled=false;return v},function(e){b.disabled=false;A.flash(QCU.humanize?QCU.humanize(e):e.message);throw e})}
 
   /* ---------- a check that needs a fix, in the words of the boards ---------- */
@@ -187,7 +189,7 @@ window.QAui2jobs=function(A,U){
       return line(go?'#/tasks/check/'+d.id:c?'#/c/'+encodeURIComponent(c.id):function(){A.openDoc(d.id)},m.work||m.docno||'รายงานตรวจ',[go?['ora','ยังไม่ลงนาม']:null,c&&c.hold==='H'?['red','หยุดรอตรวจ']:null,op.length&&c&&c.hold==='H'?['red','ยังห้ามทำต่อ']:null],
         dot(m.docno,'ผ่าน '+k('ok'),k('fix')?'ต้องแก้ '+k('fix'):'',k('bad')?'ไม่ผ่าน '+k('bad'):'',op.length?n?'ยังไม่แจ้ง '+n:'แจ้งแล้ว':''))})}
   function today(pad){
-    if(!A.ONLINE)return false;if(fm())return fmToday(pad);if(U.role()!=='pm'&&U.role()!=='qc')return false;if(U.role()==='qc')takeAcks();
+    if(fm())return fmToday(pad);if(U.role()==='qc')takeAcks();
     var w=waiting(),pm=w.pm,pl=el('div',{class:'u2-in'}),kp=pm?el('div',{class:'u2-kpi'}):null;pad.classList.add('u2-pg');
     function head(t,b){add(pad,el('div',{class:'u2-hr'},el('h3',{class:'u2-h'},t),b))}
     function appts(){
@@ -233,7 +235,7 @@ window.QAui2jobs=function(A,U){
   var PL={p:null,at:0,v:null,D:null};
   function plan(){if(PL.p!==M.project||Date.now()-PL.at>60000){var q=PL={p:M.project,at:Date.now(),D:PL.p===M.project?PL.D:null,v:Promise.resolve(A.planData()).then(function(D){return q.D=D},function(){q.at=0;return null})}}return PL.v}
   /* the number on the “วันนี้” tab: each thing on the page once */
-  function count(){var r=U.role();if(r==='fm'&&A.ONLINE&&M.project){var f=work();return f.fix.length+f.offer.length}if(!A.ONLINE||!M.project||(r!=='pm'&&r!=='qc'))return A.todayCount();var w=waiting();
+  function count(){var r=U.role();if(r==='fm'&&A.ONLINE&&M.project){var f=work();return f.fix.length+f.offer.length}if(!M.project)return 0;var w=waiting();
     return w.late.concat(w.re,w.tell).filter(function(x,i,a){return a.indexOf(x)===i}).length+w.day.length+w.ask.length+w.miss.length}
   /* the lists behind the lines above (J4-5, J4-1, J3-1) */
   function listOf(title,key,st){PAGES['tasks/'+key]=function(){
@@ -569,8 +571,8 @@ window.QAui2jobs=function(A,U){
     var S=o.S,g=o.g,srv=schema()>=36&&!o.rx?navigator.onLine?' · เวลาระบบ: บันทึกเมื่อกดยืนยันลงนาม':' · เวลาระบบ: รอส่ง (บันทึกเมื่อมีสัญญาณ)':'';
     p.add(el('b',null,'ผู้ตรวจ'),rows([['ชื่อ',g.name],['ประเภท',g.lt||'ยังไม่ได้ใส่'],['สาขา',g.fld||'ยังไม่ได้ใส่'],['เลขทะเบียน',g.lic||'ยังไม่ได้ใส่'],['หมดอายุ',g.exp?dl(g.exp+'T12:00:00+07:00',1).replace(/^\S+ /,''):'ยังไม่ได้ใส่']]),
       mu('ข้อมูลใบอนุญาตดึงจากตั้งค่าของฉัน แก้ที่นี่ไม่ได้ · ไม่ได้ตรวจกับสภาวิศวกร'));
-    if(!g.lt||!g.fld||!g.lic||!g.exp)p.add(el('div',{class:'u2-warn'},'ใบอนุญาตยังไม่ครบ · รายงานจะพิมพ์เท่าที่มี ',el('a',{href:'#/profile'},'ใส่ในตั้งค่าของฉัน ›')));
-    if(g.exp&&g.exp<A.today())p.add(el('div',{class:'u2-warn'},'ใบอนุญาตหมดอายุแล้ว'+(schema()>=36?' · ลงนามไม่ได้จนกว่าจะแก้วันหมดอายุ ':''),schema()>=36?el('a',{href:'#/profile'},'แก้ในตั้งค่าของฉัน ›'):null));
+    if(!g.lt||!g.fld||!g.lic||!g.exp)p.add(el('div',{class:'u2-warn'},'ใบอนุญาตยังไม่ครบ · รายงานจะพิมพ์เท่าที่มี ',el('a',{href:'#/me/set'},'ใส่ในตั้งค่าของฉัน ›')));
+    if(g.exp&&g.exp<A.today())p.add(el('div',{class:'u2-warn'},'ใบอนุญาตหมดอายุแล้ว'+(schema()>=36?' · ลงนามไม่ได้จนกว่าจะแก้วันหมดอายุ ':''),schema()>=36?el('a',{href:'#/me/set'},'แก้ในตั้งค่าของฉัน ›'):null));
     else if(schema()>=36&&g.ok===false)p.add(mu('PM ยังไม่ได้ยืนยันใบอนุญาตนี้ · ลงนามได้ รายงานจะบอกว่ายังไม่ยืนยัน'));
     if(S.ins)p.add(el('b',null,'ลายเซ็นผู้ตรวจ'),el('div',{class:'u2-card'},el('img',{class:'u2-sg',src:S.ins.img,alt:'ลายมือชื่อ '+g.name}),mu(dot(g.name,clock(S.ins.at),'เวลาเครื่อง')+srv)));
     var n=mu('');n.hidden=true;p.add(n);if(o.ch)fmName(o.ch).then(function(f){if(f){n.hidden=false;n.textContent='ลงนามแล้ว แอปแจ้ง'+f+'ให้รับทราบในเครื่องของเขา'+(navigator.onLine?'':'เมื่อมีสัญญาณ')}});
@@ -1085,7 +1087,7 @@ window.QAui2jobs=function(A,U){
   var seen=null;
   function start(){if(A.ONLINE&&M.project&&seen!==M.project){seen=M.project;loadFirms().then(function(l){if(l.length)A.render()})}}
   function draw(r){if(A.ONLINE)settle();var h='#/'+[r.name].concat(r.args).join('/'),w={'#/today':'วันนี้','#/tasks/late':'เลยกำหนด','#/tasks/re':'ตรวจซ้ำ','#/':fm()&&!A.wide()?'โครงการ':''}[h]||(r.name==='me'&&r.args[1]?'ผู้รับเหมา':r.name==='c'?'งานย่อย':'');if(w)PREV=[w,h];
-    var c=r.name==='c'&&A.ONLINE&&!r.args[1]&&A.chById(r.args[0]);if(c&&c.id===r.args[0]&&!c.legacy){if(c.kind==='topic'){roomPage(c);return true}if(c.kind==='zone'||c.virtual){zonePage(c);return true}}
-    if(r.name==='t'&&A.ONLINE)return itemPage.apply(null,r.args)!==false;var f=PAGES[r.name+'/'+r.args[0]];if(!f||(r.name==='tasks'&&!A.ONLINE))return false;return f.apply(null,r.args.slice(1))!==false}
+    var c=r.name==='c'&&!r.args[1]&&A.chById(r.args[0]);if(c&&c.id===r.args[0]){if(c.kind!=='zone'&&!c.virtual){roomPage(c);return true}zonePage(c);return true}
+    if(r.name==='t')return itemPage.apply(null,r.args)!==false;var f=PAGES[r.name+'/'+r.args[0]];if(!f)return false;return f.apply(null,r.args.slice(1))!==false}
   return {editing:function(){return !!touched&&touched.isConnected},draw:draw,zone:zoneSum,floors:floors,fmFloors:fmFloors,plan:plan,today:today,checkNew:checkNew,count:count,start:start,firmsOn:function(){return schema()>=15}};
 };

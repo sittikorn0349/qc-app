@@ -92,26 +92,16 @@ window.QAfeat=function(A){
   }
   window.addEventListener('qc-sync',function(){featLoad()});
 
-  /* ---------- settings sheet: ฉัน › ตั้งค่าโครงการ › ฟีเจอร์เสริม ---------- */
-  function featSheet(){
-    A.sheet('ฟีเจอร์เสริมของโครงการ',function(box,close){
-      var wait=el('p',{class:'qa-empty'},'กำลังโหลด…');box.appendChild(wait);
-      featLoad(true).then(function(){if(!box.isConnected)return;wait.remove();
-        if(!featKnown()){box.appendChild(el('div',{class:'qa-note warn'},'ยังโหลดการตั้งค่าไม่ได้ · ตรวจสัญญาณแล้วเปิดใหม่อีกครั้ง'));return}
-        draw(box,close)});
-    });
-  }
-  function draw(box,close){
-    var f=get().f,ch={docs:{}},edit=A.can('ch_manage')&&A.can('pl_edit'),O=A.ONLINE&&window.__qcOnline&&window.__qcOnline.docs;
-    box.appendChild(el('p',{style:'margin:0;font-size:14px;color:var(--qa-mu)'},'เปิดเฉพาะที่โครงการนี้ใช้ · มีผลกับทุกคนในโครงการ · ปิดแล้วข้อมูลเดิมไม่หาย'));
-    if(!edit)box.appendChild(el('div',{class:'qa-note warn'},'ดูได้อย่างเดียว · ต้องมีสิทธิ์จัดการโซนและสิทธิ์แก้แผนงาน'));
+  /* ---------- settings page: ฉัน › เอกสารและความสามารถเพิ่มเติม (J19-4) ---------- */
+  function featPage(p){
+    var U=A.u,f=get().f,ch={docs:{}},edit=A.can('ch_manage')&&A.can('pl_edit'),O=A.ONLINE&&window.__qcOnline&&window.__qcOnline.docs;
+    p.add(U.mu('มีผลกับทุกคนในโครงการ · ปิดแล้วข้อมูลเดิมไม่หาย'),edit?null:el('p',{class:'u2-warn'},'ดูได้อย่างเดียว · ต้องมีสิทธิ์จัดการงานย่อยและแก้แผนงาน'));
     function line(k,label,sub,on,set,warn){
-      var note=el('span',{class:'qa-feat-warn',role:'status',style:'color:var(--qa-red)',hidden:true}),start=on;
-      var b=el('button',{type:'button',role:'switch',class:'qa-sw','data-feat':k,'aria-checked':on?'true':'false','aria-label':label,disabled:edit?null:true});
-      b.addEventListener('click',function(){on=!on;b.setAttribute('aria-checked',on?'true':'false');set(on===start?undefined:on);note.hidden=true;
-        if(!on&&start&&warn)warn().then(function(t){if(!on&&t){note.textContent=t;note.hidden=false}},function(){})});
-      return el('div',{class:'qa-perm'},el('div',null,el('b',null,label),el('span',null,sub),note),b)}
-    function card(title,rows){if(!rows.length)return;var c=el('div',{class:'qa-card',style:'padding:4px 14px'},el('div',{class:'qa-sec',style:'padding-left:0'},el('span',null,title)));rows.forEach(function(r){c.appendChild(r)});box.appendChild(c)}
+      var note=el('span',{class:'u2-mu qa-feat-warn',role:'status',hidden:true}),start=on;
+      var n=U.sw(label,sub,on,function(v){set(v===start?undefined:v);note.hidden=true;
+        if(!v&&start&&warn)warn().then(function(t){if(t&&n.querySelector('[role=switch]').getAttribute('aria-checked')==='false'){note.textContent=t;note.hidden=false}},function(){})},{'data-feat':k,disabled:edit?null:true});
+      n.firstChild.appendChild(note);return n}
+    function card(title,rows){if(rows.length)p.add(U.set(title,rows))}
     card('การตรวจงาน',ROWS.filter(function(r){return A.ONLINE||!r[3]}).map(function(r){
       return line(r[0],r[1],r[2],f[r[0]]===true,function(v){if(v===undefined)delete ch[r[0]];else ch[r[0]]=v},
         r[0]==='ctr_users'?function(){return ctrMembers().then(function(n){return n?'มีผู้รับเหมา '+n+' คนในโครงการ จะขอตรวจและแจ้งแก้แล้วเองไม่ได้':''})}:null)}));
@@ -119,11 +109,10 @@ window.QAfeat=function(A){
       card(g[1],A.docTypes().filter(function(m){return m.group===g[0]}).map(function(m){
         return line('docs.'+m.key,m.title,m.desc,f.docs[m.key]===true,function(v){if(v===undefined)delete ch.docs[m.key];else ch.docs[m.key]=v},
           function(){return O.list(m.table,{order:false,cols:'id',limit:1000}).then(function(r){var n=(r||[]).length;return n?'มี '+(n>=1000?'1,000+':n)+' ฉบับ ยังเปิดอ่านได้จากคลัง แต่สร้างใหม่ไม่ได้':''})})}))});
-    var sv=el('button',{type:'button',class:'qa-btn pri big',id:'qa-feat-save'},'บันทึก'),cn=el('button',{type:'button',class:'qa-btn'},edit?'ยกเลิก':'ปิด');cn.addEventListener('click',close);
-    sv.addEventListener('click',function(){if(Object.keys(ch).length===1&&!Object.keys(ch.docs).length){close();return}sv.disabled=true;
-      featSave(ch).then(function(){close();flash('บันทึกฟีเจอร์เสริมแล้ว · ทีมเห็นเมื่อซิงก์')},function(e){sv.disabled=false;
+    var sv=U.btn('บันทึก','pri',function(){if(Object.keys(ch).length===1&&!Object.keys(ch.docs).length){A.go('#/me');return}sv.disabled=true;
+      featSave(ch).then(function(){p.pad.textContent='';flash('บันทึกแล้ว · ทีมเห็นเมื่อซิงก์');A.go('#/me')},function(e){sv.disabled=false;
         flash('บันทึกไม่สำเร็จ: '+(/permission|42501/i.test(String((e&&(e.message||e.code))||''))?'คุณไม่มีสิทธิ์แก้การตั้งค่านี้':((e&&e.message)||'ไม่มีสัญญาณ')))})});
-    if(edit)box.appendChild(sv);box.appendChild(cn);
+    sv.id='qa-feat-save';if(edit)p.foot(sv);
   }
-  return {featConf:featConf,featOn:featOn,docOn:docOn,featKnown:featKnown,featLoad:featLoad,featReady:featReady,featNew:featNew,featSave:featSave,featSheet:featSheet,tplFeat:tplFeat};
+  return {featConf:featConf,featOn:featOn,docOn:docOn,featKnown:featKnown,featLoad:featLoad,featReady:featReady,featNew:featNew,featSave:featSave,featPage:featPage,tplFeat:tplFeat};
 };

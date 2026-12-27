@@ -3,34 +3,8 @@
    W, M, mainEl, ONLINE, route); the module returns what the shell uses from it. Loaded before pwa-app.js. */
 window.QAadmin=function(A){
   'use strict';
-  var BUILTIN=A.BUILTIN,VIEWS=A.VIEWS,avatar=A.avatar,can=A.can,chById=A.chById,detOf=A.detOf,el=A.el,flash=A.flash,fmtDay=A.fmtDay,fmtTime=A.fmtTime,go=A.go,group=A.group,header=A.header,ic=A.ic,lsJ=A.lsJ,lsSJ=A.lsSJ,myId=A.myId,reloadAll=A.reloadAll,reloadChannels=A.reloadChannels,render=A.render,row=A.row,saveCh=A.saveCh,saveRows=A.saveRows,scroller=A.scroller,sheet=A.sheet,stSet=A.stSet,startKey=A.startKey,syncZones=A.syncZones,txt=A.txt,uid=A.uid;
+  var BUILTIN=A.BUILTIN,VIEWS=A.VIEWS,avatar=A.avatar,can=A.can,chById=A.chById,detOf=A.detOf,el=A.el,flash=A.flash,fmtDay=A.fmtDay,fmtTime=A.fmtTime,go=A.go,group=A.group,header=A.header,ic=A.ic,lsJ=A.lsJ,lsSJ=A.lsSJ,myId=A.myId,reloadAll=A.reloadAll,reloadChannels=A.reloadChannels,render=A.render,row=A.row,saveCh=A.saveCh,saveRows=A.saveRows,scroller=A.scroller,sheet=A.sheet,startKey=A.startKey,syncZones=A.syncZones,txt=A.txt,uid=A.uid;
   /* ---------- view: company, join, billing (M11/M12/M14/M15, D-Members, D-Billing) ---------- */
-  VIEWS.company=function(){
-    var co=A.M.company||{};
-    A.mainEl.appendChild(header(co.name||'บริษัท','คนในบริษัท รหัสเข้า และการตั้งค่า',{back:'#/me'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
-    if(!A.ONLINE){pad.appendChild(el('div',{class:'qa-note info'},'โหมดออฟไลน์ใช้คนเดียวในเครื่องนี้ · บริษัท รหัสเข้า และการเพิ่มคน ใช้ได้ในโหมดออนไลน์ (เปลี่ยนได้ที่ ฉัน › ตั้งค่า)'));}
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center'},
-      el('div',null,el('b',{style:'font-size:22px;display:block'},String(co.members||1)),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'คนในบริษัท')),
-      el('div',null,el('b',{style:'font-size:22px;display:block'},String(A.M.projects.length)),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'โครงการที่คุณอยู่')),
-      el('div',null,el('b',{style:'font-size:22px;display:block'},{free:'ฟรี',team:'ทีม',org:'องค์กร',local:'เครื่องนี้'}[co.plan]||co.plan||'—'),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'แพ็กเกจ'))));
-    if(A.ONLINE&&co.is_admin){
-      var codeBox=el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:10px'},el('b',null,'รหัสเข้าบริษัท'),el('span',{style:'font-size:13px;color:var(--qa-mu)'},'คนที่ได้รหัสนี้เข้าบริษัทได้ (ยังไม่เห็นโครงการจนกว่า PM จะเพิ่ม) · ใช้ฟรีสำหรับผู้ถูกชวน'));
-      var codeEl=el('div',{style:'font-size:28px;font-weight:700;letter-spacing:.12em'},'…');codeBox.appendChild(codeEl);
-      var acts=el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'});
-      var cp=el('button',{type:'button',class:'qa-btn pri'},'คัดลอกข้อความชวน'),rt=el('button',{type:'button',class:'qa-btn'},'เปลี่ยนรหัส');
-      acts.append(cp,rt);codeBox.appendChild(acts);pad.appendChild(codeBox);
-      A.W.companyCode().then(function(c){codeEl.textContent=c||'—'});
-      cp.addEventListener('click',function(){var t='เข้าบริษัท '+(co.name||'')+' ใน QC App: เปิด '+location.origin+location.pathname+'?mode=online แล้วใส่รหัส '+codeEl.textContent;
-        (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){flash('คัดลอกแล้ว · วางใน LINE ได้เลย')},function(){prompt('คัดลอกข้อความนี้',t)})});
-      QCU.arm(rt,{armed:'กดอีกครั้ง: รหัสเดิมจะใช้ไม่ได้',timeoutMs:4000,onConfirm:function(){A.W.rotateCode().then(function(c){codeEl.textContent=c;flash('เปลี่ยนรหัสแล้ว')},function(e){flash(e.message)})}});
-      var nm=el('input',{value:co.name||'','aria-label':'ชื่อบริษัท'}),sv=el('button',{type:'button',class:'qa-btn'},'บันทึกชื่อ');
-      sv.addEventListener('click',function(){A.W.updateCompany({name:nm.value.trim()}).then(function(){flash('บันทึกแล้ว');reloadAll()},function(e){flash(e.message)})});
-      pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:8px'},el('label',{class:'qa-field'},el('span',null,'ชื่อบริษัท'),nm),sv));
-    }
-    pad.appendChild(group('ตั้งค่าบริษัท',[row('#/roles','shield','ยศและสิทธิ์','9 ยศสำเร็จรูป · แก้ชื่อ สี สิทธิ์ ลำดับ'),row('#/standards','flag','มาตรฐานตั้งต้น',(co.standards||[]).join(' → ')),
-      A.ONLINE?row('#/people','people','คนในบริษัท','ทุกคนที่เข้ามาด้วยรหัส'):null,A.ONLINE&&co.is_admin?row('#/audit','hist','ประวัติการเปลี่ยนสิทธิ์','ใคร เปลี่ยนอะไร เมื่อไร'):null,row('#/billing','card','แพ็กเกจ','ฟรี / ทีม / องค์กร')]));
-  };
   VIEWS.standards=function(){
     var co=A.M.company||{},list=(co.standards||['รายการประกอบแบบของโครงการ','มยผ.','วสท.']).slice();
     A.mainEl.appendChild(header('มาตรฐานตั้งต้น','ใช้ตามลำดับ · บนสุดมาก่อน',{back:'#/company'}));
@@ -43,14 +17,6 @@ window.QAadmin=function(A){
     var editable=!A.ONLINE||co.is_admin;
     if(editable){var sv=el('button',{type:'button',class:'qa-btn pri'},'บันทึกลำดับ');sv.addEventListener('click',function(){(A.ONLINE?A.W.updateCompany({standards:list}):Promise.resolve(lsSJ('qc-loc-std',list))).then(function(){flash('บันทึกแล้ว');reloadAll()},function(e){flash(e.message)})});pad.appendChild(sv)}
     else pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'แอดมินบริษัทเปลี่ยนลำดับได้'));
-  };
-  VIEWS.billing=function(){
-    var co=A.M.company||{};
-    A.mainEl.appendChild(header('แพ็กเกจ','เก็บเงินที่ระดับบริษัท · ผู้ถูกชวนใช้ฟรี',{back:'#/company'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
-    [['free','เริ่มต้น','ฟรี','ทีมเล็ก · ตรวจงานได้ครบ · ทำงานร่วมกันทั้งทีม'],['team','ทีม','1,490 ฿ / เดือน','หลายโครงการ · แผนงาน · ยศกำหนดเอง · LINE'],['org','องค์กร','ติดต่อ','หลายบริษัทในเครือ · รายงานผู้บริหาร · SSO']].forEach(function(p){
-      var on=co.plan===p[0];pad.appendChild(el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:4px;'+(on?'border:2px solid var(--qa-pri)':'')},el('b',{style:'font-size:17px'},p[1]+(on?' · ใช้อยู่':'')),el('span',{style:'font-size:20px;font-weight:700'},p[2]),el('span',{style:'color:var(--qa-mu)'},p[3])))});
-    pad.appendChild(el('div',{class:'qa-note warn'},'ยังไม่มีระบบชำระเงินในแอป · เปลี่ยนแพ็กเกจผ่านผู้ดูแลระบบ'));
   };
   VIEWS.people=function(){
     A.mainEl.appendChild(header('คนในบริษัท','',{back:'#/company'}));
@@ -546,7 +512,6 @@ window.QAadmin=function(A){
     return el('div',{class:'qa-note info',id:'qa-myscore'},el('b',{class:'qa-grade g'+g.grade},g.grade),' ผลงานแก้ของคุณ: ทันกำหนด '+(g.onTimeP==null?'–':g.onTimeP+'%')+' · ผ่านรอบแรก '+(g.firstP==null?'–':g.firstP+'%'));
   }
   VIEWS.install=function(){
-    stSet('install');
     var I=window.__qcInstall,beta=/\/beta\//.test(location.pathname);
     A.mainEl.appendChild(header('ติดตั้งเป็นแอป'+(beta?' (รุ่นทดสอบ)':''),'ใช้ได้ทั้งมือถือ แท็บเล็ต Windows และ Mac · เปิดเร็ว ใช้ออฟไลน์ได้',{back:'#/me'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
@@ -562,20 +527,6 @@ window.QAadmin=function(A){
     pad.appendChild(el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},cp,navigator.share?(function(){var sh=el('button',{type:'button',class:'qa-btn'},'แชร์ลิงก์');sh.addEventListener('click',function(){navigator.share({title:document.title,url:u}).catch(function(){})});return sh})():null));
   };
   window.addEventListener('qc-install',function(){if(A.route&&A.route.name==='install')render()});
-  VIEWS.help=function(r){
-    r=HELP[r]?r:myHelpRole();
-    A.mainEl.appendChild(header('ช่วยเหลือและเริ่มใช้งาน','วิธีใช้ตามบทบาท · อ่านจบใน 2 นาที',{back:'#/me'}));
-    var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
-    var tl=el('div',{class:'qa-chips',role:'tablist','aria-label':'บทบาท',style:'flex-wrap:wrap;overflow:visible;margin-bottom:10px'});Object.keys(HELP).forEach(function(k){tl.appendChild(el('a',{role:'tab',class:'qa-chip',href:'#/help/'+k,'aria-selected':k===r?'true':'false'},HELP[k].name))});pad.appendChild(tl);
-    var ol=el('ol',{class:'qa-help'});HELP[r].steps.forEach(function(x){ol.appendChild(el('li',null,el('b',null,x[0]),el('span',null,x[1])))});
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 16px'},ol));
-    pad.appendChild(el('div',{class:'qa-card',style:'padding:12px 16px;display:flex;flex-direction:column;gap:8px'},el('b',null,'ติดตั้งและอนุญาต'),
-      el('span',{style:'font-size:14px;color:var(--qa-mu)'},'ติดตั้งแอปลงหน้าจอ อนุญาตกล้องและการแจ้งเตือน'),el('a',{href:'#/welcome',class:'qa-btn'},'เปิดหน้าตั้งค่าเริ่มต้น')));
-    var SH=window.__qcStatusHelp||{},leg=el('div',{class:'qa-card',id:'qa-status-help',style:'padding:12px 16px;display:flex;flex-direction:column;gap:6px'},el('b',null,'ความหมายสถานะ (สีเดียวกันทุกหน้า)'));
-    ['fix','asg','late','re','again','bad','closed','ok','carried'].forEach(function(k){if(SH[k])leg.appendChild(el('div',{class:'qa-sh-row'},el('span',{class:'qa-pill qa-p-'+({fix:'fix',asg:'fix',late:'bad',re:'re',again:'bad',bad:'bad',closed:'ok',ok:'ok',carried:'mu'}[k])},SH[k][0]),el('span',null,SH[k][1])))});
-    pad.appendChild(leg);
-    try{localStorage.removeItem(startKey('hide'))}catch(e){}
-  };
   VIEWS.newproject=function(){
     A.mainEl.appendChild(header('สร้างโครงการ','ใส่จำนวนชั้น แล้วแอปแบ่งหมวดงานและข้อย่อยให้',{back:'#/'}));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
@@ -623,5 +574,5 @@ window.QAadmin=function(A){
     pad.appendChild(go_);
   };
 
-  return {myScoreBadge:myScoreBadge,addPeople:addPeople,myHelpRole:myHelpRole,platform:platform,rolePicker:rolePicker,tplPending:tplPending,tplRows:tplRows,tplModel:tplModel};
+  return {helpText:function(){return HELP},myScoreBadge:myScoreBadge,addPeople:addPeople,myHelpRole:myHelpRole,platform:platform,rolePicker:rolePicker,tplPending:tplPending,tplRows:tplRows,tplModel:tplModel};
 };
