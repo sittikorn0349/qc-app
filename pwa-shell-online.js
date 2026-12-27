@@ -345,7 +345,7 @@
   function tx(stores,mode,fn){
     return new Promise(function(res,rej){
       var t=idb.transaction(stores,mode),out=fn(t);
-      t.oncomplete=function(){res(out&&out.result!==undefined?out.result:out)};t.onerror=t.onabort=function(){rej(t.error||{code:'error'})};
+      t.oncomplete=function(){res(out instanceof IDBRequest?out.result:out)};t.onerror=t.onabort=function(){rej(t.error||{code:'error'})};
     });
   }
   function getAll(s){return tx([s],'readonly',function(t){return t.objectStore(s).getAll()})}
