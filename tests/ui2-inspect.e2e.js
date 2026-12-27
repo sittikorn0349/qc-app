@@ -1,4 +1,4 @@
-// New front end PR 1.5: inspect (J2-2a), sum up (J2-2b), assign (J2-3), sign with the three results, licence, contractor present / absent / refusing (J2-4).
+// New front end PR 1.5: inspect (J2-2a), sum up (J2-2b), assign (J2-3), sign with the three results, licence (J2-4); the inspector signs alone.
 const { run } = require('./ui2-fx.js');
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 run('ui2-inspect', async ({ open, ok }) => {
@@ -46,31 +46,33 @@ run('ui2-inspect', async ({ open, ok }) => {
   await next(p); await p.click('.u2-ft .pri'); await p.waitForTimeout(200); ok((await hash(p)).endsWith('/me'), 'an empty box is not a signature');
   await sign(p); await p.click('.u2-ft .pri'); await p.waitForTimeout(200); ok((await hash(p)).endsWith('/me'), 'nor one without the statement');
   await p.check('.u2-ck input'); await p.shot('pad'); await next(p);
-  ok((await hash(p)).endsWith('/ctr') && (await p.$$eval('.u2-pg input', a => a.map(e => e.value).join())).includes('บจก. ก่อสร้างดี'), 'then the contractor, filled in');
-  await p.click('.u2-ft a:has-text("ไม่ยอมลงนาม")'); await p.waitForTimeout(500); await p.locator('.u2-pg textarea').fill('วัดจากผิวแบบหล่อ'); await p.click('.u2-ch [data-v="*"]');
-  await p.click('.u2-ft .pri'); await p.waitForTimeout(200); ok((await hash(p)).endsWith('/no'), 'another witness needs a name');
-  const w = p.locator('.u2-in:visible input'); await w.nth(0).fill('คุณประภา'); await w.nth(1).fill('ตัวแทนเจ้าของงาน'); await sign(p); await p.shot('refused'); await next(p);
-  t = await p.text(); ok(t.includes('อยู่แต่ไม่ยอมลงนาม') && t.includes('ไม่เห็นด้วยกับผล · วัดจากผิวแบบหล่อ · พยาน คุณประภา') && (await foot(p))[0] === 'ยืนยันลงนาม', 'back to signing with the refusal', t);
+  t = await p.text(); ok((await hash(p)) === '#/tasks/sign/' + id && (await foot(p))[0] === 'ยืนยันลงนาม' && t.includes('โฟร์แมนที่ดูแลชั้นนี้รับทราบผลในบัญชีของตัวเอง') && !/พยาน|ไม่อยู่หน้างาน|ผู้แทนผู้รับเหมา/.test(t), 'the inspector signs alone; the foreman acknowledges', t);
   await p.ctx.setOffline(true); const back = await hash(p); await p.go('#/today'); await p.go(back); t = await p.text(); await p.shot('no-signal'); ok(t.includes('ไม่มีอินเทอร์เน็ต') && (await foot(p))[0] === 'ยืนยันลงนาม (บันทึกในเครื่อง)', 'no signal: says it is kept on this phone', t);
   await p.ctx.setOffline(false); await p.go('#/today'); await p.go(back);
   await next(p); await p.waitForTimeout(1500); d = await rep(p, id); const s = (await p.fake('s=>s.insp'))[id], g = d.sign;
-  ok(g.done && g.done.res === 'fix' && g.done.cert.startsWith('ข้าพเจ้ารับรองว่า') && g.inspector.exp === '2028-06-30' && g.inspector.img.startsWith('data:image/png') && g.ctr_none.why === 'refused' && g.ctr_none.wit.name === 'คุณประภา', 'signed: result, statement, licence, refusal and witness', Object.keys(g));
-  ok(s && s.sign.done && s.sign.ctr_none.reason === 'ไม่เห็นด้วยกับผล', 'and on the server');
+  ok(g.done && g.done.res === 'fix' && g.done.cert.startsWith('ข้าพเจ้ารับรองว่า') && g.inspector.exp === '2028-06-30' && g.inspector.img.startsWith('data:image/png') && !g.ctr_none && !(g.contractor || {}).img, 'signed: result, statement, licence; nothing about the contractor', Object.keys(g));
+  ok(s && s.sign.done && !s.sign.ctr_none, 'and on the server');
   ok(await p.fake('s=>s.reqs.q1.status') === 'failed', 'the appointment: not passed, waits for the fix');
   t = await p.text(); ok(t.includes('ผู้ลงนาม') && t.includes('เวลาลงนาม') && (await foot(p)).join().includes('แจ้งผู้รับเหมา'), 'then tell the contractor', t);
   await p.go('#/tasks/check/' + id); ok(!await p.$('.u2-r3'), 'signed: no longer to be changed here');
   await p.click('.u2-pg .u2-b:has-text("เปิดรายงานเต็ม")'); await p.waitForTimeout(900);
   ok(await p.evaluate(() => document.body.classList.contains('signed') && !!document.querySelector('#btn-rev')), 'the full form is locked and offers a revision'); await p.ctx.close();
 
-  /* ---------- everything passes, the contractor signs ---------- */
+  /* ---------- everything passes ---------- */
   p = await open('qc', { schema: 25 }); await licence(p); const id2 = await start(p);
   for (let i = 0, m = await p.locator('.u2-pos').count(); i < m; i++) await pos(i).locator('[data-v=ok]').click();
   await p.waitForTimeout(1200); await next(p); await next(p);
   ok((await hash(p)).startsWith('#/tasks/sign/') && await p.$eval('[data-v=ok]', e => e.getAttribute('aria-checked')) === 'true' && await p.$eval('[data-v=bad]', e => e.disabled), 'nothing to fix: straight to signing, “ผ่าน”');
-  await next(p); await sign(p); await p.check('.u2-ck input'); await next(p); await sign(p); await next(p); await next(p); await p.waitForTimeout(1200); d = await rep(p, id2);
-  ok(d.sign.done.res === 'ok' && d.sign.contractor.img.startsWith('data:') && d.sign.contractor.pos.includes('ผู้แทนผู้รับเหมา') && !d.sign.ctr_none, 'signed by both');
+  await next(p); await sign(p); await p.check('.u2-ck input'); await next(p); await next(p); await p.waitForTimeout(1200); d = await rep(p, id2);
+  ok(d.sign.done.res === 'ok' && d.sign.inspector.img.startsWith('data:') && !(d.sign.contractor || {}).img && !d.sign.ctr_none, 'signed by the inspector alone');
   ok(await p.fake('s=>s.reqs.q1.status') === 'passed', 'the appointment passes: the next step is free');
   ok(await p.wide() <= 0, 'fits the phone'); await p.ctx.close();
+
+  /* ---------- signed before the contractor's step was taken out: what was signed is still shown ---------- */
+  const G = { inspector: { name: 'วิศวกรสมชาย', img: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }, done: { res: 'fix', at: new Date().toISOString() } };
+  for (const [x, re] of [[{ contractor: { name: 'คุณบุญมี', pos: 'หัวหน้าช่าง', img: G.inspector.img } }, /คุณบุญมี · หัวหน้าช่าง · เซ็นรับทราบแล้ว/], [{ ctr_none: { why: 'refused', reason: 'ไม่เห็นด้วยกับผล', wit: { name: 'คุณประภา' } } }, /อยู่แต่ไม่ยอมลงนาม · ไม่เห็นด้วยกับผล · พยาน คุณประภา/], [{}, null]]) {
+    p = await open('qc', { change: s => { s.insp.rb2.sign = Object.assign({}, G, x); } }); await p.go('#/tasks/done/rb2'); t = await p.text();
+    ok(re ? re.test(t) : !/\nผู้รับเหมา\n/.test(t), re ? 'an old report keeps it: ' + Object.keys(x)[0] : 'a new one has no line for the contractor', t); await p.ctx.close(); }
 
   /* ---------- who may not ---------- */
   p = await open('pm'); await p.go('#/tasks/sign/rc3'); t = await p.text(); ok(!t.includes('เซ็นชื่อผู้ตรวจ'), 'PM cannot sign');

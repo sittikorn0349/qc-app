@@ -31,7 +31,7 @@ run('ui2-booking', async ({ open, ok, day, ME, OTHER, FM }) => {
   ok(/เหล็กเสา ชั้น 3[^]*บจก. ก่อสร้างดี · คุณบุญมี 081-234-5678[^]*ต้องตรวจผ่านก่อน/.test(t) && (await foot(p)).join() === 'ตัวเลือกอื่น,เริ่มตรวจ', 'an appointment of mine', [t, await foot(p)]); await p.shot('req');
   await p.click('.u2-ft .u2-b:not(.pri)'); await p.waitForTimeout(300);
   ok(await p.$$eval('.u2-b.red', a => a.length) === 0, 'only who asked (or the PM) may cancel');
-  await p.click('.u2-row:has-text("เลื่อนนัด")'); await p.waitForTimeout(400); await p.click('.u2-ch button[data-v="ฝนตก"]'); await p.fill('.u2-pg input[type=time]', '10:00'); await p.click('.u2-ft .pri'); await p.waitForTimeout(700);
+  await p.click('.u2-row:has-text("เลื่อนนัด")'); await p.waitForTimeout(400); { const h = await p.evaluate(() => location.hash); await p.click('.u2-ft .pri'); await p.waitForTimeout(300); ok(!await p.$('.u2-ch:has([data-v="ฝนตก"]) [aria-checked=true]') && await p.evaluate(() => location.hash) === h, 'no reason is chosen beforehand, and one is needed'); } await p.click('.u2-ch button[data-v="ฝนตก"]'); await p.fill('.u2-pg input[type=time]', '10:00'); await p.click('.u2-ft .pri'); await p.waitForTimeout(700);
   q = await p.fake('s=>s.reqs.q1'); ok(new Date(q.scheduled_at).getTime() === Date.parse(day(1) + 'T10:00:00+07:00'), 'moved', q);
   await p.go('#/tasks/req/q3'); ok(/^รับนัด /.test((await foot(p)).pop()), 'the foreman\'s request: accept');
   await p.click('.u2-ft .pri'); await p.waitForTimeout(600); ok((await p.fake('s=>s.reqs.q3.status')) === 'accepted' && await p.evaluate(() => location.hash) === '#/tasks/booked/q3', 'accepted: on to telling the contractor');

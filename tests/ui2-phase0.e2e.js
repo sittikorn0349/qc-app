@@ -40,25 +40,21 @@ const U = { pm: '00000000-0000-0000-0000-000000000001', qc: '00000000-0000-0000-
     ok(/หมดอายุแล้ว · ลงนามไม่ได้/.test(await text(qc)) && !await qc.$('.u2-ft a[href$="/me"]'), 'an expired licence of the account: cannot sign', await text(qc));
     await db.query(`update profiles set license_expires=current_date+300 where id=$1`, [U.qc]); await go(qc, '#/today'); await go(qc, '#/tasks/sign/' + d1); await qc.waitForTimeout(600);
     ok(/สย\. 1/.test(await text(qc)) && /PM ยังไม่ได้ยืนยันใบอนุญาต/.test(await text(qc)), 'the licence comes from the account, and says it is not confirmed', await text(qc));
-    await me(qc); await qc.click('text=อยู่แต่ไม่ยอมลงนาม'); await qc.waitForTimeout(500);
-    ok(/พยาน \(ต้องมี\)/.test(await text(qc)) && !/ไม่มีพยาน/.test(await text(qc)), 'a refusal needs a witness'); await next(qc); ok(/\/no$/.test(await qc.evaluate(() => location.hash)), 'without one it stays here');
-    await qc.click('.u2-pg button[data-v="*"]'); const box = qc.locator('.u2-pg input[type=text]:visible'); await box.nth(0).fill('คุณพยาน'); await box.nth(1).fill('ตัวแทนเจ้าของงาน'); await pen(qc); await next(qc); await next(qc);
+    await me(qc); ok(!/พยาน|ไม่อยู่หน้างาน/.test(await text(qc)), 'the inspector signs alone'); await next(qc);
     ok(await until(async () => !!await row(d1, 'inspector')), 'the signature is made by the server');
     const s = await row(d1, 'inspector'), c = await row(d1, 'contractor');
-    ok(s.signer_id === U.qc && s.license_no_snap === 'สย. 1' && c.mode === 'refused' && c.witness_name === 'คุณพยาน' && /ไม่เห็นด้วย/.test(c.reason), 'who, the licence, the refusal with its witness', [s, c]);
+    ok(s.signer_id === U.qc && s.license_no_snap === 'สย. 1' && !c, 'who, the licence; no row for the contractor', [s, c]);
     ok(await one(`select signed_at is not null from inspections where id=$1`, [d1]) && await one(`select sign #>> '{done,at}' from inspections where id=$1`, [d1]) && !await one(`select sign #>> '{inspector,img}' from inspections where id=$1`, [d1]), 'locked; the result keeps its time; no image in the report');
-    await sync(qc); await go(qc, '#/tasks/done/' + d1); let t = await text(qc); ok(/เวลาลงนาม[\s\S]*เวลาระบบ/.test(t) && /อยู่แต่ไม่ยอมลงนาม[\s\S]*คุณพยาน/.test(t) && !await qc.$('a[href*="/tasks/sign/"]'), 'the result shows the server’s time', t);
-    const d2 = await report(qc, 'QC-2', [{ res: 'ok' }]); await go(qc, '#/tasks/sign/' + d2); await me(qc); await pen(qc); await qc.locator('.u2-pg input[type=text]').first().fill('คุณช่าง'); await next(qc); await next(qc);
-    ok(await until(async () => { const x = await row(d2, 'contractor'); return x && x.mode !== 'absent' && x.signer_name_snap === 'คุณช่าง' && await row(d2, 'inspector'); }), 'the contractor signs on this phone');
+    await sync(qc); await go(qc, '#/tasks/done/' + d1); let t = await text(qc); ok(/เวลาลงนาม[\s\S]*เวลาระบบ/.test(t) && !await qc.$('a[href*="/tasks/sign/"]'), 'the result shows the server’s time', t);
 
     console.log('\n[the server refuses]');
-    const d3 = await report(qc, 'QC-3', [{ res: 'ok' }]); await go(qc, '#/tasks/sign/' + d3); await me(qc); await qc.click('text=ไม่อยู่หน้างาน'); await qc.waitForTimeout(400);
+    const d3 = await report(qc, 'QC-3', [{ res: 'ok' }]); await go(qc, '#/tasks/sign/' + d3); await me(qc);
     await db.query(`update profiles set license_expires=current_date-1 where id=$1`, [U.qc]); await next(qc); await sync(qc); await go(qc, '#/today'); await go(qc, '#/tasks/done/' + d3);
     ok(!await row(d3, 'inspector') && await until(() => qc.$('a[href*="/tasks/sign/"]')), 'not signed on the server: not shown as signed', await text(qc)); await db.query(`update profiles set license_expires=current_date+300 where id=$1`, [U.qc]);
 
     console.log('\n[recheck of a signed report]');
     const ph = { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
-    const recheck = async (i, v, why) => { await go(qc, '#/tasks/recheck/' + d1 + '/' + i); await qc.setInputFiles('.u2-pg input[type=file]', ph); await qc.waitForTimeout(700); await qc.click('.u2-r3 [data-v=' + v + ']'); if (why) await qc.fill('.u2-pg textarea', why); await next(qc); await me(qc); await qc.click('text=ไม่อยู่หน้างาน'); await qc.fill('.u2-pg label:has-text("เหตุผลที่ไม่อยู่") input', 'ออกไปซื้อของ'); await qc.click('text=ไม่อยู่หน้างาน'); await qc.waitForTimeout(400); await next(qc); await sync(qc); };
+    const recheck = async (i, v, why) => { await go(qc, '#/tasks/recheck/' + d1 + '/' + i); await qc.setInputFiles('.u2-pg input[type=file]', ph); await qc.waitForTimeout(700); await qc.click('.u2-r3 [data-v=' + v + ']'); if (why) await qc.fill('.u2-pg textarea', why); await next(qc); await me(qc); await next(qc); await sync(qc); };
     const it = i => db.query(`select status, rnote, cardinality(after) n from inspection_items where id=$1`, [d1 + '.' + i]).then(x => x.rows[0]);
     await recheck('i0', 'ok', 'เห็นแก้หน้างาน'); let x = await it('i0'); ok(x.status === 'approved' && x.n === 1 && /เห็นแก้หน้างาน/.test(x.rnote), 'closed with a reason, by the server, with the photo', x);
     await recheck('i2', 'bad'); x = await it('i2'); ok(x.status === 'rejected', 'not fixed yet', x);

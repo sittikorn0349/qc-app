@@ -4200,7 +4200,7 @@ body.form-safety .m-wf{display:none}
     if(dn)box.appendChild(el('div',null,el('b',null,'ผลที่ลงนาม: '),SIGN_RES[dn.res]||'',' · ลงนาม '+signAt(dn.at)+' (เวลาเครื่อง) · ',dn.cert||''));
     if(s.sign.ack)box.appendChild(el('div',null,el('b',null,'โฟร์แมนรับทราบผล: '),s.sign.ack.name,' · '+signAt(s.sign.ack.at)+' (เวลาระบบ) · การรับทราบไม่ใช่การรับรองงาน'));
     [['ผู้ตรวจ','inspector'],['ผู้ควบคุมงาน','supervisor'],['ผู้รับเหมา','contractor']].forEach(function(r){
-      var d=s.sign[r[1]]||{};
+      var d=s.sign[r[1]]||{};if(r[1]==='contractor'&&dn&&!d.img&&!cn)return;   /* signed in the new screens: the inspector signs alone, the foreman acknowledges */
       tr.appendChild(el('td',null,
         el('div',{class:'role0'},r[0]),
         el('div',{class:'sigline'},d.img?el('img',{src:d.img,alt:'ลายมือชื่อ '+r[0]}):'ลายมือชื่อ'),
