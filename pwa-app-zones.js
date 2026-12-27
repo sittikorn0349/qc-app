@@ -68,7 +68,7 @@ window.QAzones=function(A){
       pad.insertBefore(box,SI&&SI.after&&SI.after.isConnected?SI.after.nextSibling:hero.nextSibling);
       if(SI)SI.plan(D);
       /* the other number: how far the work itself has got, from the plan (separate from the inspection pass rate in the ring) */
-      var mode=planMode(),ac=actualPct(tz,D.S,mode),pl=D.BS?plannedPct(tz.filter(function(t){return D.BS.R[t.id]}),D.BS,mode,td):plannedPct(tz,D.S,mode,td);
+      var mode=planMode(),tb=D.BS?tz.filter(function(t){return D.BS.R[t.id]}):tz,ac=actualPct(tb.length?tb:tz,D.S,mode),pl=tb.length?plannedPct(tb,D.BS||D.S,mode,td):plannedPct(tz,D.S,mode,td);   /* same tasks on both sides: added work is not “late” */
       hero.appendChild(el('div',{class:'zb-planprog'},el('span',{class:'zb-planprog-l'},'ความคืบหน้าตามแผนงาน'),el('div',{class:'zb-task-bar'},el('i',{style:'width:'+Math.round(ac)+'%'})),
         el('span',null,el('b',null,ac.toFixed(0)+'%'),' · '+refName(D)+' ณ วันนี้ '+pl.toFixed(0)+'%')))}).catch(function(){});
     if(SI)SI.chat();

@@ -9,6 +9,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage(); const errs = [];
+  await page.addInitScript(() => { try { if (!localStorage.getItem('qa-plan-view')) localStorage.setItem('qa-plan-view', '"tasks"'); } catch (e) {} });   /* these checks are about the task table */
   page.on('pageerror', e => errs.push(e.message));
   const S = (f, a) => page.evaluate(f, a);
   const hash = h => S(x => { location.hash = x }, h).then(() => page.waitForTimeout(700));
@@ -143,10 +144,12 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await S(() => !!document.querySelector('.qa-sheet input[aria-label="หมวดงาน"]') && !document.querySelector('.qa-sheet .qp-tpanel[data-tab="det"]').hidden), 'รายละเอียด: category, owner, quantity, BOQ');
   await S(() => document.querySelectorAll('.qa-sheet').forEach(n => n.remove()));
 
-  console.log('\n[A6 three weeks]');
+  console.log('\n[A6 look-ahead: two weeks by default, 1–4 to choose]');
   await hash('#/plan/3w'); await page.waitForTimeout(700);
   const wk = await S(() => { const c = [...document.querySelectorAll('.qp-t2 span')]; return [c.length, c[0] && c[0].textContent]; });
-  ok(wk[0] === 21 && /จ$/.test(wk[1]), '21 day cells starting this Monday (' + wk.join(', ') + ')');
+  ok(wk[0] === 14 && /จ$/.test(wk[1]), '14 day cells starting this Monday (' + wk.join(', ') + ')');
+  await page.selectOption('select[aria-label="ดูล่วงหน้า"]', '3'); await page.waitForTimeout(500);
+  ok(await S(() => document.querySelectorAll('.qp-t2 span').length) === 21, 'three weeks: 21 day cells');
 
   console.log('\n[A13 S-curve]');
   await hash('#/overview'); await page.waitForTimeout(900);
