@@ -152,7 +152,7 @@ window.QAui2jobs=function(A,U){
   /* foremen of the project who can see this sub-item */
   function foremen(ch){
     if(!A.ONLINE)return Promise.resolve([]);
-    return Promise.all([A.W.projectPeople(),A.W.access?A.W.access(ch).catch(function(){return []}):[]]).then(function(r){
+    return Promise.all([A.W.projectPeople(),A.W.access&&!M.legacy?A.W.access(ch).catch(function(){return []}):[]]).then(function(r){
       if((r[1]||[]).some(function(a){return a.role_id==='foreman'&&a.see==='deny'}))return [];
       return (r[0]||[]).filter(function(u){return (u.roles||[]).indexOf('foreman')>=0})}).catch(function(){return []})}
   function fmName(ch){return foremen(ch).then(function(l){return !l.length?'':l.length===1?person(l[0].id):'โฟร์แมนที่ดูแลชั้นนี้'})}
@@ -219,7 +219,10 @@ window.QAui2jobs=function(A,U){
       var l=did();if(l.length){head('ตรวจแล้ววันนี้');l.forEach(function(x){pad.appendChild(x)})}
       pad.appendChild(el('p',{class:'u2-mu'},'จุดค้างทั้งโครงการ '+w.all.length+' จุด · ',el('a',{href:'#/'},'ดูในโครงการ ›')));
     }
-    plan().then(function(D){if(!D||!D.ts.length||!pad.isConnected)return;
+    plan().then(function(D){if(!pad.isConnected)return;
+      /* a project without a plan: the hold points themselves */
+      if(!D||!D.ts.length){if(pm)return;var hz=M.channels.filter(function(c){return c.hold==='H'&&w.all.some(function(x){return x.ch===c.id&&A.isMine(x.doc)})});if(hz.length)pl.appendChild(el('h3',{class:'u2-h'},'งานที่ยังห้ามทำต่อ'));
+        hz.slice(0,5).forEach(function(c){pl.appendChild(line('#/c/'+encodeURIComponent(c.id),c.name,[['red','หยุดรอตรวจ'],['red','ยังห้ามทำต่อ']],'ทำต่อได้เมื่อตรวจซ้ำผ่านครบ '+w.all.filter(function(x){return x.ch===c.id}).length+' จุด'))});return}
       /* the steps that a sub-item with open checks still locks */
       var ts=D.ts.filter(function(t){var c=t.hold_channel_id;return c&&(+t.pct||0)<100&&w.all.some(function(x){return x.ch===c&&(pm||A.isMine(x.doc))})});
       if(ts.length&&!pm)pl.appendChild(el('h3',{class:'u2-h'},'งานที่ยังห้ามทำต่อ'));
@@ -233,6 +236,8 @@ window.QAui2jobs=function(A,U){
   }
   /* the plan for this page, read again at most once a minute (D: what the last read gave, for the project menu) */
   var PL={p:null,at:0,v:null,D:null};
+  /* the plan with this task in it: one just added is not in the copy kept for a minute */
+  function planWith(id){return plan().then(function(D){if(D&&D.ts.some(function(t){return t.id===id}))return D;PL.at=0;return plan()})}
   function plan(){if(PL.p!==M.project||Date.now()-PL.at>60000){var q=PL={p:M.project,at:Date.now(),D:PL.p===M.project?PL.D:null,v:Promise.resolve(A.planData()).then(function(D){return q.D=D},function(){q.at=0;return null})}}return PL.v}
   /* the number on the “วันนี้” tab: each thing on the page once */
   function count(){var r=U.role();if(r==='fm'&&A.ONLINE&&M.project){var f=work();return f.fix.length+f.offer.length}if(!M.project)return 0;var w=waiting();
@@ -258,8 +263,8 @@ window.QAui2jobs=function(A,U){
   /* the kind of check of a plan step: from its work form, else from its sub-item */
   function kind(t){var i=A.taskInfo(t),W=window.QCWF,f=W&&W.get(i.cat,i.name),s=f&&W.stage(f,W.stageFor(f,i.name)),c=A.chById(t.channel_id);return s?s.pt:c&&c.hold||''}
   function kindTx(k){return k==='H'?'หยุดรอตรวจ':k==='W'?'ตรวจร่วม':''}
-  PAGES['tasks/book']=function(id){
-    if(id)return bookForm(id);
+  PAGES['tasks/book']=function(id,hp){
+    if(id)return bookForm(id,hp);
     var p=page({title:'นัดตรวจ: เลือกงาน',sub:'แตะงานเพื่อไปเลือกวันเวลาและผู้รับเหมา',back:['วันนี้','#/today']}),w=waiting(),box=el('div',{class:'u2-in'}),booked={};if(!online(p))return;
     w.day.concat(w.miss,w.ask,w.next).forEach(function(q){if(q.task_id)booked[q.task_id]=1});
     group(p,'คำขอตรวจ ('+w.ask.length+')',w.ask.map(asked));p.add(box);
@@ -295,12 +300,12 @@ window.QAui2jobs=function(A,U){
   function lineText(q){return 'นัดตรวจ '+q.title+' '+dl(q.scheduled_at,1)+' · '+A.fmtTime(q.scheduled_at)+' · ผู้ตรวจ '+person(q.inspector_id)+' · กรุณาเตรียมงานให้พร้อมก่อนเวลานัด'}
   /* LINE with a message ready to send; the person picks the chat and presses send */
   function lineUrl(t){return 'https://line.me/R/share?text='+encodeURIComponent(t)}
-  function bookForm(id){
+  function bookForm(id,hp){
     var other=id==='other',p=page({title:'นัดตรวจ',sub:'กำลังเปิด…',back:['เลือกงาน','#/tasks/book'],edit:1});if(!online(p))return;
-    if(other)form(null);else plan().then(function(D){form(D&&D.ts.filter(function(t){return t.id===id})[0]||null)});
+    if(other)form(null);else planWith(id).then(function(D){form(D&&D.ts.filter(function(t){return t.id===id})[0]||null)});
     function form(t){
       if(!t&&!other){p.add(el('p',{class:'qa-empty'},'ไม่พบงานนี้ในแผน'));return}
-      var i=t?A.taskInfo(t):{},k=t?kind(t):'',me=A.myId(),v={d:plus(1),t:'09:00'},ti=el('input',{type:'text',placeholder:'เช่น ตรวจเหล็กเสริมบันได'}),zs=M.channels.filter(function(c){return c.kind==='zone'&&!c.virtual&&!c.archived_at}),
+      var i=t?A.taskInfo(t):{},k=hp==='hold'?'H':t?kind(t):'',me=A.myId(),v={d:plus(1),t:'09:00'},ti=el('input',{type:'text',placeholder:'เช่น ตรวจเหล็กเสริมบันได'}),zs=M.channels.filter(function(c){return c.kind==='zone'&&!c.virtual&&!c.archived_at}),
         z=el('select',null,zs.map(function(c){return el('option',{value:c.id},c.name)})),ins=el('select'),ct=el('select',null,el('option',{value:''},'ยังไม่ระบุ'),firms().map(function(f){return el('option',{value:f.id},fname(f))})),
         tell=el('input',{type:'checkbox',checked:true}),tl=el('label',{class:'u2-ck'},tell,'บอกผู้รับเหมาทาง LINE หลังบันทึก'),hint=mu('เลือกให้จากงานนี้แล้ว');
       p.head.querySelector('h2').textContent='นัดตรวจ: '+(t?t.name:'งานอื่น');p.head.querySelector('.qa-sub').textContent=dot(kindTx(k),U.projectName());
@@ -803,7 +808,7 @@ window.QAui2jobs=function(A,U){
     var pl=el('div',{class:'u2-pls'}),f=z.tell[0]&&firm(z.tell[0].it.ct);
     function card(){z=zoneSum(c);pl.textContent='';(z.open?[z.no?['red',z.no]:null,z.late?['red2','เลยกำหนด']:null,z.fix?['ora','ต้องแก้ '+z.fix]:null,z.bad?['red','ไม่ผ่าน '+z.bad]:null,z.re?['pur','รอตรวจซ้ำ '+z.re]:null,z.tell.length?['ora','ยังไม่แจ้งผู้รับเหมา']:null]:[z.st]).forEach(function(s){if(s)pl.appendChild(pill(s))});
       var t=z.q&&dayOf(z.q.scheduled_at)===A.today()?'ตรวจ'+z.q.title+' '+when(z.q.scheduled_at):f?'แจ้ง '+dot(f.name,f.contact):z.step?z.step.name+' (หยุดรอตรวจ)'+(z.es?' ตามแผน '+A.fmtDate(z.es):'')+' · '+z.no:z.q?'ตรวจ'+z.q.title+' '+when(z.q.scheduled_at):'';
-      nx.textContent=t?'ถัดไป: '+t:z.open?'':z.sub||'ยังไม่มีการตรวจ'}
+      nx.textContent=t?'ถัดไป: '+t:z.open?'':z.sub||(A.itemsIn(c.id).some(function(x){return x.it.res})?'ตรวจแล้ว · ไม่มีจุดค้าง · รายงานยังไม่ลงนาม':'ยังไม่มีการตรวจ')}
     card();plan().then(function(){if(nx.isConnected)card()});
     p.add(el('div',{class:'u2-card'},pl,nx),line('#/c/'+encodeURIComponent(c.id)+'/all','ขั้นตอนตรวจและรายงาน',null,(M.byChannel[c.id]||[]).length+' รายงาน'),el('h3',{class:'u2-h'},'ประวัติงาน'),box);
     var re=A.itemsIn(c.id).filter(function(x){return x.st.open&&x.st.k==='re'&&mayCheck(x)}),q=z.q&&dayOf(z.q.scheduled_at)===A.today()&&z.q.inspector_id===A.myId()?z.q:null,tl=z.tell.filter(function(x){return pm||A.isMine(x.doc)}),ns=notices(tl);
@@ -895,10 +900,10 @@ window.QAui2jobs=function(A,U){
     return true}
 
   /* ---------- J1-5 → J1-5n: ask for an inspection ---------- */
-  PAGES['tasks/ask']=function(tid){
+  PAGES['tasks/ask']=function(tid,hp){
     var p=page({title:'ขอตรวจ',sub:'ส่งถึงผู้ตรวจ · ผู้ตรวจรับหรือเสนอเวลาอื่น',back:['วันนี้','#/today'],edit:1}),fl=floors(),S={t:tid&&tid!=='other'?tid:'',ph:[],at:'0'},me=A.myId();if(!online(p))return;
     if(!can('req_create')){p.add(el('p',{class:'qa-empty'},'ยศของคุณขอตรวจไม่ได้'));return}
-    plan().then(function(D){
+    (S.t?planWith(S.t):plan()).then(function(D){
       if(!p.pad.isConnected)return;var L=D?askable(D):[],by={},zs=M.channels.filter(function(c){return c.kind==='zone'&&!c.virtual&&!c.archived_at});L.forEach(function(o){by[o.t.id]=o});
       if(S.t&&by[S.t]&&by[S.t].k==='asked'){A.go('#/tasks/req/'+by[S.t].q.id);return}if(!by[S.t]||by[S.t].k!=='ok')S.t='';if(!S.t&&(tid==='other'||!L.some(function(o){return o.k==='ok'})))S.t='*';
       var tx=el('input',{type:'text',placeholder:'เช่น เหล็กเสริมบันได'}),z=el('select',null,zs.map(function(c){return el('option',{value:c.id},c.name)})),oth=el('div',{class:'u2-in'},field('งานที่ขอตรวจ',tx),field('งานย่อย',z)),ord={ok:0,asked:1,held:2};
@@ -914,7 +919,7 @@ window.QAui2jobs=function(A,U){
       var ok=btn('ส่งคำขอตรวจ','pri',function(){
         var o=by[S.t],t=o&&o.t,title=t?t.name:tx.value.trim(),c=A.chById(t?t.channel_id:z.value),at;if(!t&&S.t!=='*'){A.flash('เลือกงานก่อน');return}
         if(!title){A.flash('ใส่ชื่องานที่ขอตรวจก่อน');tx.focus();return}if(!c){A.flash('เลือกงานย่อยก่อน');return}if(!S.ph.length){A.flash('ถ่ายรูปความพร้อมอย่างน้อย 1 รูป');return}at=T.get();if(!at)return;if(!ins.value){A.flash('เลือกผู้ตรวจก่อน');return}
-        var k=t?kind(t):'',i=t?A.taskInfo(t):{};
+        var k=t&&hp==='hold'&&t.id===tid?'H':t?kind(t):'',i=t?A.taskInfo(t):{};
         busy(ok,window.__qcOnline.requestCreate({title:title,loc:c.name,cat:i.cat||'',hold:k?k==='H':c.hold==='H',task:t?t.id:null,replaces:failedReq(t,i.cat),inspector:ins.value,ct:(firmFor(null,c.id)||{}).id||'',at:at,note:nt.value.trim()})).then(function(id){
           /* the photos go into the history of the sub-item: there is no place for them on the request itself */
           A.W.post({client_id:'rqp_'+id,channel_id:c.id,body:'ขอตรวจ '+title+' · ขอเวลา '+dl(at)+' '+A.fmtTime(at)+' · รูปความพร้อม '+S.ph.length+' รูป',files:S.ph});touched=null;A.go('#/tasks/asked/'+id)},function(){})});

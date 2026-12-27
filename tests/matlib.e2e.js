@@ -150,11 +150,6 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   ok(await S(() => [...document.querySelectorAll('#qlb-pick [data-lib^="mr:"]')].some(n => /DN-55/.test(n.textContent))), 'and can be picked in a rebar form');
   await S(() => document.querySelector('#qlb-pick .qlb-x').click());
 
-  console.log('\n[dark mode]');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.click('[data-wflib="millCert"]'); await page.waitForTimeout(500);
-  ok(await S(() => { const c = getComputedStyle(document.querySelector('#qlb-pick')); return c.backgroundColor !== 'rgb(255, 255, 255)' && c.color !== 'rgb(16, 24, 40)'; }), 'picker follows dark mode');
-  await S(() => document.querySelector('#qlb-pick .qlb-x').click());
   ok(errs.length === 0, 'no page errors offline' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   await ctx.close();
 

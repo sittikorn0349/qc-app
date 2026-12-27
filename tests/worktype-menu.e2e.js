@@ -77,7 +77,7 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   await hash('#/newproject');
   await page.click('#qa-main [data-v="house"]'); await page.fill('input[aria-label="ชื่อโครงการ"]', 'ดูตัวอย่าง'); await page.click('#qa-np-next'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
   ok(await S(() => !document.getElementById('qa-np-lag').closest('label').hidden && document.getElementById('qa-np-lag').value === '7'), 'new-project page: prop-removal wait, 7 days by default');
-  ok(await S(() => [...document.querySelectorAll('#qa-np-prev .qa-np-g')].map(g => g.dataset.group || 'ทั่วไป').join('|') === 'งานโครงสร้าง|งานสถาปัตย์|งานระบบ|ทั่วไป'), 'preview grouped by work group');
+  ok(await S(() => [...document.querySelectorAll('#qa-np-prev .qa-np-g')].map(g => g.dataset.group || 'ทั่วไป').join('|') === 'งานโครงสร้าง|งานสถาปัตย์|งานระบบ'), 'preview grouped by work group');
   await mkProject('บ้านทดสอบหมวดงาน', 'house', 2);
   const m1 = await menu();
   ok(m1.map(g => g.g + ':' + g.n.length).join('|') === 'งานโครงสร้าง:4|งานสถาปัตย์:7|งานระบบ:2', 'groups in table order: ' + m1.map(g => g.g + ' ' + g.n.length).join(' · '));

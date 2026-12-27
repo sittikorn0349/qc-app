@@ -118,30 +118,13 @@ function state(role) {
     await m.ctx.close();
   }
 
-  console.log('\n[the switch]');
+  console.log('\n[one front end]');
   {
     const t = await open('qc', PHONE);
-    const isOld = () => t.page.evaluate(() => !window.QAui2 && !document.querySelector('.ui2,.u2-top') && !!document.querySelector('.qa-nav .qa-fab') && document.querySelectorAll('.qa-nav > *').length === 5);
-    ok(await isOld(), 'the old front end is the default, and pwa-ui2.js is not loaded');
-    const before = await t.page.$eval('#qa', a => a.innerHTML);
-    await t.hash('#/me');
-    await Promise.all([t.page.waitForNavigation({ waitUntil: 'networkidle' }), t.page.click('#qa-ui-switch')]);
-    ok(await t.page.waitForSelector('#qa.ui2 .u2-plus', { timeout: 10000 }).then(() => true, () => false) && await t.page.evaluate(() => localStorage.getItem('qa-ui')) === 'new', 'ฉัน › ลองหน้าใหม่ switches, and is remembered');
-    await t.page.waitForTimeout(1200);
-    await Promise.all([t.page.waitForNavigation({ waitUntil: 'networkidle' }), t.page.click('#qa-ui-switch')]);
-    await t.page.waitForSelector('.qa-nav .qa-fab', { timeout: 10000 }); await t.hash('#/today'); await t.page.waitForTimeout(1200);
-    ok(await isOld(), 'กลับไปหน้าเดิม switches back');
-    const strip = s => s.replace(/อัปเดต[^<]*/g, '');
-    ok(strip(await t.page.$eval('#qa', a => a.innerHTML)) === strip(before), 'the old Today page is exactly as before the visit');
+    ok(await t.page.evaluate(() => !!document.querySelector('#qa .u2-plus') && !document.getElementById('qa-ui-switch') && localStorage.getItem('qa-ui') === null), 'there is one front end, and nothing to switch');
+    await t.page.evaluate(() => localStorage.setItem('qa-ui', 'old')); await t.page.reload({ waitUntil: 'networkidle' });
+    ok(await t.page.waitForSelector('#qa .u2-plus', { timeout: 10000 }).then(() => true, () => false), 'a device that had chosen the old pages gets the new ones');
     await t.ctx.close();
-    const u = await open('qc', PHONE, '?ui=new'); await u.hash('#/me');
-    ok(await u.page.evaluate(() => localStorage.getItem('qa-ui')) === null, '?ui=new is for this page load only');
-    await Promise.all([u.page.waitForNavigation({ waitUntil: 'networkidle' }), u.page.click('#qa-ui-switch')]);
-    ok(await u.page.waitForSelector('.qa-nav .qa-fab', { timeout: 10000 }).then(() => true, () => false) && !/ui=/.test(u.page.url()), 'switching back also drops ?ui=new');
-    await u.ctx.close();
-    const o = await open('qc', PHONE, '?ui=old', 'new');
-    ok(await o.page.evaluate(() => !window.QAui2), '?ui=old wins over the saved choice');
-    await o.ctx.close();
   }
 
   console.log('\n[offline]');

@@ -31,6 +31,7 @@ window.QAnotify=function(A){
     t.req.forEach(function(r){var ask=r.status==='requested',at=r.created_at||r.scheduled_at,miss=!ask&&new Date(r.scheduled_at)<new Date();add(miss?r.scheduled_at:at,U.line('#/tasks/req/'+r.id,(miss?'เลยนัด: ':ask?A.W.nameOf(r.requested_by)+'ขอตรวจ ':'นัดตรวจ ')+r.title,miss?['red2','เลยนัด']:ask?['ora','คำขอ']:['blu','นัดแล้ว'],U.dot(when(at),'นัด '+fmtDay(r.scheduled_at)+' '+fmtTime(r.scheduled_at))))});
     (t.cube||[]).filter(function(x){return x.c.next.due<=td}).forEach(function(x){var m=x.doc.data.meta||{},n=U.line('#/tasks/cube','ครบกำหนดผลกดคอนกรีต '+x.c.next.age+' วัน: '+(m.docno||''),['red2','ครบกำหนด'],U.dot(m.zone,A.fmtDate(x.c.next.due)));n.setAttribute('data-cube',x.doc.id);add(x.c.next.due,n)});
     if(A.chatOn())A.chatRooms().forEach(function(c){var n=A.unreadOf(c.id);if(n)add(td+'T23:59',U.line('#/c/'+encodeURIComponent(c.id),'แชท: '+c.name,['blu','ใหม่ '+n]))});
+    A.M.channels.forEach(function(c){var n=c.kind==='zone'&&!c.archived_at?A.unreadOf(c.id):0;if(n)add(td+'T23:58',U.line('#/c/'+encodeURIComponent(c.id),'ข้อความในงาน: '+c.name,['blu','ใหม่ '+n]))});
     var last='';l.sort(function(a,b){return a[0]<b[0]?1:-1}).forEach(function(r){var d=r[0].length>10?day(r[0]):r[0];if(d>td)d=td;if(d!==last){last=d;p.add(el('h3',{class:'u2-h'},(d===td?'วันนี้ · ':'')+A.fmtDate(d)))}p.add(r[1])});
     if(!l.length)p.add(U.mu('ไม่มีอะไรใหม่ · งานที่มอบให้คุณ ผลตรวจซ้ำ และคำขอตรวจจะขึ้นที่นี่'));
     if(A.ONLINE)p.add(U.set('ตั้งค่า',[U.item('#/me/set','ตั้งค่าการแจ้งเตือนและ LINE','รับงานทาง LINE แม้ปิดแอป')]));

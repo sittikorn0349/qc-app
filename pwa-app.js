@@ -410,7 +410,7 @@
   var backBar=null;
   function setBackLabel(){
     if(!backBar)return;var h=backTo,lbl='กลับ';
-    var m=/^#\/c\/(.+)$/.exec(h),c=m&&chById(decodeURIComponent(m[1]));
+    var m=/^#\/c\/([^/]+)/.exec(h),c=m&&chById(decodeURIComponent(m[1]));
     if(c)lbl='กลับไป '+c.name;else if(/^#\/t\//.test(h))lbl='กลับไปแชทจุดตรวจ';else if(/^#\/tasks/.test(h))lbl='กลับไปงานของฉัน';else lbl='กลับไปหน้าโครงการ';
     backBar.querySelector('button').lastChild.textContent=lbl;
   }

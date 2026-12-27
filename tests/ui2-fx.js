@@ -34,7 +34,7 @@ function state(who) {
     plan: Object.fromEntries([pt('g1', 'งานโครงสร้าง', 0, 0), pt('ps2', 'เสา-คาน-พื้น ชั้น 2', 1, 1, 's2'), pt('fw2', 'แบบหล่อคาน-พื้น ชั้น 2', 2, 2, 's2', { pct: 100 }), pt('rb2', 'เหล็กคาน-พื้น ชั้น 2', 2, 3, 's2', { pct: 80 }), pt('co2', 'เทคอนกรีตคาน-พื้น ชั้น 2', 2, 4, 's2', { start: day(3), dur: 1, hold_channel_id: 's2' }),
       pt('ps3', 'เสา-คาน-พื้น ชั้น 3', 1, 5, 's3'), pt('rc3', 'เหล็กเสา ชั้น 3', 2, 6, 's3', { pct: 90 }), pt('sh3', 'ค้ำยันคาน-พื้น ชั้น 3', 2, 7, 's3'), pt('fw3', 'แบบหล่อคาน-พื้น ชั้น 3', 2, 8, 's3', { start: day(0) })]) };
   return Object.assign(S, { reqs: { q1: rq('q1', 'เหล็กเสา ชั้น 3', 'เสา-คาน-พื้น ชั้น 3', 0, '23:00', 'accepted', pm, true, 'rc3'), q2: rq('q2', 'ค้ำยันคาน-พื้น ชั้น 3', 'เสา-คาน-พื้น ชั้น 3', -1, '15:00', 'accepted', pm, false, 'sh3'), q3: rq('q3', 'แบบหล่อคาน-พื้น ชั้น 3', 'เสา-คาน-พื้น ชั้น 3', 1, '13:00', 'requested', fm, false, 'fw3') },
-    folders: {}, blobs: {}, events: [], calls: [], zones: [], cals: { p1: { feat: {} } }, w });
+    folders: {}, blobs: {}, events: [], calls: [], zones: [], cals: { p1: { feat: {}, th: false, work: [0, 1, 2, 3, 4, 5, 6] } }, w });
 }
 async function run(name, body) {
   const browser = await chromium.launch(), errs = [], T = { pass: 0, fail: 0 };

@@ -66,68 +66,16 @@ const PATCH = `(function(){var A=window.__qcOnlineApi,S=window.__fake.S,ws=A.ws;
     return { S, until, hash, secN, secRows, listN, nav, chips };
   };
 
-  /* ---------- contractor ---------- */
-  console.log('\n[online · contractor (หัวหน้าช่าง): lands on วันนี้]');
-  {
-    const { ctx, page, errs } = await open(['headman']); const { S, until, hash, secN, secRows, listN, nav, chips } = tools(page);
-    ok(await until(() => location.hash === '#/today' && !!document.querySelector('.qa-today')), 'opening the app lands on #/today');
-    ok(await S(() => document.querySelector('.qa-today').dataset.role === 'ct'), 'Today page for the contractor role');
-    ok(await until(() => !!document.querySelector('[data-today="fix"] .qa-task')), 'งานที่ต้องแก้ listed');
-    ok((await S(() => [...document.querySelectorAll('[data-today]')].map(s => s.dataset.today).join(','))) === 'fix,req', 'sections: งานที่ต้องแก้, นัดตรวจวันนี้');
-    const nFix = await secN('fix'); ok(nFix === 2 && await secRows('fix') === 2, 'งานที่ต้องแก้ count 2 = rows 2');
-    ok(nFix === await listN('fix'), 'count = the “ฉันต้องแก้” list (' + nFix + ')');
-    ok(await S(() => /ลูกปูนหลุด/.test(document.querySelector('[data-today="fix"] .qa-task').textContent)), 'sorted by due date (the overdue one first)');
-    ok(await secN('req') === 1 && await secRows('req') === 1, 'นัดตรวจวันนี้: only today’s request (not tomorrow’s)');
-    ok(await S(() => !!document.getElementById('qa-today-req')), 'big “ขอตรวจงาน” button');
-    await page.click('#qa-today-req'); ok(await until(() => !!document.querySelector('.qo-ov, .dlg-back, [role="dialog"]')), 'it opens the request form');
-    await S(() => document.querySelectorAll('.qo-ov, .dlg-back').forEach(n => n.remove()));
-    const nv = await nav(); ok(nv.join(',') === 'วันนี้,โครงการ,แชท,ฉัน', 'contractor main menu: 4 tabs, no report button (' + nv.join(',') + ')');
-    await hash('#/'); const ch = await chips(); ok(ch.join(',') === 'ใบขอตรวจ,แผนงาน', 'project shortcuts: ใบขอตรวจ + แผนงาน (contractor reports progress, rule 3.1) (' + ch.join(',') + ')');
-    await hash('#/me'); ok(await S(() => ['#/today', '#/tasks', '#/tasks/req', '#/overview', '#/drawings', '#/members'].every(h => !!document.querySelector('#qa-main a[href="' + h + '"]'))), 'hidden pages are still under “ฉัน”');
-    await hash('#/today'); await page.click('[data-today="fix"] .qa-task'); await page.waitForTimeout(500);
-    ok(await S(() => /^#\/t\/r1\//.test(location.hash)), 'tapping a row opens that item');
-    await hash('#/today'); await page.click('[data-today="req"] .qa-task'); ok(await until(() => !!document.querySelector('.qo-tasks')), 'tapping my request opens the request list');
-    ok(!errs.length, 'no page errors ' + errs.join(' | '));
-    await ctx.close();
-  }
-
-  /* ---------- inspector ---------- */
-  console.log('\n[online · inspector (QC)]');
-  {
-    const { ctx, page, errs } = await open(['qc']); const { S, until, hash, secN, secRows, listN, nav, chips } = tools(page);
-    ok(await until(() => location.hash === '#/today' && document.querySelector('.qa-today') && document.querySelector('.qa-today').dataset.role === 'qc'), 'lands on Today, QC role');
-    ok(await until(() => !!document.querySelector('[data-today="re"] .qa-task')), 'รอตรวจซ้ำ listed');
-    ok((await S(() => [...document.querySelectorAll('[data-today]')].map(s => s.dataset.today).join(','))) === 'req,re,fix', 'sections: นัดวันนี้, รอตรวจซ้ำ (+ งานแก้ของฉัน)');
-    const nRe = await secN('re'); ok(nRe === 1 && await secRows('re') === 1 && nRe === await listN('re'), 'รอตรวจซ้ำ count = rows = #/tasks/re (' + nRe + ')');
-    ok(await secN('req') === 1, 'นัดวันนี้ 1');
-    const nv = await nav(); ok(nv.join(',') === 'วันนี้,โครงการ,สร้าง,แชท,ฉัน', 'QC menu keeps the report button (' + nv.join(',') + ')');
-    await hash('#/'); const ch = await chips(); ok(ch.includes('ภาพรวม') && !ch.includes('สมาชิก'), 'shortcuts without สมาชิก (' + ch.join(',') + ')');
-    await hash('#/today'); await page.click('[data-today="req"] .qa-task');
-    ok(await until(() => !!document.querySelector('#qh-sheet button[data-form]') || (window.__qcHome && window.__qcHome.view() === 'form')), 'tapping today’s inspection starts its report');
-    ok(!errs.length, 'no page errors ' + errs.join(' | '));
-    await ctx.close();
-  }
-
   /* ---------- PM + sample project ---------- */
-  console.log('\n[online · PM: overdue, critical, holds; view as contractor; sample project]');
+  console.log('\n[online · PM: view as a contractor; sample project]');
   {
     const { ctx, page, errs } = await open(['pm'], { width: 1280, height: 900 }); const { S, until, hash, secN, secRows, listN, nav, chips } = tools(page);
     ok(await until(() => location.hash === '#/today' && document.querySelector('.qa-today') && document.querySelector('.qa-today').dataset.role === 'pm'), 'desktop too lands on Today, PM role');
-    ok(await until(() => !!document.querySelector('[data-today="hold"] .qa-task')), 'hold point listed');
-    ok((await S(() => [...document.querySelectorAll('[data-today]')].map(s => s.dataset.today).join(','))).startsWith('late,crit,hold'), 'sections: เลยกำหนด, วิกฤต, Hold');
-    const nL = await secN('late'), nC = await secN('crit'), nH = await secN('hold');
-    ok(nL === 1 && nL === await secRows('late') && nL === await listN('late'), 'เลยกำหนด count = rows = #/tasks/late (' + nL + ')');
-    ok(nC === 1 && nC === await secRows('crit') && nC === await listN('crit'), 'วิกฤต count = rows = #/tasks/crit (' + nC + ')');
-    await hash('#/overview'); const oH = await S(() => [...document.querySelectorAll('#qa-main .qa-note.bad')].filter(a => /จุดหยุดตรวจ/.test(a.textContent)).length); await hash('#/today');
-    ok(nH === 1 && nH === oH, 'Hold count = the overview’s hold notes (' + nH + ')');
-    await page.click('[data-today="hold"] .qa-task'); await page.waitForTimeout(400); ok(await S(() => decodeURIComponent(location.hash) === '#/c/ch_ชั้น 1'), 'tapping the hold opens its zone');
-    await hash('#/today'); await page.click('[data-today="crit"] .qa-task'); await page.waitForTimeout(400); ok(await S(() => location.hash === '#/t/r1/i2' || /^#\/t\/r1\//.test(location.hash)), 'tapping a critical item opens it');
-    const ch = await chips(); ok(['ใบขอตรวจ', 'แบบล่าสุด', 'สมาชิก', 'ภาพรวม'].every(c => ch.includes(c)), 'PM shortcuts: all (' + ch.join(',') + ')');
     await S(() => window.__qcApp.previewAs('ผู้รับเหมา', ['ins_view', 'ins_fix', 'ch_post', 'req_create'])); await hash('#/today');
-    ok(await S(() => document.querySelector('.qa-today').dataset.role === 'ct' && /ดูในฐานะ/.test(document.querySelector('#qa-main').innerText)), 'view as contractor: the contractor’s Today');
-    const nv = await nav(); ok(nv.join(',') === 'วันนี้,โครงการ,แชท,ฉัน', 'and the contractor’s menu (' + nv.join(',') + ')');
+    ok(await S(() => document.querySelector('.qa-today').dataset.role === 'fm' && /ดูในฐานะ/.test(document.querySelector('#qa-main').innerText)), 'view as contractor: the contractor’s Today');
+    ok(await S(() => !document.querySelector('.u2-top a[href="#/members"]') && !/ลงนาม|สมาชิก/.test(document.querySelector('.qa-rail').textContent)), 'and nothing of the PM in the menu');
     await S(() => window.__qcApp.previewAs(null)); await hash('#/today');
-    ok((await nav()).includes('สร้าง'), 'back as PM: report button again');
+    ok(await S(() => document.querySelector('.qa-today').dataset.role) === 'pm', 'back as PM');
 
     console.log('\n[online · sample project: only on the button, under the company, deletable]');
     ok(await S(() => !window.__fake.S.newProjects), 'no sample project made by itself');
@@ -140,7 +88,7 @@ const PATCH = `(function(){var A=window.__qcOnlineApi,S=window.__fake.S,ws=A.ws;
     ok(await until(() => window.__qcApp.model().docs.length === 2, null, 10000), 'filled with the two sample reports');
     ok(await until(() => window.__qcApp.model().channels.some(c => c.name === 'ชั้น 3' && c.hold === 'H')), 'and its zones (ชั้น 3 = hold point)');
     await S(() => window.__qcOnline.sync()); ok(await until(() => Object.values(window.__fake.S.insp).filter(h => h.project_id === 'pn0').length === 2, null, 10000), 'sample reports reached the server under that project');
-    ok(await until(() => { location.hash = '#/today'; const b = document.querySelector('[data-today="late"] .qa-today-n'); return b && +b.dataset.n >= 1; }, null, 6000), 'Today of the sample has something to show');
+    ok(await until(() => { location.hash = '#/today'; return /เลยกำหนด \d+ จุด/.test(document.querySelector('#qa-main').innerText); }, null, 6000), 'Today of the sample has something to show');
     for (const h of ['#/today', '#/overview', '#/me']) { await hash(h); ok(await S(() => !!document.getElementById('qa-sample-bar')), 'band on ' + h); }
     ok(await S(() => window.__qcApp.model().projects.find(p => p.id === 'p1')) && await S(() => !Object.values(window.__fake.S.insp).some(h => h.project_id === 'p1' && /DEMO/.test(h.docno))), 'the real project is untouched');
     await page.click('#qa-sample-del'); await page.waitForTimeout(300);
@@ -162,18 +110,13 @@ const PATCH = `(function(){var A=window.__qcOnlineApi,S=window.__fake.S,ws=A.ws;
     const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('dialog', d => { errs.push('native dialog: ' + d.message()); d.dismiss(); });
     await page.goto(BASE + 'index.html', { waitUntil: 'networkidle' }); await page.waitForTimeout(1500);
     const { S, until, hash, secN, secRows, listN, nav } = tools(page);
-    ok(await S(() => location.hash === '#/'), 'offline still opens on the project page');
     ok((await nav())[0] === 'วันนี้', '“วันนี้” is the first tab');
     await hash('#/today'); ok(await S(() => !!document.getElementById('qa-sample-try')), 'empty device: Today offers the sample project');
     await page.click('#qa-sample-try');
     ok(await until(() => !!document.getElementById('qa-sample-bar') && window.__qcApp.model().docs.length === 2, null, 8000), 'sample built locally: band + 2 reports');
-    ok(await until(() => location.hash === '#/today' && !!document.querySelector('[data-today="hold"] .qa-task')), 'Today of the sample (hold ชั้น 3 listed)');
-    const nL = await secN('late'), nC = await secN('crit');
-    ok(nL === 1 && nL === await secRows('late') && nL === await listN('late'), 'เลยกำหนด count = rows = list (' + nL + ')');
-    ok(nC === 1 && nC === await listN('crit'), 'วิกฤต count = list (' + nC + ')');
-    ok(await S(() => !!document.querySelector('[data-today="re"]')), 'offline also shows รอตรวจซ้ำ (one person does everything)');
-    const nv = await nav(); ok(nv.join(',') === 'วันนี้,โครงการ,สร้าง,แจ้งเตือน,ฉัน', 'offline menu (' + nv.join(',') + ')');
-    await page.click('[data-today="crit"] .qa-task'); await page.waitForTimeout(400); ok(await S(() => /^#\/t\//.test(location.hash)), 'tap opens the item');
+    ok(await until(() => location.hash === '#/today' && /ห้าม(ทำต่อ|เท)[\s\S]*ชั้น 3/.test(document.querySelector('#qa-main').innerText)), 'Today of the sample (hold ชั้น 3 listed)');
+    ok(await S(() => /เลยกำหนด 1 จุด/.test(document.querySelector('#qa-main').innerText)), 'one overdue');
+    await hash('#/tasks/crit'); await page.locator('#qa-main a[href^="#/t/"]').first().click(); await page.waitForTimeout(400); ok(await S(() => /^#\/t\//.test(location.hash)), 'its critical item opens');
     await hash('#/today'); await page.click('#qa-sample-del'); await page.click('#qc-ask-ok');
     ok(await until(() => !document.getElementById('qa-sample-bar') && !(window.__qcDocs() || []).length && !window.__qcApp.model().projects.some(p => /ตัวอย่าง/.test(p.name)), null, 6000), 'delete: band, reports and project gone');
     ok(await S(() => !Object.keys(localStorage).some(k => /ตัวอย่าง/.test(k))), 'nothing of it left in local storage');

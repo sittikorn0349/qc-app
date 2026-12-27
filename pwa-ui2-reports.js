@@ -45,7 +45,8 @@ window.QAui2reports=function(A){
     p.add(U.btn(sg&&mine?'ออกฉบับแก้ไข หรือเปิดแบบฟอร์มเต็ม':'เปิดแบบฟอร์มเต็ม','',function(){A.openDoc(id)}));
     if(sg)p.add(U.mu('ลงนามแล้วแก้ไม่ได้ · ถ้าต้องแก้ ผู้ตรวจออกฉบับแก้ไข R1'));
     var pdf=U.btn('บันทึกเป็นไฟล์ PDF','',function(){U.busy(pdf,A.loadDoc(id).then(function(){return window.__qcActions.pdfBlob('full')}).then(function(b){QCU.saveBlob(b,(m.docno||'รายงาน')+'.pdf')})).then(function(){A.flash('บันทึกไฟล์แล้ว')},function(){})});
-    p.foot(pdf,!sg&&mine&&A.ONLINE&&A.ui2.role()==='qc'?U.link('ตรวจต่อ','#/tasks/check/'+id,'pri'):U.btn('ส่งให้คนนอก','pri',function(){A.shareSheet(d)}));
+    var more=!sg&&mine&&A.ONLINE&&A.ui2.role()==='qc',out=U.btn('ส่งให้คนนอก',more?'':'pri',function(){A.shareSheet(d)});if(more)p.add(out);
+    p.foot(pdf,more?U.link('ตรวจต่อ','#/tasks/check/'+id,'pri'):out);
   }
   function openCube(id){return Promise.resolve(A.openDoc(id)).then(function(){setTimeout(function(){var e=document.getElementById('wf-cs');if(e)e.scrollIntoView({block:'center'})},400)})}
   return {docLine:docLine,docState:state,seeDoc:function(id){A.go('#/reports/view/'+encodeURIComponent(id))},openCube:openCube};

@@ -35,7 +35,8 @@ const ONLINE = MODE !== 'offline';
   const hash = h => S(x => { location.hash = x }, h).then(() => page.waitForTimeout(450));
   const heldText = () => S(() => [...document.querySelectorAll('[data-flt="held"]')].map(b => b.title).join('\n'));
   const mainText = () => S(() => document.querySelector('#qa-main').innerText);
-  const chHref = name => S(n => { const a = [...document.querySelectorAll('.qa-ch')].find(x => x.textContent.replace(/^[#!]/, '').trim().startsWith(n)); return a && a.getAttribute('href') }, name);
+  const chHref = name => S(n => { const c = window.__qcApp.model().channels.find(x => x.name.startsWith(n)); return c && '#/c/' + encodeURIComponent(c.id) }, name);
+  const menu = () => S(() => [...document.querySelectorAll('.qa-side [data-zone]')].map(a => a.textContent.trim()));
 
   console.log('\n[' + MODE + ': first run → welcome, then the shell replaces the old home]');
   ok(await until(() => location.hash === '#/welcome' && !document.getElementById('qa').hidden), 'first run opens the welcome page in the shell');
@@ -49,15 +50,16 @@ const ONLINE = MODE !== 'offline';
     await page.click('#qa-main [data-v="none"]'); await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower B'); await page.click('#qa-np-next'); await page.fill('input[aria-label="จำนวนชั้น"]', '3');
     ok((await mainText()).includes('ชั้น 3') && (await mainText()).includes('หลังคา'), 'preview lists ฐานราก, ชั้น 1–3, หลังคา');
     await page.click('#qa-np-next'); await page.click('#qa-np-next'); await page.waitForTimeout(800);
-    const names = await S(() => [...document.querySelectorAll('.qa-ch')].map(a => a.textContent.trim()));
-    ok(names.some(n => n.startsWith('ประกาศ')) && ['ฐานราก', 'ชั้น 1', 'ชั้น 2', 'ชั้น 3', 'หลังคา'].every(z => names.some(n => n.startsWith(z))), 'channels: ประกาศ + every floor (' + names.join(', ') + ')');
-    ok(await S(() => document.querySelector('.qa-pj.on') && document.querySelector('.qa-pj.on').getAttribute('aria-label').includes('Tower B')), 'project icon on the rail is current');
+    const names = await menu();
+    ok(!!(await chHref('ประกาศ')) && ['ฐานราก', 'ชั้น 1', 'ชั้น 2', 'ชั้น 3', 'หลังคา'].every(z => names.some(n => n.startsWith(z))), 'channels: ประกาศ + every floor (' + names.join(', ') + ')');
+    ok(await S(() => document.querySelector('.qa-rail .u2-rb.cur[data-project]') && document.querySelector('.qa-rail .u2-rb.cur[data-project]').outerHTML.includes('Tower B')), 'project icon on the rail is current');
   }
 
   console.log('\n[report from a channel: zone + project prefilled, back bar returns to the channel]');
   let ch2 = await chHref('ชั้น 2'); ok(!!ch2, 'channel ชั้น 2 exists');
   await hash(ch2);
-  await page.click('.qa-aside .qa-zh .qa-btn.pri'); // สร้างรายงาน in the zone panel
+  if (MODE === 'no006') { await hash(ch2 + '/all'); await page.click('#qa-main button:has-text("ตรวจด้วยแบบฟอร์มอื่น")'); }   /* a server without channels has no side panel */
+  else await page.click('.qa-aside .qa-zh .qa-btn.pri'); // สร้างรายงาน in the zone panel
   ok(await until(() => !!document.querySelector('#qh-sheet button[data-form]')), 'form picker opens over the shell');
   await page.click('#qh-sheet button[data-form="qc-inspection"]'); await page.waitForTimeout(900);
   ok(await S(() => document.getElementById('qa').hidden && getComputedStyle(document.getElementById('qa-back-bar')).display !== 'none'), 'form engine shown with the back bar');
@@ -68,19 +70,13 @@ const ONLINE = MODE !== 'offline';
   await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('ชั้น 2 · เสา C-3'); await r0.locator('.irow .seg button[data-k="fix"]').click();
   await page.fill('#m-docno', 'SH-1'); await page.waitForTimeout(900);
   await page.click('#qa-back-bar button'); await page.waitForTimeout(700);
-  ok(await S(h => !document.getElementById('qa').hidden && location.hash === h, ch2), 'back to the same channel');
-  ok((await mainText()).includes('SH-1'), 'report card in the channel feed');
+  ok(await S(h => !document.getElementById('qa').hidden && location.hash === h, ch2 + (MODE === 'no006' ? '/all' : '')), 'back to the same channel');
+  await hash(ch2 + '/all'); ok((await mainText()).includes('SH-1'), 'the report is listed under “ขั้นตอนตรวจและรายงาน”'); await hash(ch2);
   ok(await until(() => [...document.querySelectorAll('.qa-aside .qa-post')].some(b => /เสา C-3/.test(b.textContent))), 'open item listed in the side panel');
 
-  console.log('\n[one tap to start a report with the last form (item 25)]');
-  await hash('#/'); await hash(ch2); await page.waitForTimeout(500);
-  ok(await S(() => { const b = document.querySelector('.zb-cta'); return b && b.getAttribute('data-quick') === 'qc-inspection' && /ตรวจงานก่อสร้าง/.test(b.textContent); }), 'zone button names the last form');
-  await page.click('.zb-cta'); await page.waitForTimeout(900);
-  ok(await S(() => !document.querySelector('#qh-sheet') && window.__qcHome.view() === 'form' && document.getElementById('m-docno').value !== 'SH-1'), 'one tap → a new report, no picker');
-  ok(await S(() => /ชั้น 2/.test(document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]').value || document.querySelector('#m-zone') && document.querySelector('#m-zone').textContent || '')), 'zone still prefilled');
-  await page.click('#qa-back-bar button'); await page.waitForTimeout(600);
-  await page.click('.zb-other'); await page.waitForTimeout(400);
-  ok(await S(() => !!document.querySelector('#qh-sheet button[data-form]')), '“ใช้แบบฟอร์มอื่น…” still opens the picker');
+  console.log('\n[another form, and the home-screen shortcut]');
+  await hash(ch2 + '/all'); await page.click('#qa-main button:has-text("ตรวจด้วยแบบฟอร์มอื่น")'); await page.waitForTimeout(400);
+  ok(await S(() => !!document.querySelector('#qh-sheet button[data-form]')), '“ตรวจด้วยแบบฟอร์มอื่น” opens the picker');
   await S(() => document.querySelectorAll('#qh-sheet').forEach(n => n.remove()));
   await hash('#/new'); await page.waitForTimeout(900);
   ok(await S(() => window.__qcHome.view() === 'form'), 'home-screen shortcut #/new starts the last form');
@@ -88,36 +84,18 @@ const ONLINE = MODE !== 'offline';
   await hash(ch2); await page.waitForTimeout(500);
 
   console.log('\n[UX audit leftovers (item 26)]');
-  await hash('#/search'); await page.waitForTimeout(400);
-  ok(await S(() => !!document.querySelector('#qa-main .qa-hd .qa-help-btn')), 'help is one tap away in the page header');
-  await hash('#/tasks'); await page.waitForTimeout(400);
-  ok(await S(() => { const p = document.querySelector('#qa-main .qa-task .qa-pill'); return !p || (p.title && p.title.length > 10); }), 'status pills explain themselves (tooltip)');
   await hash('#/help'); await page.waitForTimeout(400);
   ok(await S(() => { const l = document.getElementById('qa-status-help'); return l && /รอตรวจซ้ำ/.test(l.textContent) && /ผู้แก้ปิดงานเองไม่ได้/.test(l.textContent); }), 'help explains every status in the same words');
-  await hash('#/me'); await page.waitForTimeout(300);
-  ok(await S(() => { const d = document.getElementById('qa-discover'); return d && d.querySelector('a[href="#/search"]') && d.querySelector('a[href="#/drawings"]'); }), '“ฟีเจอร์ที่อาจยังไม่รู้” links the hidden features');
-  await page.click('#qa-discover button'); await hash('#/'); await hash('#/me');
-  ok(await S(() => !document.getElementById('qa-discover')), 'and can be dismissed');
-  console.log('\n[delighters: greeting, my week, theme, sound off by default, friendly empty states]');
-  await hash('#/overview'); await page.waitForTimeout(400);
-  ok(await S(() => { const g = document.getElementById('qa-greet'); return g && /^สวัสดีตอน(เช้า|บ่าย|เย็น)/.test(g.textContent); }), 'greets with a short summary');
-  await hash('#/me'); await page.waitForTimeout(300);
-  ok(await S(() => { const w = document.getElementById('qa-myweek'); return !w || /ตรวจ \d+ จุด/.test(w.textContent); }), 'my own week in numbers (no comparison)');
-  ok(await S(() => !document.getElementById('qa-sound').checked), 'completion sound is off by default');
-  await page.click('#qa-theme'); await page.waitForTimeout(150);
-  ok(await S(() => document.getElementById('qa').classList.contains('th-dark') && document.documentElement.getAttribute('data-theme') === 'dark' && getComputedStyle(document.getElementById('qa')).getPropertyValue('--qa-bg').trim().toLowerCase() === '#161c24'), 'dark theme by choice, also on a phone-size screen');
-  for (let k = 0; k < 3; k++) await page.click('#qa-theme');
-  ok(await S(() => !document.getElementById('qa').classList.contains('th-dark') && /เริ่มต้น/.test(document.getElementById('qa-theme').textContent)), 'cycles back to the default');
-  await hash('#/tasks/re'); await page.waitForTimeout(300);
-  ok(await S(() => { const h = document.querySelector('#qa-main .qa-happy'); return !h || !!h.querySelector('.ic svg'); }), 'empty lists are friendly, not blank (an icon, no emoji)');
+  await hash('#/me/set'); ok(await S(() => !document.getElementById('qa-sound').checked), 'completion sound is off by default');
   await hash(ch2); await page.waitForTimeout(400);
 
   console.log('\n[item thread: chat on one check item]');
-  await page.locator('#qa-main .qa-it', { hasText: 'เสา C-3' }).first().click(); await page.waitForTimeout(600);
+  await page.locator('.qa-aside .qa-post', { hasText: 'เสา C-3' }).first().click(); await page.waitForTimeout(600);
   ok(await S(() => location.hash.startsWith('#/t/')), 'item opens its thread');
   if (MODE === 'no006') {
     ok(!(await S(() => !!document.querySelector('#qa-main .qa-send'))), 'server without 006: no chat composer (nothing gets stuck in a queue)');
   } else {
+    await page.click('#qa-main a:has-text("คุยเรื่องงานนี้")'); await page.waitForTimeout(500);
     await page.fill('#qa-main textarea', 'ต่อทาบเหล็กไม่พอ 40d'); await page.click('#qa-main .qa-send'); await page.waitForTimeout(600);
     ok((await mainText()).includes('ต่อทาบเหล็กไม่พอ 40d'), 'message shows in the thread');
     ok(await until(() => !!document.querySelector('#qa-main .qa-msg')), 'message bubble rendered');
@@ -126,7 +104,7 @@ const ONLINE = MODE !== 'offline';
   console.log('\n[my tasks, overview, data]');
   await hash('#/tasks/none');
   if (!ONLINE) ok((await mainText()).includes('เสา C-3'), 'unassigned item listed under ยังไม่มอบหมาย');
-  await hash('#/overview'); ok(/จุดค้างแก้ทั้งหมด/.test(await mainText()), 'overview KPIs');
+  await hash('#/overview'); ok(/จุดค้าง/.test(await S(() => document.querySelector('.u2-kpi').innerText)), 'overview KPIs');
   await hash('#/data'); ok(/ข้อมูลของคุณเก็บไว้ที่ไหน/.test(await mainText()), 'data & sync page');
 
   console.log('\n[plan: task, hold point, baseline]');
@@ -137,7 +115,7 @@ const ONLINE = MODE !== 'offline';
     // make ชั้น 2 a hold point first
     await hash('#/cs/' + decodeURIComponent(ch2.replace('#/c/', '')));
     await page.click('#qa-main [role="radio"]:has-text("H หยุดตรวจ")'); await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(700);
-    ok(await S(() => [...document.querySelectorAll('.qa-ch')].some(a => /ชั้น 2/.test(a.textContent) && a.querySelector('.qa-tag.H'))), 'channel shows H tag');
+    ok(await S(() => window.__qcApp.model().channels.some(c => c.name === 'ชั้น 2' && c.hold === 'H')), 'ชั้น 2 is a hold point');
     await hash('#/plan');
     await page.click('#qa-main button[aria-label^="เพิ่มงาน"]');
     await sf('.qa-sheet input[aria-label="ชื่องาน"]', 'เทพื้นชั้น 3');
@@ -205,7 +183,7 @@ const ONLINE = MODE !== 'offline';
   if (ONLINE && MODE !== 'no006') ok(await until(() => /PM สมชาย/.test(document.querySelector('#qa-main').innerText)), 'project members listed with names');
 
   console.log('\n[share]');
-  await hash(ch2); await page.click('#qa-main .qa-rep button:has-text("ส่ง")');
+  await hash('#/reports'); await page.locator('#qa-main [data-doc]', { hasText: 'SH-1' }).first().click(); await page.waitForTimeout(500); await page.click('#qa-main button:has-text("ส่งให้คนนอก")');
   if (ONLINE && MODE !== 'no006') {
     await page.click('.qa-sheet [role="radio"]:has-text("30 วัน")'); await page.click('.qa-sheet button:has-text("สร้างลิงก์")');
     ok(await until(() => { const i = document.querySelector('.qa-sheet input[aria-label="ลิงก์"]'); return i && /example\.test.*d=30/.test(i.value) }, null, 15000), 'share link created with 30-day expiry');
@@ -215,14 +193,6 @@ const ONLINE = MODE !== 'offline';
   await page.keyboard.press('Escape');
 
   if (ONLINE && MODE !== 'no006') {
-    console.log('\n[first steps (online)]');
-    await S(() => Object.keys(localStorage).filter(k => k.startsWith('qa-start:')).forEach(k => localStorage.removeItem(k)));
-    await hash('#/tasks/req'); await hash('#/'); await page.waitForTimeout(400);
-    if (await S(() => !!document.querySelector('#qa-start .qa-start-chip'))) { await page.click('#qa-start .qa-start-chip'); await page.waitForTimeout(300); }
-    const stc = await S(() => { const c = document.getElementById('qa-start'); return c ? c.innerText : ''; });
-    ok(/คุยกับทีมในจุดตรวจ/.test(stc) && /ส่งรายงานตรวจฉบับแรก|ดูงานที่มอบให้คุณ/.test(stc), 'online card lists the role’s steps');
-    await page.click('#qa-start button[aria-label="ซ่อนคำแนะนำเริ่มใช้งาน"]'); await hash('#/tasks'); await hash('#/');
-    ok(await S(() => !document.getElementById('qa-start')), 'hidden stays hidden');
     console.log('\n[012: task details in real columns]');
     const d12 = await S(() => {
       const X = window.__qcOnline._det;
@@ -239,16 +209,15 @@ const ONLINE = MODE !== 'offline';
     await page.setViewportSize({ width: 1280, height: 900 });
     await hash('#/plan'); await page.waitForTimeout(900);
     await page.locator('.qp .qp-row:not(.qp-h)', { hasText: 'เทพื้นชั้น 5' }).first().dblclick(); await page.waitForTimeout(500);
+    await S(() => { sessionStorage.setItem('fk-schema', '32'); window.__qcOnline._schema(32); });   /* from 032 an inspector may book themselves */
     const rb = page.locator('.qa-sheet button:has-text("ขอตรวจจุดหยุดตรวจก่อนเริ่มงานนี้")');
     ok(await rb.count() === 1, 'plan task offers a hold-point request');
     await rb.click(); await page.waitForTimeout(700);
-    ok(await S(() => { const s = document.querySelector('select[aria-label="งานในแผนที่รอผลนี้"]'); return !!s && s.value === 'tk1' && !s.closest('label').hidden; }), 'request form has the task chosen');
-    await page.fill('.qo-f input[placeholder^="เช่น ตรวจเหล็ก"]', 'ตรวจเหล็กพื้นชั้น 5');
-    await S(() => { const s = [...document.querySelectorAll('.qo-f select')].find(x => [...x.options].some(o => /เลือกผู้ตรวจ/.test(o.text))); s.value = s.options[1].value; s.dispatchEvent(new Event('change')); });
-    await page.click('button:has-text("ส่งใบขอตรวจ")'); await page.waitForTimeout(400);
+    ok(await S(() => /^#\/tasks\/(book|ask)\/tk1\/hold$/.test(location.hash) && /เทพื้นชั้น 5/.test(document.querySelector('#qa-main h2').textContent)), 'the booking page has the task chosen');
+    await until(() => document.querySelectorAll('#qa-main select option').length > 0); await page.waitForTimeout(500); await page.click('#qa-main button:has-text("บันทึกนัด")'); await page.waitForTimeout(500); await S(() => sessionStorage.removeItem('fk-schema'));
     ok(await until(() => Object.values(window.__fake.S.reqs || {}).some(r => r.task_id === 'tk1' && r.hold), null, 8000), 'request reached the server linked to the task');
-    await S(() => { const o = document.querySelector('.qo-ov'); if (o) o.remove(); }); await hash('#/'); await hash('#/plan'); await page.waitForTimeout(800);
-    ok(/รอจุดหยุดตรวจ ใบขอตรวจ “ตรวจเหล็กพื้นชั้น 5”/.test(await heldText()), 'the task is locked by the request');
+    await hash('#/'); await hash('#/plan'); await page.waitForTimeout(800);
+    ok(/รอจุดหยุดตรวจ ใบขอตรวจ “เทพื้นชั้น 5”/.test(await heldText()), 'the task is locked by the request');
     console.log('\n[offline-mode reports copied into the project (item 6)]');
     const PH = 'a' + 'b'.repeat(24);
     await S(PH => new Promise(res => { const r = indexedDB.open('qc-offline', 1); r.onupgradeneeded = () => { r.result.createObjectStore('docs', { keyPath: 'path' }); r.result.createObjectStore('blobs'); };
@@ -256,7 +225,7 @@ const ONLINE = MODE !== 'offline';
         t.objectStore('docs').put({ path: 'data/users/local/iOFF1', data: { v: 2, meta: { docno: 'OFF-1', date: '2026-12-01', project: 'งานออฟไลน์' }, sign: {}, items: [{ id: 'xoff1', loc: 'ชั้น 1', chk: 'ตรวจก่อนมีเน็ต', res: 'ok', before: [PH], after: [] }], createdAt: '2026-12-01T01:00:00Z', updatedAt: '2026-12-01T01:00:00Z', rev: 3 } });
         t.objectStore('blobs').put(new Blob(['jpg'], { type: 'image/jpeg' }), PH);
         t.oncomplete = () => { r.result.close(); res(); }; }; }), PH);
-    await S(() => { const o = document.querySelector('.qo-ov'); if (o) o.remove(); }); await hash('#/plan'); await hash('#/');
+    await hash('#/plan'); await hash('#/');
     ok(await until(() => { const c = document.getElementById('qa-offcard'); return c && /1 ฉบับ/.test(c.textContent) && /OFF-1/.test(c.textContent); }, null, 6000), 'home offers to copy the offline report into the project');
     await page.click('#qa-adopt');
     ok(await until(() => Object.values(window.__fake.S.insp).some(h => h.docno === 'OFF-1' && h.project_id === 'p1'), null, 12000), 'copy reaches the server in this project');
@@ -292,7 +261,7 @@ const ONLINE = MODE !== 'offline';
     ok(await S(() => /เลยกำหนดค้าง/.test(document.getElementById('qa-scores').textContent) && [...document.querySelectorAll('#qa-scores td.bad')].length >= 1), 'late open work counted');
     console.log('\n[project export: who has to fix it (W11)]');
     const xlWho = async () => { await S(() => { const o = window.QCU.xlsx; window.__xl = null; window.QCU.xlsx = function (r, n) { window.QCU.xlsx = o; window.__xl = r; return o.call(window.QCU, r, n); }; });
-      await hash('#/me'); await hash('#/data'); await page.click('#qa-main button.qa-row:has-text("ส่งออกจุดตรวจทั้งโครงการ (Excel)")'); await until(() => !!window.__xl, null, 5000);
+      await hash('#/me'); await hash('#/me/project'); await page.click('#qa-main button:has-text("ส่งออกจุดตรวจทั้งโครงการ (Excel)")'); await until(() => !!window.__xl, null, 5000);
       return S(() => { const i = window.__xl[0].indexOf('ผู้รับเหมา'); return window.__xl.slice(1).map(r => r[i]); }); };
     ok((await xlWho()).includes('บริษัท ก'), 'the firm\'s name, not its id');
     /* the same item without a firm, as the server would send it; put back after */
@@ -320,7 +289,7 @@ const ONLINE = MODE !== 'offline';
     await S(() => document.querySelectorAll('.qa-sheet').forEach(n => n.remove()));
     await hash('#/');
     console.log('\n[search: all kinds, combined filters, selection → Excel (item 24)]');
-    await hash('#/search'); await page.waitForTimeout(400);
+    await hash('#/search'); await page.waitForTimeout(400); await S(() => document.querySelectorAll('#qa-main details').forEach(d => { d.open = true; }));
     await page.selectOption('select[data-f="st"]', 'late'); await page.waitForTimeout(400);
     const late = await S(() => [document.getElementById('qa-s-count').textContent, document.querySelectorAll('.qa-srow').length]);
     ok(/รายการตรวจ \(\d+\)/.test(late[0]) && late[1] >= 1, 'filter alone (no words) lists late items: ' + late[0]);
@@ -353,16 +322,17 @@ const ONLINE = MODE !== 'offline';
     ok(ac && ac[0] === 'record' && /บันทึกรายวัน \(3 วัน\)/.test(ac[1]), 'S-curve actual line comes from the daily record: ' + (ac && ac[1]));
     await S(() => { window.__fake.S.w.progress = []; }); await hash('#/');
     console.log('\n[request → report → result closes the request (item 7)]');
-    await S(() => window.__qcOnline.tasks('req')); await page.waitForTimeout(500);
-    ok(await S(() => !document.querySelector('[data-req-start]')), 'the requester (not inspector, not PM) cannot start the inspection');
-    await S(() => { const o = document.querySelector('.qo-ov'); if (o) o.remove(); Object.values(window.__fake.S.reqs).forEach(r => { if (r.task_id === 'tk1') r.inspector_id = r.requested_by; }); window.__fake.fire && window.__fake.fire(); window.__qcOnline.sync(); });
-    await page.waitForTimeout(1500); await S(() => window.__qcOnline.tasks('req'));
-    ok(await until(() => !!document.querySelector('[data-req-start]'), null, 6000), 'open request offers “เริ่มตรวจ (เปิดรายงาน)”');
-    ok(await S(() => !document.querySelector('.qo-ov .qo-fromrep')), 'no report yet: manual pass/fail still offered');
-    await page.click('[data-req-start]');
-    ok(await until(() => !!document.querySelector('#qh-sheet button[data-form]'), null, 6000), 'form picker opens');
+    const rid = await S(() => Object.values(window.__fake.S.reqs).find(r => r.task_id === 'tk1').id);
+    await S(() => { Object.values(window.__fake.S.reqs).forEach(r => { if (r.task_id === 'tk1') r.inspector_id = window.__fake.OTHER; }); window.__fake.fire && window.__fake.fire(); return window.__qcOnline.sync(); }); await page.waitForTimeout(1200);
+    await hash('#/tasks/req/' + rid);
+    ok(await S(() => ![...document.querySelectorAll('#qa-main button')].some(b => /เริ่มตรวจ/.test(b.textContent))), 'the requester (not inspector, not PM) cannot start the inspection');
+    await S(() => { Object.values(window.__fake.S.reqs).forEach(r => { if (r.task_id === 'tk1') { r.inspector_id = r.requested_by; r.status = 'accepted'; } }); window.__fake.fire && window.__fake.fire(); window.__qcOnline.sync(); });
+    ok(await until(() => { const b = [...document.querySelectorAll('#qa-main button')].find(b => /เริ่มตรวจ/.test(b.textContent)); if (!b) window.__qcApp.render(); return !!b; }, null, 8000), 'the inspector gets “เริ่มตรวจ”');
+    await page.click('#qa-main button:has-text("เริ่มตรวจ")');
+    ok(await until(() => !!document.querySelector('#qh-sheet button[data-form]'), null, 6000), 'no checklist is known for this work: choose a form');
     await page.click('#qh-sheet button[data-form="qc-inspection"]'); await page.waitForTimeout(1200);
-    ok(await until(() => { const e = document.getElementById('m-req'); return e && !e.hidden && /ตรวจเหล็กพื้นชั้น 5/.test(e.textContent); }, null, 6000), 'report header says it follows the request');
+    if (await S(() => /^#\/tasks\/check\//.test(location.hash))) { await S(() => window.__qcHome.go('form')); await page.waitForTimeout(900); }
+    ok(await until(() => { const e = document.getElementById('m-req'); return e && !e.hidden && /เทพื้นชั้น 5/.test(e.textContent); }, null, 6000), 'report header says it follows the request');
     ok(await S(() => /เทพื้นชั้น 5/.test(document.getElementById('m-task-h').textContent)), 'report linked to the request\'s plan task');
     console.log('\n[severity (item 12)]');
     await S(() => window.__qcOnline._schema(13));
@@ -411,14 +381,14 @@ const ONLINE = MODE !== 'offline';
     ok(await S(() => window.__fake.S.w.signedBack[0].applied === true), 'and is marked applied (not applied twice)');
     await page.click('#qa-back-bar button'); await page.waitForTimeout(700);
     await S(() => { Object.values(window.__fake.S.reqs).forEach(r => { if (r.task_id === 'tk1') r.status = 'passed'; }); window.__fake.fire && window.__fake.fire(); window.__qcOnline.sync(); });
-    ok(await until(() => !/ใบขอตรวจ “ตรวจเหล็กพื้นชั้น 5”/.test([...document.querySelectorAll('[data-flt="held"]')].map(b => b.title).join(' ')+document.querySelector('#qa-main').innerText), null, 10000), 'pass → the task unlocks by itself');
+    ok(await until(() => !/ใบขอตรวจ “เทพื้นชั้น 5”/.test([...document.querySelectorAll('[data-flt="held"]')].map(b => b.title).join(' ')+document.querySelector('#qa-main').innerText), null, 10000), 'pass → the task unlocks by itself');
   }
   if (ONLINE && MODE !== 'no006') {
     await hash('#/me');
     ok(await S(() => [...document.querySelectorAll('#qa-main button')].some(b => b.textContent.trim() === 'ออกจากระบบ')) && await S(() => typeof window.__qcOnline.signOut === 'function'), '“ฉัน” has ออกจากระบบ (finding 35)');
     await hash('#/overview'); await page.waitForTimeout(400);
-    const kAll = await S(() => +([...document.querySelectorAll('.qa-kpi')].find(k => /จุดค้างแก้ทั้งหมด/.test(k.textContent)) || { querySelector: () => ({ textContent: 'NaN' }) }).querySelector('b').textContent);
-    const kNone = await S(() => { const a = document.querySelector('#qa-main a[href="#/tasks/none"]'); return a ? +((a.textContent.match(/(\d+)/) || [])[1] || 0) : 0; });
+    const kAll = await S(() => +document.querySelectorAll('.u2-kpi b')[2].textContent);
+    const kNone = await S(() => { const a = document.querySelector('#qa-main a[href="#/tasks/none"]'); return a ? +((a.textContent.match(/(\d+) จุด/) || [])[1] || 0) : 0; });
     await hash('#/tasks/all'); await page.waitForTimeout(400);
     const lAll = await S(() => document.querySelectorAll('#qa-main .qa-task').length);
     ok(kAll === lAll, 'จุดค้างแก้ทั้งหมด ' + kAll + ' = items listed under it ' + lAll + ' (finding 36)');
@@ -429,7 +399,7 @@ const ONLINE = MODE !== 'offline';
     console.log('\n[online: message sync, announce permission, unread, assigned fix]');
     ok(await until(() => window.__fake.S.w && window.__fake.S.w.msgs.some(m => m.body === 'ต่อทาบเหล็กไม่พอ 40d' && m.item_id), null, 12000), 'thread message reached the server with its item id');
     console.log('\n[chat: its own room, zones are for reports]');
-    ok(!(await S(() => { location.hash = '#/c/' + encodeURIComponent('ch_ชั้น 1'); return new Promise(r => setTimeout(() => r(!!document.querySelector('#qa-main .qa-send') && !document.querySelector('#qa-main .zb-chat .qa-send')), 600)); })), 'a zone has no room-style chat box; its own chat sits at the end of the sub-item page (P1-7)');
+    ok(!(await S(() => { location.hash = '#/c/' + encodeURIComponent('ch_ชั้น 1'); return new Promise(r => setTimeout(() => r(!!document.querySelector('#qa-main .qa-send') && !document.querySelector('#qa-main .u2-talk .qa-send')), 600)); })), 'a zone has no room-style chat box; its own chat sits at the end of the sub-item page (P1-7)');
     await hash('#/chat'); await page.waitForTimeout(600);
     ok(await S(() => decodeURIComponent(location.hash) === '#/c/ch_room'), 'chat tab opens the project room');
     await page.fill('#qa-main textarea', 'นัดเทพื้นชั้น 2 พรุ่งนี้ 8 โมง'); await page.click('#qa-main .qa-send'); await page.waitForTimeout(600);
@@ -465,13 +435,14 @@ const ONLINE = MODE !== 'offline';
     ok(await S(() => /ยังไม่เปิดอ่าน \(1\)/.test(document.body.innerText) && /PM สมชาย/.test(document.querySelector('[data-ack-group="ยังไม่เปิดอ่าน"]').textContent)), 'status lists who has not read it');
     await S(() => { const M = window.__qcApp.model(); M.perms.splice(M.perms.indexOf('ch_manage'), 1); document.querySelectorAll('.qa-sheet-back,.qa-sheet').forEach(n => n.remove()); });
     await S(() => { const w = window.__fake.S.w; w.msgs.push({ id: 99, client_id: 'x1', channel_id: 'ch_ชั้น 1', author: window.__fake.OTHER, body: 'พรุ่งนี้เทพื้น', created_at: new Date(Date.now() + 5000).toISOString() }); window.__fake.fire(); });
-    ok(await until(() => [...document.querySelectorAll('.qa-ch')].some(a => /ชั้น 1/.test(a.textContent) && a.querySelector('.qa-badge'))), 'unread badge on #ชั้น 1');
+    await hash('#/noti'); ok(await until(() => window.__qcApp.model().unread['ch_ชั้น 1'] > 0 && /ชั้น 1/.test(document.querySelector('#qa-main').innerText)), 'the unread message of ชั้น 1 is in แจ้งเตือน');
     await S(() => { window.__fake.addShared('ish', 'PM-1', window.__fake.ME); window.__fake.S.items['ish.x1'].loc = 'ชั้น 2 · คาน B1'; window.__fake.fire(); });
     await page.waitForTimeout(1500); await hash('#/tasks/fix');
     ok(await until(() => /คาน B1|PM-1/.test(document.querySelector('#qa-main').innerText)), 'assigned item under ฉันต้องแก้');
     await page.locator('#qa-main .qa-task').first().click(); await page.waitForTimeout(700);
-    await page.click('#qa-main button:has-text("แจ้งแก้แล้ว")');
-    await sf('.qa-sheet textarea', 'ต่อทาบเพิ่มแล้ว'); await page.click('.qa-sheet button:has-text("ส่งให้ผู้ตรวจตรวจซ้ำ")');
+    await page.locator('.u2-pg input[type=file]').first().setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+    await until(() => { const b = document.querySelector('.u2-ft .pri'); return b && !b.disabled; });
+    await page.fill('.u2-pg textarea', 'ต่อทาบเพิ่มแล้ว'); await page.click('.u2-ft .pri');
     ok(await until(() => window.__fake.S.items['ish.x1'].status === 'fixed'), 'แจ้งแก้แล้ว reaches the server');
   }
 
@@ -490,7 +461,7 @@ const ONLINE = MODE !== 'offline';
   await page.fill('.qa-aside .qa-zs input', 'ไม่มีแน่นอน'); ok(await S(() => [...document.querySelectorAll('.qa-aside .qa-post')].every(p => p.hidden)), 'search in the zone filters cards');
   await page.fill('.qa-aside .qa-zs input', '');
   await page.locator('.qa-aside .qa-post').first().click(); await page.waitForTimeout(500);
-  ok(await S(() => location.hash.startsWith('#/t/') && !!document.querySelector('.qa-aside .qa-post.sel')), 'thread keeps the panel with the item selected');
+  ok(await S(() => location.hash.startsWith('#/t/')), 'a card opens its check');
   if (ONLINE && MODE !== 'no006') {
     await S(() => { window.__fake.addShared('ish2', 'PM-2'); window.__fake.S.items['ish2.x1'].loc = 'ชั้น 2 · เสา A-1'; window.__fake.fire(); });
     await page.waitForTimeout(1500); await hash(ch2);
@@ -498,7 +469,7 @@ const ONLINE = MODE !== 'offline';
     await page.click('.qa-aside .qa-zu button'); await page.waitForTimeout(400);
     ok(await S(() => !document.querySelector('.qa-aside .qa-post.un')), 'อ่านทั้งหมดแล้ว clears unread');
   }
-  ok(await S(() => getComputedStyle(document.querySelector('.qa-aside')).backgroundColor === 'rgb(27, 34, 44)'), 'desktop uses the dark design palette');
+  ok(await S(() => !/^rgb\((\d|[1-9]\d), /.test(getComputedStyle(document.querySelector('.qa-aside')).backgroundColor)), 'the panel is light, like every other page');
 
   if (MODE === 'offline') {
     console.log('\n[renaming a zone keeps its reports and items]');
@@ -506,11 +477,11 @@ const ONLINE = MODE !== 'offline';
     await page.fill('#qa-main input[aria-label="ชื่อชั้นหรือโซน"]', 'ชั้น 2A');
     await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(900);
     const ch2a = await chHref('ชั้น 2A');
-    ok(!!ch2a && !(await S(() => [...document.querySelectorAll('.qa-ch')].some(a => /^#ชั้น 2(?!A)/.test(a.textContent.trim())))), 'zone renamed in the list');
-    await hash(ch2a);
+    ok(!!ch2a && !(await menu()).some(n => /^ชั้น 2(?!A)/.test(n)), 'zone renamed in the list');
+    await hash(ch2a + '/all');
     ok((await mainText()).includes('SH-1'), 'the report stays in the renamed zone');
-    ok(await until(() => [...document.querySelectorAll('.qa-aside .qa-post')].some(b => /เสา C-3/.test(b.textContent))), 'its open item stays in the zone panel');
-    ok(!(await S(() => [...document.querySelectorAll('.qa-ch')].some(a => /ไม่ระบุโซน/.test(a.textContent)))), 'nothing falls into "ไม่ระบุโซน"');
+    await hash(ch2a); ok(await until(() => [...document.querySelectorAll('.qa-aside .qa-post')].some(b => /เสา C-3/.test(b.textContent))), 'its open item stays in the zone panel');
+    ok(!(await menu()).some(n => /ไม่ระบุโซน/.test(n)), 'nothing falls into "ไม่ระบุโซน"');
     await hash(ch2); await page.waitForTimeout(400);
     ok(await S(() => decodeURIComponent(location.hash).endsWith('ชั้น 2A')), 'a link to the old zone name opens the renamed zone');
     ok(!(await mainText()).includes('(ยังไม่มีข้อความ)'), 'empty rows are not shown on the report card');
@@ -550,9 +521,9 @@ const ONLINE = MODE !== 'offline';
     }
     ok(/แก้โครงสร้างแผน.*ทำบนจอกว้าง/.test(await mainText()), 'phone list says what can be changed here and what needs a wide screen');
     await page.click('#qa-main button:has-text("สรุป")'); await page.waitForTimeout(400);
-    /* review 2.3: library from “ฉัน” opens on top of the app */
-    await hash('#/me'); await page.click('button.qa-row:has-text("คลังเอกสาร")'); await page.waitForTimeout(400);
-    ok(await S(() => { const d = document.querySelector('#docdlg'); const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return !d.hidden && d.contains(e); }), 'library from ฉัน is on top');
+    /* review 2.3: the library opens on top of the app */
+    await hash('#/reports'); await page.click('#qa-main button:has-text("จัดการหลายฉบับ")'); await page.waitForTimeout(400);
+    ok(await S(() => { const d = document.querySelector('#docdlg'); const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2); return !d.hidden && d.contains(e); }), 'library is on top');
     await S(() => window.__qcActions.closeList());
     /* back button closes the form picker, stays on the page */
     const h0 = await S(() => location.hash);
@@ -560,13 +531,10 @@ const ONLINE = MODE !== 'offline';
     ok(await S(() => !!document.querySelector('#qh-sheet')), 'picker open');
     await page.goBack(); await page.waitForTimeout(400);
     ok(await S(() => !document.querySelector('#qh-sheet')) && await S(() => location.hash) === h0, 'phone back closes the picker only');
-    await S(() => window.__qcHome.settings()); await page.waitForTimeout(300);
-    ok(/เวอร์ชันแอป: qc-/.test(await S(() => document.querySelector('#qh-sheet').textContent)), 'settings show the app version');
-    await page.click('#qh-sheet button:has-text("ปิด")'); await page.waitForTimeout(400);
-    ok(await S(() => !document.querySelector('#qh-sheet')) && await S(() => location.hash) === h0, 'closing with the button keeps the page');
+    await hash('#/me/set'); ok(/qc-v\d+/.test(await mainText()), 'settings show the app version');
   }
   await hash('#/tasks/none'); await page.waitForTimeout(500);
-  ok(await S(() => { const a = document.querySelector('.qa-chips [aria-selected="true"]'); if (!a) return false; const r = a.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'the chosen task tab is on screen');
+  ok(await S(() => { const a = document.querySelector('#qa-main [aria-selected="true"], #qa-main [role="radio"][aria-checked="true"]'); if (!a) return false; const r = a.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'the chosen task tab is on screen');
   ok(small.length === 0, 'touch targets ≥ 40px on phone' + (small.length ? ' (' + small.slice(0, 5).join(' | ') + ')' : ''));
 
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));

@@ -267,15 +267,10 @@ const { FAKE } = require('./online-mode.e2e.js');
   await perms([]); await hash('#/docs/warranty'); await until(() => !!document.querySelector('.qdc-row')); await page.click('.qdc-row'); await page.waitForTimeout(400);
   ok(!(await hasAct('acknowledge')) && !(await hasAct('close')) && !(await S(() => !!document.querySelector('.qdc-wl'))), 'no wt_manage: no actions, no links');
 
-  console.log('\n[phone 390×844 + dark theme]');
+  console.log('\n[phone 390×844]');
   await page.setViewportSize({ width: 390, height: 844 });
-  await S(() => { localStorage.setItem('qa-theme', '"dark"'); document.getElementById('qa').classList.add('th-dark'); document.documentElement.setAttribute('data-theme', 'dark'); });
-  const lum = sel => S(q => { const n = document.querySelector(q); if (!n) return -1; const m = getComputedStyle(n).backgroundColor.match(/\d+/g).map(Number); return (m[0] * 299 + m[1] * 587 + m[2] * 114) / 1000; }, sel);
   for (const h of ['#/docs', '#/docs/submittals', '#/docs/daily', '#/docs/concrete/pp_o', '#/docs/transmittals']) { await hash(h); await page.waitForTimeout(400); ok(await noSideways(), 'no sideways scroll: ' + h); }
-  await hash('#/docs/submittals'); await until(() => !!document.querySelector('.qdc-row'));
-  ok((await lum('.qdc-row')) < 90, 'dark theme: rows use the dark card colour');
-  await S(() => { document.getElementById('qa').classList.remove('th-dark'); document.documentElement.removeAttribute('data-theme'); localStorage.removeItem('qa-theme'); });
-  ok((await lum('.qdc-row')) > 200, 'light theme: rows are light');
+  ok(await S(() => getComputedStyle(document.querySelector('.qdc-row')).backgroundColor === 'rgb(255, 255, 255)'), 'rows are white cards');
   await hash('#/docs/concrete/pp_o'); await until(() => !!document.querySelector('.qa-sheet[data-qd]'));
   ok(await S(() => [...document.querySelectorAll('.qa-sheet[data-qd] button, .qdc-row')].filter(b => b.offsetParent).every(b => b.getBoundingClientRect().height >= 40)), 'touch targets ≥ 40–44 px in the detail');
   await page.setViewportSize({ width: 1440, height: 900 });

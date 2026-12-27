@@ -55,7 +55,7 @@ run('ui2-inspect', async ({ open, ok }) => {
   ok(await p.fake('s=>s.reqs.q1.status') === 'failed', 'the appointment: not passed, waits for the fix');
   t = await p.text(); ok(t.includes('ผู้ลงนาม') && t.includes('เวลาลงนาม') && (await foot(p)).join().includes('แจ้งผู้รับเหมา'), 'then tell the contractor', t);
   await p.go('#/tasks/check/' + id); ok(!await p.$('.u2-r3'), 'signed: no longer to be changed here');
-  await p.click('.u2-pg .u2-b:has-text("เปิดรายงานเต็ม")'); await p.waitForTimeout(900);
+  await p.go('#/reports/view/' + id); await p.click('.u2-pg .u2-b:has-text("ออกฉบับแก้ไข")'); await p.waitForTimeout(900);
   ok(await p.evaluate(() => document.body.classList.contains('signed') && !!document.querySelector('#btn-rev')), 'the full form is locked and offers a revision'); await p.ctx.close();
 
   /* ---------- everything passes ---------- */

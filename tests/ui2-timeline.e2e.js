@@ -33,7 +33,7 @@ run('ui2-timeline', async ({ open, ok, day, ME, OTHER, FM }) => {
   ok(kinds(l) === 'rep,late,req,told,req,req' || kinds(l).split(',').sort().join() === 'fixed,late,rep,req,req,req,told', 'floor 3: overdue once, the fix, three appointments', l);
   ok(l.some(e => e[1].includes('C3-1, C3-2 เลยกำหนด')) && l.some(e => e[1].includes('เลยนัด') && e[1].includes('นัดใหม่')) && l.filter(e => e[1].includes('(ถัดไป)')).length >= 1 && l.some(e => e[0] === 'fixed' && e[1].includes('โฟร์แมนวิชัย') && e[1].includes('ปรับแนวแล้ว')), 'missed and coming appointments, who fixed it', l);
   await p.go('#/c/m1'); await p.waitForTimeout(500); l = await evs(p); ok(kinds(l).includes('tell') && (await p.text()).includes('ถัดไป: แจ้ง หจก. ไฟฟ้ารุ่งเรือง · คุณวิทยา') && await p.$eval('.u2-ft .pri', e => e.innerText) === 'แจ้งผู้รับเหมา (3 จุด)', 'nobody was told: said, with the button', l);
-  await p.click('.u2-row:has-text("ขั้นตอนตรวจและรายงาน")'); await p.waitForTimeout(500); ok(await p.$('.zb-hero') && await p.$('.zb-steps'), 'steps and reports are still there');
+  await p.click('.u2-row:has-text("ขั้นตอนตรวจและรายงาน")'); await p.waitForTimeout(500); ok(await p.evaluate(() => location.hash) === '#/c/m1/all' && /ขั้นตอนตรวจ[\s\S]*รายงาน \(\d/.test(await p.text()), 'steps and reports are still there');
 
   /* ---------- J7-1 ---------- */
   await p.go('#/'); await p.waitForTimeout(400); l = await zones(p); await p.shot('project');

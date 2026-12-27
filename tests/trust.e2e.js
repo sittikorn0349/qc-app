@@ -31,9 +31,10 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(H.log, 'original text kept in the error log for support');
   await S(() => { location.hash = '#/me' }); await page.waitForTimeout(500);
 
-  console.log('\n[P0-5 version on ฉัน]');
+  console.log('\n[P0-5 version under ฉัน › ตั้งค่า]');
+  await S(() => { location.hash = '#/me/set' }); await page.waitForTimeout(500);
   const me = await S(() => document.querySelector('#qa-main').innerText);
-  ok(/QC App ·/.test(me), 'version line on ฉัน');
+  ok(/qc-v\d+/.test(me), 'version line in the settings');
   ok(/ตรวจหาแอปรุ่นใหม่/.test(me) || !('serviceWorker' in navigator), 'check-for-update button');
   console.log('\n[P2-10 text size]');
   for (const h of ['#/me', '#/overview', '#/tasks']) {

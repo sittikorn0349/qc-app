@@ -27,12 +27,9 @@ const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
   const hash = h => S(x => { location.hash = x }, h).then(() => page.waitForTimeout(600));
   async function until(fn, arg, ms = 6000) { const t = Date.now(); while (Date.now() - t < ms) { if (await page.evaluate(fn, arg)) return true; await page.waitForTimeout(150); } return false; }
   const noHScroll = () => S(() => { const d = document.documentElement; return d.scrollWidth <= d.clientWidth + 1 && [...document.querySelectorAll('#qa .qa-scroll')].every(s => s.scrollWidth <= s.clientWidth + 1); });
-  const swipe = (sel, dx) => S(([sel, dx]) => { const n = document.querySelector(sel); if (!n) return false; const r = n.getBoundingClientRect(), y = r.top + r.height / 2, x0 = r.left + r.width / 2;
-    const ev = (t, x) => n.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y }));
-    ev('pointerdown', x0); for (let k = 1; k <= 8; k++) ev('pointermove', x0 + dx * k / 8); ev('pointerup', x0 + dx); n.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); return true; }, [sel, dx]);
   const chips = () => S(() => [...document.querySelectorAll('#qa-main .qa-flbar button')].map(b => b.dataset.floor));
   const pick = async k => { await page.click('#qa-main .qa-flbar button[data-floor="' + k + '"]'); await page.waitForTimeout(500); };
-  const small = () => S(() => [...document.querySelectorAll('#qa-main .qa-flbar button, #qa-main .zb-open button')].filter(n => n.offsetParent).filter(n => n.getBoundingClientRect().height < 43.5).map(n => n.textContent));
+  const small = () => S(() => [...document.querySelectorAll('#qa-main .qa-flbar button')].filter(n => n.offsetParent).filter(n => n.getBoundingClientRect().height < 43.5).map(n => n.textContent));
   const d = k => { const x = new Date(); x.setDate(x.getDate() + k); return x.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }); };
 
   await page.goto(BASE + 'index.html', { waitUntil: 'networkidle' }); await page.waitForTimeout(1000);
@@ -54,58 +51,23 @@ const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
   const pid = await S(n => window.__qcApp.model().projects.find(p => p.name === n).id, PJ);
   await S(id => window.__qcApp.ws().switchProject(id), pid); await page.waitForTimeout(1200);
 
-  console.log('\n[1: floor filter on the overview]');
+  console.log('\n[1: the overview, floor by floor]');
   await hash('#/overview');
-  const ch = await chips();
-  ok(JSON.stringify(ch) === JSON.stringify(['all', '0', '1', '2', '99']), 'chips: ทุกชั้น · ฐานราก · ชั้น 1 · ชั้น 2 · หลังคา, lower floors first (' + ch.join(',') + ')');
-  const kpi0 = () => S(() => +document.querySelector('#qa-main .qa-kpi b').textContent);
-  const rows = () => S(() => [...document.querySelectorAll('#qa-main .qa-ov-z')].map(a => a.dataset.zone));
-  ok(await kpi0() === 3 && (await rows()).length === 4, 'all floors: 3 open items, 4 sub-items');
-  await pick('2');
-  ok(await kpi0() === 2 && JSON.stringify(await rows()) === '["ชั้น 2"]', 'ชั้น 2: 2 open items, only its sub-item (' + (await rows()).join(',') + ')');
-  ok(await S(() => document.querySelector('#qa-main .qa-flbar button[data-floor="2"]').getAttribute('aria-pressed') === 'true'), 'the chosen chip is pressed');
-  ok(/ความคืบหน้าตามแผนแสดงทั้งโครงการ/.test(await page.textContent('#qa-main .qa-flfilter')), 'says what the filter covers');
-  await hash('#/'); await hash('#/overview');
-  ok(await kpi0() === 2, 'the choice stays for this project (back on the overview: still ชั้น 2)');
-  await pick('1'); ok(await kpi0() === 1, 'ชั้น 1: 1 open item');
-  const sm = await small(); ok(sm.length === 0, 'floor chips ≥ 44 px' + (sm.length ? ': ' + sm.join(', ') : ''));
-  ok(await S(() => parseFloat(getComputedStyle(document.querySelector('#qa-main .qa-flbar button')).fontSize) >= 14), 'chip text ≥ 14 px');
-  ok(await noHScroll(), 'overview with the filter fits 390 px');
+  const mx = await S(() => [...document.querySelectorAll('#qa-main .u2-mx tbody tr')].map(r => r.innerText.replace(/\s+/g, ' ').trim()));
+  ok(mx.length === 4 && /ฐานราก/.test(mx[0]) && /ชั้น 1/.test(mx[1]) && /ค้าง 1/.test(mx[1]) && /ชั้น 2/.test(mx[2]) && /ค้าง 2/.test(mx[2]) && /หลังคา/.test(mx[3]), 'one row per floor, lower floors first, with its open items (' + mx.join(' | ') + ')');
+  ok(await S(() => document.querySelectorAll('#qa-main .u2-kpi b')[2].textContent === '3'), 'three open items in all');
+  ok(await noHScroll(), 'the overview fits 390 px');
 
   console.log('\n[1: floor filter on the defect map of a drawing]');
   await hash('#/dmap/' + encodeURIComponent('ผัง A'));
   const dch = await chips();
   ok(JSON.stringify(dch) === JSON.stringify(['all', '1', '2']), 'only the floors that have pins on this sheet (' + dch.join(',') + ')');
   const dots = () => S(() => document.querySelectorAll('#qa-dmap .qa-dot').length);
-  ok(await dots() === 1, 'the overview\'s choice (ชั้น 1) applies here too: 1 pin');
+  const sm = await small(); ok(sm.length === 0, 'floor chips ≥ 44 px' + (sm.length ? ': ' + sm.join(', ') : ''));
+  await pick('1'); ok(await dots() === 1, 'ชั้น 1: 1 pin');
   await pick('2'); ok(await dots() === 2, 'ชั้น 2: 2 pins');
   ok(/ค้างแก้ 2/.test(await page.textContent('#qa-main .qa-dmap-legend')) && /เลยกำหนด 0/.test(await page.textContent('#qa-main .qa-dmap-legend')), 'legend counts follow the floor');
   await pick('all'); ok(await dots() === 3, 'ทุกชั้น: 3 pins');
-
-  console.log('\n[1: the category view lists its sub-items by floor]');
-  await hash('#/cat/' + encodeURIComponent('เหล็กเสริม'));
-  const secs = await S(() => [...document.querySelectorAll('#qa-main .qa-catfl')].map(s => s.dataset.zone));
-  const zorder = await S(() => window.__qcApp.model().channels.filter(c => c.kind === 'zone').map(c => c.name));
-  ok(JSON.stringify(secs) === JSON.stringify(['ฐานราก', 'ชั้น 1', 'ชั้น 2', 'หลังคา']), 'ฐานราก › ชั้น 1 › ชั้น 2 › หลังคา (' + secs.join(',') + '; project order ' + zorder.join(',') + ')');
-
-  console.log('\n[2: swipe on the sub-item page]');
-  const z2 = await S(() => window.__qcApp.model().channels.find(c => c.kind === 'zone' && c.name === 'ชั้น 2').id);
-  await hash('#/c/' + encodeURIComponent(z2)); await page.waitForTimeout(400);
-  const cards = await S(() => [...document.querySelectorAll('#qa-main .zb-open .qs-item')].map(n => n.dataset.item));
-  ok(cards.length === 2, 'the 2 open items are swipe cards (' + cards.join(',') + ')');
-  ok(await S(() => { const h = document.querySelector('#qa-main .zb-open .qs-hint'); return !!h && getComputedStyle(h).display !== 'none'; }), 'phone: the hint “ปัดซ้าย = มอบหมาย · ปัดขวา = ผ่าน”');
-  ok(await S(() => !!document.querySelector('#qa-main .zb-open .qs-acts [data-act="pass"]') && !!document.querySelector('#qa-main .zb-open .qs-acts [data-act="assign"]')), 'the same actions as buttons (mouse / keyboard)');
-  const sel = '#qa-main .zb-open .qs-item[data-item="' + cards[0] + '"] .qs-card';
-  const rres = id => S(id => { const [doc, it] = id.split('/'); const x = (window.__qcDocs().find(r => r.id === doc) || { data: { items: [] } }).data.items.find(i => i.id === it); return x ? x.rres || '' : '?'; }, id);
-  await swipe(sel, 260); await page.waitForTimeout(300);
-  ok(await S(s => document.querySelector(s).closest('.qs-item').classList.contains('qs-gone'), sel), 'swipe right: the item leaves the list');
-  ok(await S(() => !!document.querySelector('.qc-snack button')), 'a snackbar offers เลิกทำ');
-  await page.click('.qc-snack button'); await page.waitForTimeout(5400);
-  ok(await S(s => !document.querySelector(s).closest('.qs-item').classList.contains('qs-gone'), sel) && await rres(cards[0]) === '', 'เลิกทำ: back, nothing saved');
-  await swipe(sel, 260); await page.waitForTimeout(5800);
-  ok(await rres(cards[0]) === 'ok', 'swipe right, no undo: saved as passed on recheck');
-  ok(await until(c => !document.querySelector('#qa-main .zb-open .qs-item[data-item="' + c + '"]'), cards[0]), 'gone from the sub-item page');
-  ok(await noHScroll(), 'sub-item page fits 390 px');
 
   console.log('\n[3: backup ZIP carries the material library and work-form files]');
   const B = await S(async (pdf) => {

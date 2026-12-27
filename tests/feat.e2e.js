@@ -67,10 +67,10 @@ const HM = '77777777-6666-5555-4444-333333333333', OTHER = '99999999-8888-7777-6
 
   console.log('\n[the PM turns features on; another device gets them after a sync]');
   await A.S(() => window.__qcHome.go('home')); await A.hash('#/me');
-  const openSheet = async d => { await d.hash('#/me'); await d.page.locator('#qa-main button.qa-row', { hasText: 'ฟีเจอร์เสริม' }).click(); await d.until(() => !!document.getElementById('qa-feat-save')); };
+  const openSheet = async d => { await d.hash('#/me'); await d.hash('#/me/features'); await d.until(() => !!document.getElementById('qa-feat-save')); };
   await openSheet(A); await A.shot('feat-sheet-390');
-  ok(await A.S(() => document.querySelectorAll('.qa-sheet [data-feat]').length === 16), 'settings: 4 features + 12 document types');
-  ok(await A.S(() => [...document.querySelectorAll('.qa-sheet [data-feat][aria-checked="true"]')].map(b => b.dataset.feat).join() === 'docs.daily'), 'only docs.daily is on');
+  ok(await A.S(() => document.querySelectorAll('#qa-main [data-feat]').length === 16), 'settings: 4 features + 12 document types');
+  ok(await A.S(() => [...document.querySelectorAll('#qa-main [data-feat][aria-checked="true"]')].map(b => b.dataset.feat).join() === 'docs.daily'), 'only docs.daily is on');
   ok(await A.S(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'fits 390 px');
   for (const k of ['docs.rfi', 'conditional', 'remote_sign']) await A.page.click('[data-feat="' + k + '"]');
   /* meanwhile someone else changes the calendar and another switch: both must survive */
@@ -127,15 +127,14 @@ const HM = '77777777-6666-5555-4444-333333333333', OTHER = '99999999-8888-7777-6
 
   console.log('\n[contractors as users: off]');
   let E = await device({ cals: { p1: { feat: feat({}, ['daily']) } } }, { role: 'headman', base: 'headman' });
-  await E.hash('#/today'); ok(await E.S(() => !document.getElementById('qa-today-req') && !window.__qcApp.can('ins_fix')), 'a contractor: no ขอตรวจงาน, no แจ้งแก้แล้ว');
-  await E.S(() => window.__qcOnline.requestForm({})); await E.page.waitForTimeout(300);
-  ok(await E.S(() => ![...document.querySelectorAll('h2')].some(h => h.textContent === 'ขอตรวจงาน')), 'requestForm does not open');
+  await E.hash('#/today'); ok(await E.S(() => !document.querySelector('#qa a[href^="#/tasks/ask"]') && !window.__qcApp.can('ins_fix')), 'a contractor: no ขอตรวจ, no แจ้งแก้แล้ว');
+  ok(await E.S(() => window.__qcOnline.requestCreate({ title: 'x' }).then(() => false, () => true)), 'asking for an inspection is refused');
   ok(await E.S(() => window.__qcOnline.reportFixed('d', 'i', '', []).then(() => false, e => /ปิดส่วนนี้ไว้/.test(e.message))), 'reportFixed is refused');
   await E.ctx.close();
   let G = await device({ cals: { p1: { feat: feat({}, ['daily']) } } }, { role: 'qc' });
   ok(await G.S(() => window.__qcApp.can('req_create') && window.__qcApp.can('ins_fix')), 'our own foreman / inspector is not affected');
-  await G.S(() => window.__qcOnline.requestForm({})); ok(await G.until(() => [...document.querySelectorAll('h2')].some(h => h.textContent === 'ขอตรวจงาน')), 'and can request an inspection');
-  await G.hash('#/me'); ok(await G.S(() => ![...document.querySelectorAll('#qa-main button.qa-row')].some(b => /ฟีเจอร์เสริม/.test(b.textContent))), 'an inspector does not get the settings row');
+  await G.hash('#/tasks/book/other'); ok(await G.until(() => [...document.querySelectorAll('#qa-main button')].some(b => b.textContent === 'บันทึกนัด')), 'and can book an inspection');
+  await G.hash('#/me'); ok(await G.S(() => !/ฟีเจอร์เสริม/.test(document.querySelector('#qa-main').textContent)), 'an inspector does not get the settings row');
   await G.ctx.close();
 
   console.log('\n[a new project starts from its template (offline)]');
