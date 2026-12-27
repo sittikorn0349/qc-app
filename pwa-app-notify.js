@@ -125,8 +125,8 @@ window.QAnotify=function(A){
       var keys=Object.keys(picked),list=keys.length?shown.filter(function(x){return picked[x.doc.id+'|'+x.it.id]}):shown;
       var rows=[['เลขที่เอกสาร','วันที่ตรวจ','โซน','ตำแหน่ง','รายการตรวจ','ผล','สถานะ','ความรุนแรง','กำหนดแก้','ผู้แก้','หมายเหตุ']].concat(list.map(function(x){var m=x.doc.data.meta||{};
         return [m.docno||'',m.date||'',x.zone||'',x.it.loc||'',x.it.chk||'',{ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'}[x.it.res]||'',x.st.label,{minor:'เล็กน้อย',major:'สำคัญ',critical:'วิกฤต'}[x.it.sev]||'',x.it.due||'',x.it.asg?A.W.nameOf(x.it.asg):'',x.it.note||'']}));
-      var blob=window.QCU.xlsx(rows,'ผลค้นหา'),dl=window.__qc&&window.__qc.downloads,fn='ผลค้นหา_'+A.today()+'.xlsx';
-      if(dl&&dl.save)dl.save({filename:fn,data:blob});else{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;a.click()}
+      var blob=window.QCU.xlsx(rows,'ผลค้นหา'),fn='ผลค้นหา_'+A.today()+'.xlsx';
+      window.QCU.saveBlob(blob,fn);
       A.flash('ส่งออก '+list.length+' รายการแล้ว');
     }
     var tmr;inp.addEventListener('input',function(){clearTimeout(tmr);tmr=setTimeout(run,200)});setTimeout(function(){inp.focus();run()},0);
