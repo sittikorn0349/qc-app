@@ -39,6 +39,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
     console.log('[P0-01–03 project and members]');
     let r = await db.transaction(async tx => { await tx.exec(`select set_config('request.jwt.claim.sub','${U.pm}',true); set local role authenticated`); return (await tx.query(`insert into projects(name) values ('อาคาร A') returning id`)).rows[0].id; });
+    await db.query(`update projects set calendar='{"feat":{"remote_sign":true,"ctr_users":true,"docs":{"daily":true}}}' where id=$1`, [r]);   /* W2: optional features this test uses */
     const pm = await go('pm', r), P = r;
     const p2 = await pm.evaluate(() => window.__qcWS.createProject('อาคาร B', '').then(x => x.id));
     ok(await one(`select role from project_members where project_id=$1 and user_id=$2`, [p2, U.pm]) === 'pm', 'a project made in the app has its maker as PM');
