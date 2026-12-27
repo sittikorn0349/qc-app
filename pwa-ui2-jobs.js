@@ -31,7 +31,8 @@ window.QAui2jobs=function(A,U){
   var touched=null;   /* the edit page someone has started to fill in */
   function page(o){
     var hd=el('header',{class:'qa-hd'},el('div',{class:'qa-tt'},el('h2',null,o.title),o.sub?el('div',{class:'qa-sub'},o.sub):null)),b=el('a',{class:'u2-back',href:o.back[1]},'‹ '+o.back[0]);
-    if(A.wide())hd.insertBefore(b,hd.firstChild);else{U.top().hidden=false;U.top().insertBefore(b,U.top().firstChild)}
+    if(A.wide())hd.insertBefore(b,hd.firstChild);else{var was=U.top().querySelector('.u2-back');if(was)was.remove();   /* a page that replaces itself */
+      U.top().hidden=false;U.top().insertBefore(b,U.top().firstChild)}
     var sc=A.scroller(),pad=el('div',{class:'u2-pg'}),ft=el('div',{class:'u2-ft',hidden:true});
     sc.appendChild(pad);A.mainEl.append(hd,sc,ft);touched=null;
     if(o.edit)['input','click'].forEach(function(e){pad.addEventListener(e,function(){touched=pad})});
