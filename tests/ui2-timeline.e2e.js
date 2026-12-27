@@ -24,7 +24,7 @@ run('ui2-timeline', async ({ open, ok, day, ME, OTHER, FM }) => {
   await p.go('#/c/s2'); await p.waitForTimeout(500); l = await evs(p); x = await p.text(); await p.shot('timeline');
   ok(kinds(l) === 'rep,assign,told,extend_req,extend_ok,said,call,re,msg,call', 'everything once, oldest first', l);
   ok(l[0][1].includes('ลงนาม 09:45') && l[0][1].includes('ต้องแก้ 2 (B2-3, S2-05)') && l[0][1].includes('เปิดจุด S2-05') && !l[0][1].includes('เปิดจุด B2-3'), 'the report: signed when, what is wrong, a way to the check that is still open', l[0]);
-  ok(l[1][1].includes('B2-3, S2-05 ให้ โฟร์แมนวิชัย') && l[2][1].includes('แจ้ง-001 ถึง บจก. ก่อสร้างดี · 2 จุด'), 'one tap for two checks is one row', l.slice(1, 3));
+  ok(l[0][1].includes('รอโฟร์แมนวิชัยรับทราบ') && l[7][1].includes('รอโฟร์แมนวิชัยรับทราบ'), 'both signed results wait for the foreman', l); ok(l[1][1].includes('B2-3, S2-05 ให้ โฟร์แมนวิชัย') && l[2][1].includes('แจ้ง-001 ถึง บจก. ก่อสร้างดี · 2 จุด'), 'one tap for two checks is one row', l.slice(1, 3));
   ok(l[7][1].includes('ผลตรวจซ้ำ ผ่าน') && l[7][1].includes('2.5 ซม.') && l[7][1].includes('ลงนามแล้ว') && l[6][1].includes('คุณบุญมี') && l[9][1].includes('ตรวจซ้ำ ›'), 'the signed recheck and both calls of the contractor', l.slice(6));
   ok(x.includes('ยังห้ามเท') && x.includes('รอตรวจซ้ำ 1') && x.includes('ถัดไป: เทคอนกรีตคาน-พื้น ชั้น 2 (หยุดรอตรวจ)') && x.includes('รับทราบครับ') && (await p.$$('.u2-day')).length === 5, 'state, what comes next, the messages, a line per day', x);
   ok(await p.$eval('.u2-ft .pri', e => e.innerText) === 'ตรวจซ้ำ (1 จุด)' && await p.wide() <= 0 && !(await p.$('.u2-talk + *')), 'the next thing to do at the bottom');

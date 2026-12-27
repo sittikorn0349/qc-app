@@ -46,7 +46,7 @@ run('ui2-inspect', async ({ open, ok }) => {
   await next(p); await p.click('.u2-ft .pri'); await p.waitForTimeout(200); ok((await hash(p)).endsWith('/me'), 'an empty box is not a signature');
   await sign(p); await p.click('.u2-ft .pri'); await p.waitForTimeout(200); ok((await hash(p)).endsWith('/me'), 'nor one without the statement');
   await p.check('.u2-ck input'); await p.shot('pad'); await next(p);
-  t = await p.text(); ok((await hash(p)) === '#/tasks/sign/' + id && (await foot(p))[0] === 'ยืนยันลงนาม' && t.includes('โฟร์แมนที่ดูแลชั้นนี้รับทราบผลในบัญชีของตัวเอง') && !/พยาน|ไม่อยู่หน้างาน|ผู้แทนผู้รับเหมา/.test(t), 'the inspector signs alone; the foreman acknowledges', t);
+  t = await p.text(); ok((await hash(p)) === '#/tasks/sign/' + id && (await foot(p))[0] === 'ยืนยันลงนาม' && t.includes('แอปแจ้งโฟร์แมนวิชัยให้รับทราบในเครื่องของเขา') && !/พยาน|ไม่อยู่หน้างาน|ผู้แทนผู้รับเหมา/.test(t), 'the inspector signs alone; the foreman acknowledges', t);
   await p.ctx.setOffline(true); const back = await hash(p); await p.go('#/today'); await p.go(back); t = await p.text(); await p.shot('no-signal'); ok(t.includes('ไม่มีอินเทอร์เน็ต') && (await foot(p))[0] === 'ยืนยันลงนาม (บันทึกในเครื่อง)', 'no signal: says it is kept on this phone', t);
   await p.ctx.setOffline(false); await p.go('#/today'); await p.go(back);
   await next(p); await p.waitForTimeout(1500); d = await rep(p, id); const s = (await p.fake('s=>s.insp'))[id], g = d.sign;

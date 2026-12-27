@@ -369,7 +369,7 @@ window.QAzones=function(A){
         l=l.filter(function(e){return e.k==='recheck'||!l.some(function(o){return o.k==='recheck'&&o.res===e.res&&Math.abs(ms(o.t)-ms(e.t))<2000})});
         Object.keys(rx).map(function(k){return rx[k]}).filter(function(v){return v&&v.item===it.id}).sort(function(a,b){return a.at<b.at?1:-1}).forEach(function(v){
           var q=v.res==='ok'?'ok':'bad',m=l.filter(function(e){return e.res===q&&ms(e.t)>=ms(v.at)-300000})[0];if(m)l.splice(l.indexOf(m),1);call(v.fx);
-          row('',{k:'re',t:v.at,by:m?m.by:v.by||own(x.doc),res:v.res,nt:[v.ms?'วัดได้ '+v.ms:'',v.note].filter(Boolean).join(' · '),signed:true,c:q==='ok'?'grn':'red'},x);l.any=true});
+          row('',{k:'re',rx:v,t:v.at,by:m?m.by:v.by||own(x.doc),res:v.res,nt:[v.ms?'วัดได้ '+v.ms:'',v.note].filter(Boolean).join(' · '),signed:true,c:q==='ok'?'grn':'red'},x);l.any=true});
         l.forEach(function(e){row('',{k:'re',t:e.t,by:e.by,res:e.res,nt:e.nt,c:e.res==='ok'?'grn':'red'},x)});
         if(it.rres&&!l.length&&!l.any&&!(rc[id]||[]).length)row('',{k:'re',t:it.rdate||'',by:own(x.doc),res:it.rres,nt:it.rnote,c:it.rres==='ok'?'grn':'red'},x);
         if(it.st==='fixed'&&!E.some(function(e){return e.item_id===id&&e.kind==='status'&&e.to_value==='fixed'}))row('',{k:'fixed',t:it.rat||D.updatedAt||'',by:it.asg,nt:it.fnote,c:'pur'},x);

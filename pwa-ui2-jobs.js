@@ -153,6 +153,7 @@ window.QAui2jobs=function(A,U){
     return Promise.all([A.W.projectPeople(),A.W.access?A.W.access(ch).catch(function(){return []}):[]]).then(function(r){
       if((r[1]||[]).some(function(a){return a.role_id==='foreman'&&a.see==='deny'}))return [];
       return (r[0]||[]).filter(function(u){return (u.roles||[]).indexOf('foreman')>=0})}).catch(function(){return []})}
+  function fmName(ch){return foremen(ch).then(function(l){return !l.length?'':l.length===1?person(l[0].id):'โฟร์แมนที่ดูแลชั้นนี้'})}
   /* plan steps that wait for this sub-item's checks */
   function blocked(ch){return Promise.resolve(A.W.plan()).then(function(ts){return (ts||[]).filter(function(t){return t.hold_channel_id===ch&&(+t.pct||0)<100}).map(function(t){return t.name})}).catch(function(){return []})}
 
@@ -436,6 +437,7 @@ window.QAui2jobs=function(A,U){
     p.add(el('div',{class:'u2-card'},el('div',null,pill(['grn','ผ่าน '+ok.length]),' ',k('fix').length?pill(['ora','ต้องแก้ '+k('fix').length]):null,' ',k('bad').length?pill(['red','ไม่ผ่าน '+k('bad').length]):null),
       mu(dot((l?'ตรวจแล้ว ':'ตรวจครบ ')+(its.length-l)+'/'+its.length,d.meta.t0?hm(d.meta.t0)+(d.meta.t1?'–'+hm(d.meta.t1):''):'',ph?'มีรูป '+ph+' รูป':''))));
     if(sg)p.add(rows([['ผล',{ok:'ผ่าน',fix:'ต้องแก้ · ยังห้ามทำต่อ',bad:'ไม่ผ่าน · ยังห้ามทำต่อ'}[(g.done||{}).res]||(open.length?'ต้องแก้':'ผ่าน')],['ผู้ลงนาม',dot(g.inspector.name,g.inspector.lt,g.inspector.lic)],g.inspector.srv&&g.inspector.at&&g.inspector.mode!=='legacy'?['เวลาลงนาม',clock(g.inspector.at)+' · เวลาระบบ']:g.done&&['เวลาลงนาม',clock(g.done.at)+' · เวลาเครื่อง'+(schema()>=36&&!g.inspector.srv?' · รอส่งขึ้นระบบ':'')],ctrTx(g)&&['ผู้รับเหมา',ctrTx(g)],g.ack&&['โฟร์แมนรับทราบ',dot(g.ack.name,clock(g.ack.at),'เวลาระบบ')]]));
+    if(sg&&!g.ack&&w0)p.add(ackRow({d:w0}));
     if(open.length)p.add(el('h3',{class:'u2-h'},'จุดที่ต้องแก้ ('+open.length+')'));
     open.forEach(function(i){var im=(i.before||[])[0];p.add(el('div',{class:'u2-card'},el('div',null,pill([i.res==='bad'?'red':'ora','ผล: '+RES[i.res]])),el('b',null,[spot(i),i.chk].filter(Boolean).join(' ')),found(i)?mu(found(i)):null,im?el('div',{class:'u2-ph'},A.photoImg(im.a||im,'รูป '+spot(i))):null))});
     if(ok.length)p.add(el('details',{class:'u2-card'},el('summary',null,'ผ่าน '+ok.length+' ข้อ'),ok.map(function(i){return mu([i.chk,spot(i)].filter(Boolean).join(' · '))})));
@@ -515,13 +517,13 @@ window.QAui2jobs=function(A,U){
   };
 
   /* a box to sign in with a finger */
-  function pad(label){
+  function pad(label,fn){
     var cv=el('canvas',{width:'600',height:'240',class:'u2-cv','aria-label':label}),x=cv.getContext('2d'),last=null,any=false;x.lineWidth=3;x.lineCap=x.lineJoin='round';x.strokeStyle='#0B1F3A';
     function at(e){var r=cv.getBoundingClientRect();return [(e.clientX-r.left)*600/r.width,(e.clientY-r.top)*240/r.height]}
-    function to(q){x.beginPath();x.moveTo(last[0],last[1]);x.lineTo(q[0],q[1]);x.stroke();last=q;any=true}
+    function to(q){x.beginPath();x.moveTo(last[0],last[1]);x.lineTo(q[0],q[1]);x.stroke();last=q;if(!any){any=true;if(fn)fn(true)}}
     cv.addEventListener('pointerdown',function(e){last=at(e);try{cv.setPointerCapture(e.pointerId)}catch(y){}to([last[0]+.5,last[1]+.5])});
     cv.addEventListener('pointermove',function(e){if(last)to(at(e))});['pointerup','pointercancel'].forEach(function(t){cv.addEventListener(t,function(){last=null})});
-    return {el:cv,clear:function(){x.clearRect(0,0,600,240);any=false},img:function(){return any?cv.toDataURL('image/png'):(A.flash('เซ็นชื่อในกรอบก่อน'),null)}};
+    return {el:cv,clear:function(){x.clearRect(0,0,600,240);any=false;if(fn)fn(false)},img:function(){return any?cv.toDataURL('image/png'):(A.flash('เซ็นชื่อในกรอบก่อน'),null)}};
   }
   /* what is being signed, until “ยืนยันลงนาม”: {res, ins} */
   var SG={};
@@ -536,7 +538,7 @@ window.QAui2jobs=function(A,U){
     var its=d?real(d):[],open=its.filter(function(i){return i.res==='fix'||i.res==='bad'}),bad=open.some(function(i){return i.res==='bad'}),base='#/tasks/sign/'+id,S=SG[id]=SG[id]||{},g=me(),h=d&&dot(d.meta.docno,d.meta.reqTitle||d.meta.taskName||d.meta.work);
     if(!d||U.role()!=='qc'||!its.length||its.some(function(i){return !i.res})){page({title:'ลงนามผลตรวจ',sub:h,back:['กลับ','#/tasks/done/'+id]}).add(el('p',{class:'qa-empty'},!d?'ไม่พบรายงานนี้ในเครื่อง':U.role()!=='qc'?'ผู้ตรวจเป็นผู้ลงนาม':'ยังตรวจไม่ครบทุกข้อ'));return}
     var c=A.chByZoneName(its[0].loc);
-    var t0=d.meta.t0||new Date().toISOString(),o={base:base,no:d.meta.docno,S:S,g:g,cert:'ข้าพเจ้ารับรองว่า ข้าพเจ้าตรวจงานนี้ด้วยตนเองเมื่อ '+dl(t0,1)+' เวลา '+hm(t0)+(d.meta.t1?'–'+hm(d.meta.t1):'')+' ค่าที่วัดและผลที่บันทึกตรงกับสภาพหน้างานขณะตรวจ'};
+    var t0=d.meta.t0||new Date().toISOString(),o={ch:c&&c.id,base:base,no:d.meta.docno,S:S,g:g,cert:'ข้าพเจ้ารับรองว่า ข้าพเจ้าตรวจงานนี้ด้วยตนเองเมื่อ '+dl(t0,1)+' เวลา '+hm(t0)+(d.meta.t1?'–'+hm(d.meta.t1):'')+' ค่าที่วัดและผลที่บันทึกตรงกับสภาพหน้างานขณะตรวจ'};
     if(signSteps(o,step))return;licence();
     var p=page({title:'ลงนามผลตรวจ',sub:h,back:['กลับ',open.length?'#/tasks/assign/'+id:'#/tasks/done/'+id]});
     if(!S.res||(S.res==='ok')!==!open.length)S.res=!open.length?'ok':bad?'bad':'fix';
@@ -571,7 +573,7 @@ window.QAui2jobs=function(A,U){
     if(g.exp&&g.exp<A.today())p.add(el('div',{class:'u2-warn'},'ใบอนุญาตหมดอายุแล้ว'+(schema()>=36?' · ลงนามไม่ได้จนกว่าจะแก้วันหมดอายุ ':''),schema()>=36?el('a',{href:'#/profile'},'แก้ในตั้งค่าของฉัน ›'):null));
     else if(schema()>=36&&g.ok===false)p.add(mu('PM ยังไม่ได้ยืนยันใบอนุญาตนี้ · ลงนามได้ รายงานจะบอกว่ายังไม่ยืนยัน'));
     if(S.ins)p.add(el('b',null,'ลายเซ็นผู้ตรวจ'),el('div',{class:'u2-card'},el('img',{class:'u2-sg',src:S.ins.img,alt:'ลายมือชื่อ '+g.name}),mu(dot(g.name,clock(S.ins.at),'เวลาเครื่อง')+srv)));
-    p.add(mu('หลังลงนาม โฟร์แมนที่ดูแลชั้นนี้รับทราบผลในบัญชีของตัวเอง'));
+    var n=mu('');n.hidden=true;p.add(n);if(o.ch)fmName(o.ch).then(function(f){if(f){n.hidden=false;n.textContent='ลงนามแล้ว แอปแจ้ง'+f+'ให้รับทราบในเครื่องของเขา'+(navigator.onLine?'':'เมื่อมีสัญญาณ')}});
   }
 
   /* ---------- J4: one check that needs a fix, from “told” to “closed” ---------- */
@@ -656,7 +658,7 @@ window.QAui2jobs=function(A,U){
   };
   PAGES['tasks/resign']=function(id,iid,step){
     var x=find(id,iid),k=id+'/'+iid,S=RS[k];if(x&&x.st.open&&!(S&&S.res)){A.go('#/tasks/recheck/'+k);return}if(!x||!x.st.open||!mayCheck(x))return nope(x,'ลงนามผลตรวจซ้ำ');
-    var g=me(),mine=A.isMine(x.doc),bad=S.res!=='ok',o={rx:1,base:'#/tasks/resign/'+k,no:'ตรวจซ้ำ '+(code(x)||name(x)),S:S,g:g,cert:'ข้าพเจ้ารับรองว่า ข้าพเจ้าตรวจซ้ำจุดนี้ด้วยตนเองเมื่อ '+dl(S.t0,1)+' ตามเวลาตรวจที่บันทึกในจุด ค่าที่วัดและผลที่บันทึกตรงกับสภาพหน้างานขณะตรวจ'};
+    var g=me(),mine=A.isMine(x.doc),bad=S.res!=='ok',o={rx:1,ch:x.ch,base:'#/tasks/resign/'+k,no:'ตรวจซ้ำ '+(code(x)||name(x)),S:S,g:g,cert:'ข้าพเจ้ารับรองว่า ข้าพเจ้าตรวจซ้ำจุดนี้ด้วยตนเองเมื่อ '+dl(S.t0,1)+' ตามเวลาตรวจที่บันทึกในจุด ค่าที่วัดและผลที่บันทึกตรงกับสภาพหน้างานขณะตรวจ'};
     if(signSteps(o,step))return;licence();
     var p=page({title:'ลงนามผลตรวจซ้ำ: '+(code(x)||name(x)),sub:A.itemTitle(x.it),back:['กลับ','#/tasks/recheck/'+k]}),nt=dot(S.ms&&'วัดได้ '+S.ms,bad&&S.why,S.note);
     p.add(el('div',{class:'u2-card'},el('div',null,pill([bad?S.res==='bad'?'red':'ora':'grn',RES[S.res]])),el('b',null,(code(x)||name(x))+(bad?' '+RES[S.res]:' ผ่านหลังแก้')+' · '+clock(S.t0)),nt?mu(nt):null));signCards(p,o);
@@ -679,6 +681,7 @@ window.QAui2jobs=function(A,U){
     var all=M.items.filter(function(y){return y.ch===x.ch&&(y.doc.id===id||y.st.open)&&(y.it.res==='fix'||y.it.res==='bad')&&y.st.k!=='carried'}),left=all.filter(function(y){return y.st.open}),n=all.length-left.length,bad=x.st.open,sg=lastRx(x),
       p=page({title:(left.length?'ผ่าน ':'ผ่านครบ ')+n+'/'+all.length+' จุด',sub:dot((x.doc.data.meta||{}).work||x.zone),back:['วันนี้','#/today']}),st=el('div',{class:'u2-in'});
     p.add(st,rows(all.map(function(y){return [code(y)||A.itemTitle(y.it),!y.st.open?'ผ่าน'+(y.it.rdate?' · '+A.fmtDate(y.it.rdate):''):y.st.k==='again'||(y===x&&bad)?'ต้องแก้อีก · '+(y.it.rnote||''):y.st.k==='re'?'ยังไม่ตรวจซ้ำ':'รอแก้']})));
+    if(sg){p.add(ackRow({d:x.doc,r:sg}));if(A.isMine(x.doc)&&!sg.ack)takeAcks(1)}
     if(sg&&sg.early&&sg.note)p.add(mu('เหตุผลที่ปิดก่อนมีคนแจ้งแก้: '+sg.note));
     plan().then(function(D){if(!st.isConnected)return;var ts=(D&&D.ts||[]).filter(function(t){return t.hold_channel_id===x.ch&&(+t.pct||0)<100}),h=ts.filter(function(t){return A.heldBy(t)}),fr=ts.filter(function(t){return !A.heldBy(t)});
       if(left.length||h.length)st.appendChild(el('div',{class:'u2-card'},el('div',null,pill(['red',h[0]&&/^เท/.test(h[0].name)?'ยังห้ามเท':'ยังห้ามทำต่อ'])),el('b',null,h.length?h.map(function(t){return t.name}).join(', '):'ยังมีจุดค้างในงานย่อยนี้'),mu(left.length?'เหลือ '+some(left,function(y){return code(y)||name(y)}):A.heldBy(h[0]).label+' · '+A.heldBy(h[0]).why)));
@@ -771,7 +774,7 @@ window.QAui2jobs=function(A,U){
     else if(r.k==='assign')tx=codes(xs)+' ให้ '+A.W.nameOf(r.to);
     else if(r.k==='msg'){tx=(code(x)||name(x))+': “'+(r.msg.body||'ส่งรูป')+'”';L.push(go2('เปิดบทสนทนา',href(x)+'/chat'))}
     else tx=dot(codes(xs),r.to?(r.k==='extend_ok'?'ครบกำหนดใหม่ ':'ขอเป็น ')+A.fmtDate(r.to):'',r.nt);
-    return el('div',{class:'u2-ev'+(nx?' nx':''),'data-k':r.k},el('div',null,el('b',{class:r.c||''},t),el('span',null,dot(by,at))),el('p',null,tx),L.reduce(function(b,n){b.appendChild(n);return b},el('div',{class:'u2-gos'})))}
+    return el('div',{class:'u2-ev'+(nx?' nx':''),'data-k':r.k},el('div',null,el('b',{class:r.c||''},t),el('span',null,dot(by,at))),el('p',null,tx),r.seen?el('p',{class:'u2-mu'},'โฟร์แมนรับทราบ: '+r.seen):null,L.reduce(function(b,n){b.appendChild(n);return b},el('div',{class:'u2-gos'})))}
   function dayTx(t){var d=dayOf(t);return (d===A.today()?'วันนี้ · ':'')+longD(d||A.today())}
   /* messages and cards, a line per day; the oldest behind a button */
   var ALLOF='';   /* the page whose older rows are shown */
@@ -781,7 +784,7 @@ window.QAui2jobs=function(A,U){
     l.slice(Math.max(n,0)).forEach(function(r){var d=dayTx(r.t);if(d!==last)box.appendChild(el('div',{class:'u2-day'},last=d));box.appendChild(draw(r))})}
   /* read again when the server says something new, drawn again only when it changed */
   function live(box,read,draw,none){
-    var k0='';function load(){return read().then(function(l){if(!box.isConnected)return;var k=l.map(function(r){return [r.k,r.t,r.c,(r.xs||[]).length,r.msg&&[r.msg.id,r.msg.pending,r.msg.failed]].join()}).join('|');if(k===k0&&k0)return;
+    var k0='';function load(){return read().then(function(l){if(!box.isConnected)return;var k=l.map(function(r){return [r.k,r.t,r.c,(r.xs||[]).length,r.msg&&[r.msg.id,r.msg.pending,r.msg.failed],r.seen].join()}).join('|');if(k===k0&&k0)return;
       var sc=box.closest('.qa-scroll'),end=k0&&sc&&sc.scrollHeight-sc.scrollTop-sc.clientHeight<120;k0=k||' ';feed(box,l,draw);if(!l.length)box.appendChild(mu(none));if(end)sc.scrollTop=sc.scrollHeight},function(){})}
     load();A.liveFeed=load}
   function talk(p,ch,o,label){if(!A.canPost(ch))return;var ft=A.mainEl.querySelector('.u2-ft');ft.hidden=false;
@@ -802,7 +805,7 @@ window.QAui2jobs=function(A,U){
     else if(q)p.foot(link('ไปที่นัด '+A.fmtTime(q.scheduled_at),'#/tasks/req/'+q.id,'pri'));
     else if(tl.length&&!pm)p.foot(link('แจ้งผู้รับเหมา ('+tl.length+' จุด)',ns.length===1?'#/tasks/notice/'+ns[0].k:'#/tasks/tell','pri'));
     talk(p,c,{},'คุยเรื่องงานนี้');
-    live(box,function(){return A.timelineOf(c.id)},function(r){return r.k==='msg'&&!r.xs.length?A.msgView(r.msg):evCard(r,c)},'ยังไม่มีอะไรเกิดขึ้นในงานนี้');
+    live(box,function(){return Promise.all([A.timelineOf(c.id),fmName(c.id)]).then(function(r){return seenIn(r[0],r[1])})},function(r){return r.k==='msg'&&!r.xs.length?A.msgView(r.msg):evCard(r,c)},'ยังไม่มีอะไรเกิดขึ้นในงานนี้');
     if(A.wide())A.zonePanel(c.id,null)}
   /* J12-2: the messages about one check */
   function itemChat(x){
@@ -862,13 +865,14 @@ window.QAui2jobs=function(A,U){
       return {t:t,q:q,h:q?null:h,k:q?'asked':h?'held':'ok',es:R[t.id].es}}).filter(Boolean).sort(function(a,b){return a.es<b.es?-1:a.es>b.es?1:0})}
   function readyLine(o){var p=+o.t.pct||0;return line('#/tasks/ask/'+encodeURIComponent(o.t.id),o.t.name,['grn','พร้อมขอตรวจ'],dot(p>=100?'ทำเสร็จแล้ว':p?'ทำแล้ว '+Math.round(p)+'%':'','ยังไม่ได้ขอตรวจ','ตามแผน '+A.fmtDate(o.es)))}
   function soon(o){return o.k==='ok'&&((+o.t.pct||0)>0||o.es<=A.today())}
+  function checker(x){var v=lastRx(x);return v&&v.ins&&v.ins.name||person(x.doc.owner)}
   /* J6-5, on a computer JD-1f (what can be asked for comes first) */
   function fmToday(pad){
     var w=work(),B=['stop','go','mine','rq','ready','ack'].reduce(function(o,k){o[k]=el('div',{class:'u2-in','data-box':k});return o},/** @type {Object<string,any>} */({})),fl=floors();pad.classList.add('u2-pg');
     function put(b,t,l){if(!l.length)return;if(t)b.appendChild(el('h3',{class:'u2-h'},t));l.forEach(function(x){b.appendChild(x)})}
     put(B.mine,'จุดค้างของฉัน '+w.its.length+(w.its.length?' · ต้องแก้ '+w.fix.length+' · รอตรวจซ้ำ '+w.re.length:''),[B.stop].concat(w.its.length?w.its.map(function(x){return mineLine(x)}):[mu('ไม่มีจุดค้าง')]));
     put(B.rq,'นัดและคำขอตรวจ ('+w.rq.length+')',w.rq.map(rqLine));
-    (A.wide()?[B.go,B.ack,B.ready,B.mine,B.rq]:[B.go,B.mine,B.rq,B.ready,B.ack]).forEach(function(b){pad.appendChild(b)});
+    (A.wide()?[B.go,B.ack,B.ready,B.mine,B.rq]:[B.go,B.ack,B.mine,B.rq,B.ready]).forEach(function(b){pad.appendChild(b)});
     pad.appendChild(el('p',{class:'u2-ok inf'},dot(fl?'คุณเห็นเฉพาะงาน'+fl:'','ปิดงานและลงนามผลตรวจได้เฉพาะผู้ตรวจ','เลื่อนวันต้องขอ PM')));
     plan().then(function(D){if(!D||!pad.isConnected)return;
       put(B.ready,'งานพร้อมขอตรวจ',askable(D).filter(soon).slice(0,8).map(readyLine));
@@ -876,8 +880,10 @@ window.QAui2jobs=function(A,U){
         if(op.length){if(op.some(function(x){return x.it.asg===A.myId()}))B.stop.appendChild(el('div',{class:'u2-warn stop'},t.name+': '+(pour?'ยังห้ามเท':'ยังห้ามทำต่อ')));return}
         /* J6-5u: released by the last recheck */
         var cl=xs.filter(function(x){return x.it.rres==='ok'});if(!cl.length||(+t.pct||0)>0||A.heldBy(t)||cl.every(function(x){return String(x.it.rdate||'')<plus(-7)}))return;
-        B.go.appendChild(el('div',{class:'u2-card'},el('b',null,'เริ่มได้แล้ว: '+t.name),el('div',null,pill(['grn',pour?'อนุญาตให้เทได้':'อนุญาตให้ทำต่อ'])),rows([['ตามแผน',longD(r.es)]].concat(cl.slice(-4).map(function(x){return [code(x)||A.itemTitle(x.it),'ตรวจซ้ำผ่าน '+A.fmtDate(x.it.rdate)]}))),mu('เริ่มงานได้เลย ไม่ต้องรอ PM แจ้ง')))})});
-    ackDocs().then(function(l){if(pad.isConnected)put(B.ack,'ผลตรวจรอคุณรับทราบ',l.filter(function(o){return !o.msg}).map(function(o){var g=o.d.data.sign||{};return line('#/tasks/ack/'+o.d.id,dot(workOf(o.d),o.d.data.meta.docno),['ora','รอรับทราบ'],dot('ผล '+sumTx(o.d),'ลงนามโดย'+((g.inspector||{}).name||person(o.d.owner))+(g.done?' '+A.fmtTime(g.done.at):'')))}))});
+        B.go.appendChild(el('div',{class:'u2-card'},el('b',null,'เริ่มได้แล้ว: '+t.name),el('div',null,pill(['grn',pour?'อนุญาตให้เทได้':'อนุญาตให้ทำต่อ'])),rows([['ตามแผน',longD(r.es)]].concat(cl.slice(-4).map(function(x){var v=lastRx(x);return [code(x)||A.itemTitle(x.it),'ตรวจซ้ำผ่าน '+A.fmtDate(x.it.rdate)+(v?' '+A.fmtTime(v.t0||v.at):'')]}),[['ผู้ตรวจ',checker(cl[cl.length-1])]])),mu('เริ่มงานได้เลย ไม่ต้องรอ PM แจ้ง')))})});
+    ackDocs().then(function(l){if(!pad.isConnected||!l.length)return;var one=A.wide()?null:l.filter(function(o){return o.r&&!mineOf(o)})[0];   /* J6-5u: the newest recheck is signed for on the card itself */
+      l.forEach(function(o){if(mineOf(o))B.ack.appendChild(ackCard(o))});if(one)B.ack.appendChild(ackCard(one,pad));l=l.filter(function(o){return o!==one&&!mineOf(o)});
+      put(B.ack,'ผลตรวจรอคุณรับทราบ ('+l.length+')',l.map(function(o){return line('#/tasks/ack/'+o.d.id+(o.r?'/'+encodeURIComponent(o.k):''),ackName(o),['ora','รอรับทราบ'],'ผล '+ackBy(o))}))});
     return true}
 
   /* ---------- J1-5 → J1-5n: ask for an inspection ---------- */
@@ -1005,29 +1011,57 @@ window.QAui2jobs=function(A,U){
 
   /* ---------- J2-4f: “seen”, signed by the foreman on their own phone. It is a message of theirs in the history of the
      sub-item (the server says who and when), with the signature as its picture; the inspector's app copies it into the report ---------- */
-  function signedAt(d){var g=d.data.sign||{};return (g.done||{}).at||(g.inspector||{}).date||''}
-  function ackId(d){return 'ack_'+d.id+'_'+(Date.parse(signedAt(d))||0).toString(36)+'_'}
-  function zoneOf(d){var x=M.items.filter(function(x){return x.doc.id===d.id&&x.ch!=='__nozone'})[0];return x?x.ch:''}
+  /* o = {d: the report, r: one signed recheck of it, k: its key}; without r it is the result of the report itself */
+  function signedAt(o){var g=o.d.data.sign||{};return o.r?o.r.at:(g.done||{}).at||(g.inspector||{}).date||''}
+  function ackId(o){return 'ack_'+o.d.id+'_'+(o.r?o.r.item+'_':'')+(Date.parse(signedAt(o))||0).toString(36)+'_'}
+  function zoneOf(o){var x=M.items.filter(function(x){return x.doc.id===o.d.id&&(!o.r||x.it.id===o.r.item)&&x.ch!=='__nozone'})[0];return x?x.ch:''}
   function sumTx(d){var k=function(r){return d.data.items.filter(function(i){return i.res===r}).length};return dot(k('fix')?'ต้องแก้ '+k('fix')+' จุด':'',k('bad')?'ไม่ผ่าน '+k('bad')+' จุด':'','ผ่าน '+k('ok')+' ข้อ')}
-  function acksOf(ds){var by={};ds.forEach(function(d){var c=zoneOf(d);if(c)by[c]=1});
+  function resTx(o){if(!o.r)return sumTx(o.d);var x=find(o.d.id,o.r.item),m=dot(o.r.ms&&'วัด '+o.r.ms,x&&spec(x.it.ms));return RES[o.r.res]+(m?' ('+m+')':'')}
+  function ackBy(o){var g=o.d.data.sign||{},i=(o.r?o.r.ins:g.inspector)||{};return dot(resTx(o),'ลงนามโดย'+(i.name||person(o.d.owner))+(o.r||g.done?' '+A.fmtTime(signedAt(o)):''))}
+  function ackName(o){if(!o.r)return dot(workOf(o.d),o.d.data.meta.docno);var x=find(o.d.id,o.r.item),f=x?A.floorKeyOf(x):'w';return 'ผลตรวจซ้ำ '+(x?code(x)||name(x):'')+(f==='w'?'':' '+A.floorLabelOf(f))}
+  /* the signed results of these reports from the last two weeks, newest first */
+  function results(ds){var l=[];ds.forEach(function(d){var rx=(d.data.sign||{}).rx||{};if(signed(d.data))l.push({d:d});Object.keys(rx).forEach(function(k){l.push({d:d,r:rx[k],k:k})})});return l.filter(recent).sort(function(a,b){return Date.parse(signedAt(b))-Date.parse(signedAt(a))})}
+  function recent(o){var t=signedAt(o);return !!t&&dayOf(t)>=plus(-14)&&!!zoneOf(o)}
+  function isAck(m,o){return m.client_id===ackId(o)+String(m.author).slice(0,8)&&m.author!==(o.r&&o.r.by||o.d.owner)}
+  function acksOf(l){var by={};l.forEach(function(o){by[zoneOf(o)]=1});
     return Promise.all(Object.keys(by).map(function(c){return Promise.resolve(A.W.messages({channel:c,all:1})).catch(function(){return []})})).then(function(r){var ms=[].concat.apply([],r).filter(function(m){return /^ack_/.test(m.client_id||'')});
-      return ds.filter(zoneOf).map(function(d){return {d:d,msgs:ms.filter(function(m){return m.client_id===ackId(d)+String(m.author).slice(0,8)&&m.author!==d.owner})}})})}
-  function ackDocs(){var me=A.myId();return acksOf(M.docs.filter(function(d){return !A.isMine(d)&&signed(d.data)&&(d.data.meta||{}).date>=plus(-14)&&d.data.items.some(function(i){return i.res==='fix'||i.res==='bad'})})).then(function(l){return l.map(function(o){return {d:o.d,msg:o.msgs.filter(function(m){return m.author===me})[0]}})})}
+      return l.map(function(o){return Object.assign({msgs:ms.filter(function(m){return isAck(m,o)})},o)})})}
+  var LA='';   /* signed for on Today just now: its card says so until the next one */
+  function mineOf(o){return o.msgs.filter(function(m){return m.author===A.myId()})[0]}
+  function ackDocs(){return acksOf(results(M.docs.filter(function(d){return !A.isMine(d)}))).then(function(l){return l.filter(function(o){return !mineOf(o)||ackId(o)===LA})})}
+  /* who has seen it: from the report, else from the message; '' = nobody was asked */
+  function seenTx(o,m,f){var a=(o.r||o.d.data.sign||{}).ack;return a?dot(a.name,clock(a.at),'เวลาระบบ'):m?dot(person(m.author),m.pending?'รอสัญญาณ':clock(m.created_at)+' · เวลาระบบ'):f&&recent(o)?'รอ'+f+'รับทราบ':''}
+  function ackRow(o){var b=el('div',{class:'u2-in'}),c=zoneOf(o);if(c)Promise.all([acksOf([o]),fmName(c)]).then(function(r){var t=seenTx(o,r[0][0].msgs[0],r[1]);if(t&&b.isConnected)b.appendChild(rows([['โฟร์แมนรับทราบ',t]]))});return b}
+  /* in the history a receipt is a line of the result it belongs to, not a message */
+  function seenIn(l,f){var ms=l.filter(function(r){return r.k==='msg'&&/^ack_/.test(r.msg.client_id||'')}),used=[];
+    l.forEach(function(r){if(!(r.k==='rep'&&r.signed)&&!r.rx)return;var o={d:r.rx?r.xs[0].doc:r.doc,r:r.rx},m=ms.filter(function(m){return isAck(m.msg,o)});used=used.concat(m);r.seen=seenTx(o,m[0]&&m[0].msg,f)});
+    return l.filter(function(r){return used.indexOf(r)<0})}
   /* the inspector's app: “seen” is written into their report */
   var AK=0;
   function takeAcks(now){if((!now&&Date.now()-AK<60000)||!A.ONLINE||!A.W.messages)return;AK=Date.now();
-    acksOf(M.docs.filter(function(d){return A.isMine(d)&&signed(d.data)&&(d.data.meta||{}).date>=plus(-14)})).then(function(l){l.forEach(function(o){var m=o.msgs.filter(function(m){return !m.pending})[0],a=(o.d.data.sign||{}).ack;if(m&&!(a&&a.at===m.created_at))frm().patchDoc(o.d.id,function(s){s.sign.ack={by:m.author,name:A.W.nameOf(m.author),at:m.created_at}}).catch(function(){})})})}
-  PAGES['tasks/ack']=function(id){
-    var d=docOf(id),g=d&&d.data.sign||{},p=page({title:'รับทราบผลตรวจ',sub:d&&dot(workOf(d),d.data.meta.docno),back:['วันนี้','#/today'],edit:1});if(!d||!signed(d.data)||!zoneOf(d)){p.add(el('p',{class:'qa-empty'},'ไม่พบผลตรวจนี้'));return}
-    var i=g.inspector||{},xs=M.items.filter(function(x){return x.doc.id===id&&(x.it.res==='fix'||x.it.res==='bad')}),op=xs.filter(function(x){return x.st.open}),due=op.map(function(x){return x.it.due}).filter(Boolean).sort()[0],box=el('div',{class:'u2-in'});p.add(box);
-    acksOf([d]).then(function(l){if(!box.isConnected)return;var m=l[0].msgs.filter(function(m){return m.author===A.myId()})[0];if(m)seen1(m);else ask()});
-    function base(){return [['ผล',sumTx(d)+(xs.length?' ('+some(xs,function(x){return code(x)||A.itemTitle(x.it)}).replace(/ · /g,', ')+')':'')],op.length&&['ผลต่องาน','กำลังดูจากแผน…'],due&&['ครบกำหนดแก้',longD(due)]]}
+    acksOf(results(M.docs.filter(function(d){return A.isMine(d)}))).then(function(l){var by={};
+      l.forEach(function(o){var m=o.msgs.filter(function(m){return !m.pending})[0],a=(o.r||o.d.data.sign||{}).ack;if(m&&!(a&&a.at===m.created_at))(by[o.d.id]=by[o.d.id]||[]).push({k:o.k,a:{by:m.author,name:A.W.nameOf(m.author),at:m.created_at}})});
+      Object.keys(by).forEach(function(id){frm().patchDoc(id,function(s){by[id].forEach(function(v){if(!v.k)s.sign.ack=v.a;else if((s.sign.rx||{})[v.k]){s.sign.rx=Object.assign({},s.sign.rx);s.sign.rx[v.k]=Object.assign({},s.sign.rx[v.k],{ack:v.a})}})}).catch(function(){})})})}
+  /* the box to sign in and its buttons */
+  function ackPad(o,done){
+    var ok=btn('เซ็นชื่อก่อน','pri',function(){
+        if(b.img())busy(ok,new Promise(function(y){b.el.toBlob(y,'image/png')}).then(function(f){return window.claude.use('assets').then(function(a){return a.upload(f)})}).then(function(r){return A.W.post({client_id:ackId(o)+A.myId().slice(0,8),channel_id:zoneOf(o),inspection_id:o.d.id,body:'รับทราบ'+(o.r?ackName(o):'ผลตรวจ '+jobOf(o.d))+' · '+resTx(o),files:[r.id]})})).then(function(){touched=null;done()},function(){})}),
+      b=pad('ลายมือชื่อ '+person(A.myId())+' ลากนิ้วในกรอบ',function(any){ok.disabled=!any;ok.textContent=any?'รับทราบผลตรวจ':'เซ็นชื่อก่อน'});
+    ok.disabled=true;
+    return {ok:ok,clear:btn('ล้างแล้วเซ็นใหม่','',b.clear),el:el('div',{class:'u2-in'},el('p',{class:'u2-ok inf'},'การรับทราบ ไม่ใช่การรับรองงาน'),mu('เซ็นชื่อด้วยนิ้วในกรอบนี้'),b.el,mu('ลายมือชื่อ '+person(A.myId())+' · เวลารับทราบ = เวลาระบบตอนกดปุ่ม'))}}
+  function ackCard(o,pg){
+    var m=mineOf(o),c=el('div',{class:'u2-card','data-ack':o.k},el('b',null,ackName(o)),el('div',null,pill(m?['grn','รับทราบแล้ว']:['ora','รอรับทราบ'])),mu('ผล '+ackBy(o)));
+    if(m)return add(c,rows([['โฟร์แมนรับทราบ',dot(person(m.author),m.pending?'รอสัญญาณ':clock(m.created_at)+' · เวลาระบบ')]]));
+    var a=ackPad(o,function(){LA=ackId(o);A.render()});a.el.addEventListener('pointerdown',function(){touched=pg});on(a.clear,function(){touched=null});return add(c,a.el,el('div',{class:'u2-bs'},a.clear,a.ok))}
+  PAGES['tasks/ack']=function(id,k){
+    var d=docOf(id),g=d&&d.data.sign||{},r=k&&(g.rx||{})[k],o={d:d,r:r,k:k},p=page({title:'รับทราบผลตรวจ',sub:d&&(r?ackName(o):dot(workOf(d),d.data.meta.docno)),back:['วันนี้','#/today'],edit:1});if(!d||(k?!r:!signed(d.data))||!zoneOf(o)){p.add(el('p',{class:'qa-empty'},'ไม่พบผลตรวจนี้'));return}
+    var i=(r?r.ins:g.inspector)||{},xs=M.items.filter(function(x){return x.doc.id===id&&(r?x.it.id===r.item:x.it.res==='fix'||x.it.res==='bad')}),op=xs.filter(function(x){return x.st.open}),due=op.map(function(x){return x.it.due}).filter(Boolean).sort()[0],box=el('div',{class:'u2-in'});p.add(box);
+    acksOf([o]).then(function(l){if(!box.isConnected)return;var m=mineOf(l[0]);if(m)seen1(m);else ask()});
+    function base(){return [['ผล',resTx(o)+(xs.length&&!r?' ('+some(xs,function(x){return code(x)||A.itemTitle(x.it)}).replace(/ · /g,', ')+')':'')],op.length&&['ผลต่องาน','กำลังดูจากแผน…'],due&&['ครบกำหนดแก้',longD(due)]]}
     function effect(R,n){if(op.length)blocked(op[0].ch).then(function(l){R.querySelectorAll('dd')[n].textContent=l.length?l.map(function(t){return t+(/^เท/.test(t)?' ยังห้ามเท':' ยังห้ามทำต่อ')}).join(' · '):'ไม่มีงานที่ต้องหยุดรอ'})}
     function ask(){
-      var b=pad('ลายมือชื่อ '+person(A.myId())+' ลากนิ้วในกรอบ'),b0=base(),R=rows(b0.concat([['ลงนามโดย',dot(i.name||person(d.owner),i.lt&&i.lic?i.lt+' '+i.lic:i.lic,g.done?clock(g.done.at):'')]]));box.append(R,el('p',{class:'u2-ok inf'},'การรับทราบ ไม่ใช่การรับรองงาน'),mu('เซ็นชื่อด้วยนิ้วในกรอบนี้'),b.el,mu('ลายมือชื่อ '+person(A.myId())+' · เวลารับทราบ = เวลาระบบตอนกดปุ่ม'));effect(R,1);
-      var ok=btn('รับทราบผลตรวจ','pri',function(){if(!b.img())return;
-        busy(ok,new Promise(function(y){b.el.toBlob(y,'image/png')}).then(function(f){return window.claude.use('assets').then(function(a){return a.upload(f)})}).then(function(r){A.W.post({client_id:ackId(d)+A.myId().slice(0,8),channel_id:zoneOf(d),inspection_id:id,body:'รับทราบผลตรวจ '+jobOf(d)+' · '+sumTx(d),files:[r.id]})})).then(function(){touched=null;A.render()},function(){})});
-      p.foot(btn('ล้างแล้วเซ็นใหม่','',b.clear),ok)}
+      var R=rows(base().concat([['ลงนามโดย',dot(i.name||person(d.owner),i.lt&&i.lic?i.lt+' '+i.lic:i.lic,r||g.done?clock(signedAt(o)):'')]])),a=ackPad(o,function(){A.render()});
+      box.append(R,a.el);effect(R,1);p.foot(a.clear,a.ok)}
     function seen1(m){
       p.head.querySelector('h2').textContent='รับทราบผลตรวจแล้ว';var b0=base(),R=rows([['รับทราบโดย',person(A.myId())+' · ในเครื่องตัวเอง'],['เวลารับทราบ',m.pending?'รอสัญญาณ · เวลาระบบจะบันทึกเมื่อส่งถึง':clock(m.created_at)+' · เวลาระบบ']].concat(b0));
       box.append(R,m.photos&&m.photos.length?pics(m.photos,'ลายมือชื่อ '+person(A.myId())):el('i'),el('p',{class:'u2-ok'},'บันทึกการรับทราบแล้ว · การรับทราบไม่ใช่การรับรองงาน'));effect(R,3);
