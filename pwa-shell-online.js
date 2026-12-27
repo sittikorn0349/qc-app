@@ -257,6 +257,7 @@
   var SIGNR=['contractor','supervisor','inspector'];
   function signText(g){g=g||{};if(V()<36)return g;var o={};
     Object.keys(g).forEach(function(k){var x=g[k];if(!x||typeof x!=='object'||Array.isArray(x)){o[k]=x;return}
+      if(SIGNR.indexOf(k)<0&&k!=='ctr_none'){o[k]=x;return}   /* the result, the rechecks and the foreman's receipt keep their own times */
       x=Object.assign({},x);['img','srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]});
       if(k==='ctr_none'&&x.wit)x.wit=Object.assign({},x.wit,{img:undefined});o[k]=x});return o}
   /* put the server's signatures into the boxes; srv = the row, so this box is signed for good */

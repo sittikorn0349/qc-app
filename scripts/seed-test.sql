@@ -30,6 +30,7 @@ update profiles p set display_name = w.name, joined = true from who w where w.id
 insert into projects(id,name,site,created_by,zones,categories,calendar) values
   ('prj_test','อาคารพักอาศัย 8 ชั้น','กรุงเทพฯ',(select id from who where base='pm'),'{}',array['เหล็กเสริม','แบบหล่อ / นั่งร้าน','คอนกรีต','งานไฟฟ้า','งานก่ออิฐ'],
    '{"work":[1,2,3,4,5,6],"th":true,"feat":{}}');
+update who set base='inspector' where rank='qc' and public.qc_schema() >= 34;
 insert into project_members(project_id,user_id,role) select 'prj_test',id,base from who on conflict do nothing;
 insert into member_roles(project_id,user_id,role_id) select 'prj_test',id,rank from who on conflict do nothing;
 
@@ -102,6 +103,15 @@ select v.id,'prj_test',v.title,v.loc,v.cat,v.hold,v.nxt,v.task,a.id,b.id,(curren
   ('req_test_sh3','ค้ำยันคาน-พื้น ชั้น 3','เสา-คาน-พื้น ชั้น 3','แบบหล่อ / นั่งร้าน',false,'','pt_test_sh3','pm@qc.test','inspector@qc.test',-1,time '15:00','accepted'),
   ('req_test_fw3','แบบหล่อคาน-พื้น ชั้น 3','เสา-คาน-พื้น ชั้น 3','แบบหล่อ / นั่งร้าน',false,'','pt_test_fw3','foreman@qc.test','inspector@qc.test',1,time '13:00','requested')
 ) v(id,title,loc,cat,hold,nxt,task,rq,ins,d,t,st) join who a on a.email=v.rq join who b on b.email=v.ins;
+do $$ begin   -- from migration 036 on a signature is a row of its own, and the licence belongs to the account
+  if public.qc_schema() >= 36 then
+    execute $q$update profiles set license_no='สย. 12345', license_type='สามัญวิศวกร', license_expires=current_date+400 where id=(select id from who where email='inspector@qc.test')$q$;
+    execute $q$update profiles set license_confirmed_at=now(), license_confirmed_by=(select id from who where base='pm') where id=(select id from who where email='inspector@qc.test')$q$;
+    execute $q$insert into inspection_signatures(inspection_id,role,mode,signer_id,recorded_by,signer_name_snap,license_no_snap,license_ok,sig_img,server_at,content_sha256)
+      select id,'inspector','self',owner_id,owner_id,'วิศวกรสมชาย','สย. 12345',true,'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',created_at,public.inspection_sha(id) from inspections where project_id='prj_test'$q$;
+    execute $q$update inspections set signed_at=now() where project_id='prj_test'$q$;
+  end if;
+end $$;
 insert into messages(client_id,project_id,channel_id,author,body) select 'seed-1','prj_test','ch_test_s2',id,'เหล็กคาน-พื้น ชั้น 2 พบ 2 จุดต้องแก้ ก่อสร้างดีจะแก้เสร็จวันที่ 25' from who where email='inspector@qc.test';
 delete from notifications where project_id='prj_test';
 commit;
