@@ -865,7 +865,8 @@ window.QAui2jobs=function(A,U){
   function askable(D){
     var R=D.S.R,all=window.__qcOnline.requests(),far=plus(14),old=plus(-14);
     return D.ts.filter(function(t){var r=R[t.id],c=t.channel_id&&A.chById(t.channel_id),p=+t.pct||0;return r&&!r.sum&&c&&c.id===t.channel_id&&(p<100?(p>0||r.es<=far):!!kind(t)&&r.ef>=old)}).map(function(t){
-      var l=all.filter(function(q){return q.task_id===t.id}),q=l.filter(openReq)[0],h=A.heldBy(t);if(!q&&(l.some(function(x){return x.status==='passed'})||M.docs.some(function(d){var m=d.data.meta||{};return (m.task===t.id||m.work===t.name||m.reqTitle===t.name)&&d.data.items.some(function(i){return i.res})})))return null;   /* inspected already: what is left are its checks */
+      var l=all.filter(function(q){return q.task_id===t.id}),q=l.filter(openReq)[0],h=A.heldBy(t);if(h&&!h.via&&h.req&&h.req.status==='failed')h=null;   /* its own failed request does not stop it: asking again is how it clears */
+      if(!q&&(l.some(function(x){return x.status==='passed'})||M.docs.some(function(d){var m=d.data.meta||{};return (m.task===t.id||m.work===t.name||m.reqTitle===t.name)&&d.data.items.some(function(i){return i.res})})))return null;   /* inspected already: what is left are its checks */
       return {t:t,q:q,h:q?null:h,k:q?'asked':h?'held':'ok',es:R[t.id].es}}).filter(Boolean).sort(function(a,b){return a.es<b.es?-1:a.es>b.es?1:0})}
   function readyLine(o){var p=+o.t.pct||0;return line('#/tasks/ask/'+encodeURIComponent(o.t.id),o.t.name,['grn','พร้อมขอตรวจ'],dot(p>=100?'ทำเสร็จแล้ว':p?'ทำแล้ว '+Math.round(p)+'%':'','ยังไม่ได้ขอตรวจ','ตามแผน '+A.fmtDate(o.es)))}
   function soon(o){return o.k==='ok'&&((+o.t.pct||0)>0||o.es<=A.today())}
