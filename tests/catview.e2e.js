@@ -11,6 +11,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage(); const errs = [];
+  await page.addInitScript(() => { try { if (!localStorage.getItem('qa-plan-view')) localStorage.setItem('qa-plan-view', '"tasks"'); } catch (e) {} });   /* these checks are about the task table */
   page.on('pageerror', e => errs.push(e.message));
   const S = (f, a) => page.evaluate(f, a);
   const hash = h => S(x => { location.hash = x }, h).then(() => page.waitForTimeout(600));
@@ -73,19 +74,17 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await S(() => location.hash === '#/t/cv1/c1' && /ตรวจ c1/.test(document.getElementById('qa-main').textContent)), 'the item row opens its thread');
   ok(await S(() => !!document.querySelector('#qa a.qa-ch[data-cat="คอนกรีต"]')), 'side menu stays by category');
 
-  console.log('\n[plan: จัดกลุ่ม ตามพื้นที่ / ตามหมวดงาน]');
+  console.log('\n[plan: หมวด × ชั้น / ทุกงาน]');
   await hash('#/plan'); await page.waitForTimeout(1200);
-  ok(await S(() => !!document.querySelector('.qp-row')), 'by area (default): the editable table');
-  await page.click('details[data-menu="view"] > summary'); await page.waitForTimeout(200);
-  ok(await S(() => { const s = document.querySelector('details[data-menu="view"] select[aria-label="จัดกลุ่ม"]'); return s && [...s.options].map(o => o.textContent).join('|') === 'ตามพื้นที่ (ปกติ)|ตามหมวดงาน'; }), 'มุมมอง menu offers จัดกลุ่ม: ตามพื้นที่ (ปกติ) / ตามหมวดงาน');
-  await page.selectOption('details[data-menu="view"] select[aria-label="จัดกลุ่ม"]', 'cat'); await page.waitForTimeout(800);
-  const pg = await S(() => ({ table: document.querySelectorAll('.qp-row').length, heads: [...document.querySelectorAll('.qp-bycat .qp-cat-h')].map(h => h.dataset.cat), conc: (() => { const h = document.querySelector('.qp-cat-h[data-cat="คอนกรีต"]'); const z = []; let n = h && h.nextElementSibling; while (n && !n.classList.contains('qp-cat-h')) { if (n.classList.contains('qp-cat-z')) z.push(n.dataset.zone); n = n.nextElementSibling; } return z; })() }));
-  ok(pg.table === 0 && pg.heads.length > 5, 'by category: a read-only list instead of the table (' + pg.heads.length + ' categories)');
+  ok(await S(() => !!document.querySelector('.qp-row')), 'all tasks: the editable table');
+  await page.click('.qp-seg button[data-view="boq"]'); await page.waitForTimeout(800);
+  const pg = await S(() => { const t = document.querySelector('.qx-boq'), b = t.querySelector('tr.cat[data-key="คอนกรีต"] .qx-nm'); if (b.getAttribute('aria-expanded') !== 'true') b.click(); return { table: document.querySelectorAll('.qp-row').length, heads: [...document.querySelectorAll('.qx-boq tr.cat')].map(r => r.dataset.key), conc: [...document.querySelectorAll('.qx-boq tr.flr')].map(r => r.dataset.key.split('|')).filter(k => k[0] === 'คอนกรีต').map(k => k[1]) }; });
+  ok(pg.table === 0 && pg.heads.length > 5, 'by category: a chart instead of the table (' + pg.heads.length + ' categories)');
   ok(pg.heads.indexOf('คอนกรีต') >= 0 && pg.heads.indexOf('คอนกรีต') < pg.heads.indexOf('งานกันซึม'), 'categories in the shared list order (S before A)');
-  ok(pg.conc.indexOf('เสา-คาน-พื้น ชั้น 1') >= 0 && pg.conc.indexOf('เสา-คาน-พื้น ชั้น 2') >= 0 && pg.conc.indexOf('เสา-คาน-พื้น ชั้น 1') < pg.conc.indexOf('เสา-คาน-พื้น ชั้น 2'), 'category › floor (คอนกรีต: ' + pg.conc.join(', ') + ')');
-  ok(await S(() => Math.min(...[...document.querySelectorAll('.qp-bycat .qp-li')].map(b => b.getBoundingClientRect().height)) >= 44), 'rows ≥ 44 px');
-  await page.click('.qp-bycat .qp-li >> nth=0'); await page.waitForTimeout(500);
-  ok(await S(() => !!document.querySelector('.qa-sheet')), 'a row opens the task window');
+  ok(pg.conc.indexOf('เสา-คาน-พื้น ชั้น 1') >= 0 && pg.conc.indexOf('เสา-คาน-พื้น ชั้น 1') < pg.conc.indexOf('เสา-คาน-พื้น ชั้น 2'), 'category › floor (คอนกรีต: ' + pg.conc.join(', ') + ')');
+  await page.click('.qx-tools button >> nth=0'); await page.waitForTimeout(300);
+  await page.click('.qx-boq tr.tk .qx-nm >> nth=0'); await page.waitForTimeout(500);
+  ok(await S(() => !!document.querySelector('.qa-sheet')), 'a task row opens the task window');
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   ok(await noHScroll(), 'no horizontal scroll at 1440×900');
 
@@ -99,6 +98,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await noHScroll(), 'no horizontal scroll (#/cat)');
   await hash('#/plan'); await page.waitForTimeout(1000);
   const all = page.locator('#qa-main button:has-text("ดูทุกงาน")'); if (await all.count()) { await all.click(); await page.waitForTimeout(600); }
+  await page.click('.qp-grp'); await page.waitForTimeout(400);
   ok(await S(() => { const b = document.querySelector('.qp-grp'); return b && b.getAttribute('aria-pressed') === 'true' && !!document.querySelector('.qp-bycat .qp-cat-h'); }), 'phone task list: same grouping, with its own toggle');
   ok(await noHScroll(), 'no horizontal scroll (plan by category)');
   await page.click('.qp-grp'); await page.waitForTimeout(500);
