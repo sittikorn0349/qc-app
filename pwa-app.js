@@ -568,7 +568,7 @@
   function openDoc(docId,itemId,opts){
     var A=window.__qcActions;if(!A)return;
     backTo=location.hash||'#/';
-    var p=docId===((window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur())||'')?Promise.resolve(window.__qcForm.refreshZones()):A.openRecord(docId);
+    var p=docId===((window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur())||'')?Promise.resolve(window.__qcForm.refreshZones()):window.__qcForm&&window.__qcForm.openDoc?window.__qcForm.openDoc(docId):A.openRecord(docId);   /* openDoc also opens a colleague's report (read-only) */
     return Promise.resolve(p).then(function(){
       setBackLabel();window.__qcHome.go('form');
       setTimeout(function(){

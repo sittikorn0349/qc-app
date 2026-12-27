@@ -82,6 +82,9 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=';
     ok(await until(async () => await one(`select chk from inspection_items where id=$1`, [d2 + '.i0']) === 'ระยะหุ้มเหล็ก แก้ทีหลัง') && await one(`select count(*)::int from inspection_signatures where inspection_id=$1`, [d2]) === 0, 'a signature given before the report was changed is not sent');
     ok(await until(() => qc.evaluate(() => !!document.querySelector('.sign button[aria-label="เซ็นชื่อด้วยนิ้ว ผู้ควบคุมงาน"]'))), 'and the box is free to be signed again');
 
+    await sync(pm); await openDoc(pm, d1);
+    ok(await until(() => pm.evaluate(() => document.querySelector('#m-docno').value === 'QC-1' && !!document.querySelector('[data-signed="inspector"]'))), 'the PM opens the inspector\'s report from the app and sees the signature');
+
     console.log('\n[contractors do not sign]');
     const box = () => qc.evaluate(() => { const b = document.querySelectorAll('.sign .box')[2]; return { shown: b.offsetParent !== null, img: !!b.querySelector('.line img'), btn: !!b.querySelector('button') }; });
     ok(!(await box()).shown && await qc.evaluate(() => !/ผู้รับเหมาเซ็น|พยาน/.test(document.querySelector('.sign').innerText)), 'the form has no contractor box');
@@ -95,6 +98,9 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=';
     const c = await qc.evaluate(() => { const id = window.__qcForm.cur(); return window.__qcForm.drain().then(() => ({ id, d: window.__qcGetDoc(id) })); });
     ok(c.id !== d1 && !Object.values(c.d.sign).some(x => x.img || x.date || x.srv) && !c.d.meta.req && !c.d.meta.revOf, 'nobody has signed the copy and it answers no request');
     ok(c.d.items.length === 3 && c.d.items.every(x => !x.cto && !x.cfrom && !x.did && !x.rres && !/^i\d$/.test(x.id)), 'its checks are new ones');
+    const qv = await go('qc2', P); await sync(qv); await openDoc(qv, d1); await qv.evaluate(() => document.querySelector('#view-copy').click()); await qv.waitForTimeout(600);
+    const c2 = await qv.evaluate(() => { const id = window.__qcForm.cur(); return window.__qcForm.drain().then(() => ({ id, d: window.__qcGetDoc(id) })); });
+    ok(c2.id !== d1 && !Object.values(c2.d.sign).some(x => x.img || x.date || x.srv) && c2.d.items.every(x => !x.did && !x.rres), 'nor a colleague\'s copy of it');
 
     console.log('\n[P0-08 signature by link]');
     const link = await qc.evaluate(d => window.__qcOnline.askSign(d, 'supervisor', 'นาย ก', {}), d2), tok = /t=([^&]+)/.exec(link)[1];

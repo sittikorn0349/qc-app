@@ -87,7 +87,7 @@ const HM = '77777777-6666-5555-4444-333333333333', OTHER = '99999999-8888-7777-6
   await B.hash('#/docs/rfi'); ok(await B.until(() => !!document.getElementById('qdc-new')), 'and can be created there');
   await openForm(A);
   ok(await sum(A) === '|ผ่าน|ผ่านโดยมีเงื่อนไข|ไม่ผ่าน', 'report: ผ่านโดยมีเงื่อนไข is back, in its place');
-  ok(await A.S(() => !!document.querySelector('[data-remote-sign="contractor"]')), 'report: ขอลายเซ็นทางลิงก์ is back');
+  ok(await A.S(() => !!document.querySelector('[data-remote-sign="supervisor"]')), 'report: ขอลายเซ็นทางลิงก์ is back');
   await A.page.selectOption('#sum', 'ผ่านโดยมีเงื่อนไข'); await A.page.waitForTimeout(300);
   await A.S(() => { window.__fake.S.cals.p1.feat.conditional = false; window.__qcOnline.sync(); });
   ok(await A.until(() => window.__qcApp.feat('conditional') === false) && await A.S(() => document.getElementById('sum').value === 'ผ่านโดยมีเงื่อนไข'), 'switched off later: a report that has the result keeps it');

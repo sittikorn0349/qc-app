@@ -1682,12 +1682,13 @@ body.form-safety .m-wf{display:none}
     document.querySelectorAll('.sign .box').forEach(function(box,i){
       var k=SIGNK[i],line=box.querySelector('.line');if(!k||!line)return;
       var g=(state.sign&&state.sign[k])||{};line.textContent='';line.classList.toggle('has',!!g.img);
-      if(k==='contractor')box.style.display=ctrBox(state)?'':'none';
+      if(k==='contractor'){box.style.display=ctrBox(state)?'':'none';if(!g.img)return}
       if(v36()&&g.srv){   /* 036: the server has it; it cannot be taken off or drawn again */
         if(g.img)line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
         line.appendChild(el('span',{class:'hint','data-signed':k},(g.mode==='link'?'ลงนามทางลิงก์':g.mode==='legacy'?'ลายเซ็นเดิม (ก่อนระบบบันทึกเวลา)':'ลงนาม')+(g.at&&g.mode!=='legacy'?' '+fmtShort(g.at):'')+(k==='inspector'&&g.mode!=='legacy'&&!g.licOk?' · ใบอนุญาตยังไม่ได้ยืนยันโดย PM':'')));
       }else if(g.img){
         line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
+        if(k==='contractor')return;
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){signPad(k)}},'เซ็นใหม่'));
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){delete state.sign[k].img;save();renderSignPads();renderLock()}},'ลบลายเซ็น'));
         if(v36())line.appendChild(el('span',{class:'hint'},'รอส่งขึ้นระบบ'));
@@ -1696,7 +1697,7 @@ body.form-safety .m-wf{display:none}
       }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&featOn('remote_sign')&&(v36()||!signedLock()))line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
     });
   }
-  /* item 22: ask the supervisor / contractor to sign through a one-time link (no account needed). They see a summary of
+  /* item 22: ask the supervisor to sign through a one-time link (no account needed). They see a summary of
      this report only; their signature comes back into this box by itself when it syncs. */
   function remoteSign(k){
     if(k==='supervisor'){var ms=a3Missing();if(ms.length){setStatus('ขอลายเซ็นผู้ควบคุมงานไม่ได้: ยังไม่กรอก'+ms.join(' และ ')+' (จุดหยุดตรวจงานโครงสร้าง)');return}}
@@ -1715,8 +1716,8 @@ body.form-safety .m-wf{display:none}
   }
   /* the server keeps signatures and locks the report (migration 036) */
   function v36(){var O=window.__ONLINE&&window.__qcOnline;return !!(O&&O.v&&O.v()>=36)}
-  /* contractors no longer sign (owner, 27 Dec 2026): from 036 on their box is there only on a report they had signed */
-  function ctrBox(s){return !v36()||!!((s.sign||{}).contractor||{}).img}
+  /* contractors no longer sign (owner, 27 Dec 2026): their box is there only on a report they had signed */
+  function ctrBox(s){return !!((s.sign||{}).contractor||{}).img}
   /* why this box cannot be signed yet (the server refuses the same things) */
   function signWhyNot(k){
     if(!v36())return '';
@@ -3565,23 +3566,26 @@ body.form-safety .m-wf{display:none}
       qcAction('new');return true;
     });
   }
+  function freshCopy(){
+    var copy=norm(ser(true),newId());
+    copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
+    var m=copy.meta;
+    /* P0-07: a copy is a new inspection — nobody has signed it, it answers no request, it is no revision, and its open points
+       are not the same defects as in the original */
+    copy.sign=norm({sign:carryOf(state).sign}).sign;
+    ['req','reqTitle','revOf','revNo','revBy','revByNo','quick','t0','t1'].forEach(function(k){delete m[k]});copy.ntf=null;
+    if(m.docno)m.docno=String(m.docno).replace(/\s*Rev\.\d+$/,'');
+    var ids={},pins=copy.plan&&copy.plan.pins;
+    copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid();
+      ['cto','cfrom','did','st','rat','pend','fnote','rres','rdate','rnote','asg','due'].forEach(function(k){it[k]=''});it.rnd=1;it.after=[]});
+    if(pins){var np={};Object.keys(pins).forEach(function(o){if(ids[o])np[ids[o]]=pins[o]});copy.plan.pins=np}
+    if(m.docno)m.docno+=' (สำเนา)';else if(m.work)m.work+=' (สำเนา)';else m.project+=' (สำเนา)';
+    return copy;
+  }
   function dupRecord(){
     return drain().then(function(ok){
       if(ok===false){setStatus('บันทึกฉบับที่เปิดอยู่ไม่สำเร็จ ยังไม่ทำสำเนา');return false}
-      var copy=norm(ser(true),newId());
-      copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
-      var m=copy.meta;
-      /* P0-07: a copy is a new inspection — nobody has signed it, it answers no request, it is no revision, and its open points
-         are not the same defects as in the original */
-      copy.sign=norm({sign:carryOf(state).sign}).sign;
-      ['req','reqTitle','revOf','revNo','revBy','revByNo','quick'].forEach(function(k){delete m[k]});
-      if(m.docno)m.docno=String(m.docno).replace(/\s*Rev\.\d+$/,'');
-      var ids={},pins=copy.plan&&copy.plan.pins;
-      copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid();
-        ['cto','cfrom','did','st','rat','pend','fnote','rres','rdate','rnote','asg','due'].forEach(function(k){it[k]=''});it.rnd=1;it.after=[]});
-      if(pins){var np={};Object.keys(pins).forEach(function(o){if(ids[o])np[ids[o]]=pins[o]});copy.plan.pins=np}
-      if(m.docno)m.docno+=' (สำเนา)';else if(m.work)m.work+=' (สำเนา)';else m.project+=' (สำเนา)';
-      state=copy;touched=true;
+      state=freshCopy();touched=true;
       renderAll();save();closeList();window.scrollTo({top:0});
       setStatus('ทำสำเนาแล้ว · ยังไม่มีใครลงนาม และไม่ผูกกับใบขอตรวจเดิม (รูปใช้ร่วมกับฉบับเดิม)');qcAction('dup');return true;
     });
@@ -3852,12 +3856,12 @@ body.form-safety .m-wf{display:none}
       renderList();renderSubUi();
     }).catch(function(){need.forEach(function(u){NAMES[u]='เพื่อนร่วมทีม'})});
   }
-  /* item 9 contract — a report signed by all three (inspector, supervisor, contractor) is evidence: the inspection itself
+  /* item 9 contract — a report signed by the inspector and the supervisor is evidence: the inspection itself
    *  (header, items, results, notes, photos before, signatures) becomes read-only. Rechecks, fixes and assignments
    *  (.act-re) stay open because they are later events, not edits of what was signed. To change the signed content,
    *  issue a revision (Rev.N): a new copy with signatures cleared; the signed original stays as it is and points to it. */
   function signedOff(s){var g=(s||state).sign||{};if(v36())return !!(g.inspector&&g.inspector.img);   /* 036: the inspector's signature closes the content */
-    return !!g.done||SIGNK.every(function(k){return g[k]&&g[k].img})}
+    return !!g.done||['inspector','supervisor'].every(function(k){return g[k]&&g[k].img})}
   function signedLock(){return !viewing&&signedOff()}
   /* 034: only an inspector writes a report; what a PM or a foreman still has from before is read-only */
   function notInspector(){var O=window.__ONLINE&&window.__qcOnline;return !viewing&&!!(O&&O.v&&O.v()>=34&&O.role()&&!O.canCreate())}
@@ -3971,10 +3975,8 @@ body.form-safety .m-wf{display:none}
   }
   $('#view-back').addEventListener('click',exitView);
   $('#view-copy').addEventListener('click',function(){
-    var copy=norm(ser(true),newId());
-    copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.folder='';
-    var m=copy.meta;
-    if(m.docno)m.docno+=' (สำเนา)';else if(m.work)m.work+=' (สำเนา)';else m.project+=' (สำเนา)';
+    var O=window.__ONLINE&&window.__qcOnline;if(O&&O.v&&O.v()>=34&&!O.canCreate()){setStatus('ทำสำเนาได้เฉพาะผู้ตรวจของโครงการ');return}
+    var copy=freshCopy();copy.folder='';
     viewing=null;lockForm(false);
     state=copy;touched=true;dirty=false;
     renderAll();save();window.scrollTo({top:0});
