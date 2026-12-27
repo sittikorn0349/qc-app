@@ -61,7 +61,12 @@ run('ui2-inspect', async ({ open, ok }) => {
   /* ---------- everything passes ---------- */
   p = await open('qc', { schema: 25 }); await licence(p); const id2 = await start(p);
   for (let i = 0, m = await p.locator('.u2-pos').count(); i < m; i++) await pos(i).locator('[data-v=ok]').click();
-  await p.waitForTimeout(1200); await next(p); await next(p);
+  await p.waitForTimeout(1200);
+  /* the full form can mark a check ไม่เกี่ยวข้อง: it is answered, not left over */
+  await p.evaluate(id => window.__qcForm.patchDoc(id, s => { s.items[2].res = 'na'; }), id2); await p.waitForTimeout(1000);
+  await p.go('#/tasks/done/' + id2); await p.waitForTimeout(400); t = await p.text();
+  ok(t.includes('ตรวจครบ') && t.includes('ไม่เกี่ยวข้อง 1 ข้อ') && (await foot(p)).join().includes('ลงนาม'), 'a check that does not apply does not stop the signing', t);
+  await next(p);
   ok((await hash(p)).startsWith('#/tasks/sign/') && await p.$eval('[data-v=ok]', e => e.getAttribute('aria-checked')) === 'true' && await p.$eval('[data-v=bad]', e => e.disabled), 'nothing to fix: straight to signing, “ผ่าน”');
   await next(p); await sign(p); await p.check('.u2-ck input'); await next(p); await next(p); await p.waitForTimeout(1200); d = await rep(p, id2);
   ok(d.sign.done.res === 'ok' && d.sign.inspector.img.startsWith('data:') && !(d.sign.contractor || {}).img && !d.sign.ctr_none, 'signed by the inspector alone');
