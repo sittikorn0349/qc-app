@@ -1,0 +1,34 @@
+// cd tests && npm i && node ../supabase/functions/seller-ops/test.mjs   (no network: fetch is replaced)
+import { readFileSync } from 'node:fs'; import { createRequire } from 'node:module';
+const ts = createRequire(process.cwd() + '/x.js')('typescript');
+const code = ts.transpileModule(readFileSync(new URL('./index.ts', import.meta.url), 'utf8'), { compilerOptions: { target: 'ES2022', module: 'ESNext' } }).outputText;
+let env = {}, handler, calls = [], db = {}, net = () => new Response('{}');
+globalThis.Deno = { env: { get: k => env[k] }, serve: h => { handler = h; } };
+globalThis.fetch = async (u, o = {}) => { u = String(u); calls.push([u, o]);
+  if (u.startsWith('https://own.supabase.co/rest/v1/rpc/')) { const f = u.split('/').pop(); if (!(f in db)) return new Response('no', { status: 403 }); return new Response(JSON.stringify(db[f])); }
+  return net(u, o); };
+let n = 0, bad = 0; const ok = (c, m) => { n++; if (!c) bad++; console.log(c ? '  ✓' : '  ✗', m); };
+const load = async e => { env = { SUPABASE_URL: 'https://own.supabase.co', ...e }; await import('data:text/javascript,' + encodeURIComponent(code + '//' + Math.random())); };
+const call = async (body, h = {}) => { calls = []; const r = await handler(new Request('https://f/', { method: 'POST', headers: { authorization: 'Bearer jwt', apikey: 'pk', origin: 'https://sittikorn0349.github.io', ...h }, body: JSON.stringify(body) })); return [r.status, await r.json(), r]; };
+const REF = 'aaaaaaaaaaaaaaaaaaaa', me = { owner: true, aal2: true };
+await load({});
+ok((await call({ action: 'check' }, { authorization: '' }))[0] === 401, 'no sign-in: 401');
+db = { seller_me: { owner: false, aal2: true } }; ok((await call({ action: 'check', customer: 'c' }))[0] === 403 && calls.length === 1, 'not the owner: 403, nothing else is asked');
+db = { seller_me: { owner: true, aal2: false } }; ok((await call({ action: 'check', customer: 'c' }))[0] === 403, 'no second step: 403');
+db = { seller_me: me, seller_ops_target: { ref: 'evil.com/', api_key: 'k' } }; ok((await call({ action: 'check', customer: 'c' }))[0] === 409 && calls.length === 2, 'a strange server code is never called');
+db = { seller_me: me, seller_ops_target: { ref: REF, api_key: 'k', here: false }, seller_ops_result: null };
+let r = await call({ action: 'check', customer: 'c' }); ok(r[1].ok === true && calls.filter(c => c[0].includes(REF)).length === 2, 'up: both services answer');
+ok(calls.filter(c => c[0].includes(REF)).every(c => !JSON.stringify(c[1].headers).includes('jwt')), 'the owner’s sign-in is not sent to a customer’s server');
+ok(r[2].headers.get('access-control-allow-origin') === 'https://sittikorn0349.github.io', 'the page may read the answer');
+ok((await call({ action: 'keys' }, { origin: 'https://evil.example' }))[2].headers.get('access-control-allow-origin') === null, 'another site may not');
+net = u => new Response('x', { status: u.includes('/rest/') ? 503 : 200 }); ok((await call({ action: 'check', customer: 'c' }))[1].ok === false, 'half up counts as down');
+net = () => { throw new Error('dns'); }; r = await call({ action: 'check', customer: 'c' }); ok(r[0] === 200 && r[1].ok === false, 'unreachable: down, not an error');
+ok(JSON.parse(calls.at(-1)[1].body).p_ok === false, 'and that is stored');
+ok((await call({ action: 'restart', customer: 'c' }))[1].error === 'no_key', 'restart without the token: no_key');
+await load({ SELLER_MGMT_TOKEN: 'secret-token' }); db.seller_ops_log = null;
+net = u => new Response(u.includes('/database/query') ? '[{"projects":2}]' : '{}');
+r = await call({ action: 'check', customer: 'c' }); ok(JSON.parse(calls.at(-1)[1].body).p_usage.projects === 2 && calls.some(c => c[0].endsWith('/read-only')), 'with the token the counts are read, read-only');
+r = await call({ action: 'restart', customer: 'c' }); ok(r[1].ok && calls.some(c => c[0] === `https://api.supabase.com/v1/projects/${REF}/restart`) && !JSON.stringify(r[1]).includes('secret'), 'restart goes to that project and the token stays inside');
+net = () => new Response('no', { status: 403 }); r = await call({ action: 'restart', customer: 'c' }); ok(r[0] === 502 && !calls.some(c => c[0].endsWith('seller_ops_log')), 'a refused restart is reported and not logged as done');
+ok((await call({ action: 'drop', customer: 'c' }))[0] === 400, 'unknown action: 400');
+console.log(`seller-ops: ${n - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

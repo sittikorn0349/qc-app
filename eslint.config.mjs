@@ -5,7 +5,7 @@ import html from 'eslint-plugin-html';
 export default [
   { ignores: ['libs/**', 'tests/**', 'supabase/**', 'node_modules/**', 'android/**', '**/*.min.js'] },
   {
-    files: ['*.js', '*.html'],
+    files: ['*.js', 'seller/*.js', '*.html'],
     plugins: { html },
     languageOptions: {
       ecmaVersion: 2018, sourceType: 'script',
