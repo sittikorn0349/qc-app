@@ -525,16 +525,16 @@
   /* ---------- view: overview (M39 / D-Overview) ---------- */
   /* J5-1, JD-18: how far, what is open and with whom, what may not go on, floor × work group */
   VIEWS.overview=function(){
-    var U=A.u,open=M.items.filter(function(x){return x.st.open}),late=open.filter(function(x){return x.st.late}),n={plan:el('b',null,'–'),act:el('b',null,'–')};
+    var U=A.u,open=M.items.filter(function(x){return x.st.open}),late=open.filter(U.over),n={plan:el('b',null,'–'),act:el('b',null,'–')};
     var p=U.page({title:'ภาพรวม: '+UI2.project().name,sub:U.dot((M.me||{}).name,'ถึงวันนี้ '+new Date().toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'short',year:'numeric'})),back:['วันนี้','#/today']});
     var bar=el('p',{class:'u2-mu'}),kp=el('div',{class:'u2-kpi'});
-    [[n.plan,'ตามแผนถึงวันนี้','#/plan'],[n.act,'ทำได้จริง','#/plan'],[el('b',null,String(open.length)),'จุดค้าง','#/tasks/all'],[el('b',{class:late.length?'bad':''},String(late.length)),'เลยกำหนด','#/tasks/late']].forEach(function(k){kp.appendChild(el('a',{href:k[2]},k[0],el('span',null,k[1])))});
+    (planOn()?[[n.plan,'ตามแผนถึงวันนี้','#/plan'],[n.act,'ทำได้จริง','#/plan']]:[]).concat([[el('b',null,String(open.length)),'จุดค้าง','#/tasks/all'],[el('b',{class:late.length?'bad':''},String(late.length)),'เลยกำหนด','#/tasks/late']]).forEach(function(k){kp.appendChild(el('a',{href:k[2]},k[0],el('span',null,k[1])))});
     var sb=MODX.sortBanner(false),by=el('section'),held=el('section'),mx=el('section');p.add(sb,kp,bar,by,held,mx);
     function head(box,t){box.textContent='';box.appendChild(el('h3',{class:'u2-h'},t));return box}
     /* open checks per contractor, or per person where no contractor is named */
     function who(){head(by,'จุดค้างแยกตามผู้รับเหมา ('+open.length+')');var g={};
       open.forEach(function(x){var f=x.it.ct&&U.firm(x.it.ct),k=f?f.name:x.it.asg?W.nameOf(x.it.asg):'';(g[k]=g[k]||[]).push(x)});
-      Object.keys(g).sort(function(a,b){return !a?1:!b?-1:g[b].length-g[a].length}).forEach(function(k){var l=g[k],lt=l.filter(function(x){return x.st.late}),no=l.filter(function(x){return U.state(x)[1]==='ยังไม่แจ้งผู้รับเหมา'});
+      Object.keys(g).sort(function(a,b){return !a?1:!b?-1:g[b].length-g[a].length}).forEach(function(k){var l=g[k],lt=l.filter(U.over),no=l.filter(function(x){return U.state(x)[1]==='ยังไม่แจ้งผู้รับเหมา'});
         by.appendChild(U.line(!k?'#/tasks/none':UI2.firmsOn()&&l[0].it.ct?'#/me/contractors/'+l[0].it.ct:'#/tasks/all',k||'ยังไม่มอบหมาย',lt.length?['red2','เลยกำหนด']:no.length?['ora','ยังไม่แจ้งผู้รับเหมา']:null,U.dot(l.length+' จุด',lt.length&&'เลยกำหนด '+lt.length+' ('+lt.slice(0,3).map(U.name).join(', ')+')')))});
       if(!open.length)by.appendChild(U.mu('ไม่มีจุดค้าง'))}
     who();U.firms().then(function(){if(by.isConnected)who()});

@@ -17,6 +17,9 @@ run('ui2-set', async ({ open, ok }) => {
     ok(!bad.length, role + ': ' + PAGES.length + ' pages open in the new look', bad); await p.ctx.close();
   }
 
+  /* ---------- the overview counts like Today ---------- */
+  p = await open('pm'); await p.go('#/overview'); await p.waitForTimeout(500); t = await p.$$eval('.u2-kpi b', a => a.map(e => e.textContent)); ok(t.length === 4 && /%/.test(t[0]) && t[2] === '7' && t[3] === '2', 'overview: plan, done, 7 open, 2 overdue', t); await p.ctx.close();
+
   /* ---------- settings ---------- */
   p = await open('qc'); await p.go('#/me/set'); await p.fill('#st-code', 'ab1'); await p.click('.u2-ft .pri'); await p.waitForTimeout(500);
   ok(await p.evaluate(() => localStorage.getItem('qc-code')) === 'ab1', 'settings are saved on this device');
