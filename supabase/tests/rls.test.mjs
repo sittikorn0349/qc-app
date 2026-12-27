@@ -678,16 +678,16 @@ if ((await one(null, `select qc_schema() v`)).v >= 17) { // 017: invite links; s
   await fails('00000000-0000-0000-0000-0000000000a1', `select accept_invite($1)`, [tok], 'revoked invite refused');
   await as(U.pm, () => q(`select set_member_contractor('p1',$1,'')`, [U.headman]));
   // remote signing
-  await fails(U.foreman, `insert into sign_requests(project_id, doc_id, signer_role) values ('p1','i13f','contractor')`, [], 'only the report owner asks for a signature');
-  const st = (await one(U.foreman2, `insert into sign_requests(project_id, doc_id, signer_role, signer_hint, summary) values ('p1','i13f','contractor','ผู้รับเหมา','{"docno":"SEV-F","items":1}') returning token`)).token;
+  await fails(U.foreman, `insert into sign_requests(project_id, doc_id, signer_role) values ('p1','i13f','supervisor')`, [], 'only the report owner asks for a signature');
+  const st = (await one(U.foreman2, `insert into sign_requests(project_id, doc_id, signer_role, signer_hint, summary) values ('p1','i13f','supervisor','ผู้ควบคุมงาน','{"docno":"SEV-F","items":1}') returning token`)).token;
   const si = await anon(`select * from sign_request_info($1)`, [st]);
   ok(si.length === 1 && si[0].valid && si[0].summary.docno === 'SEV-F', 'signer sees the summary without an account');
   await anonFails(`select submit_signature($1,'นาย ก','javascript:alert(1)')`, [st], 'only PNG signatures accepted');
   await anonFails(`select submit_signature($1,'','data:image/png;base64,AAAA')`, [st], 'name required');
-  ok((await anon(`select submit_signature($1,'นาย ก ผู้รับเหมา','data:image/png;base64,iVBORw0KGgo=') r`, [st]))[0].r === true, 'signs once');
+  ok((await anon(`select submit_signature($1,'นาย ก ผู้คุม','data:image/png;base64,iVBORw0KGgo=') r`, [st]))[0].r === true, 'signs once');
   await anonFails(`select submit_signature($1,'คนอื่น','data:image/png;base64,iVBORw0KGgo=')`, [st], 'the link cannot sign twice');
-  const got = await one(U.foreman2, `select signer_name_snap, sig_img from inspection_signatures where inspection_id='i13f' and role='contractor'`);
-  ok(got && got.signer_name_snap === 'นาย ก ผู้รับเหมา' && /^data:image\/png/.test(got.sig_img), 'the owner receives the signature');
+  const got = await one(U.foreman2, `select signer_name_snap, sig_img from inspection_signatures where inspection_id='i13f' and role='supervisor'`);
+  ok(got && got.signer_name_snap === 'นาย ก ผู้คุม' && /^data:image\/png/.test(got.sig_img), 'the owner receives the signature');
   ok((await rows(U.outsider, `select token from sign_requests`)).length === 0, 'others cannot read sign requests');
   await anonFails(`select * from sign_requests`, [], 'nor anonymously');
 }

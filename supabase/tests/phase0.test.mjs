@@ -67,8 +67,8 @@ const report = async (u, doc, items, meta = {}) => {
   for (const [k, res, x = {}] of items) await as(u, `insert into inspection_items(id, inspection_id, loc, chk, res, assignee_id, carried_from) values ($1,$2,$3,'ระยะหุ้ม',$4,$5,$6)`,
     [doc + '.' + k, doc, 'ชั้น 1', res, x.asg || null, x.from || null]);
 };
-const sign = (u, doc, role = 'inspector', x = {}) => val(u, `select sign_report($1,$2,coalesce($3,report_sha($1)),$4,$5,$6,$7,$8,$9,$10)`,
-  [doc, role, x.sha || null, x.img === undefined ? PNG : x.img, x.name || '', JSON.stringify(x.fields || {}), x.at || null, x.mode || 'self', x.why || '', x.wit || '']);
+const sign = (u, doc, role = 'inspector', x = {}) => val(u, `select sign_report($1,$2,coalesce($3,report_sha($1)),$4,$5,$6,$7)`,
+  [doc, role, x.sha || null, x.img === undefined ? PNG : x.img, x.name || '', JSON.stringify(x.fields || {}), x.at || null]);
 const it = async k => (await q(`select * from inspection_items where id=$1`, [k])).rows[0];
 
 console.log('[migrations]');
@@ -203,9 +203,9 @@ console.log('\n[P0-06 signing and the lock]');
   await as(U.qc, `update profiles set license_expires='2099-01-01' where id=$1`, [U.qc]);
   await no(U.qc, `select confirm_license('p1',$1)`, [U.qc], /only the PM/, 'the inspector does not confirm the licence');
   ok(await val(U.pm, `select confirm_license('p1',$1)`, [U.qc]) === true, 'the PM does');
-  ok(await sign(U.qc, 's1', 'contractor', { name: 'นาย ก' }) === 'ok', 'the contractor may sign first …');
+  ok(await sign(U.qc, 's1', 'supervisor', { name: 'นาย ก' }) === 'ok', 'the supervisor may sign first …');
   await as(U.qc, `update inspection_items set note='แก้อีก' where id='s1.a'`);
-  ok(await val(null, `select voided_at is not null from inspection_signatures where inspection_id='s1' and role='contractor'`) === true, '… but the report changed afterwards, so that signature no longer counts');
+  ok(await val(null, `select voided_at is not null from inspection_signatures where inspection_id='s1' and role='supervisor'`) === true, '… but the report changed afterwards, so that signature no longer counts');
   ok(await sign(U.qc, 's1', 'inspector', { name: 'คนอื่น', at: '2020-01-01T00:00:00Z' }) === 'ok', 'the inspector signs');
   const s = (await as(U.vw, `select * from inspection_signatures where inspection_id='s1' and role='inspector'`))[0];
   ok(s.signer_id === U.qc && s.signer_name_snap === 'QC' && s.license_no_snap === 'กว.12345' && s.license_ok === true, 'name and licence come from the account, not from what was typed');
@@ -220,15 +220,16 @@ console.log('\n[P0-06 signing and the lock]');
   ok(await val(null, `select signed_at is not null and folder_id='f' from inspections where id='s1'`) === true, 'the lock cannot be taken off; filing the report still works');
   await as(U.qc, `update inspections set meta = meta || '{"revBy":"s2","revByNo":1}' where id='s1'`); ok(true, 'and so does the mark that a revision exists');
   ok(await val(U.fm, `select report_fixed('s1.a', array['${U.fm}/after.jpg'])`) === 'ok' && await val(U.qc2, `select recheck_item('s1.a','ok')`) === 'ok', 'fixing and rechecking go on after signing');
-  await no(U.qc, `select sign_report('s1','contractor',report_sha('s1'),null,'','{}',null,'refused','ไม่เห็นด้วย')`, [], /reason and a witness/, 'a refusal needs a witness');
-  ok(await sign(U.qc, 's1', 'contractor', { mode: 'refused', why: 'ไม่เห็นด้วยกับผล', wit: 'นาย พยาน', img: null }) === 'ok', 'the contractor refuses: recorded with reason and witness');
-  ok(await sign(U.qc, 's1', 'contractor', { name: 'นาย ก' }) === 'ok' && await val(null, `select count(*)::int from inspection_signatures where inspection_id='s1' and role='contractor'`) === 3, 'a later signature takes its place, nothing is lost');
+  ok(await sign(U.qc, 's1', 'supervisor', { name: 'นาย ก' }) === 'ok', 'the supervisor may still sign after the inspector');
+  await no(U.qc, `select sign_report('s1','contractor',report_sha('s1'),$1,'นาย ข')`, [PNG], /contractors do not sign/, 'a contractor does not sign (27 Dec 2026)');
+  await no(U.qc, `insert into sign_requests(project_id, doc_id, signer_role) values ('p1','s1','contractor')`, [], /contractors do not sign/, 'nor through a link');
+  ok(await val(null, `select count(*)::int from inspection_signatures where inspection_id='s1' and role='contractor'`) === 0, 'the report is signed and locked with no contractor, reason or witness');
 }
 
 console.log('\n[P0-08 signature by link]');
 {
   await report(U.qc, 'l1', [['a', 'fix'], ['b', 'ok']]); await report(U.qc, 'l2', [['a', 'ok']]);
-  const link = (doc, role = 'contractor') => as(U.qc, `insert into sign_requests(project_id, doc_id, signer_role, summary) values ('p1',$1,$2,'{"ok":99,"docno":"หลอก"}') returning token`, [doc, role]).then(r => r[0].token);
+  const link = (doc, role = 'supervisor') => as(U.qc, `insert into sign_requests(project_id, doc_id, signer_role, summary) values ('p1',$1,$2,'{"ok":99,"docno":"หลอก"}') returning token`, [doc, role]).then(r => r[0].token);
   const put = (t, nm = 'นาย ก') => anon(`select submit_signature($1,$2,$3) r`, [t, nm, PNG]).then(r => r[0].r);
   const t1 = await link('l1'), info = (await anon(`select * from sign_request_info($1)`, [t1]))[0];
   ok(info.summary.docno === 'l1' && info.summary.ok === 1 && info.summary.fix === 1 && info.summary.failed.length === 1, 'the signer sees what the server has, not what the sender wrote');
@@ -237,9 +238,9 @@ console.log('\n[P0-08 signature by link]');
   const t2 = await link('l1'), t3 = await link('l1');
   await no(null, `select submit_signature($1,'นาย ก',$2)`, [t2, PNG], /link not valid/, 'only the newest link of a box works', 'anon');
   await no(U.qc, `update sign_requests set revoked_at=null where token=$1`, [t2], DENIED, 'a dead link cannot be revived');
-  ok(await put(t3) === true && await val(null, `select mode from inspection_signatures where inspection_id='l1' and role='contractor' and voided_at is null`) === 'link', 'signing by link lands in the report on the server');
+  ok(await put(t3) === true && await val(null, `select mode from inspection_signatures where inspection_id='l1' and role='supervisor' and voided_at is null`) === 'link', 'signing by link lands in the report on the server');
   await no(U.qc, `select sig_img from sign_requests`, [], DENIED, 'the sender does not get the image out of the request');
-  await no(U.qc, `update inspections set sign=jsonb_build_object('contractor',jsonb_build_object('img',(select sig_img from inspection_signatures where inspection_id='l1' limit 1))) where id='l2'`, [], /sign_report/, 'and cannot put it on another report');
+  await no(U.qc, `update inspections set sign=jsonb_build_object('supervisor',jsonb_build_object('img',(select sig_img from inspection_signatures where inspection_id='l1' limit 1))) where id='l2'`, [], /sign_report/, 'and cannot put it on another report');
   const t4 = await link('l2'); await as(U.qc, `insert into inspections(id, project_id, meta) values ('l2r1','p1','{"revOf":"l2","revNo":1}')`);
   await no(null, `select submit_signature($1,'นาย ก',$2)`, [t4, PNG], /link not valid/, 'a link to R0 dies when R1 is issued', 'anon');
   const t5 = await link('l2'); await as(U.qc, `update inspections set deleted_at=now() where id='l2'`);
@@ -338,8 +339,8 @@ console.log('\n[running 034+ on a database that already has data]');
   await q(`insert into project_members(project_id, user_id, role) values ('p1',$1,'pm'),('p1',$2,'foreman'),('p1',$3,'foreman'),('p1',$4,'headman'),('p1',$5,'pm'),('p2',$6,'pm')`, [U.pm, U.qc, U.fm, U.vw, U.hm, U.pm2]);
   await q(`insert into member_roles(project_id, user_id, role_id) values ('p1',$1,'qc'),('p1',$2,'headman'),('p1',$3,'pm'),('p2',$4,'qc')`, [U.qc, U.hm, U.out, U.pm2]);
   const sg = (k, x) => q(`insert into inspections(id, project_id, owner_id, docno, sign) values ($1,'p1',$2,$1,$3)`, [k, U.qc, JSON.stringify(x)]);
-  await sg('o1', { inspector: { name: 'วิศวกร', lic: 'กว.1', img: PNG, date: '2026-01-02' }, contractor: { name: 'ช่าง' } }); await sg('o2', { contractor: { name: 'ช่าง', img: PNG } });
-  await q(`insert into inspection_items(id, inspection_id, chk, res) values ('o1.a','o1','x','ok'),('o2.a','o2','x','ok')`);
+  await sg('o1', { inspector: { name: 'วิศวกร', lic: 'กว.1', img: PNG, date: '2026-01-02' }, contractor: { name: 'ช่าง' } }); await sg('o3', { inspector: { name: 'วิศวกร', img: PNG }, contractor: { name: 'ช่าง', img: PNG } }); await sg('o2', { contractor: { name: 'ช่าง', img: PNG } });
+  await q(`insert into inspection_items(id, inspection_id, chk, res) values ('o1.a','o1','x','ok'),('o2.a','o2','x','ok'),('o3.a','o3','x','ok')`);
   await as(U.qc, `insert into sign_requests(token, project_id, doc_id, signer_role) values ('k1','p1','o1','contractor'),('k2','p1','o1','contractor'),('k3','p1','o2','supervisor')`);
   await q(`update sign_requests set signed_at=now(), signer_name='ผู้คุม', sig_img=$1 where token='k3'`, [PNG]);
   await q(`insert into plan_tasks(id, project_id, name, dur) values ('t1','p1','เท',1)`);
@@ -353,8 +354,11 @@ console.log('\n[running 034+ on a database that already has data]');
   ok((await as(U.pm, `select user_id from role_review where project_id='p1'`)).map(r => r.user_id).sort().join() === [U.fm, U.hm].sort().join(), 'the PM gets the list of people to look at');
   ok(await val(null, `select count(*)::int from project_members m where not exists (select 1 from member_roles r where r.project_id=m.project_id and r.user_id=m.user_id)`) === 0, 'every member has a role');
   const s = (await q(`select inspection_id || role || mode x from inspection_signatures order by 1`)).rows.map(r => r.x).join();
-  ok(s === 'o1inspectorlegacy,o2contractorlegacy,o2supervisorlegacy', 'signatures already there are kept, marked "legacy", with one that was waiting');
+  ok(s === 'o1inspectorlegacy,o2contractorlegacy,o2supervisorlegacy,o3contractorlegacy,o3inspectorlegacy', 'signatures already there are kept, marked "legacy", with one that was waiting');
   await no(U.qc, `update inspection_items set res='bad' where id='o1.a'`, [], /issue a revision/, 'a report its inspector had signed is locked now');
+  await as(U.qc, `update inspections set folder_id='f', sign='{}' where id='o3'`);
+  const old = (await as(U.vw, `select s.signer_name_snap n, s.sig_img g, s.voided_at v, i.sign #>> '{contractor,img}' j, s.content_sha256 = report_sha('o3') same from inspection_signatures s join inspections i on i.id = s.inspection_id where i.id='o3' and s.role='contractor'`))[0];
+  ok(old.n === 'ช่าง' && old.g === PNG && old.j === PNG && old.v === null && old.same === true, 'a contractor signature from before stays on its report, readable and valid');
   await as(U.qc, `update inspection_items set note='x' where id='o2.a'`); ok(true, 'one that was not is still open');
   await as(U.qc, `update inspections set sign='{"inspector":{"name":"วิศวกร"}}' where id='o1'`);
   ok(await val(null, `select sign #>> '{inspector,img}' from inspections where id='o1'`) === PNG, 'the old image in the report cannot be wiped');

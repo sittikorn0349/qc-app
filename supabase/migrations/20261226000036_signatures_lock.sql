@@ -7,7 +7,8 @@
 --     'stale' when the report changed since the person read it.
 --   · after the inspector signs, the content of the report is closed. Assigning, fixing, rechecking and the other signatures go on.
 --     A change of content is a new revision.
---   · contractor not there / refusing is recorded with a reason (and a witness), so it no longer keeps a report open.
+--   · contractors do not sign (owner's decision of 27 Dec 2026): the inspector's signature alone closes a report. A contractor
+--     signature from before 036 stays on its report, marked 'legacy'.
 --   · a remote signature link is tied to the content it was made for, shows what the server has, and dies when that changes.
 
 -- ---------------------------------------------------------------------
@@ -60,7 +61,7 @@ create table if not exists public.inspection_signatures (
   id               bigint generated always as identity primary key,
   inspection_id    text not null references public.inspections(id) on delete cascade,
   role             text not null check (role in ('inspector','supervisor','contractor')),
-  mode             text not null check (mode in ('self','link','foreman','absent','refused','legacy')),
+  mode             text not null check (mode in ('self','link','legacy')),
   signer_id        uuid references auth.users(id) on delete set null,   -- the account that signed for itself; null = signed on someone's device or by link
   recorded_by      uuid references auth.users(id) on delete set null,   -- the account that sent it
   signer_name_snap text not null default '',
@@ -68,15 +69,13 @@ create table if not exists public.inspection_signatures (
   license_ok       boolean,                                             -- the licence was confirmed by a PM and valid on that day
   fields           jsonb not null default '{}'::jsonb,                  -- position, licence type … as shown on the paper
   sig_img          text,
-  reason           text not null default '',
-  witness_name     text not null default '',
-  witness_sig      text,
   device_at        timestamptz,
   server_at        timestamptz default now(),                           -- null only for rows taken over from before 036
   rev              int not null default 0,
   content_sha256   text not null,
   voided_at        timestamptz,
-  void_reason      text not null default ''
+  void_reason      text not null default '',
+  check (role <> 'contractor' or mode = 'legacy')
 );
 create unique index if not exists inspection_signatures_live on public.inspection_signatures(inspection_id, role) where voided_at is null;
 alter table public.inspection_signatures enable row level security;
@@ -137,10 +136,6 @@ begin
     -- an image from before 036 stays where it was
     if was <> '' and img = '' then new.sign := jsonb_set(new.sign, array[k], coalesce(new.sign -> k, '{}'::jsonb) || jsonb_build_object('img', was)); end if;
   end loop;
-  img := coalesce(new.sign #>> '{ctr_none,wit,img}', '');
-  if img <> '' and (tg_op = 'INSERT' or img is distinct from old.sign #>> '{ctr_none,wit,img}') then
-    raise exception 'signatures are made with sign_report()' using errcode = '42501';
-  end if;
   return new;
 end $$;
 drop trigger if exists aa_inspection_direct_write on public.inspections;
@@ -239,7 +234,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
   with t as (select * from inspection_items where inspection_id = insp and (btrim(chk) <> '' or btrim(loc) <> '' or btrim(note) <> '' or res <> '')),
   f as (select loc, chk, note, res from t where res in ('fix','bad') order by ord, id limit 15)
   select jsonb_build_object('docno', i.docno, 'date', coalesce(i.insp_date::text, ''), 'project', p.name, 'work', i.work, 'site', i.site,
-           'role', case box when 'inspector' then 'ผู้ตรวจ' when 'supervisor' then 'ผู้ควบคุมงาน' else 'ผู้รับเหมา' end,
+           'role', case box when 'inspector' then 'ผู้ตรวจ' else 'ผู้ควบคุมงาน' end,
            'n', (select count(*) from t), 'ok', (select count(*) from t where res = 'ok'),
            'fix', (select count(*) from t where res = 'fix'), 'bad', (select count(*) from t where res = 'bad'),
            'failed', coalesce((select jsonb_agg(jsonb_build_array(left(loc, 140), left(chk, 140), left(note, 140), res)) from f), '[]'::jsonb))
@@ -249,9 +244,10 @@ create or replace function public.guard_sign_request() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare d inspections;
 begin
+  if new.signer_role = 'contractor' then raise exception 'contractors do not sign reports' using errcode = '22023'; end if;
   select * into d from inspections where id = new.doc_id for update;
   if not found or d.deleted_at is not null then raise exception 'inspection not found'; end if;
-  if exists (select 1 from inspection_signatures where inspection_id = d.id and role = new.signer_role and voided_at is null and mode not in ('absent','refused')) then
+  if exists (select 1 from inspection_signatures where inspection_id = d.id and role = new.signer_role and voided_at is null) then
     raise exception 'this box is already signed';
   end if;
   update sign_requests set revoked_at = now() where doc_id = d.id and signer_role = new.signer_role and revoked_at is null and signed_at is null;
@@ -290,8 +286,6 @@ begin
   if s.signed_at is not null or s.revoked_at is not null or s.expires_at <= now() or d.deleted_at is not null then raise exception 'link not valid'; end if;
   h := public.inspection_sha(d.id);
   if s.content_sha256 is distinct from h then raise exception 'link not valid: the report was changed, ask for a new link'; end if;
-  update inspection_signatures set voided_at = now(), void_reason = 'signed later'
-   where inspection_id = d.id and role = s.signer_role and voided_at is null and mode in ('absent','refused');
   if exists (select 1 from inspection_signatures where inspection_id = d.id and role = s.signer_role and voided_at is null) then
     raise exception 'link not valid: already signed';
   end if;
@@ -307,35 +301,24 @@ end $$;
 -- ---------------------------------------------------------------------
 -- returns 'ok' | 'stale' (the report on the server is not what was read) | 'already' | 'gone'
 create or replace function public.sign_report(p_insp text, p_role text, p_sha text, p_img text default null, p_name text default '',
-  p_fields jsonb default '{}', p_device_at timestamptz default null, p_mode text default 'self', p_reason text default '',
-  p_witness_name text default '', p_witness_sig text default null) returns text
+  p_fields jsonb default '{}', p_device_at timestamptz default null) returns text
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare d inspections; me uuid := auth.uid(); pr profiles; h text; nm text := btrim(coalesce(p_name, '')); lic text; n int; open_n int; live inspection_signatures;
+declare d inspections; me uuid := auth.uid(); pr profiles; h text; nm text := btrim(coalesce(p_name, '')); lic text; n int; open_n int;
 begin
-  if p_role not in ('inspector','supervisor','contractor') then raise exception 'unknown box %', p_role; end if;
-  if p_mode not in ('self','foreman','absent','refused') then raise exception 'unknown mode %', p_mode; end if;
+  if p_role = 'contractor' then raise exception 'contractors do not sign reports' using errcode = '22023'; end if;
+  if p_role not in ('inspector','supervisor') then raise exception 'unknown box %', p_role; end if;
   select * into d from inspections where id = p_insp for update;
   if not found or d.deleted_at is not null then return 'gone'; end if;
   if not public.is_inspection_owner(p_insp) then raise exception 'only the owner of the report collects signatures' using errcode = '42501'; end if;
-  select * into live from inspection_signatures where inspection_id = p_insp and role = p_role and voided_at is null;
-  if live.id is not null and live.mode not in ('absent','refused') then return 'already'; end if;
+  if exists (select 1 from inspection_signatures where inspection_id = p_insp and role = p_role and voided_at is null) then return 'already'; end if;
   h := public.inspection_sha(p_insp);
   if h is distinct from p_sha then return 'stale'; end if;
 
-  if p_mode in ('self','foreman') then
-    if p_img is null or p_img not like 'data:image/png;base64,%' or length(p_img) > 300000 then raise exception 'signature image not accepted'; end if;
-  else
-    if p_role <> 'contractor' then raise exception 'only the contractor can be absent or refuse'; end if;
-    if p_mode = 'refused' and (btrim(coalesce(p_reason, '')) = '' or btrim(coalesce(p_witness_name, '')) = '') then
-      raise exception 'a refusal needs a reason and a witness' using errcode = '22023';
-    end if;
-    if p_witness_sig is not null and (p_witness_sig not like 'data:image/png;base64,%' or length(p_witness_sig) > 300000) then raise exception 'signature image not accepted'; end if;
-    p_img := null;
-  end if;
+  if p_img is null or p_img not like 'data:image/png;base64,%' or length(p_img) > 300000 then raise exception 'signature image not accepted'; end if;
 
   lic := btrim(coalesce(p_fields ->> 'lic', ''));
   if p_role = 'inspector' then
-    if p_mode <> 'self' or not public.is_inspector(d.project_id) then raise exception 'only an inspector signs as inspector' using errcode = '42501'; end if;
+    if not public.is_inspector(d.project_id) then raise exception 'only an inspector signs as inspector' using errcode = '42501'; end if;
     select * into pr from profiles where id = me;
     if pr.license_expires is not null and pr.license_expires < (now() at time zone 'Asia/Bangkok')::date then
       raise exception 'your licence expired on %', pr.license_expires using errcode = '42501';
@@ -345,22 +328,20 @@ begin
     select count(*), count(*) filter (where res = '') into n, open_n from inspection_items
      where inspection_id = p_insp and (btrim(chk) <> '' or btrim(loc) <> '' or btrim(note) <> '' or res <> '');
     if n = 0 or open_n > 0 then raise exception 'every check needs a result before signing' using errcode = '22023'; end if;
-  elsif p_mode in ('self','foreman') and nm = '' then
+  elsif nm = '' then
     raise exception 'name required' using errcode = '22023';
   end if;
 
-  update inspection_signatures set voided_at = now(), void_reason = 'signed later' where id = live.id;
   insert into inspection_signatures(inspection_id, role, mode, signer_id, recorded_by, signer_name_snap, license_no_snap, license_ok, fields, sig_img,
-                                    reason, witness_name, witness_sig, device_at, rev, content_sha256)
-  values (p_insp, p_role, p_mode, case when p_role = 'inspector' then me end, me, nm, lic,
+                                    device_at, rev, content_sha256)
+  values (p_insp, p_role, 'self', case when p_role = 'inspector' then me end, me, nm, lic,
           case when p_role = 'inspector' then pr.license_confirmed_at is not null and pr.license_no <> '' and pr.license_expires is not null end,
-          coalesce(p_fields, '{}') - 'img', p_img, btrim(coalesce(p_reason, '')), btrim(coalesce(p_witness_name, '')),
-          case when p_mode in ('absent','refused') then p_witness_sig end, p_device_at, d.rev, h);
+          coalesce(p_fields, '{}') - 'img', p_img, p_device_at, d.rev, h);
   update sign_requests set revoked_at = now() where doc_id = p_insp and signer_role = p_role and revoked_at is null and signed_at is null;
   update inspections set signed_at = case when p_role = 'inspector' then now() else signed_at end where id = p_insp;     -- also tells other devices
   return 'ok';
 end $$;
-grant execute on function public.sign_report(text, text, text, text, text, jsonb, timestamptz, text, text, text, text) to authenticated;
+grant execute on function public.sign_report(text, text, text, text, text, jsonb, timestamptz) to authenticated;
 
 create or replace function public.qc_schema() returns int language sql immutable as $$ select 36 $$;
 select public.harden_functions();

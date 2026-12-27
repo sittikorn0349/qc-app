@@ -75,11 +75,19 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=';
     ok(await until(async () => await one(`select status from inspection_items where id=$1`, [d1 + '.i0']) === 'approved'), 'rechecking goes on after signing');
     /* signed on paper, changed before it was sent */
     const d2 = await report(qc, 'QC-2', [{ res: 'ok' }]); await openDoc(qc, d2);
-    await qc.locator('input[data-path="sign.contractor.name"]').fill('นาย ก'); await qc.context().setOffline(true);
-    await sign(qc, 'ผู้รับเหมา'); await qc.locator('.item textarea[aria-label="รายการตรวจ"]').first().fill('ระยะหุ้มเหล็ก แก้ทีหลัง'); await qc.evaluate(() => document.activeElement.blur()); await qc.waitForTimeout(1500);
+    await qc.locator('input[data-path="sign.supervisor.name"]').fill('นาย ก'); await qc.context().setOffline(true);
+    await sign(qc, 'ผู้ควบคุมงาน'); await qc.locator('.item textarea[aria-label="รายการตรวจ"]').first().fill('ระยะหุ้มเหล็ก แก้ทีหลัง'); await qc.evaluate(() => document.activeElement.blur()); await qc.waitForTimeout(1500);
     await qc.context().setOffline(false); await sync(qc);
     ok(await until(async () => await one(`select chk from inspection_items where id=$1`, [d2 + '.i0']) === 'ระยะหุ้มเหล็ก แก้ทีหลัง') && await one(`select count(*)::int from inspection_signatures where inspection_id=$1`, [d2]) === 0, 'a signature given before the report was changed is not sent');
-    ok(await until(() => qc.evaluate(() => !!document.querySelector('.sign button[aria-label="เซ็นชื่อด้วยนิ้ว ผู้รับเหมา"]'))), 'and the box is free to be signed again');
+    ok(await until(() => qc.evaluate(() => !!document.querySelector('.sign button[aria-label="เซ็นชื่อด้วยนิ้ว ผู้ควบคุมงาน"]'))), 'and the box is free to be signed again');
+
+    console.log('\n[contractors do not sign]');
+    const box = () => qc.evaluate(() => { const b = document.querySelectorAll('.sign .box')[2]; return { shown: b.offsetParent !== null, img: !!b.querySelector('.line img'), btn: !!b.querySelector('button') }; });
+    ok(!(await box()).shown && await qc.evaluate(() => !/ผู้รับเหมาเซ็น|พยาน/.test(document.querySelector('.sign').innerText)), 'the form has no contractor box');
+    const dOld = await report(qc, 'QC-OLD', [{ res: 'ok' }]); await sync(qc);
+    await db.query(`insert into inspection_signatures(inspection_id, role, mode, signer_name_snap, sig_img, server_at, content_sha256) values ($1,'contractor','legacy','ช่างเก่า',$2,null,inspection_sha($1))`, [dOld, PNG]);
+    await db.query(`update inspections set updated_at=now() where id=$1`, [dOld]); await sync(qc); await openDoc(qc, dOld);
+    ok(await until(async () => { const b = await box(); return b.shown && b.img && !b.btn; }), 'an old contractor signature still shows and cannot be drawn again');
 
     console.log('\n[P0-07 copy]');
     await openDoc(qc, d1); await qc.evaluate(() => window.__qcActions.dupRecord()); await qc.waitForTimeout(600);
@@ -88,11 +96,11 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=';
     ok(c.d.items.length === 3 && c.d.items.every(x => !x.cto && !x.cfrom && !x.did && !x.rres && !/^i\d$/.test(x.id)), 'its checks are new ones');
 
     console.log('\n[P0-08 signature by link]');
-    const link = await qc.evaluate(d => window.__qcOnline.askSign(d, 'contractor', 'นาย ก', {}), d2), tok = /t=([^&]+)/.exec(link)[1];
+    const link = await qc.evaluate(d => window.__qcOnline.askSign(d, 'supervisor', 'นาย ก', {}), d2), tok = /t=([^&]+)/.exec(link)[1];
     const sg = await srv.call(null, { kind: 'rpc', fn: 'submit_signature', args: { t: tok, name: 'นาย ก ใจดี', img: PNG } });
-    ok(sg.data === true, 'the contractor signs without an account' + (sg.error ? ' ' + sg.error.message : ''));
+    ok(sg.data === true, 'the supervisor signs without an account' + (sg.error ? ' ' + sg.error.message : ''));
     await sync(qc); await openDoc(qc, d2);
-    ok(await until(() => qc.evaluate(() => /ลงนามทางลิงก์/.test((document.querySelector('[data-signed="contractor"]') || {}).textContent || ''))), 'it shows in the report by itself');
+    ok(await until(() => qc.evaluate(() => /ลงนามทางลิงก์/.test((document.querySelector('[data-signed="supervisor"]') || {}).textContent || ''))), 'it shows in the report by itself');
 
     console.log('\n[P0-05 hold point]');
     await db.query(`insert into plan_tasks(id, project_id, name, dur) values ('t1',$1,'เทพื้นชั้น 1',1)`, [P]);
