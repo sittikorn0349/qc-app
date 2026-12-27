@@ -109,7 +109,7 @@ window.QAui2=function(A){
     var cuts=el('div',{class:'u2-cuts'});
     [!A.wide()&&A.ONLINE&&role()==='qc'&&can('req_create')?['#/tasks/book','book','นัดตรวจ']:['#/overview','overview','ภาพรวม'],A.planOn()?['#/plan','plan','แผนงาน']:null,['#/drawings','drawings','แบบ']].forEach(function(c){
       if(c&&(c[1]==='book'||A.menuOn(c[0])))cuts.appendChild(el('a',{class:'u2-cut',href:c[0],'aria-current':r.name===c[1]?'page':null},c[2]))});
-    var rep=el('button',{type:'button',class:'u2-cut','data-cut':'reports'},'รายงาน');rep.addEventListener('click',A.libOpen);cuts.appendChild(rep);
+    cuts.appendChild(el('a',{class:'u2-cut',href:'#/reports','data-cut':'reports','aria-current':r.name==='reports'?'page':null},'รายงาน'));
     if(!fm)pad.appendChild(cuts);
     if(A.wide())pad.appendChild(el('p',{class:'u2-mu'},'งานย่อย แยกตามหมวดงานและชั้น'));
     /* phone: the sub-items with something open, the rest behind a button (J7-1b) */

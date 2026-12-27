@@ -25,7 +25,7 @@ window.QAui2set=function(A){
     if(M.project)p.add(U.set('งาน',[
       U.item('#/tasks','งานของฉัน',[['คำขอและนัด',t.req.length],['รอตรวจซ้ำ',t.re.length],['ต้องแก้',t.fix.length],['เลยกำหนด',t.late.length]].filter(function(x){return x[1]}).map(function(x){return x.join(' ')}).join(' · ')||'ไม่มีงานค้าง'),
       A.ui2.firmsOn()?U.item('#/me/contractors','รายชื่อผู้รับเหมา','เบอร์ติดต่อ · จุดค้างของแต่ละราย'):null,
-      U.item(A.libOpen,'คลังรายงาน','ค้นหา · เลือกหลายฉบับ · ส่งออก'),
+      U.item('#/reports','คลังรายงาน','ผลตรวจ · ใบแจ้งแก้ · ส่งออก'),
       U.item('#/search','ค้นหาทั้งโครงการ','จุด · รายงาน · แผนงาน · แชท'),
       U.item('#/docs','เอกสารก่อสร้าง',['คลังเอกสารวัสดุ'].concat(A.docTypes().filter(function(m){return A.docOn(m.key)}).map(function(m){return m.title})).join(' · ')),
       U.item('#/cal','ปฏิทินนัดตรวจ','นัดตรวจและวันครบกำหนดแก้'),

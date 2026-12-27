@@ -13,7 +13,7 @@ window.QAnotify=function(A){
     var p=U.page({title:'งานของฉัน',sub:U.dot((A.M.me||{}).name,A.ui2.roleName()),back:['ฉัน','#/me']}),tl=el('div',{class:'u2-tabs',role:'tablist','aria-label':'ประเภทงาน'});
     TABS.forEach(function(x){tl.appendChild(el('a',{role:'tab',href:'#/tasks/'+x[0],'aria-selected':String(x===cur)},x[1]+(x[2]?' '+x[2].length:'')))});p.add(tl);
     if(tab==='plan'){planTasksMine(p.pad);return}
-    if(tab==='cube')(t.cube||[]).forEach(function(x){var n=x.c.next,m=x.doc.data.meta||{},a=U.line(function(){Promise.resolve(A.openDoc(x.doc.id)).then(function(){setTimeout(function(){var e=document.getElementById('wf-cs');if(e)e.scrollIntoView({block:'center'})},400)})},
+    if(tab==='cube')(t.cube||[]).forEach(function(x){var n=x.c.next,m=x.doc.data.meta||{},a=U.line(function(){A.openCube(x.doc.id)},
       'ผลกดคอนกรีต '+n.age+' วัน · '+(m.docno||''),n.late?['red2','เลยกำหนด']:['ora','รอผล'],U.dot(m.zone,'เท '+A.fmtDate(x.c.pour),'ครบ '+A.fmtDate(n.due)));a.setAttribute('data-cube',x.doc.id);p.add(a)});
     else if(tab==='req')t.req.forEach(function(r){p.add(U.line('#/tasks/req/'+r.id,r.title,r.status==='requested'?['ora','รอรับนัด']:['blu','รับนัดแล้ว'],U.dot(fmtDay(r.scheduled_at)+' '+fmtTime(r.scheduled_at),r.inspector_id===myId()?'ขอโดย '+A.W.nameOf(r.requested_by):'ผู้ตรวจ '+A.W.nameOf(r.inspector_id))))});
     else (cur[2]||[]).forEach(function(x){p.add(taskCard(x))});
@@ -73,7 +73,7 @@ window.QAnotify=function(A){
       /* reports */
       if(v){var docs=A.M.docs.filter(function(d){var m=d.data.meta||{};return [m.docno,m.work,m.project,m.site,docTitle(d.data)].join(' ').toLowerCase().indexOf(v)>=0}).slice(0,20);
         if(docs.length){pad.appendChild(el('div',{class:'u2-h'},el('span',null,'รายงาน ('+docs.length+')')));
-          docs.forEach(function(d){var m=d.data.meta||{},a=U.line(function(){A.openDoc(d.id)},docTitle(d.data),null,U.dot(m.docno,m.date&&A.fmtDate(m.date),(d.data.items||[]).length+' รายการ'));a.setAttribute('data-doc',d.id);pad.appendChild(a)})}}
+          docs.forEach(function(d){var m=d.data.meta||{},a=U.line(function(){A.seeDoc(d.id)},docTitle(d.data),null,U.dot(m.docno,m.date&&A.fmtDate(m.date),(d.data.items||[]).length+' รายการ'));a.setAttribute('data-doc',d.id);pad.appendChild(a)})}}
       /* check items, with selection → Excel */
       shown=A.M.items.filter(function(x){return itemOk(x,v)});
       var hd=el('div',{class:'u2-h',style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},el('span',{id:'qa-s-count'},'รายการตรวจ ('+shown.length+')'));

@@ -3,7 +3,7 @@
    W, M, mainEl, ONLINE, route); the module returns what the shell uses from it. Loaded before pwa-app.js. */
 window.QAadmin=function(A){
   'use strict';
-  var BUILTIN=A.BUILTIN,VIEWS=A.VIEWS,avatar=A.avatar,can=A.can,chById=A.chById,detOf=A.detOf,el=A.el,flash=A.flash,fmtDay=A.fmtDay,fmtTime=A.fmtTime,go=A.go,group=A.group,header=A.header,ic=A.ic,lsJ=A.lsJ,lsSJ=A.lsSJ,myId=A.myId,reloadAll=A.reloadAll,reloadChannels=A.reloadChannels,render=A.render,row=A.row,saveCh=A.saveCh,saveRows=A.saveRows,scroller=A.scroller,sheet=A.sheet,startKey=A.startKey,syncZones=A.syncZones,txt=A.txt,uid=A.uid;
+  var BUILTIN=A.BUILTIN,VIEWS=A.VIEWS,avatar=A.avatar,can=A.can,chById=A.chById,detOf=A.detOf,el=A.el,flash=A.flash,fmtDay=A.fmtDay,fmtTime=A.fmtTime,go=A.go,group=A.group,header=A.header,ic=A.ic,lsJ=A.lsJ,lsSJ=A.lsSJ,myId=A.myId,reloadAll=A.reloadAll,reloadChannels=A.reloadChannels,render=A.render,row=A.row,saveCh=A.saveCh,saveRows=A.saveRows,scroller=A.scroller,sheet=A.sheet,syncZones=A.syncZones,txt=A.txt,uid=A.uid;
   /* ---------- view: company, join, billing (M11/M12/M14/M15, D-Members, D-Billing) ---------- */
   VIEWS.standards=function(){
     var co=A.M.company||{},list=(co.standards||['รายการประกอบแบบของโครงการ','มยผ.','วสท.']).slice();
@@ -574,5 +574,5 @@ window.QAadmin=function(A){
     pad.appendChild(go_);
   };
 
-  return {helpText:function(){return HELP},myScoreBadge:myScoreBadge,addPeople:addPeople,myHelpRole:myHelpRole,platform:platform,rolePicker:rolePicker,tplPending:tplPending,tplRows:tplRows,tplModel:tplModel};
+  return {helpText:function(){return HELP},myScoreBadge:myScoreBadge,myHelpRole:myHelpRole,tplPending:tplPending};
 };
