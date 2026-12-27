@@ -163,7 +163,9 @@ const FAKE = `
           if(task&&task.hold_channel_id&&(st==='promised'||st==='done')&&Object.values(S.items).some(function(i){return (i.loc||'').indexOf((w.chs[task.hold_channel_id]||{}).name+' · ')===0&&(i.status==='open'||i.status==='assigned'||i.status==='fixed'||i.status==='rejected')}))return Promise.resolve('held');
           x.state=st;x.blocker=st==='blocked'?why:'';if(pct!=null&&task)task.pct=pct;return Promise.resolve('ok')},
         setProject:function(){return Promise.resolve(null)},
-        share:function(path,blob,days,row){S.blobs['share/'+path]=blob;return Promise.resolve('https://example.test/s/'+encodeURIComponent(path)+'?d='+days)},
+        share:function(path,blob,days,row){var w=W();S.blobs['share/'+path]=blob;w.shares=w.shares||[];w.shares.push(Object.assign({id:w.shares.length+1,created_at:now(),revoked_at:null},c(row)));return Promise.resolve('https://example.test/s/'+encodeURIComponent(path)+'?d='+days)},
+        myShares:function(d){return Promise.resolve((W().shares||[]).filter(function(x){return x.doc_id===d&&!x.revoked_at}).map(c).reverse())},
+        revokeShare:function(r){if(window.__fakeRevokeFail)return Promise.reject(new Error('Failed to fetch'));(W().shares||[]).forEach(function(x){if(x.id===r.id){x.revoked_at=now();delete S.blobs['share/'+x.path]}});return Promise.resolve(true)},
         subscribe:function(p,cb){S.rt.push(cb);(window.__wsSubP=window.__wsSubP||[]).push(p);return function(){}}
       };
     })()
@@ -369,6 +371,9 @@ if (require.main === module) (async () => {
   const bpath = await S((s) => window.__fake.S.items[s].before[0], sidA);
   ok(/^11111111-2222-3333-4444-555555555555\/[0-9a-f]+$/.test(bpath), 'photo stored under uploader folder: ' + bpath);
   ok(await until(() => /ออนไลน์ · ซิงก์แล้ว/.test(document.querySelector('#badge').textContent)), 'badge shows online + synced');
+  const far = await S(async () => { const F = window.__fake, p = '99999999-2222-3333-4444-555555555555/abc123'; F.S.blobs[p] = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+    const b = await window.__qcOnline.docs.file(p); return b instanceof Blob ? b.type + ':' + b.size : String(b); });
+  ok(far === 'image/png:4', 'a photo taken on another device is fetched from the server: ' + far);
 
   console.log('\n[someone else rechecks; owner edits the same item without seeing it yet]');
   await S((s) => window.__fake.otherRecheck(s, 'ok', 'ผ่านแล้ว (PM)'), sidA);   // no realtime event fired
