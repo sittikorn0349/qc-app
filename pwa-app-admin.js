@@ -88,7 +88,7 @@ window.QAadmin=function(A){
     Promise.all([A.W.projectPeople(),A.W.roles(),A.W.firms?A.W.firms().catch(function(){return null}):null]).then(function(r){
       var people=r[0]||[],roles=(r[1]||[]).filter(function(x){return x.id!=='everyone'}),F=r[2];
       /* item 13: contractor firms. A member in a firm sees only that firm's work; the PM can preview that view. */
-      if(F&&mng){
+      if(F&&mng&&A.featOn('ctr_users')){
         var fl=el('div',{class:'qa-note info',style:'display:flex;flex-direction:column;gap:8px'},
           el('b',null,'บริษัทผู้รับเหมา'),el('span',null,'สมาชิกที่ระบุบริษัทจะเห็นเฉพาะงานที่มอบให้บริษัทตัวเองและรายงานของตัวเอง · คนที่ไม่ระบุบริษัท (PM, QC, ทีมหน้างาน) เห็นทั้งหมดเหมือนเดิม'));
         if(F.firms.length){
@@ -104,13 +104,13 @@ window.QAadmin=function(A){
       }
       /* item 22: invite by link / QR. PM: any role (not PM), optionally into a firm; a contractor: their own crew only */
       var myFirm=F&&F.member[myId()],O=window.__qcOnline;
-      if(O&&O.inviteLink&&(mng||myFirm)&&(A.W.schema?A.W.schema()>=17:true)){
+      if(O&&O.inviteLink&&(mng||myFirm&&A.featOn('ctr_users'))&&(A.W.schema?A.W.schema()>=17:true)){
         var ib=el('button',{type:'button',class:'qa-btn pri',id:'qa-invite'},mng?'เชิญด้วยลิงก์ / QR':'เชิญลูกทีมของบริษัทคุณ');
         ib.addEventListener('click',function(){sheet(mng?'เชิญเข้าโครงการ':'เชิญลูกทีม',function(box){
-          var role=el('select',{'aria-label':'เข้าในฐานะ'},el('option',{value:'headman'},'หัวหน้าช่าง / ผู้รับเหมา'),el('option',{value:'foreman'},'ทีมควบคุมงาน (โฟร์แมน / QC)'),el('option',{value:'viewer'},'ผู้ดูอย่างเดียว (เจ้าของ / ที่ปรึกษา)'));
+          var role=el('select',{'aria-label':'เข้าในฐานะ'},A.featOn('ctr_users')?el('option',{value:'headman'},'หัวหน้าช่าง / ผู้รับเหมา'):null,el('option',{value:'foreman'},'ทีมควบคุมงาน (โฟร์แมน / QC)'),el('option',{value:'viewer'},'ผู้ดูอย่างเดียว (เจ้าของ / ที่ปรึกษา)'));
           var firm=el('select',{'aria-label':'บริษัทผู้รับเหมา'},el('option',{value:''},'ไม่ระบุบริษัท (เห็นทุกงาน)'));(F&&F.firms||[]).forEach(function(f){firm.appendChild(el('option',{value:f.id},'บริษัท '+f.name+' (เห็นเฉพาะงานบริษัทนี้)'))});
           var out=el('div'),go=el('button',{type:'button',class:'qa-btn pri big'},'สร้างลิงก์เชิญ');
-          if(mng)box.append(el('label',{class:'qa-field'},el('span',null,'เข้าในฐานะ'),role),F&&F.firms.length?el('label',{class:'qa-field'},el('span',null,'บริษัท'),firm):el('span'));
+          if(mng)box.append(el('label',{class:'qa-field'},el('span',null,'เข้าในฐานะ'),role),A.featOn('ctr_users')&&F&&F.firms.length?el('label',{class:'qa-field'},el('span',null,'บริษัท'),firm):el('span'));
           else box.appendChild(el('p',{style:'margin:0;font-size:13px'},'ลูกทีมที่เข้าทางลิงก์นี้จะอยู่ในบริษัทของคุณ และเห็นเฉพาะงานของบริษัทคุณ'));
           box.append(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'ลิงก์ใช้ได้ 14 วัน (สูงสุด 50 คน) · ผู้รับเปิดแล้วเห็นคำอธิบายแอป จากนั้นเข้าด้วยบัญชี Google'),go,out);
           go.addEventListener('click',function(){go.disabled=true;O.inviteLink(mng?role.value:'headman',mng?(firm.value||null):null,14).then(function(url){out.textContent='';out.appendChild(window.QCU.linkBox(url,'เชิญเข้าโครงการ'));go.textContent='สร้างลิงก์ใหม่';go.disabled=false},
@@ -130,7 +130,7 @@ window.QAadmin=function(A){
         line.appendChild(chips);
         if(mng&&u.id!==myId()){var e=el('button',{type:'button',class:'qa-btn sm'},'แก้ยศ');e.addEventListener('click',function(){rolePicker(u,roles)});
           var acts=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},e);
-          if(F){var fb=el('button',{type:'button',class:'qa-btn sm','data-firm-edit':u.id},firmName(u.id)?'เปลี่ยนบริษัท':'ระบุบริษัทผู้รับเหมา');fb.addEventListener('click',function(){firmSheet(u,F)});acts.appendChild(fb)}
+          if(F&&A.featOn('ctr_users')){var fb=el('button',{type:'button',class:'qa-btn sm','data-firm-edit':u.id},firmName(u.id)?'เปลี่ยนบริษัท':'ระบุบริษัทผู้รับเหมา');fb.addEventListener('click',function(){firmSheet(u,F)});acts.appendChild(fb)}
           line.appendChild(acts)}
         pad.appendChild(line);
       });
@@ -154,7 +154,7 @@ window.QAadmin=function(A){
     sheet('ยศของ '+(u.name||u.email),function(box,close){
       var sel={};(u.roles||[]).forEach(function(id){sel[id]=1});
       box.appendChild(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'มีได้หลายยศ · สิทธิ์รวมกัน · ให้ได้เฉพาะยศที่ต่ำกว่ายศของคุณ'));
-      roles.forEach(function(r){var on=!!sel[r.id];var b=el('button',{type:'button',role:'checkbox','aria-checked':on?'true':'false',class:'qa-row qa-card'},el('span',{class:'qa-dotc',style:'background:'+r.color}),el('span',{class:'qa-rt'},el('b',null,r.name),el('span',null,BASE_TH[r.base])),ic(on?'check':'plus',20));
+      roles.filter(function(r){return sel[r.id]||r.base!=='headman'||A.featOn('ctr_users')}).forEach(function(r){var on=!!sel[r.id];var b=el('button',{type:'button',role:'checkbox','aria-checked':on?'true':'false',class:'qa-row qa-card'},el('span',{class:'qa-dotc',style:'background:'+r.color}),el('span',{class:'qa-rt'},el('b',null,r.name),el('span',null,BASE_TH[r.base])),ic(on?'check':'plus',20));
         b.addEventListener('click',function(){on=!on;if(on)sel[r.id]=1;else delete sel[r.id];b.setAttribute('aria-checked',on?'true':'false');b.lastChild.replaceWith(ic(on?'check':'plus',20))});box.appendChild(b)});
       var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึกยศ'),rm=el('button',{type:'button',class:'qa-btn danger'},'นำออกจากโครงการ');
       sv.addEventListener('click',function(){var ids=Object.keys(sel);if(!ids.length){flash('เลือกอย่างน้อย 1 ยศ หรือกด “นำออกจากโครงการ”');return}
@@ -168,7 +168,7 @@ window.QAadmin=function(A){
       var have={};already.forEach(function(u){have[u.id]=1});
       var q=el('input',{type:'search','aria-label':'ค้นหาคนในบริษัท',placeholder:'ชื่อหรืออีเมล',style:'min-height:48px;padding:0 12px;border-radius:8px;border:1px solid #C9D2DC'});
       var role=el('select',{'aria-label':'ยศในโครงการ',style:'min-height:48px;border-radius:8px;border:1px solid #C9D2DC;padding:0 10px'});
-      roles.forEach(function(r){role.appendChild(el('option',{value:r.id},r.name))});role.value='qc';
+      roles.filter(function(r){return r.base!=='headman'||A.featOn('ctr_users')}).forEach(function(r){role.appendChild(el('option',{value:r.id},r.name))});role.value='qc';
       var list=el('div',{class:'qa-card'});box.append(q,el('label',{class:'qa-field'},el('span',null,'ยศที่จะให้'),role),list);
       var picked={};
       A.W.people().then(function(ps){
@@ -465,6 +465,7 @@ window.QAadmin=function(A){
     A.mainEl.appendChild(header('คะแนนผู้รับเหมา','จากงานแก้จริงในโครงการนี้'));
     var sc=scroller(),pad=el('div',{class:'qa-pad'});sc.appendChild(pad);A.mainEl.appendChild(sc);
     if(!(can('ins_assign')||can('mem_manage'))){pad.appendChild(el('div',{class:'qa-note info'},'หน้านี้สำหรับ PM · คุณดูสรุปของตัวเองได้ที่หน้า “ฉัน”'));return}
+    if(!A.featOn('scores')){pad.appendChild(el('div',{class:'qa-note info'},'โครงการนี้ปิดคะแนนผู้รับเหมาไว้ · PM เปิดได้ที่ ฉัน › ตั้งค่าโครงการ › ฟีเจอร์เสริม'));return}
     Promise.resolve(A.W.firms?A.W.firms().catch(function(){return null}):null).then(function(F){
       var rows=scoreRows(F);
       pad.appendChild(el('div',{class:'qa-note info'},'ทันกำหนด = แก้แล้วตรวจซ้ำผ่านภายในวันครบกำหนด · ผ่านรอบแรก = ตรวจซ้ำครั้งแรกก็ผ่าน · คะแนน = ค่าเฉลี่ยของสองค่านี้ · ผู้รับเหมาเห็นเฉพาะสรุปของตัวเอง ไม่เห็นรายการนี้'));
@@ -526,6 +527,7 @@ window.QAadmin=function(A){
   };
   /* the contractor's own summary (badge only) */
   function myScoreBadge(){
+    if(!A.featOn('scores'))return null;
     var me=myId();var rows=scoreRows(null).filter(function(g){return g.users[me]});if(!rows.length||rows[0].score==null)return null;var g=rows[0];
     return el('div',{class:'qa-note info',id:'qa-myscore'},el('b',{class:'qa-grade g'+g.grade},g.grade),' ผลงานแก้ของคุณ: ทันกำหนด '+(g.onTimeP==null?'–':g.onTimeP+'%')+' · ผ่านรอบแรก '+(g.firstP==null?'–':g.firstP+'%'));
   }
@@ -597,6 +599,7 @@ window.QAadmin=function(A){
       A.W.createProject(n,site.value.trim()).then(function(r){
         /* work groups, order and the starter plan are set once the project's zones exist (tplPending) */
         if(r&&r.id)lsSJ('qa-newproj-plan',{id:r.id,tpl:tpl.value,opts:o});
+        if(r&&r.id)A.featNew(r.id,tpl.value);
         if(r&&r.id)A.markReal(r.id,n);   /* gap 5: a real project, even when its name starts like the sample's */
         if(!A.ONLINE){A.W.switchProject(r.id);flash('สร้างโครงการแล้ว');go('#/');return}
         var pid=r&&r.id;

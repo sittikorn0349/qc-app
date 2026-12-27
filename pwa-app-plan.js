@@ -11,7 +11,7 @@ window.QAplan=function(A){
   function monday(iso){var d=new Date((iso||today())+'T00:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return dIso(d)}
   var QP=window.QCPlan;
   /* project calendar settings: {work:[1..6], th:true, off:[{d,n}], on:[dates], start} */
-  function calConf(c){c=c||{};return {a3:c.a3==='off'?'off':undefined,sample:typeof c.sample==='boolean'?c.sample:undefined,work:Array.isArray(c.work)&&c.work.length?c.work:[1,2,3,4,5,6],th:c.th!==false,off:(c.off||[]).filter(function(x){return x&&x.d}),on:(c.on||[]).slice(),start:c.start||''}}
+  function calConf(c){c=c||{};return {feat:A.featConf(c.feat),a3:c.a3==='off'?'off':undefined,sample:typeof c.sample==='boolean'?c.sample:undefined,work:Array.isArray(c.work)&&c.work.length?c.work:[1,2,3,4,5,6],th:c.th!==false,off:(c.off||[]).filter(function(x){return x&&x.d}),on:(c.on||[]).slice(),start:c.start||''}}
   function calOf(c){c=calConf(c);var hol=c.th?Object.assign({},QP.TH_HOL):{};c.off.forEach(function(x){hol[x.d]=x.n||'วันหยุดโครงการ'});
     try{return QP.Calendar({work:c.work,hol:hol,on:c.on})}catch(e){return QP.Calendar({})}}
   function sortTs(ts){return (ts||[]).filter(function(t){return t&&String(t.id).indexOf('pcal_')!==0}).slice().sort(function(a,b){return (a.position||0)-(b.position||0)})}
@@ -644,7 +644,7 @@ window.QAplan=function(A){
         box.appendChild(el('div',{style:'display:flex;gap:6px;flex-wrap:wrap;align-items:center'},nd,nn,ab));
         var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึกวันทำงาน');
         sv.addEventListener('click',function(){if(!c.work.length){flash('เลือกวันทำงานอย่างน้อย 1 วัน');return}sv.disabled=true;
-          Promise.resolve(A.W.setCalendar(c)).then(function(){close();flash('บันทึกวันทำงานแล้ว · วันในแผนคำนวณใหม่');done()},function(e){sv.disabled=false;flash(e.message)})});
+          Promise.resolve(A.W.updateCalendar(function(cur){return Object.assign(cur,{work:c.work,th:c.th,off:c.off,on:c.on,start:c.start})})).then(function(){close();flash('บันทึกวันทำงานแล้ว · วันในแผนคำนวณใหม่');done()},function(e){sv.disabled=false;flash(e.message)})});
         box.appendChild(sv)}
     });
   }

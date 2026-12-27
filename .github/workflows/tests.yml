@@ -22,6 +22,8 @@ jobs:
         if: hashFiles('supabase/tests/rls.test.mjs') != ''
         run: cp supabase/tests/rls.test.mjs tests/ && cd tests && MIG_DIR=../supabase/migrations node rls.test.mjs | tail -3
       - name: browser tests
+        env:   # tests/guard.e2e.js: the forms behind “+ สร้าง” (the rest of the guard is in guard.yml)
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'approved-feature') }}
         run: |
           cp -r tests/fixtures/qc-* /tmp/   # sample photos + plan files the tests upload
           (python3 -m http.server 8911 >/dev/null 2>&1 &) ; sleep 2
