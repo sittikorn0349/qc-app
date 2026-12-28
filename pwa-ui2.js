@@ -19,8 +19,10 @@ window.QAui2=function(A){
 
   /* ---------- counts ---------- */
   function chatCount(){return A.chatOn()?A.chatRooms().reduce(function(n,c){return n+A.unreadOf(c.id)},0):0}
-  function notiCount(){var t=A.tasks();return t.fix.length+t.re.length+t.req.length}
+  function notiCount(){var u=A.live&&A.live.unread();if(u!=null)return u;var t=A.tasks();return t.fix.length+t.re.length+t.req.length}
   function onChat(){var r=A.route,c=r.name==='c'&&A.chById(r.args[0]);return r.name==='chat'||!!(c&&(c.kind==='topic'||c.kind==='announce'))}
+  /* the counts changed, the page did not */
+  function counts(){topBar();nav();var a=A.mainEl.querySelector('a.u2-tb[href="#/noti"]');if(a)a.textContent=notiLabel()}
   function notiLabel(){var n=notiCount();return 'แจ้งเตือน'+(n?' '+num(n):'')}
   function num(n){return n>99?'99+':String(n)}
 
@@ -165,5 +167,5 @@ window.QAui2=function(A){
   function frame(){topBar();rail();side();nav();J.start()}
   /* the pages inside the frame (pwa-ui2-jobs.js) */
   var J=window.QAui2jobs(A,{head:head,top:function(){topEl.hidden=false;return topEl},role:role,projectName:function(){var p=project();return p?p.name:''}});
-  return {role:role,roleName:roleName,canMake:canMake,project:project,projectSheet:projectSheet,head:head,empty:empty,frame:frame,side:side,todayHead:todayHead,count:J.count,draw:J.draw,today:J.today,editing:J.editing,firmsOn:J.firmsOn};
+  return {counts:counts,role:role,roleName:roleName,canMake:canMake,project:project,projectSheet:projectSheet,head:head,empty:empty,frame:frame,side:side,todayHead:todayHead,count:J.count,draw:J.draw,today:J.today,editing:J.editing,firmsOn:J.firmsOn};
 };

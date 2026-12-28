@@ -97,6 +97,7 @@ window.QAadmin=function(A){
         if(mng&&u.id!==myId()){var e=el('button',{type:'button',class:'qa-btn sm'},'แก้ยศ');e.addEventListener('click',function(){rolePicker(u,roles)});
           var acts=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},e);
           if(F&&A.featOn('ctr_users')){var fb=el('button',{type:'button',class:'qa-btn sm','data-firm-edit':u.id},firmName(u.id)?'เปลี่ยนบริษัท':'ระบุบริษัทผู้รับเหมา');fb.addEventListener('click',function(){firmSheet(u,F)});acts.appendChild(fb)}
+          if(u.base==='foreman'&&A.live.v()>=45)acts.appendChild(el('a',{class:'qa-btn sm',href:'#/me/floors/'+u.id},'ชั้นที่ดูแล'));
           line.appendChild(acts)}
         line.setAttribute('data-uid',u.id);
         pad.appendChild(line);
@@ -133,7 +134,7 @@ window.QAadmin=function(A){
     sheet('ยศของ '+(u.name||u.email),function(box,close){
       var sel={};(u.roles||[]).forEach(function(id){sel[id]=1});
       box.appendChild(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'มีได้หลายยศ · สิทธิ์รวมกัน · ให้ได้เฉพาะยศที่ต่ำกว่ายศของคุณ'));
-      roles.filter(function(r){return sel[r.id]||r.base!=='headman'||A.featOn('ctr_users')}).forEach(function(r){var on=!!sel[r.id];var b=el('button',{type:'button',role:'checkbox','aria-checked':on?'true':'false',class:'qa-row qa-card'},el('span',{class:'qa-dotc',style:'background:'+r.color}),el('span',{class:'qa-rt'},el('b',null,r.name),el('span',null,BASE_TH[r.base])),ic(on?'check':'plus',20));
+      roles.filter(function(r){return sel[r.id]||r.id!=='owner_rep'&&(r.base!=='headman'||A.featOn('ctr_users'))}).forEach(function(r){var on=!!sel[r.id];var b=el('button',{type:'button',role:'checkbox','aria-checked':on?'true':'false',class:'qa-row qa-card'},el('span',{class:'qa-dotc',style:'background:'+r.color}),el('span',{class:'qa-rt'},el('b',null,r.name),el('span',null,BASE_TH[r.base])),ic(on?'check':'plus',20));
         b.addEventListener('click',function(){on=!on;if(on)sel[r.id]=1;else delete sel[r.id];b.setAttribute('aria-checked',on?'true':'false');b.lastChild.replaceWith(ic(on?'check':'plus',20))});box.appendChild(b)});
       var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึกยศ'),rm=el('button',{type:'button',class:'qa-btn danger'},'นำออกจากโครงการ');
       sv.addEventListener('click',function(){var ids=Object.keys(sel);if(!ids.length){flash('เลือกอย่างน้อย 1 ยศ หรือกด “นำออกจากโครงการ”');return}
@@ -147,7 +148,7 @@ window.QAadmin=function(A){
       var have={};already.forEach(function(u){have[u.id]=1});
       var q=el('input',{type:'search','aria-label':'ค้นหาคนในบริษัท',placeholder:'ชื่อหรืออีเมล',style:'min-height:48px;padding:0 12px;border-radius:8px;border:1px solid #C9D2DC'});
       var role=el('select',{'aria-label':'ยศในโครงการ',style:'min-height:48px;border-radius:8px;border:1px solid #C9D2DC;padding:0 10px'});
-      roles.filter(function(r){return r.base!=='headman'||A.featOn('ctr_users')}).forEach(function(r){role.appendChild(el('option',{value:r.id},r.name))});role.value='qc';
+      roles.filter(function(r){return r.id!=='owner_rep'&&(r.base!=='headman'||A.featOn('ctr_users'))}).forEach(function(r){role.appendChild(el('option',{value:r.id},r.name))});role.value='qc';
       var list=el('div',{class:'qa-card'});box.append(q,el('label',{class:'qa-field'},el('span',null,'ยศที่จะให้'),role),list);
       var picked={};
       A.W.people().then(function(ps){

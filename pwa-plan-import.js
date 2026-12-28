@@ -9,14 +9,23 @@
 (function(){
   'use strict';
   var TYPES={0:'FF',1:'FS',2:'SF',3:'SS'};
+  var MON=['มค','กพ','มีค','เมย','พค','มิย','กค','สค','กย','ตค','พย','ธค','มกรา','กุมภา','มีนา','เมษา','พฤษภา','มิถุนา','กรกฎา','สิงหา','กันยา','ตุลา','พฤศจิกา','ธันวา'];
+  /* “1,250.50” · “−12,500” · “(300)” → a number, NaN when there is none */
+  function numOf(v){if(typeof v==='number')return v;var s=String(v==null?'':v).replace(/[−–]/g,'-'),m=/-?\s*\d[\d,]*(\.\d+)?|-?\.\d+/.exec(s);if(!m)return NaN;var n=parseFloat(m[0].replace(/[\s,]/g,''));return /^\s*\(.*\)\s*$/.test(s)?-n:n}
+  /* working days: “10”, “2 สัปดาห์”, “1.5 เดือน” (6 days a week, 26 a month) */
+  function durOf(v){var n=numOf(v),s=String(v);return isNaN(n)?1:n*(/สัปดาห์|week|wk/i.test(s)?6:/เดือน|month|mon/i.test(s)?26:1)}
   function isoOf(v){
     if(v==null||v==='')return '';
     if(typeof v==='number'&&v>20000&&v<80000){var d=new Date(Date.UTC(1899,11,30)+v*864e5);return d.toISOString().slice(0,10)}   /* Excel serial date */
     var s=String(v).trim(),m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
     if(m)return fix(+m[1],+m[2],+m[3]);
     m=/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/.exec(s);
-    if(m){var y=+m[3];if(y<100)y+=2000;return fix(y,+m[2],+m[1])}
+    if(m)return fix(yr(+m[3]),+m[2],+m[1]);
+    m=/^(\d{1,2})\s*([ก-๙.]+)\s*(\d{2,4})/.exec(s);
+    if(m){var mo=MON.findIndex(function(x){return m[2].replace(/\./g,'').indexOf(x)===0});if(mo>=0)return fix(yr(+m[3]),mo%12+1,+m[1])}
     return '';
+    /* two digits: 69 is พ.ศ. 2569, 26 is ค.ศ. 2026 */
+    function yr(y){return y>=100?y:y>=43?2500+y:2000+y}
     function fix(y,mo,da){if(y>2400)y-=543;if(mo<1||mo>12||da<1||da>31)return '';return y+'-'+String(mo).padStart(2,'0')+'-'+String(da).padStart(2,'0')}
   }
   /* Microsoft Project XML (File → Save As → XML) */
@@ -49,15 +58,19 @@
     var head=tab[0].map(function(h){return String(h==null?'':h).trim()}),col={};
     Object.keys(COLS).forEach(function(k){var i=head.findIndex(function(h){return COLS[k].test(h)});if(i>=0)col[k]=i});
     if(col.name==null)throw new Error('ไม่พบคอลัมน์ “ชื่องาน” (Name)');
-    var rows=[],warnings=[];
+    var rows=[],warnings=[],neg=0,noDate=0;
+    /* Excel keeps 50% as 0.5: a column of numbers where none is over 1 is shares, not percents */
+    var ps=col.pct==null?[]:tab.slice(1).map(function(r){return r[col.pct]}).filter(function(v){return typeof v==='number'}),share=ps.some(function(v){return v>0})&&ps.every(function(v){return v<=1});
     tab.slice(1).forEach(function(r,i){
       var raw=String(r[col.name]==null?'':r[col.name]),name=raw.trim();if(!name)return;
       var lvl=col.lvl!=null?Math.max(0,(parseInt(r[col.lvl],10)||1)-1):Math.floor((raw.length-raw.replace(/^\s+/,'').length)/2);
-      var dur=col.dur!=null?parseFloat(String(r[col.dur]).replace(/[^\d.]/g,'')):1;
-      rows.push({name:name,lvl:lvl,dur:isNaN(dur)?1:Math.max(0,Math.round(dur)),start:col.start!=null?isoOf(r[col.start]):'',
-        weight:col.weight!=null?(parseFloat(String(r[col.weight]).replace(/[^\d.]/g,''))||0):0,pct:col.pct!=null?Math.max(0,Math.min(100,parseFloat(r[col.pct])||0)):0,
+      var dur=col.dur!=null?durOf(r[col.dur]):1,w=col.weight!=null?numOf(r[col.weight])||0:0,pc=col.pct!=null?(numOf(r[col.pct])||0)*(share&&typeof r[col.pct]==='number'?100:1):0,st=col.start!=null?isoOf(r[col.start]):'';
+      if(w<0){neg++;w=0}if(!st&&col.start!=null&&String(r[col.start]==null?'':r[col.start]).trim())noDate++;
+      rows.push({name:name,lvl:lvl,dur:Math.max(0,Math.round(dur)),start:st,
+        weight:w,pct:Math.max(0,Math.min(100,pc)),
         _uid:String(i+1),_preds:col.preds!=null?predsOf(r[col.preds]):[]});
     });
+    if(neg)warnings.push('มูลค่าติดลบ '+neg+' งาน (งานลด) ใส่เป็น 0 ให้ก่อน');if(noDate)warnings.push('อ่านวันเริ่มไม่ได้ '+noDate+' งาน');
     return link(rows,function(ref){return rows.filter(function(x){return x._uid===ref})[0]},warnings);
   }
   function predsOf(v){return String(v==null?'':v).split(/[,;]/).map(function(p){var m=/^\s*(\d+)\s*(FS|SS|FF|SF)?\s*([+-]\s*\d+)?/i.exec(p);

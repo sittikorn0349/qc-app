@@ -156,7 +156,7 @@
           if(f.before)q=q.lte('created_at',f.before);
           if(f.item)q=q.eq('item_id',f.item);else if(f.project)q=q.eq('project_id',f.project).not('item_id','is',null);else{q=q.eq('channel_id',f.channel);if(!f.all)q=q.is('item_id',null)}   /* all: with those about one check; project: only those */
           return q.then(chk).then(function(r){return (r||[]).slice().reverse()})},
-        search:function(p,text){return sb.from('messages').select('*').eq('project_id',p).is('deleted_at',null).ilike('body','%'+text+'%').limit(50).then(chk)},
+        search:function(p,text){return sb.from('messages').select('*').eq('project_id',p).is('deleted_at',null).ilike('body','%'+text.replace(/[\\%_]/g,'\\$&')+'%').limit(50).then(chk)},
         post:function(row){return sb.from('messages').upsert(row,{onConflict:'client_id',ignoreDuplicates:true}).select('*').then(chk)},
         editMessage:function(id,patch){return sb.from('messages').update(patch).eq('id',id).then(chk)},
         replies:function(ch){return sb.from('messages').select('item_id').eq('channel_id',ch).not('item_id','is',null).is('deleted_at',null).limit(3000).then(chk)},
@@ -683,9 +683,12 @@
       }else if(S.h.owner_id!==UID){
         /* the PM handed this document to someone else: stop syncing our copy */
         cache.delete(path);base.delete(id);outbox.delete(id);
-        lastErr='เอกสาร “'+(LH.docno||id)+'” ถูกโอนให้ผู้อื่นแล้ว การแก้ไขล่าสุดในเครื่องนี้ไม่ได้ถูกบันทึก';
-        notify();
-        return persist([['docs',path,undefined],['base',id,undefined],['outbox',id,undefined]]);
+        /* what was not sent yet is work done: it stays, as a draft of one's own */
+        var kept=B&&(HF.some(function(f){return !eq(LH[f],B.h[f])})||Object.keys(LI).some(function(k){return !B.items[k]||IF.some(function(f){return !eq(LI[k][f],B.items[k][f])})}))&&canCreate();
+        return persist([['docs',path,undefined],['base',id,undefined],['outbox',id,undefined]]).then(function(){
+          actMsg('เอกสาร “'+(LH.docno||id)+'” ถูกโอนให้ผู้อื่นแล้ว'+(kept?' · งานที่ยังไม่ได้ส่งเก็บเป็นร่างใหม่ของคุณในคลังรายงาน':''));
+          if(kept){var c=clone(d);c.meta=Object.assign({},c.meta,{docno:(LH.docno||'ร่าง')+' (เก็บไว้)'});c.sign={};c.rev=1;delete c.signedAt;(c.items||[]).forEach(function(it){delete it.pend});return localPut(id+'-k'+Date.now().toString(36),c)}
+          notify()});
       }else{
         var SB=baseOf(S.h,S.items),SRaw={};S.items.forEach(function(r){SRaw[r.id]=r});
         var hp={};HF.forEach(function(f){if(!B||!eq(LH[f],B.h[f]))hp[f]=LH[f]});
@@ -999,7 +1002,7 @@
   function detToCols(row){var /** @type {any} */d=null;(row.preds||[]).forEach(function(e){if(e&&e.$d)d=e.$d});var o=Object.assign({},row,{preds:(row.preds||[]).filter(function(e){return !(e&&e.$d)})});
     d=d||{};var q=String(d.qty==null?'':d.qty).trim();
     o.cat=d.cat||null;o.resp=d.resp||null;o.unit=d.unit||null;o.qty=/^-?\d+(\.\d+)?$/.test(q)?+q:null;
-    o.note=[d.note||'',q&&!/^-?\d+(\.\d+)?$/.test(q)?'ปริมาณ: '+q:''].filter(Boolean).join(' · ')||null;o.auto_mode=d.auto==='insp'?'insp':null;return o}
+    o.note=[d.note||'',q&&!/^-?\d+(\.\d+)?$/.test(q)?'ปริมาณ: '+q:''].filter(Boolean).join(' · ')||null;o.auto_mode=d.auto==='insp'||d.auto==='off'?d.auto:null;return o}
   /* live 1.5 test (7 Dec): the app asked for live chat updates before the project was known, so it listened to no project at all
      (messages from others showed only on the 15 s re-read). Listeners are now kept here and (re)attached whenever the
      project is set; one live channel per project for all of them. */
@@ -1545,8 +1548,8 @@
     if(msgBusy&&!force&&Date.now()-msgBusyAt<12000)return;var me=msgBusy=flushMsgs().catch(function(){}).then(function(){if(msgBusy===me)msgBusy=null;if(msgQ().some(function(m){return !m.failed}))schedule(0)});msgBusyAt=Date.now()}
   function flushMsgs(){
     var q=msgQ();if(!q.length||!WS||wsNo)return Promise.resolve();
-    var m=q[0];
-    if((m.files||[]).some(function(f){return uploads.has(f)}))return Promise.resolve();   /* photos first (uploadAll), then the message */
+    /* photos first (uploadAll), then the message; one that was refused or waits for its photo does not hold up the others */
+    var m=q.filter(function(x){return !x.failed&&!(x.files||[]).some(function(f){return uploads.has(f)})})[0];if(!m)return Promise.resolve();
     return Promise.resolve((m.files||[]).map(function(f){return idToPath(f)||f})).then(function(ph){
       var row={client_id:m.client_id,project_id:m.project_id,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body,photos:ph.filter(Boolean)};
       /* a request that never answers counts as a network failure after 15 s, so it is retried and does not hold up the sync */
@@ -1554,7 +1557,7 @@
     }).then(function(){netOk();setMsgQ(msgQ().filter(function(x){return x.client_id!==m.client_id}));return flushMsgs()},function(e){
       if(isNet(e)){netFail();throw e}if(isAuth(e))throw e;
       /* refused by the server (no permission / channel gone): keep it visible as failed instead of retrying forever */
-      setMsgQ(msgQ().map(function(x){return x.client_id===m.client_id?Object.assign({},x,{failed:(e&&e.message)||'ส่งไม่สำเร็จ'}):x}));
+      setMsgQ(msgQ().map(function(x){return x.client_id===m.client_id?Object.assign({},x,{failed:thErr(e)||'ส่งไม่สำเร็จ'}):x}));return flushMsgs();
     });
   }
   function projectDocs(){
@@ -1594,7 +1597,9 @@
       return schemaNow().then(function(v){if(!(v>=29))delete row.level;return WS.saveChannel(row)},function(){delete row.level;return WS.saveChannel(row)})},
     access:function(ch){return WS.access(ch)},setAccess:function(rows){return WS.setAccess(rows)},
     unread:function(p){p=p||CUR;return cached('un:'+p,function(){return WS.unread(p)})},
-    markRead:function(ch){return WS&&!wsNo?WS.markRead(ch).catch(function(){}):Promise.resolve()},
+    /* 045: the server's own clock, and what was said about one check counts apart from the room */
+    markRead:function(ch){if(!WS||wsNo)return Promise.resolve();
+      return (SCHEMA>=45?Promise.all(['room','threads'].map(function(w){return WS.call('mark_read',{ch:ch,what:w})})):WS.markRead(ch)).catch(function(){})},
     MSG_PAGE:MSG_PAGE,
     messages:function(f){if(f.before)return WS&&!wsNo?WS.messages(f):Promise.resolve([]);   /* earlier pages are not kept on the device */
       var k='m:'+(f.item?'i:'+f.item:f.project?'p':(f.all?'a:':'c:')+f.channel);
@@ -1625,7 +1630,12 @@
       if(PLAN008===false)return WS.savePlanTask(Q.pack(row));
       if(SCHEMA>=12&&String(row.id||'').indexOf('pcal_')!==0)row=detToCols(row);
       return WS.savePlanTask(row).then(function(x){PLAN008=true;return x},function(e){
-        if(/lvl|cons|astart|afinish|column/i.test((e&&(e.message||e.code))||'')){PLAN008=false;return WS.savePlanTask(Q.pack(row))}throw e})},
+        if(/^(42703|PGRST204)$/.test((e&&e.code)||'')){PLAN008=false;return WS.savePlanTask(Q.pack(row))}throw e})},
+    /* many rows, and rows to take out: all of it or nothing (044); an older server gets them one by one */
+    savePlanRows:function(rows,del){rows=rows||[];del=del||[];
+      if(SCHEMA>=44)return WS.call('plan_apply',{p:CUR,rows:rows.map(function(r){return detToCols(Object.assign({},r))}),del:del});
+      var p=Promise.resolve();del.forEach(function(id){p=p.then(function(){return WS.deletePlanTask(id)})});rows.forEach(function(r){p=p.then(function(){return wsApi.savePlanTask(r)})});return p},
+    holidays:function(){return SCHEMA>=44?cached('hol',function(){return WS.read('public_holidays',function(q){return q.select('day,name,off')})}):Promise.resolve([])},
     /* the working calendar (Mon–Sat + Thai holidays by default) */
     calendar:function(p){p=p||CUR;return cached('cal:'+p,function(){
       return (WS.projectCalendar?WS.projectCalendar(p):Promise.reject(new Error('no rpc'))).then(function(c){return c||null},function(){return null}).then(function(c){
@@ -1659,6 +1669,7 @@
       return WS.share(path,blob,days,{project_id:CUR,doc_id:docId,path:path,expires_at:new Date(Date.now()+days*864e5).toISOString()})},
     call:function(fn,a){return WS&&!wsNo?WS.call(fn,a):Promise.reject(new Error('ใช้ได้เมื่อต่อเซิร์ฟเวอร์'))},
     read:function(t,f){return WS&&!wsNo?WS.read(t,f):Promise.reject(new Error('ใช้ได้เมื่อต่อเซิร์ฟเวอร์'))},
+    write:function(t,f){return wsApi.read(t,f)},
     /* 031+: older servers cannot revoke, so no list (and no button) there */
     listShares:function(docId){return schemaNow().then(function(v){return v>=31&&WS.myShares?WS.myShares(docId):[]})},
     revokeShare:function(r){return WS.revokeShare(r)},
@@ -1697,7 +1708,7 @@
   var NOT_ONLINE='โหมดออนไลน์ยังไม่รองรับการรับไฟล์/กู้คืนจากไฟล์ สลับไปโหมดออฟไลน์เพื่อใช้ฟีเจอร์นี้';
   window.__qcCommit=function(){return Promise.reject(new Error(NOT_ONLINE))};
   window.__qc={downloads:downloads,importData:function(){return Promise.reject(new Error(NOT_ONLINE))}};
-  window.__qcOnline={askSign:askSign,inviteLink:inviteLink,sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
+  window.__qcOnline={assetId:pathToId,askSign:askSign,inviteLink:inviteLink,sync:function(){runSync()},state:syncState,project:function(){return CUR},offlineDrafts:offlineDrafts,adoptOffline:adoptOffline,role:function(){return ROLE},
     uid:function(){return UID},members:function(){return MEMBERS.slice()},name:nameOf,canCreate:canCreate,canRequest:canRequest,v:V,signKey:signKey,thErr:thErr,
     license:function(){return V()>=36&&api.myLicense?api.myLicense(UID):Promise.resolve(null)},
     saveLicense:function(r){return V()>=36&&api.saveLicense?api.saveLicense(UID,{license_no:r.no||'',license_type:r.type||'',license_expires:validDate(r.expires)}):Promise.resolve(null)},reqTask:function(){return REQTASK},schema:function(){return SCHEMA},_schema:function(v){setSchema(v)},_det:{toCols:detToCols,fromCols:detFromCols},rt:rtState,reconnect:function(){if(api.rtCheck)api.rtCheck(true);schedule(0);sendNow()},

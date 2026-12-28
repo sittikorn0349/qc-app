@@ -21,7 +21,9 @@ window.QAui2set=function(A){
     p.add(U.set('ของฉัน',[
       U.item('#/me/set','ตั้งค่าของฉัน','ใบอนุญาต · LINE · ขนาดตัวอักษร'),
       U.item('#/data','ข้อมูลในเครื่อง',A.ONLINE?U.dot('ออนไลน์',n?null:'ส่งข้อมูลครบแล้ว','รอส่ง '+n):A.syncLine()),
-      U.item('#/help','ช่วยเหลือ','วิธีใช้ตามบทบาท · คำที่ใช้ในแอป')]));
+      U.item('#/help','ช่วยเหลือ','วิธีใช้ตามบทบาท · คำที่ใช้ในแอป'),
+      A.ONLINE?U.item('#/me/terms','ข้อตกลงและนโยบายความเป็นส่วนตัว','อ่านฉบับเต็ม · ดูวันที่ยอมรับ'):null].filter(Boolean)));
+    A.live.meCard(p);
     if(M.project)p.add(U.set('งาน',[
       U.item('#/tasks','งานของฉัน',[['คำขอและนัด',t.req.length],['รอตรวจซ้ำ',t.re.length],['ต้องแก้',t.fix.length],['เลยกำหนด',t.late.length]].filter(function(x){return x[1]}).map(function(x){return x.join(' ')}).join(' · ')||'ไม่มีงานค้าง'),
       A.ui2.firmsOn()?U.item('#/me/contractors','รายชื่อผู้รับเหมา','เบอร์ติดต่อ · จุดค้างของแต่ละราย'):null,
@@ -67,6 +69,7 @@ window.QAui2set=function(A){
       U.set('แอป',[U.item('#/install','ติดตั้งเป็นแอป','มือถือ แท็บเล็ต และคอมพิวเตอร์'),U.item(newVersion,'ตรวจหาแอปรุ่นใหม่',build()),
         O&&O.toOffline?U.item(function(){O.toOffline()},'สลับไปโหมดออฟไลน์','ใช้คนเดียวในเครื่องนี้ · งานที่รอส่งยังอยู่ในบัญชีนี้'):null,
         !A.ONLINE&&!window.__QC_DEMO?U.item(toOnline,'ใช้โหมดออนไลน์','ทำงานร่วมทีม · ต้องมีบัญชี'):null,
+        A.ONLINE&&A.live.v()>=47?U.item('#/me/leave','ขอลบบัญชีและข้อมูลส่วนตัว','ไม่ลบทันที · ผู้ดูแลยืนยันก่อน'):null,
         !A.ONLINE?U.item(function(){location.href=location.pathname+(window.__QC_DEMO?'':'?mode=demo')},window.__QC_DEMO?'ออกจากโหมดตัวอย่าง':'ลองโหมดตัวอย่าง','ข้อมูลสาธิต ไม่ปนข้อมูลจริง'):null]));
     var sv=U.btn('บันทึก','pri',function(){
       lsSet('qc-sender-name',name.value.trim());lsSet('qc-code',code.value.trim().replace(/[^A-Za-z0-9ก-๙]/g,'').slice(0,6));lsSet('qc-lic',no.value.trim());lsSet('qc-lic-type',lt);lsSet('qc-lic-fld',fld);lsSet('qc-lic-exp',exp.value);
@@ -113,9 +116,11 @@ window.QAui2set=function(A){
   SUB.project=function(){
     var U=A.u,pj=A.ui2.project()||{},p=U.page({title:'ตั้งค่าโครงการ',sub:pj.name||'',back:['ฉัน','#/me']});
     p.add(el('div',{class:'u2-card'},el('b',null,'โครงการที่กำลังดู: '+(pj.name||'')),A.M.projects.length>1?U.btn('เปลี่ยนโครงการ ▾','',A.ui2.projectSheet):null),
-      U.set('ข้อบังคับ',[U.rows([['งานหยุดรอตรวจ ต้องผ่านก่อนจึงทำต่อได้','เปิดเสมอ'],['ต้องมีรูปหลังแก้ก่อนตรวจซ้ำ','เปิดเสมอ']])]),
+      A.live.v()>=44?null:U.set('ข้อบังคับ',[U.rows([['งานหยุดรอตรวจ ต้องผ่านก่อนจึงทำต่อได้','เปิดเสมอ'],['ต้องมีรูปหลังแก้ก่อนตรวจซ้ำ','เปิดเสมอ']])]),
       U.set('แผนงานและข้อมูล',[A.planOn()?U.item('#/plan','แผนงาน','ปฏิทินงาน · วันเริ่ม · แผนฐาน'):null,U.item('#/me/features','เอกสารและความสามารถเพิ่มเติม','เปิดเฉพาะที่โครงการนี้ใช้'),
-        can('mem_manage')?U.item(A.exportItems,'ส่งออกจุดตรวจทั้งโครงการ (Excel)','ทุกจุดที่ลงผลแล้ว ทุกสถานะ'):null]));
+        can('mem_manage')?U.item(A.exportItems,'ส่งออกจุดตรวจทั้งโครงการ (Excel)','ทุกจุดที่ลงผลแล้ว ทุกสถานะ'):null,
+        can('mem_manage')&&A.ONLINE?U.item('#/me/export','ส่งออกข้อมูลทั้งโครงการ','ไฟล์ zip: รายงาน PDF · รูป · Excel · แบบ'):null]));
+    A.live.projectSettings(p);
   };
 
   /* ---------- J19-4 ---------- */
@@ -133,12 +138,13 @@ window.QAui2set=function(A){
     if(adm){var code=el('b',{class:'u2-code'},'…'),rt=U.btn('เปลี่ยนรหัส','',null);
       A.W.companyCode().then(function(c){code.textContent=c||'ยังไม่มี'});
       QCU.arm(rt,{armed:'กดอีกครั้ง: รหัสเดิมจะใช้ไม่ได้',timeoutMs:4000,onConfirm:function(){A.W.rotateCode().then(function(c){code.textContent=c;A.flash('เปลี่ยนรหัสแล้ว')},fail)}});
-      p.add(U.set('รหัสเข้าบริษัท',[code,U.mu('คนที่ได้รหัสนี้เข้าบริษัทได้ แต่ยังไม่เห็นโครงการจนกว่า PM จะเพิ่ม'),U.btn('คัดลอกข้อความชวน','',function(){copy('เข้าบริษัท '+(co.name||'')+' ใน QC App: เปิด '+location.origin+location.pathname+'?mode=online แล้วใส่รหัส '+code.textContent,'คัดลอกแล้ว · วางใน LINE ได้เลย')}),rt]))}
+      var jb=el('div');A.live.joinSwitch(jb);
+      p.add(U.set('รหัสเข้าบริษัท',[jb,code,U.mu('คนที่ได้รหัสนี้เข้าบริษัทได้ แต่ยังไม่เห็นโครงการจนกว่า PM จะเพิ่ม'),U.btn('คัดลอกข้อความชวน','',function(){copy('เข้าบริษัท '+(co.name||'')+' ใน QC App: เปิด '+location.origin+location.pathname+'?mode=online แล้วใส่รหัส '+code.textContent,'คัดลอกแล้ว · วางใน LINE ได้เลย')}),rt]))}
     p.add(U.set('ตั้งค่า',[U.item('#/standards','มาตรฐานตั้งต้น',(co.standards||[]).join(' › ')||'รายการประกอบแบบ › มยผ. › วสท.'),U.item('#/roles','ยศและสิทธิ์','ชื่อ · สิทธิ์ · ลำดับ'),
-      A.ONLINE?U.item('#/people','คนในบริษัท','ทุกคนที่เข้ามาด้วยรหัส'):null,adm?U.item('#/audit','ประวัติการเปลี่ยนสิทธิ์','ใคร เปลี่ยนอะไร เมื่อไร'):null,U.item('#/billing','แผนและการชำระ',PLAN[co.plan]||'')]));
+      A.ONLINE?U.item('#/people','คนในบริษัท','ทุกคนที่เข้ามาในบริษัท'):null,adm?U.item('#/audit','ประวัติการเปลี่ยนสิทธิ์','ใคร เปลี่ยนอะไร เมื่อไร'):null,U.item('#/billing','แผนและการชำระ',PLAN[co.plan]||'')].concat(A.live.companyItems())));
     if(adm){var sv=U.btn('บันทึก','pri',function(){U.busy(sv,A.W.updateCompany({name:nm.value.trim()})).then(function(){p.pad.textContent='';A.flash('บันทึกแล้ว');A.reloadAll()},function(){})});p.foot(sv)}
   };
-  var PLAN={free:'เริ่มต้น (ฟรี)',team:'ทีม',org:'องค์กร',local:'เครื่องนี้'};
+  var PLAN={trial:'ทดลองใช้',free:'เริ่มต้น (ฟรี)',team:'ทีม',org:'องค์กร',local:'เครื่องนี้'};
   V.billing=function(){
     var U=A.u,co=A.M.company||{},p=U.page({title:'แผนและการชำระ',sub:co.name||'',back:['ตั้งค่าบริษัท','#/company']});
     p.add(U.set('แผน',[U.rows([['ใช้อยู่',PLAN[co.plan]||'ไม่ระบุ'],['โครงการ',A.M.projects.length+' โครงการ'],['คนในบริษัท',(co.members||1)+' คน']])]),

@@ -22,10 +22,16 @@ window.QAplan=function(A){
   function useBase(D,b){D.base=b||null;D.bts=D.BS=null;D._sc=null;if(!b||!b.snapshot||!b.snapshot.length)return D;
     var K=b.dates&&b.dates.R?b.dates:null,c=calConf(K&&K.cal||D.conf);D.bts=sortTs(b.snapshot.map(QP.unpack));
     D.BS=C.baseline(D.bts,{cal:calOf(c),start:c.start,on:b.approved_at?dIso(new Date(b.approved_at)):today(),dates:K});return D}
+  /* days the company added for years the app does not know, or took out */
+  function addHol(l){(l||[]).forEach(function(h){if(h.off===false)delete QP.TH_HOL[h.day];else QP.TH_HOL[h.day]=h.name||'วันหยุด'})}
+  function holYear(){return +(Object.keys(QP.TH_HOL).sort().pop()||'0').slice(0,4)}
+  /* one date typed in พ.ศ. or by mistake must not stop the whole plan from opening */
+  function okDates(t){function fix(d){var y=+String(d||'').slice(0,4);if(!d||(y>=2000&&y<2200))return d;return y>=2500&&y<2700?(y-543)+String(d).slice(4):null}
+    ['start','astart','afinish'].forEach(function(k){if(t[k])t[k]=fix(t[k])});if(t.cons&&t.cons.date){var c=fix(t.cons.date);t.cons=c?Object.assign({},t.cons,{date:c}):null}return t}
   /* the plan, its latest baseline and the calendar, scheduled */
   function planData(){
-    return Promise.all([A.W.plan(),A.W.baselines(),A.W.calendar?A.W.calendar():Promise.resolve(null),A.W.progress?A.W.progress():null]).then(function(r){
-      var ts=sortTs((r[0]||[]).map(function(x){return window.QCPlan?QCPlan.unpack(x):x})),bases=r[1]||[],conf=calConf(r[2]);
+    return Promise.all([A.W.plan(),A.W.baselines(),A.W.calendar?A.W.calendar():Promise.resolve(null),A.W.progress?A.W.progress():null,A.W.holidays?A.W.holidays().then(addHol,function(){}):null]).then(function(r){
+      var ts=sortTs((r[0]||[]).map(function(x){return okDates(window.QCPlan?QCPlan.unpack(x):x)})),bases=r[1]||[],conf=calConf(r[2]);
       PLAN_ALL=ts;
       return useBase({ts:ts,bases:bases,conf:conf,td:today(),S:sched(ts,conf),F:sched(ts,conf,true),snaps:(r[3]||[]).filter(function(x){return x&&x.day})},bases[0]);
     });
@@ -35,7 +41,7 @@ window.QAplan=function(A){
   function fld(lbl,inp,hint){return el('label',{class:'qa-field'},el('span',null,lbl),inp,hint?el('span',{class:'qp-hint'},hint):null)}
   function chk(on,free,fn){var i=el('input',{type:'checkbox',checked:on?true:null,disabled:free?null:true});i.addEventListener('change',function(){fn(i.checked)});return i}
   /* delete button for a task and its sub-tasks (blk): a second tap confirms */
-  function armDel(b,blk,done){QCU.arm(b,{armed:'กดอีกครั้งเพื่อลบ',onConfirm:function(){var p=Promise.resolve();blk.forEach(function(t){p=p.then(function(){return A.W.deletePlanTask(t.id)})});p.then(done,function(e){flash(e.message)})}});return b}
+  function armDel(b,blk,done){QCU.arm(b,{armed:'กดอีกครั้งเพื่อลบ',onConfirm:function(){var p=Promise.resolve();if(A.W.savePlanRows)p=A.W.savePlanRows([],blk.map(function(t){return t.id}));else blk.forEach(function(t){p=p.then(function(){return A.W.deletePlanTask(t.id)})});p.then(done,function(e){flash(e.message)})}});return b}
   function delLabel(blk,one){return blk.length>1?'ลบงานนี้และงานย่อย '+(blk.length-1)+' งาน':one}
   function maxD(a,b){return a>b?a:b}
   var PLAN_ALL=[];
@@ -188,20 +194,21 @@ window.QAplan=function(A){
   /* descendants of a row (by outline) */
   function blockOf(ts,i){var lv=+ts[i].lvl||0,j=i+1;while(j<ts.length&&(+ts[j].lvl||0)>lv)j++;return ts.slice(i,j)}
   /* save the rows whose order or level changed */
-  function saveRows(rows){var p=Promise.resolve();rows.forEach(function(r){p=p.then(function(){return A.W.savePlanTask(r)})});return p}
+  function saveRows(rows){if(A.W.savePlanRows)return A.W.savePlanRows(rows);var p=Promise.resolve();rows.forEach(function(r){p=p.then(function(){return A.W.savePlanTask(r)})});return p}
   /* plan automation (whoever may edit the plan, when the app sees the change):
      - a report linked to a task → the task has started (actual start = first report date)
      - a task set “เสร็จเองเมื่อตรวจผ่าน” → 100% + actual finish when all its linked report items are passed/closed,
        or its latest hold-point request passed */
+  function v44(){return A.ONLINE&&A.W.schema&&A.W.schema()>=44}   /* the server moves the plan by itself */
   var autoT=null,autoAt=0;
-  function planAutoSoon(){if(!can('pl_edit'))return;clearTimeout(autoT);autoT=setTimeout(planAuto,Math.max(1500,5000-(Date.now()-autoAt)))}
+  function planAutoSoon(){if(!can('pl_edit')||v44())return;clearTimeout(autoT);autoT=setTimeout(planAuto,Math.max(1500,5000-(Date.now()-autoAt)))}
   /** Plan updates that follow from inspections (runs for users with pl_edit, ≥5 s apart, after renders).
    *  writes, per leaf task:
    *   - actual start = date of its first linked report, if it has none yet
    *   - if det.auto==='insp' and pct<100: pct=100 + actual finish = the day the last item passed or was closed
    *     (QCPlanCalc.passedOn), or the day its latest hold request passed; never while a hold point is open
    *  never lowers progress or clears dates; returns a promise (saved rows) */
-  function planAuto(){autoAt=Date.now();if(!can('pl_edit'))return Promise.resolve();
+  function planAuto(){autoAt=Date.now();if(!can('pl_edit')||v44())return Promise.resolve();
     return planData().then(function(D){var rows=[],msg=[],td=today(),O=window.__qcOnline,rq=O&&O.requests?O.requests()||[]:[];
       D.ts.forEach(function(t){var x=D.S.R[t.id];if(!x||x.sum)return;var lr=linkedReports(t.id),ch={};
         if(lr.length&&!t.astart){var d0=lr.map(function(d){return d.data.meta.date||''}).filter(Boolean).sort()[0]||td;ch.astart=d0>td?td:d0}
@@ -605,7 +612,8 @@ window.QAplan=function(A){
       [1,2,3,4,5,6,0].forEach(function(d){
         wd.appendChild(el('label',null,chk(c.work.indexOf(d)>=0,edit,function(on){c.work=c.work.filter(function(x){return x!==d});if(on)c.work.push(d)}),['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'][d]))});
       box.appendChild(el('div',{class:'qa-field'},el('span',null,'วันทำงาน'),wd));
-            box.appendChild(el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},chk(c.th,edit,function(on){c.th=on;draw()}),'หยุดวันหยุดนักขัตฤกษ์ (ตามประกาศ ปี 2569–2570)'));
+            box.appendChild(el('label',{style:'display:flex;gap:8px;align-items:center;min-height:44px'},chk(c.th,edit,function(on){c.th=on;draw()}),'หยุดวันหยุดนักขัตฤกษ์ (มีข้อมูลถึงปี '+(holYear()+543)+')'));
+      if(c.th&&+String(D.S.finish||'').slice(0,4)>holYear())box.appendChild(el('div',{class:'qa-note warn'},'แผนยาวเลยปี '+(holYear()+543)+' แต่ยังไม่มีวันหยุดของปีหลังจากนั้น · ผู้ดูแลเพิ่มได้ที่ ตั้งค่าบริษัท › การอัปเดตแผนงาน'));
       var stI=el('input',{type:'date',value:c.start||D.S.start,'aria-label':'วันเริ่มโครงการ',disabled:edit?null:true});stI.addEventListener('change',function(){c.start=stI.value});
       box.appendChild(fld('วันเริ่มโครงการ (งานที่ไม่มีงานก่อนหน้าเริ่มวันนี้)',stI));
       box.appendChild(fld('แผนล่วงหน้าแสดง (ค่าเริ่มต้นของโครงการ)',pick('แผนล่วงหน้าแสดง',[1,2,3,4].map(function(n){return [n,n+' สัปดาห์']}),String(c.lw||2),function(v){c.lw=+v},{class:null,disabled:edit?null:true})));
@@ -713,7 +721,7 @@ window.QAplan=function(A){
         var cl=el('datalist',{id:'qp-cats'});PLAN_CATS.forEach(function(c){cl.appendChild(el('option',{value:c}))});pD.appendChild(cl);
         pD.appendChild(two(fld('หมวดงาน',dt('cat','หมวดงาน',{list:'qp-cats',placeholder:sum?'หมวดของงานย่อยทั้งหมด':'เช่น เหล็กเสริม'})),fld('ผู้รับผิดชอบ / ผู้รับเหมา',dt('resp','ผู้รับผิดชอบ',{placeholder:'เช่น ช่างสมศักดิ์ / บ.ก่อสร้าง'}))));
         if(!sum){pD.appendChild(two(fld('ปริมาณงาน',dt('qty','ปริมาณงาน',{inputmode:'decimal',placeholder:'เช่น 120'})),fld('หน่วย',dt('unit','หน่วย',{placeholder:'เช่น ตร.ม., ตัน, จุด'}))));
-          pD.appendChild(el('label',{class:'qp-check'},chk(D_.auto==='insp',edit,function(on){D_.auto=on?'insp':''}),'เสร็จเองเมื่อตรวจผ่าน (รายงานที่ผูกกับงานนี้ผ่านครบ หรือใบขอตรวจผ่าน)'))}
+          pD.appendChild(el('label',{class:'qp-check'},chk(D_.auto==='insp'||!D_.auto&&!!(t&&t.work_type_id)&&v44(),edit,function(on){D_.auto=on?'insp':v44()?'off':''}),'เสร็จเองเมื่อตรวจผ่าน (รายงานที่ผูกกับงานนี้ผ่านครบ หรือใบขอตรวจผ่าน)'))}
         var nt=el('textarea',{rows:'2','aria-label':'หมายเหตุงาน',disabled:edit?null:true});nt.value=D_.note||'';nt.addEventListener('input',function(){D_.note=nt.value});pD.appendChild(fld('หมายเหตุ',nt));
       })();
       if(!sum)PRO.extForm(t,d,x,edit||(!!t&&can('pl_edit')),t?pP:pS);

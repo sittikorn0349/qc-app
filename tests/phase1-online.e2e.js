@@ -1,5 +1,5 @@
 // Run: python3 -m http.server 8911 (repo root); node tests/phase1-online.e2e.js [path]
-// Migrations 041–048 in the app itself: the real client against the real migrations (fixtures/pg-bridge.js), one browser per person.
+// Migration 041 in the app itself (043–048: phase1b-online.e2e.js): the real client against the real migrations (fixtures/pg-bridge.js), one browser per person.
 const { chromium } = require('playwright');
 const { open, person } = require('./fixtures/pg-bridge.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
@@ -13,7 +13,7 @@ const U = { pm: uid('01'), qc: uid('02'), qc2: uid('03'), fm: uid('04') }, NAME 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const until = async (f, ms = 12000) => { const t = Date.now(); for (;;) { let v = false; try { v = await f(); } catch (e) {} if (v) return v; if (Date.now() - t > ms) return false; await sleep(150); } };
   const as = (u, s, a) => db.transaction(async tx => { await tx.exec(`select set_config('request.jwt.claim.sub','${u}',true); set local role authenticated`); return (await tx.query(s, a)).rows; });
-  const go = async (k, project) => { pages[k] = await person(browser, srv, U[k], k + '@example.com', project, BASE); await until(() => pages[k].evaluate(() => !!(window.__qcOnline && window.__qcOnline.role()))); return pages[k]; };
+  const go = async (k, project) => { pages[k] = await person(browser, srv, U[k], k + '@example.com', project, BASE); pages[k].setDefaultTimeout(9000); await until(() => pages[k].evaluate(() => !!(window.__qcOnline && window.__qcOnline.role()))); return pages[k]; };
   const sync = async p => { await p.evaluate(() => window.__qcOnline.sync()); return until(() => p.evaluate(() => window.__qcSync().state === 'ok'), 15000); };
   const text = (p, sel) => p.evaluate(s => (document.querySelector(s) || {}).textContent || '', sel || '#qa-main');
   const show = async (p, h) => { await p.evaluate(x => { location.hash = '#/'; location.hash = x; }, h); await p.waitForTimeout(700); return text(p); };
@@ -65,7 +65,6 @@ const U = { pm: uid('01'), qc: uid('02'), qc2: uid('03'), fm: uid('04') }, NAME 
     await v.locator('a.b').first().click(); ok(await until(async () => /เป็นฉบับล่าสุด/.test(await text(v, '#out'))), 'and go on to the one in force', await text(v, '#out'));
     t = await look(cf); ok(/แฟ้มหลักฐาน/.test(t) && /เป็นฉบับล่าสุด/.test(t), 'the file too', t); t = await look('0000-0000-0000'); ok(/ไม่พบรหัสนี้/.test(t), 'a wrong code says so and what to do');
 
-    //NEXT
     ok(!errs().length, 'no page errors', errs());
   } catch (e) { fail++; console.log('  ✗ stopped:', e.stack.split('\n').slice(0, 4).join('\n')); }
   console.log(`\n${pass} passed, ${fail} failed`); if (srv.log.length && process.env.LOG) console.log(srv.log.slice(-20));

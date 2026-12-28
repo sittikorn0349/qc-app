@@ -376,7 +376,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     if(n)try{window.dispatchEvent(new Event('qc-matlib'))}catch(e){}
     return n;
   }
-  window.QC=Object.assign(window.QC||{},{matlibAll:matlibAll,restoreMatlib:restoreMatlib,zonesAll:zonesAll,restoreZones:restoreZones,restoreForms:restoreForms,h32:h32,explode:explode,implode:implode,makeZip:makeZip,readZip:readZip,buildBackup:buildBackup,dataURLBlob:dataURLBlob,projectId:projectId,partyId:partyId});
+  window.QC=Object.assign(window.QC||{},{zip:makeZip,matlibAll:matlibAll,restoreMatlib:restoreMatlib,zonesAll:zonesAll,restoreZones:restoreZones,restoreForms:restoreForms,h32:h32,explode:explode,implode:implode,makeZip:makeZip,readZip:readZip,buildBackup:buildBackup,dataURLBlob:dataURLBlob,projectId:projectId,partyId:partyId});
 })();
 </script>
 <script src="./libs/jspdf.umd.min.js"></script>
@@ -1976,6 +1976,8 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
 <script src="./pwa-ui2-reports.js"></script>
 <script src="./pwa-ui2-forms.js"></script>
 <script src="./pwa-ui2-files.js"></script>
+<script src="./pwa-ui2-live.js"></script>
+<script src="./pwa-ui2-export.js"></script>
 <script src="./pwa-ui2-rep.js"></script>
 <script src="./pwa-app.js"></script>
 <script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){

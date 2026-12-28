@@ -405,12 +405,13 @@
     var RES={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'},SEV={minor:'เล็กน้อย',major:'สำคัญ',critical:'วิกฤต'};
     var list=M.items.filter(function(x){return x.st.k!=='carried'&&x.st.k!=='none'});
     if(!list.length){flash('ยังไม่มีจุดตรวจในโครงการนี้');return}
+    var first={};M.items.forEach(function(x){var d=(x.doc.data.meta||{}).date||'',k=x.it.did;if(k&&d&&(!first[k]||d<first[k]))first[k]=d});
     Promise.resolve(ONLINE&&W.firms?W.firms().catch(function(){return null}):null).then(function(F){
       var fn={},mem=(F&&F.member)||{};((F&&F.firms)||[]).forEach(function(f){fn[f.id]=f.name});
       function who(it){return fn[it.ct]||fn[mem[it.asg]]||(it.asg?(ONLINE?W.nameOf(it.asg):it.asg==='me'?'คุณ':it.asg):'')}
-      var rows=[['เลขที่เอกสาร','วันที่ตรวจ','งาน','โซน','ตำแหน่ง','รายการตรวจ','ผล','สถานะ','ความรุนแรง','ผู้รับเหมา','กำหนดแก้','ผลตรวจซ้ำ','วันที่ตรวจซ้ำ','ผู้ตรวจ','หมายเหตุ']]
+      var rows=[['เลขที่เอกสาร','วันที่ตรวจ','งาน','โซน','ตำแหน่ง','รายการตรวจ','ผล','สถานะ','ความรุนแรง','ผู้รับเหมา','กำหนดแก้','ผลตรวจซ้ำ','วันที่ตรวจซ้ำ','ผู้ตรวจ','หมายเหตุ','รหัสจุด','รอบ','พบครั้งแรก']]
         .concat(list.map(function(x){var m=x.doc.data.meta||{},it=x.it;
-          return [m.docno||'',m.date||'',m.work||'',x.zone||'',it.loc||'',it.chk||'',RES[it.res]||'',x.st.label||'',SEV[it.sev]||'',who(it),it.due||'',RES[it.rres]||'',it.rdate||'',m.inspector||'',it.note||'']}));
+          return [m.docno||'',m.date||'',m.work||'',x.zone||'',it.loc||'',it.chk||'',RES[it.res]||'',x.st.label||'',SEV[it.sev]||'',who(it),it.due||'',RES[it.rres]||'',it.rdate||'',m.inspector||'',it.note||'',it.did||x.doc.id+'.'+it.id,it.rnd||1,first[it.did]||m.date||'']}));
       var pj=M.projects.filter(function(p){return p.id===M.project})[0],name=((pj&&pj.name)||'โครงการ').replace(/[^\p{L}\p{M}\p{N} _.-]+/gu,'').trim()||'โครงการ';
       var blob=QCU.xlsx(rows,'จุดตรวจ'),file=name+'_จุดตรวจ_'+today()+'.xlsx';
       QCU.saveBlob(blob,file);
@@ -466,6 +467,7 @@
   /* picked sheets as pictures with their names, to become drawing sheets of a report: [{blob,name}] */
   function drawsetPages(ctx,onProgress){return drawsetPick(ctx).then(function(r){return r.sheets.reduce(function(p,s,i){return p.then(function(a){if(onProgress)onProgress(i+1,r.sheets.length);
       return r.lib.renderSheet(r.key,s,2400).then(function(b){return a.concat([{blob:b,name:r.lib.label(s).slice(0,60)}])})})},Promise.resolve([]))})}
+  function drawsetAll(){if(!drawsetCount())return Promise.resolve({set:null});return drawsetLib().then(function(D){return D.getSet(drawsetKey())}).then(function(s){return {set:s}})}
   function drawsetCard(){var box=el('div',{class:'qa-ds',style:'margin-bottom:12px;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--qa-bd);border-radius:12px;background:var(--qa-card)'});
     var n=drawsetCount();
     box.appendChild(el('b',null,'ชุดแบบทั้งเล่ม'+(n?' · '+n+' แผ่น':'')));
@@ -565,15 +567,15 @@
   /* Plan module: table + Gantt like Microsoft Project, task details, plan ↔ zone ↔ report automation, S-curve: in pwa-app-plan.js */
   /* context handed to the feature modules (pwa-app-*.js): helpers by reference, shared state through getters */
   var MODS=['QAfeat','QAchat','QAzones','QAnotify','QAplan','QAadmin','QAdocs','QAtoday','QAfield','QAui2set','QAui2reports'];
-  var A={drawsetCount:drawsetCount,drawsetView:drawsetView,drawsetFiles:drawsetFiles,drawsetPages:drawsetPages,buildOn:buildOn,startForm:startForm,applyPrefs:applyPrefs,exportItems:exportProjectItems,addSub:addSub,addRoom:addRoom,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,chByZoneName:chByZoneName,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()},chatOn:chatOn,syncLine:syncLine,unreadOf:unreadOf,libOpen:function(){go('#/reports')},wide:wide};
+  var A={drawsetCount:drawsetCount,drawsetAll:drawsetAll,drawsetView:drawsetView,drawsetFiles:drawsetFiles,drawsetPages:drawsetPages,buildOn:buildOn,startForm:startForm,applyPrefs:applyPrefs,exportItems:exportProjectItems,addSub:addSub,addRoom:addRoom,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,chByZoneName:chByZoneName,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()},chatOn:chatOn,syncLine:syncLine,unreadOf:unreadOf,libOpen:function(){go('#/reports')},wide:wide};
   Object.defineProperties(A,{ui2:{get:function(){return UI2}},railEl:{get:function(){return railEl}},sideEl:{get:function(){return sideEl}},navEl:{get:function(){return navEl}},W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},asideEl:{get:function(){return asideEl}},ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}},root:{get:function(){return root}},sticky:{get:function(){return sticky}},liveFeed:{get:function(){return liveFeed},set:function(v){liveFeed=v}}});
   if(MODS.some(function(m){return !window[m]})){try{console.error('app modules missing: '+MODS.filter(function(m){return !window[m]}).join(', '))}catch(e){}return}
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
      forwarders, so the order the modules start in does not matter. */
   var MODX={};function fw(n){return function(){return MODX[n].apply(this,arguments)}}
-["ackBars", "actualPct", "assignSheet_", "avatar", "calConf", "canPost", "chatRooms", "composer", "dAdd", "detOf", "heldBy", "msgView", "myHelpRole", "photoBig", "photoImg", "planAuto", "planAutoSoon", "planData", "planMode", "planTasksMine", "refName", "refPct", "repStats", "saveRows", "shareSheet", "sheet", "shrink", "sidOf", "taskCard", "taskInfo", "tplPending", "timelineOf", "zoneBoard", "zonePanel", "landing", "menuOn", "sampleBar", "sampleButton", "floorStore", "sortBanner", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal", "featConf", "featOn", "docOn", "featKnown", "featLoad", "featReady", "featNew", "docLine", "seeDoc", "openCube", "featPage", "helpText", "myScoreBadge", "docTypes", "viewPhoto"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
+["ackBars", "actualPct", "assignSheet_", "avatar", "calConf", "canPost", "chatRooms", "composer", "dAdd", "detOf", "heldBy", "leafTs", "msgView", "myHelpRole", "photoBig", "photoImg", "planAuto", "planAutoSoon", "planData", "planMode", "planTasksMine", "refName", "refPct", "repStats", "saveRows", "shareSheet", "sheet", "shrink", "sidOf", "taskCard", "taskInfo", "tplPending", "timelineOf", "zoneBoard", "zonePanel", "landing", "menuOn", "sampleBar", "sampleButton", "floorStore", "sortBanner", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal", "featConf", "featOn", "docOn", "featKnown", "featLoad", "featReady", "featNew", "docLine", "seeDoc", "openCube", "featPage", "helpText", "myScoreBadge", "docTypes", "viewPhoto"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
   MODS.forEach(function(m){var x=window[m](A);Object.keys(x).forEach(function(k){MODX[k]=x[k]})});
-  UI2=window.QAui2(A);window.QAui2forms(A);window.QAui2files(A);A.rep=window.QAui2rep(A);
+  UI2=window.QAui2(A);window.QAui2forms(A);window.QAui2files(A);A.live=window.QAui2live(A);window.QAui2export(A);A.rep=window.QAui2rep(A);
   var avatar=MODX.avatar,chatRooms=MODX.chatRooms,composer=MODX.composer,photoImg=MODX.photoImg,planAuto=MODX.planAuto,planAutoSoon=MODX.planAutoSoon,planData=MODX.planData,progressCard=MODX.progressCard,sheet=MODX.sheet,taskInfo=MODX.taskInfo,tplPending=MODX.tplPending;
   /* ---------- welcome / first run (M33) ---------- */
   VIEWS.welcome=function(){
@@ -637,7 +639,7 @@
       M.project?Promise.resolve(W.perms(M.project)).then(function(p){p=p||{};M.perms=p.perms||(ONLINE?[]:['*']);M.myRoles=p.roles||[];
         if(ONLINE&&!(W.available&&W.available())){M.perms=legacyPerms()}}).catch(function(){M.perms=ONLINE?legacyPerms():['*']}):Promise.resolve(),
       Promise.resolve(W.roles()).then(function(r){M.roles=r||BUILTIN}).catch(function(){M.roles=BUILTIN}),
-      M.project?Promise.resolve(W.unread(M.project)).then(function(u){M.unread={};(u||[]).forEach(function(x){M.unread[x.channel_id]=+x.n||0})}).catch(function(){}):Promise.resolve()
+      M.project?Promise.resolve(W.unread(M.project)).then(function(u){M.unread={};(u||[]).forEach(function(x){M.unread[x.channel_id]=(+x.n||0)+(+x.threads||0)})}).catch(function(){}):Promise.resolve()
     ]).then(reloadChannels);
   }
   /* server without 006 yet: map the 005 project role to permissions so the shell still works */
@@ -685,7 +687,7 @@
     if(W.onMessages)W.onMessages(refresh);
     /* backup for networks that block the live connection (websocket): the open chat/thread re-reads every 15 s while the page is visible */
     if(ONLINE)setInterval(function(){if(liveFeed&&!document.hidden&&navigator.onLine)try{liveFeed()}catch(e){}},15000);
-    if(W.subscribe)try{W.subscribe(function(){M.unread=M.unread||{};Promise.resolve(W.unread(M.project)).then(function(u){M.unread={};(u||[]).forEach(function(x){M.unread[x.channel_id]=+x.n||0});refresh()}).catch(refresh)})}catch(e){}
+    if(W.subscribe)try{W.subscribe(function(){M.unread=M.unread||{};Promise.resolve(W.unread(M.project)).then(function(u){M.unread={};(u||[]).forEach(function(x){M.unread[x.channel_id]=(+x.n||0)+(+x.threads||0)});refresh()}).catch(refresh)})}catch(e){}
     document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();palette()}});
     window.addEventListener('resize',function(){var w=wide();if(w!==rWide){rWide=w;refresh()}});rWide=wide();
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},

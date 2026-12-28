@@ -316,6 +316,26 @@
     [/at least one PM/,'โครงการต้องมี PM อย่างน้อย 1 คน'],
     [/has not joined/,'คนนี้ยังไม่ได้เข้าบริษัท ให้เข้าด้วยรหัสบริษัทก่อน'],
     [/roles below your own/,'จัดการได้เฉพาะยศที่ต่ำกว่ายศของคุณ'],
+    /* 041–048 */
+    [/^plan_limit_projects/,'ใช้โครงการครบโควตาของแผนแล้ว · ดูที่ ตั้งค่าบริษัท › แผนและการชำระ'],
+    [/readonly: the project is closed/,'โครงการนี้ปิดแล้ว ดูและส่งออกได้ แต่แก้ไม่ได้'],
+    [/readonly:/,'แผนของบริษัทหมดอายุ · โครงการเป็นอ่านอย่างเดียวจนกว่าจะต่ออายุ'],
+    [/join_closed/,'บริษัทนี้ปิดการเข้าด้วยรหัส ขอลิงก์เชิญจาก PM'],
+    [/too many tries/,'ลองหลายครั้งเกินไป รอ 1 ชั่วโมงแล้วลองใหม่'],
+    [/legal_hold/,'โครงการนี้ถูกพักการลบไว้ (มีคดีหรือข้อพิพาท)'],
+    [/ask the PM for more time/,'แจ้งวันนี้กับผู้รับเหมาไปแล้ว จะเลื่อนต้องขอ PM'],
+    [/due date has already passed/,'วันครบกำหนดต้องไม่ใช่วันที่ผ่านมาแล้ว'],
+    [/time of the inspection has already passed/,'เวลานัดผ่านไปแล้ว เลือกเวลาใหม่'],
+    [/fix waits for a recheck/,'จุดนี้แจ้งแก้แล้ว ตรวจซ้ำก่อนแล้วค่อยมอบให้คนอื่น'],
+    [/cannot report fixes/,'คนนี้แจ้งแก้ในแอปไม่ได้ ให้เลือกโฟร์แมน'],
+    [/already has a signed revision/,'ฉบับนี้มีฉบับแก้ไขที่ลงนามแล้ว ให้แก้จากฉบับล่าสุด'],
+    [/every report in the file has to be signed/,'ต้องลงนามรายงานให้ครบทุกฉบับก่อนออกแฟ้มหลักฐาน'],
+    [/adds up its own tasks/,'หมวดงานคิด % จากงานข้างในเอง ให้อัปเดตที่งานย่อย'],
+    [/say why/,'บอกสาเหตุก่อน'],
+    [/has to be kept until/,'ยังไม่ครบระยะเก็บข้อมูล ลบไม่ได้'],
+    [/type the name of the project/,'พิมพ์ชื่อโครงการให้ตรงก่อนยืนยัน'],
+    [/account was deleted/,'บัญชีนี้ถูกลบแล้ว'],
+    [/only the person can change their licence/,'เจ้าของบัญชีเท่านั้นที่แก้ใบอนุญาตได้'],
     [/you were removed/,'คุณถูกนำออกจากโครงการนี้แล้ว ขอคำเชิญใหม่จาก PM']];
   function refusal(m){m=String(m||'');for(var i=0;i<REFUSED.length;i++)if(REFUSED[i][0].test(m))return REFUSED[i][1];return ''}
   function errText(e){var m=typeof e==='string'?e:(e&&(e.message||e.error_description||e.hint||e.code))||'';m=String(m);var rf=refusal(m);if(rf)return rf;

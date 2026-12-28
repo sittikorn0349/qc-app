@@ -160,8 +160,8 @@ window.QAplanPro=function(A,P){
         if(c&&c.blocker)card.appendChild(el('span',{class:'qa-pill qa-p-bad'},'อุปสรรค: '+c.blocker));
         if(h)card.appendChild(el('span',{class:'qa-pill qa-p-bad'},'รอจุดหยุดตรวจ '+h.label));
         else if(!(+t.pct)&&r.no.length)card.appendChild(el('span',{style:mu},r.text));
-        if(A.ONLINE&&!c&&can('pl_assign'))card.appendChild(btn('มอบงานสัปดาห์นี้',function(){P.assignSheet(t,wk)},'sm'));
-        if(A.ONLINE&&c&&c.user_id===A.myId())card.appendChild(P.answerRow(t,c));
+        if(A.ONLINE&&(!c||c.self)&&can('pl_assign'))card.appendChild(btn('มอบงานสัปดาห์นี้',function(){P.assignSheet(t,wk)},'sm'));
+        if(A.ONLINE&&c&&!c.self&&c.user_id===A.myId())card.appendChild(P.answerRow(t,c));
         pad.appendChild(card)});
       if(!cand.length)pad.appendChild(el('p',{class:'qa-empty'},'ไม่มีงานในแผนสัปดาห์นี้'));
     }).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},e.message))})}
