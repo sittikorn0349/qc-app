@@ -19,6 +19,10 @@ window.QAui2rep=function(A){
     var g=(d.sign||{}).inspector||{},st=(d.meta||{}).revBy?'old':E().signed(d)?'signed':mine&&A.ui2.role()==='qc'?'':'other';
     return {id:id,d:d,m:d.meta||{},mine:mine,st:st,edit:!st,g:g,owner:w&&(w.owner||w.data._owner),name:(d.meta||{}).docno||A.docTitle(d),work:(d.meta||{}).reqTitle||(d.meta||{}).taskName||(d.meta||{}).work||'',its:d.items.filter(function(i){return !A.blankRow(i)})};
   }
+  /* 041: the draft that will replace this signed report, if one was started */
+  function draftOf(id){var x=M.docs.filter(function(d){var m=d.data.meta||{};return m.revOf===id&&A.isMine(d)&&!E().signed(d.data)})[0];return x&&x.id}
+  function reviseLink(id,cls){var d=draftOf(id);return d?U.link('ทำฉบับแก้ไขต่อ (ร่าง)','#/tasks/check/'+enc(d),cls):U.link('ออกฉบับแก้ไข',url('revise',id),cls)}
+  A.ui2.revise=reviseLink;
   function save(id,f){return window.__qcForm.patchDoc(id,f).catch(function(e){A.flash('บันทึกไม่สำเร็จ: '+e.message);throw e})}
   function itemOf(s,iid){return s.items.filter(function(x){return x.id===iid})[0]}
   function open(it){return E().isPend(it)}
@@ -72,7 +76,7 @@ window.QAui2rep=function(A){
     else end(p,R);
   };
   function end(p,R){
-    if(R.st==='signed'&&R.mine&&A.ui2.role()==='qc')p.foot(U.link('ออกฉบับแก้ไข',url('revise',R.id),'pri'));
+    if(R.st==='signed'&&R.mine&&A.ui2.role()==='qc')p.foot(reviseLink(R.id,'pri'));
     else if(R.st==='other'&&A.ui2.role()==='qc')p.foot(copyBtn(R,'ทำสำเนาเป็นร่างของฉัน','pri'));
     else p.foot(U.link('กลับไปคลังรายงาน','#/reports','pri'));
   }
@@ -102,6 +106,7 @@ window.QAui2rep=function(A){
           .then(function(){if(res.isConnected)res.appendChild(good(k==='a3'?'เปิดหน้าพิมพ์แล้ว':'สร้างไฟล์แล้ว · อยู่ในโฟลเดอร์ดาวน์โหลด'))},function(){})});
     ch.classList.add('col');mk.id='rep-file';
     p.add(el('h3',{class:'u2-h'},'สร้างเอกสาร'),U.card(ch,mk,res));
+    if(R.st==='signed')p.add(U.link('แฟ้มหลักฐาน (ทุกรอบของงานนี้)',url('proof',id)));
     /* go on from this report */
     if(A.ui2.role()!=='qc'){end(p,R);return}
     p.add(el('h3',{class:'u2-h'},'ทำต่อจากรายงานนี้'),U.card(el('b',null,'ทำสำเนาเป็นร่างใหม่'),U.mu('ใช้ข้อตรวจเดิม · ล้างผล รูป และลายเซ็น'),copyBtn(R,'ทำสำเนา')));
@@ -415,6 +420,7 @@ window.QAui2rep=function(A){
   P['reports/revise']=function(id){
     var R=rep(id),p=U.page({title:'ออกฉบับแก้ไข',sub:R&&R.name,back:['รายงาน',url('all',id)],edit:1});if(!R)return gone(p);
     if(R.st!=='signed'||!R.mine||A.ui2.role()!=='qc'){p.add(none(R.st==='old'?'มีฉบับแก้ไขแทนฉบับนี้แล้ว':'ออกฉบับแก้ไขได้เฉพาะผู้ตรวจที่ลงนามรายงานนี้'));return}
+    if(draftOf(id)){A.go('#/tasks/check/'+enc(draftOf(id)));return}
     var n=(+R.m.revNo||0)+1,base=R.m.revNo?R.name.replace(/\s*Rev\.\d+$|-R\d+$/,''):R.name,a=el('textarea',{rows:'2',placeholder:'เช่น ข้อ 6 เพิ่มตำแหน่งที่วัด'}),b=el('textarea',{rows:'2'}),
       told=Object.keys(R.d.ntf||{}).map(function(k){return U.firm(R.d.ntf[k].ct)}).filter(function(f,i,l){return f&&l.indexOf(f)===i});
     p.add(el('p',{class:'u2-ok inf'},'ฉบับเดิมเก็บไว้ครบ แก้ไม่ได้ · ฉบับแก้ไขได้เลขใหม่ และต้องลงนามใหม่'),U.rows([['ฉบับเดิม',R.name],['ฉบับใหม่',base+'-R'+n+' (ฉบับแก้ไข R'+n+')']]),U.field('แก้เรื่องอะไร',a),U.field('เหตุผลที่ต้องแก้',b),
@@ -422,6 +428,41 @@ window.QAui2rep=function(A){
     var go=U.btn('ถัดไป: แก้เนื้อหาและลงนาม','pri',function(){if(!a.value.trim()||!b.value.trim()){A.flash('เขียนว่าแก้เรื่องอะไร และเหตุผลก่อน');(a.value.trim()?b:a).focus();return}
       U.busy(go,E().revise(id,a.value.trim(),b.value.trim())).then(function(x){A.go('#/tasks/check/'+enc(x))},function(){})});
     p.foot(U.link('ยกเลิก',url('all',id)),go);
+  };
+
+  /* ---------- J17-3, J17-6, J17-3s: the evidence file: every round of the same work in one PDF, under one code ---------- */
+  /* the reports that belong together: carried on (items' cfrom/cto) or revised (meta.revOf) */
+  function rounds(id){
+    var by={},to={},seen={},q=[id];M.docs.forEach(function(d){by[d.id]=d;to[d.id]=to[d.id]||[]});
+    M.docs.forEach(function(d){var l=[(d.data.meta||{}).revOf];(d.data.items||[]).forEach(function(i){[i.cfrom,i.cto].forEach(function(x){if(x)l.push(String(x).split('.')[0])})});
+      l.forEach(function(x){if(x&&by[x]&&x!==d.id){to[d.id].push(x);to[x].push(d.id)}})});
+    while(q.length){var x=q.pop();if(seen[x]||!by[x])continue;seen[x]=1;q=q.concat(to[x])}
+    return Object.keys(seen).map(function(k){return by[k]}).sort(function(a,b){var m=a.data.meta||{},n=b.data.meta||{};return String(m.date||'').localeCompare(String(n.date||''))||(+m.revNo||0)-(+n.revNo||0)||String(a.data.createdAt||'').localeCompare(String(b.data.createdAt||''))});
+  }
+  P['reports/proof']=function(id){
+    var R=rep(id),p=U.page({title:'แฟ้มหลักฐาน',sub:R&&U.dot(R.work,R.m.zone,'ทุกรอบ'),back:['รายงาน',url('all',id)]});if(!R)return gone(p);
+    var all=rounds(id),l=all.filter(function(d){return E().signed(d.data)&&!(d.data.meta||{}).revBy}),un=all.filter(function(d){return !E().signed(d.data)}).length;
+    if(!l.length){p.add(none('ยังไม่มีรายงานที่ลงนามแล้ว จึงยังทำแฟ้มหลักฐานไม่ได้'));return}
+    function at(x){return x?A.fmtDate(x)+' '+A.fmtTime(x)+' น.':''}
+    var rs=l.map(function(d,k){var x=d.data,m=x.meta||{},g=(x.sign||{}).inspector||{},it=x.items.filter(function(i){return !A.blankRow(i)}),bad=it.filter(function(i){return i.res==='fix'||i.res==='bad'}),ok2=bad.filter(function(i){return i.rres==='ok'}),
+        go=bad.filter(function(i){return i.cto}).length,nt=Object.keys(x.ntf||{}).map(function(q){return x.ntf[q].n}).filter(function(n,i,a){return n&&a.indexOf(n)===i}),o=m.revOf&&all.filter(function(q){return q.id===m.revOf})[0];
+      return {id:d.id,t:'รอบ '+(k+1)+' · '+A.fmtDate(m.date),rows:[['รายงาน',U.dot(m.docno||A.docTitle(x),o&&'แทนฉบับเดิม '+((o.data.meta||{}).docno||''),m.revWhat&&'แก้เรื่อง '+m.revWhat)],['ผลตรวจ',U.dot(it.length+' ข้อ','ผ่าน '+(it.length-bad.length),bad.length&&'ต้องแก้ '+bad.length+' จุด')],
+        ['ลงนาม',U.dot(g.name||m.inspector,g.lt,g.lic,at(g.at||((x.sign||{}).done||{}).at))],['โฟร์แมนรับทราบ',x.sign.ack?U.dot(x.sign.ack.name||x.sign.ack.who,at(x.sign.ack.at)):'ยังไม่รับทราบ'],
+        nt.length?['ใบแจ้งแก้',nt.join(', ')]:null,bad.length?['ตรวจซ้ำ',U.dot(ok2.length&&'ผ่านแล้ว '+ok2.length,go&&'ตามต่อรอบถัดไป '+go,bad.length-ok2.length-go>0&&'ยังค้าง '+(bad.length-ok2.length-go))]:null].filter(Boolean)}});
+    rs.forEach(function(x){p.add(U.set(x.t,[U.rows(x.rows),U.item(url('all',x.id),'เปิดรายงานนี้')]))});
+    if(un)p.add(warn('มีรายงานที่ยังไม่ลงนาม '+un+' ฉบับ · ยังไม่รวมในแฟ้ม'));
+    var on=A.ONLINE&&window.__qcOnline.v()>=41,cd=el('div',{class:'u2-in'}),CODE='',title='แฟ้มหลักฐาน · '+(R.work||R.name),root=all[0],name='แฟ้มหลักฐาน-'+String((root.data.meta||{}).docno||R.name).replace(/[\\/:*?"<>|]+/g,'_')+'.pdf';p.add(cd);
+    /* the same reports again give the same code; a new round gives a new one and the old file counts as replaced */
+    function seal(){if(!on||CODE)return Promise.resolve(CODE);return A.W.call('seal_file',{p_project:M.project,p_key:root.id,p_title:U.dot(R.work,R.m.zone)||R.name,p_reports:l.map(function(d){return d.id})}).then(function(c){CODE=c;
+      cd.textContent='';cd.appendChild(U.set('',[U.item(QCU.verifyUrl(c),'รหัสยืนยันเอกสาร '+QCU.code(c),'สแกนคิวอาร์ในไฟล์เพื่อดูว่าเป็นฉบับล่าสุดหรือไม่ · แตะเพื่อลองตรวจ')]));return c},
+      function(e){if(!navigator.onLine)throw new Error('ต่ออินเทอร์เน็ตก่อน แล้วลองอีกครั้ง · แฟ้มต้องขอรหัสจากระบบ');throw e})}
+    function make(){return seal().then(function(c){return E().proofFile({title:'แฟ้มหลักฐานการตรวจงาน',meta:Object.assign({},R.m,{docno:'',date:'',revNo:'',weather:''}),code:c,rows:[['จำนวนรอบ',l.length+' รอบ'],['ใช้กับ',U.dot(R.work,R.m.zone)||'-']],rounds:rs},l.map(function(d){return {id:d.id,data:d.data}}))})}
+    if(on&&navigator.onLine)seal().catch(function(){});
+    var sv=U.btn('บันทึกเป็นไฟล์ PDF','pri',function(){U.busy(sv,make().then(function(b){QCU.saveBlob(b,name)})).then(function(){A.flash('บันทึกไฟล์แล้ว')},function(){})}),
+      sh=navigator.canShare&&U.btn('ส่งให้เจ้าของงาน','',function(){U.busy(sh,make().then(function(b){var f=new File([b],name,{type:'application/pdf'}),o={files:[f],title:title,text:U.dot(title,R.m.project)+(CODE?'\nตรวจรหัสเอกสาร: '+QCU.verifyUrl(CODE):'')};
+        if(!navigator.canShare(o)){QCU.saveBlob(b,name);A.flash('เครื่องนี้แชร์ไฟล์ไม่ได้ · บันทึกไฟล์ให้แล้ว');return}
+        return navigator.share(o).catch(function(e){if(e&&e.name==='AbortError')return;QCU.saveBlob(b,name);A.flash('เปิดเมนูแชร์ไม่ได้ · บันทึกไฟล์ให้แล้ว')})})).catch(function(){})});
+    p.foot(sh||null,sv);
   };
 
   /* ---------- J16-9, J16-3: pins of a report on its drawings. One pin for a check; x and y are parts of the sheet's width and height ---------- */

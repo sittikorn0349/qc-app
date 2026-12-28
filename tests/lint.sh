@@ -13,7 +13,7 @@ echo "lint: eslint $en errors, tsc $tn errors"
 ih=$(python3 - <<'PY'
 import re,subprocess,tempfile,os
 bad=0
-for page in ['index.html','sign.html']:
+for page in ['index.html','sign.html','verify.html']:
     if not os.path.exists(page): continue
     s=open(page,encoding='utf8').read()
     for m in re.finditer(r'<script>(.*?)</script>',s,re.S):

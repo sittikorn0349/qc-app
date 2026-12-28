@@ -105,7 +105,9 @@ window.QAui2reports=function(A){
     if(off.length)p.add(el('h3',{class:'u2-h'},'ไม่เกี่ยวข้อง ('+off.length+')'));
     off.forEach(function(x){p.add(el('div',{class:'u2-card'},el('b',null,x.i.chk),x.why?U.mu('เหตุผล: '+x.why):null))});
     p.add(U.link('ดูทั้งรายงาน (ข้อมูลรายงาน รายละเอียดข้อ เอกสาร)','#/reports/all/'+encodeURIComponent(id)));
-    if(sg&&mine&&!m.revBy&&A.ui2.role()==='qc')p.add(U.link('ออกฉบับแก้ไข','#/reports/revise/'+encodeURIComponent(id)));
+    if(m.revBy)p.add(el('p',{class:'u2-ok inf'},'มีฉบับแก้ไข R'+(m.revByNo||'')+' แทนฉบับนี้แล้ว'),U.link('เปิดฉบับแก้ไข','#/reports/view/'+encodeURIComponent(m.revBy)));
+    if(sg&&!m.revBy){p.add(U.link('แฟ้มหลักฐาน (ทุกรอบของงานนี้)','#/reports/proof/'+encodeURIComponent(id)));if(mine&&A.ui2.role()==='qc')p.add(A.ui2.revise(id))}
+    if(sg&&A.ONLINE&&window.__qcOnline.seal){var sl=el('p',{class:'u2-mu'});p.add(sl);window.__qcOnline.seal(id).then(function(c){if(c)sl.append('รหัสยืนยันเอกสาร ',el('a',{href:QCU.verifyUrl(c),target:'_blank',rel:'noopener'},QCU.code(c)));else sl.remove()},function(){sl.remove()})}
     if(sg)p.add(U.mu('ลงนามแล้วแก้ไม่ได้ · ถ้าต้องแก้ ผู้ตรวจออกฉบับแก้ไข R1'));
     var pdf=U.btn('บันทึกเป็นไฟล์ PDF','',function(){U.busy(pdf,window.__qcRep.file('full',d.data,id).then(function(b){QCU.saveBlob(b,(m.docno||'รายงาน')+'.pdf')})).then(function(){A.flash('บันทึกไฟล์แล้ว')},function(){})});
     var more=!sg&&mine&&A.ONLINE&&A.ui2.role()==='qc',out=U.btn('ส่งให้คนนอก',more?'':'pri',function(){A.shareSheet(d)});if(more)p.add(out);

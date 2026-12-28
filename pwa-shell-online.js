@@ -183,6 +183,9 @@
         setProject:function(p,patch){return sb.from('projects').update(patch).eq('id',p).then(chk)},
         projectCalendar:function(p){return sb.rpc('project_calendar',{p:p}).then(chk)},
         setProjectCalendar:function(p,c){return sb.rpc('set_project_calendar',{p:p,cal:c}).then(chk)},
+        /* 041–048: the newer server functions and tables, by name; the server decides who may */
+        call:function(fn,a){return sb.rpc(fn,a||{}).then(chk)},
+        read:function(t,f){return f(sb.from(t)).then(chk)},
         /* cacheControl 0: a cached copy would outlive a revoked link */
         share:function(path,blob,days,row){
           return sb.storage.from('shares').upload(path,blob,{contentType:'application/pdf',cacheControl:'0',upsert:true}).then(chk)
@@ -1654,6 +1657,8 @@
     setProject:function(patch){return WS.setProject(CUR,patch)},
     share:function(docId,blob,days){var path=UID+'/'+docId+'-'+Date.now()+'.pdf';
       return WS.share(path,blob,days,{project_id:CUR,doc_id:docId,path:path,expires_at:new Date(Date.now()+days*864e5).toISOString()})},
+    call:function(fn,a){return WS&&!wsNo?WS.call(fn,a):Promise.reject(new Error('ใช้ได้เมื่อต่อเซิร์ฟเวอร์'))},
+    read:function(t,f){return WS&&!wsNo?WS.read(t,f):Promise.reject(new Error('ใช้ได้เมื่อต่อเซิร์ฟเวอร์'))},
     /* 031+: older servers cannot revoke, so no list (and no button) there */
     listShares:function(docId){return schemaNow().then(function(v){return v>=31&&WS.myShares?WS.myShares(docId):[]})},
     revokeShare:function(r){return WS.revokeShare(r)},
@@ -1703,6 +1708,10 @@
     /* finding 35: the app's own "ฉัน" page signs out here (asks first while anything is still waiting to send) */
     signOut:function(){return confirmLeave().then(function(y){if(!y)return false;return api.signOut().then(function(){location.reload();return true})})},
     /* P1-9: what was only in the old status-pill menu, for the app shell's own pages (the pill is not shown there) */
+    call:wsApi.call,read:wsApi.read,
+    /* 041: the code a signed report is checked with ('' = the signature has not reached the server). It never changes: kept here */
+    seal:function(id){var k='qc-seal:'+id,c=lsGet(k);if(c)return Promise.resolve(c);if(V()<41)return Promise.resolve('');
+      return wsApi.read('evidence_seals',function(q){return q.select('code').eq('inspection_id',id).eq('kind','report').limit(1)}).then(function(r){c=r&&r[0]?r[0].code:'';if(c)lsSet(k,c);return c})},
     line:function(){linePanel()},askDue:function(){return askDue()},dueOn:function(){return 'Notification' in window?Notification.permission:'unsupported'},
     toOffline:function(){return confirmLeave().then(function(y){if(y)toOffline();return y})},relogin:function(){showLogin()},formSync:function(){return formSync()},requestCreate:requestCreate,requestAnswer:requestAnswer,requests:function(){return REQS.slice()},onMessage:function(f){actListeners.push(f)},docs:docsApi};
 

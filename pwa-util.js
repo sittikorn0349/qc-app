@@ -181,6 +181,8 @@
     qrP=qrP||new Promise(function(res,rej){if(window.qrcode)return res(window.qrcode);var s=document.createElement('script');s.src='./libs/qrcode.js';s.onload=function(){res(window.qrcode)};s.onerror=function(){qrP=null;rej(new Error('โหลดตัวสร้าง QR ไม่ได้'))};document.head.appendChild(s)});
     return qrP.then(function(Q){var q=Q(0,'M');q.addData(text);q.make();var img=document.createElement('img');img.src=q.createDataURL(6,8);img.alt='QR code';img.className='qcu-qr';img.width=img.height=q.getModuleCount()*6+16;return img});
   }
+  function code(c){return String(c||'').replace(/(.{4})(?=.)/g,'$1-')}
+  function verifyUrl(c){return location.origin+location.pathname.replace(/[^/]*$/,'')+'verify.html?c='+c}
   /* a sheet-like box with a link: QR + copy + share (used for invites and signature links) */
   function linkBox(url,title){
     var box=document.createElement('div');box.className='qcu-link';
@@ -381,7 +383,7 @@
      meta.na = [{i: the item, why, at: its place}] — the server knows no such result, and signs only answered checks. */
   function adjNote(meta,it){var a=((meta||{}).adj||{})[it.id];return !a?'':a.add?'เพิ่มที่หน้างาน':a.was?'แก้คำที่หน้างาน · ข้อความเดิม: '+a.was:''}
 
-  window.QCU={adjNote:adjNote,saveBlob:saveBlob,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  window.QCU={adjNote:adjNote,saveBlob:saveBlob,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,code:code,verifyUrl:verifyUrl,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 
   /* sample data, one copy: demo mode (?mode=demo, item 29) and the sample project (review P3-16) both use it.
      sampleReports(project, idOf) → [{id, data}] reports dated around today (one item late, one critical, one waiting
