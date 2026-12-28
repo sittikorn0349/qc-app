@@ -1,12 +1,13 @@
 # W9 (work order "bluebeam gap", 23 Dec 2569): nightly encrypted backup of the live database and stored files, kept OUTSIDE
 # Supabase, plus a LINE message to the owner when it fails. See scripts/backup.sh for what is kept and for how long.
-# GitHub starts scheduled workflows only from the default branch (main): this file and scripts/backup.sh have to be on main
-# before anything runs by itself; scripts/deploy.sh does not copy them. GitHub also switches the schedule off after 60
+# GitHub starts scheduled workflows only from the default branch (main), so the backup files live there. GitHub also switches the schedule off after 60
 # days without a commit in a public repository, and a night that never starts sends no LINE message — check the last run
 # at the monthly restore drill.
-# Does nothing until the secrets below are set (repo → Settings → Secrets and variables → Actions):
+# Does nothing until the secrets below are set (repo → Settings → Secrets and variables → Actions); step by step in docs/backup-setup.md:
 #   SUPABASE_DB_URL       Postgres connection string (Supabase → Connect → Session pooler, user postgres.<ref>)
-#   BACKUP_AGE_RECIPIENT  age public key (age1…); the matching private key is kept by the owner + IT only, never here
+#   BACKUP_AGE_RECIPIENT  age public keys (age1…), one per line: the owner's and IT's. Each keeps their own private key,
+#                         either one opens the backup; a private key never goes here
+#   BACKUP_FILES_PASSWORD long random password for the stored files; never change it afterwards
 #   RCLONE_CONFIG         rclone.conf with two remotes: "sbs3" (Supabase Storage S3 endpoint) and "dest" (backup store)
 #   LINE_TOKEN, LINE_TO   optional: Messaging API channel token + the owner's LINE user id for failure messages
 name: backup
@@ -22,6 +23,7 @@ jobs:
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+      BACKUP_FILES_PASSWORD: ${{ secrets.BACKUP_FILES_PASSWORD }}
       RCLONE_CONFIG_DATA: ${{ secrets.RCLONE_CONFIG }}
       LINE_TOKEN: ${{ secrets.LINE_TOKEN }}
       LINE_TO: ${{ secrets.LINE_TO }}
@@ -30,10 +32,10 @@ jobs:
       - name: secrets present?
         id: cfg
         run: |
-          n=0; for v in "$SUPABASE_DB_URL" "$BACKUP_AGE_RECIPIENT" "$RCLONE_CONFIG_DATA"; do [[ -n "$v" ]] && n=$((n+1)); done
-          if (( n > 0 && n < 3 )); then echo "::error::only $n of the 3 backup secrets are set — nothing was backed up"; exit 1; fi
+          n=0; for v in "$SUPABASE_DB_URL" "$BACKUP_AGE_RECIPIENT" "$BACKUP_FILES_PASSWORD" "$RCLONE_CONFIG_DATA"; do [[ -n "$v" ]] && n=$((n+1)); done
+          if (( n > 0 && n < 4 )); then echo "::error::only $n of the 4 backup secrets are set — nothing was backed up"; exit 1; fi
           if (( n == 0 )); then
-            echo "backup secrets not set yet — skipping (see the header of this file)"; echo "on=0" >> "$GITHUB_OUTPUT"
+            echo "::warning::backup secrets not set yet — NOTHING was backed up (see docs/backup-setup.md)"; echo "on=0" >> "$GITHUB_OUTPUT"
           else echo "on=1" >> "$GITHUB_OUTPUT"; fi
       - name: tools
         if: steps.cfg.outputs.on == '1'
