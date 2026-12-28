@@ -30,8 +30,8 @@ window.QAui2set=function(A){
       U.item('#/docs','เอกสารก่อสร้าง',['คลังเอกสารวัสดุ'].concat(A.docTypes().filter(function(m){return A.docOn(m.key)}).map(function(m){return m.title})).join(' · ')),
       U.item('#/cal','ปฏิทินนัดตรวจ','นัดตรวจและวันครบกำหนดแก้'),
       U.item('#/matrix','ตารางสถานะ','ชั้น × หมวดงาน'),
-      U.item(function(){if(window.__qcForms)window.__qcForms.library()},'รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป หรือสร้างเอง'),
-      U.item(function(){if(window.__qcHome)window.__qcHome.importZip()},'รับไฟล์ ZIP','งานที่เพื่อนส่งมา')]));
+      U.item('#/me/other','รายงานแบบอื่น','แบบฟอร์มสำเร็จรูป หรือสร้างเอง'),
+      U.item('#/data/zip','รับไฟล์ ZIP','งานที่เพื่อนส่งมา')]));
     var mg=[can('ch_manage')&&M.project&&!M.legacy?U.item('#/me/project','ตั้งค่าโครงการ','ข้อบังคับ · แผนงาน · ส่งออกข้อมูล'):null,
       M.project&&(pm||A.ONLINE)?U.item('#/members',pm?'คนและสิทธิ์':'คนในโครงการ',pm?'เชิญคน · บทบาท':'ใครอยู่ในโครงการนี้'):null,
       can('ch_manage')&&M.project&&!M.legacy?U.item('#/me/features','เอกสารและความสามารถเพิ่มเติม','เปิดเฉพาะที่โครงการนี้ใช้'):null,
@@ -84,7 +84,7 @@ window.QAui2set=function(A){
     var U=A.u,M=A.M,s=A.ONLINE&&window.__qcSync?window.__qcSync():null,q=A.W.pendingMessages?A.W.pendingMessages():0,pend=s?s.pending||0:0,mine=M.docs.filter(A.isMine),ph=0,bin=0;
     mine.forEach(function(d){(d.data.items||[]).forEach(function(i){ph+=(i.before||[]).length+(i.after||[]).length});bin+=(d.data.bin||[]).length});
     var p=U.page({title:'ข้อมูลในเครื่อง',sub:A.ONLINE?'ใช้ได้ตอนไม่มีอินเทอร์เน็ต · ส่งเองเมื่อมีสัญญาณ':'เก็บในเครื่องนี้เท่านั้น · สำรองเป็นไฟล์อย่างสม่ำเสมอ',back:['ฉัน','#/me']}),use=el('dd',null,'กำลังตรวจ…');
-    ((window.__qcHome||{}).notes||[]).forEach(function(n){if(n.id==='qc-bar')p.add(n)});
+    if(window.__qcBackupBar)p.add(window.__qcBackupBar);
     var dl=U.rows([A.ONLINE?['รอส่ง',(pend+q)+' รายการ'+(pend+q?'':' · ส่งครบแล้ว')]:null,['รายงานของคุณ',mine.length+' ฉบับ · รูป '+ph+' รูป'],A.ONLINE&&s&&s.forms?['รายงานแบบอื่น',s.forms.ready?'ส่งให้ทีมได้':'ยังอยู่ในเครื่องนี้']:null,['ที่ถูกลบ (กู้คืนได้ 30 วัน)',bin+' รายการ']]);
     dl.appendChild(el('div',null,el('dt',null,'ใช้ที่เก็บในเครื่อง'),use));
     p.add(U.set('สถานะ',[el('b',{id:'qa-data-sync'},A.syncLine()),dl]));
@@ -92,9 +92,11 @@ window.QAui2set=function(A){
     if(s&&s.state==='auth'&&on().relogin)p.add(el('p',{class:'u2-warn'},'การเข้าสู่ระบบหมดอายุ · งานที่ทำไว้ยังอยู่ในเครื่องครบ '+pend+' รายการ และจะส่งหลังเข้าสู่ระบบใหม่'),U.btn('เข้าสู่ระบบใหม่','pri',function(){on().relogin()}));
     if(s&&s.conflicts)p.add(el('p',{class:'u2-warn'},'ผลตรวจซ้ำชนกับคนอื่น '+s.conflicts+' รายการ: ระบบใช้ผลที่ถึงก่อน ผลของคุณเก็บไว้ในประวัติ'));
     if(A.ONLINE)p.add(U.btn('ส่งตอนนี้','',function(){window.__qcOnline.sync();A.flash('กำลังส่ง…');setTimeout(A.refresh,1500)}));
-    p.add(U.set('ไฟล์และถังขยะ',[U.item(function(){var a=window.__qcActions;if(a)a.exportBackup()},'สำรองข้อมูลเป็นไฟล์ (ZIP)','รายงาน รูป แบบฟอร์ม และโซน'),
-      U.item(function(){if(window.__qcHome)window.__qcHome.importZip()},'กู้คืนจากไฟล์ ZIP','ไฟล์สำรอง หรือไฟล์ที่เพื่อนส่งมา'),
-      U.item(function(){var a=window.__qcActions;if(a)a.openTrash()},'ถังขยะ','เอกสารที่ลบ · กู้คืนได้ 30 วัน')]));
+    var bk=U.item(function(){var n=bk.querySelector('.u2-mu'),t=n.textContent;bk.disabled=true;
+      window.__qcActions.backup(function(i,of){if(i%5===0||i===of)n.textContent='กำลังรวมรูป '+i+' / '+of}).then(function(c){A.flash(U.dot('บันทึกไฟล์สำรองแล้ว',c.inspections+' ฉบับ','รูป '+c.photos,c.formDocs?'รายงานแบบอื่น '+c.formDocs:''))},function(e){A.flash(e&&e.code==='declined'?'ยกเลิกการบันทึกไฟล์สำรอง':'สำรองข้อมูลไม่สำเร็จ ลองอีกครั้ง')}).then(function(){bk.disabled=false;n.textContent=t})},'สำรองข้อมูลเป็นไฟล์ (ZIP)','รายงาน รูป แบบฟอร์ม และโซน');
+    p.add(U.set('ไฟล์และถังขยะ',[bk,
+      U.item('#/data/zip','นำเข้าไฟล์ ZIP','ไฟล์สำรอง หรือไฟล์ที่เพื่อนส่งมา'),
+      U.item('#/data/trash','ถังขยะ','เอกสารที่ลบ · กู้คืนได้ 30 วัน')]));
     if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(function(ok){if(ok||!p.pad.isConnected)return;
       p.add(U.set('เก็บข้อมูลถาวร',[U.mu('เบราว์เซอร์อาจลบข้อมูลเมื่อเครื่องเต็ม'),U.btn('ขอให้เก็บถาวร','',function(){navigator.storage.persist().then(function(y){A.flash(y?'เก็บถาวรแล้ว':'เบราว์เซอร์ยังไม่อนุญาต · สำรองเป็นไฟล์ไว้ด้วย')})})]))},function(){});
     var H=window.__qcHome,cov=H&&H.coverage?U.set('ข้อมูลของคุณเก็บไว้ที่ไหน',[]):null;

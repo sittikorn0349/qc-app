@@ -533,7 +533,7 @@
   /* ---------- form-engine documents + team templates (migration 005) ----------
      newest-wins per document (the documents are filled by one person); deletions travel as deleted_at.
      If the server has no tables yet, everything keeps working locally and the status says so. */
-  var FS={ready:null,why:'',pending:0},FSK=function(){return 'qc-fsync:'+UID+':'+CUR},TOMB=function(){return 'qc-ftomb:'+UID};
+  var FS={ready:null,why:'',pending:0},FSK=function(){return 'qc-fsync:'+UID+':'+CUR},TOMB=function(){return 'qc-ftomb:'+UID},BACK=function(){return 'qc-fback:'+UID};
   function fsGet(k,d){try{return JSON.parse(lsGet(k)||'')||d}catch(e){return d}}
   function noTable(e){return !!e&&(e.code==='42P01'||e.code==='PGRST205'||e.code==='PGRST202'||e.status===404||/form_docs|form_templates|schema cache/i.test(e.message||''))}
   function formPending(){
@@ -543,7 +543,7 @@
   }
   function formSync(){
     var F=window.__qcForms;if(!F||!CUR)return;
-    var done=fsGet(FSK(),{}),tomb=fsGet(TOMB(),{}),proj=CUR;
+    var done=fsGet(FSK(),{}),tomb=fsGet(TOMB(),{}),back=fsGet(BACK(),{}),proj=CUR;
     return api.formDocs(proj).then(function(rows){
       FS.ready=true;FS.why='';
       var srv={};(rows||[]).forEach(function(r){srv[r.id]=r});
@@ -560,15 +560,15 @@
           if(d._owner&&d._owner!==UID)return;
           if(!d._project){d=Object.assign({},d,{_project:proj,_owner:UID});tag.push(d)}
           var r=srv[d.id];
-          if(r&&r.deleted_at)return;
-          if(done[d.id]===(d.updatedAt||'')&&r)return;
+          if(r&&r.deleted_at&&!back[d.id])return;
+          if(done[d.id]===(d.updatedAt||'')&&r&&!back[d.id])return;
           if(r&&((r.data&&r.data.updatedAt)||'')>(d.updatedAt||''))return;      /* server is newer: pulled below */
           push.push(d);
         });
         var c2=tag.length?F.putDocs(tag):Promise.resolve();
         push.forEach(function(d){
           c2=c2.then(function(){return api.putFormDoc({id:d.id,project_id:proj,form_id:(d.form&&d.form.id)||d.formId||'',title:F.titleOf(d),data:d,updated_at:d.updatedAt||new Date().toISOString(),deleted_at:null})})
-            .then(function(){done[d.id]=d.updatedAt||''});
+            .then(function(){done[d.id]=d.updatedAt||'';if(back[d.id]){delete back[d.id];lsSet(BACK(),JSON.stringify(back))}});
         });
         return c2.then(function(){
           /* 2. pull what is newer on the server (other devices, other members) */
@@ -605,6 +605,12 @@
   window.addEventListener('qc-form-deleted',function(e){
     var dt=e&&/** @type {CustomEvent} */(e).detail,id=dt&&dt.id;if(!id||!UID)return;
     var t=fsGet(TOMB(),{});t[id]=new Date().toISOString();lsSet(TOMB(),JSON.stringify(t));schedule(500);
+  });
+  /* deleted, then taken back: the next sync clears the server's deleted mark too */
+  window.addEventListener('qc-form-restored',function(e){
+    var dt=e&&/** @type {CustomEvent} */(e).detail,id=dt&&dt.id;if(!id||!UID)return;
+    var t=fsGet(TOMB(),{}),b=fsGet(BACK(),{}),n=fsGet(FSK(),{});delete t[id];delete n[id];b[id]=1;
+    lsSet(TOMB(),JSON.stringify(t));lsSet(FSK(),JSON.stringify(n));lsSet(BACK(),JSON.stringify(b));schedule(500);
   });
   window.addEventListener('qc-change',function(){if(UID&&CUR)formPending().then(function(n){if(n!==FS.pending){FS.pending=n;status();schedule(2000)}})});
   function uploadAll(){
@@ -1073,7 +1079,7 @@
           var nd=JSON.parse(JSON.stringify(d));nd.sign[r.signer_role]=Object.assign({},cur,{img:r.sig_img,name:r.signer_name||cur.name||'',date:String(r.signed_at||'').slice(0,10),remote:true});
           nd.updatedAt=new Date().toISOString();
           var F=window.__qcForm,sg=nd.sign[r.signer_role];
-          if(F&&F.currentId&&F.currentId()===r.doc_id&&F.applySign(r.signer_role,sg))return WS.markApplied(r.token).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')});   /* the report is open: hand it over */
+          if(F&&F.cur()===r.doc_id)return F.patchDoc(r.doc_id,function(s){s.sign[r.signer_role]=sg}).then(function(){return WS.markApplied(r.token).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')})});   /* the report is open: hand it over */
           return localPut(r.doc_id,nd).then(function(){return WS.markApplied(r.token)}).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')})})});
       return ch}).catch(function(){});
   }
@@ -1211,7 +1217,10 @@
     if(document.getElementById('qo-css'))return;
     var s=el('style',{id:'qo-css'});
     s.textContent=[
-      '.qo-ov{position:fixed;inset:0;z-index:2147483000;background:var(--bg,#f4f6f8);color:var(--fg,#1b2430);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}',
+      '.qo-ov{position:fixed;inset:0;z-index:2147483000;background:var(--bg,#f4f6f8);color:var(--fg,#1b2430);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;font-family:\'IBM Plex Sans Thai\',\'Noto Sans Thai\',system-ui,sans-serif}',
+      '@media (max-width:760px){.qo-ov{display:block;padding:0}.qo-ov .qo-card{width:auto;border:0;border-radius:0;background:transparent;padding:0 12px 12px}.qo-ov .qo-card h2{margin:0 -12px;padding:8px 12px 12px}}',
+      '.qo-card h2 small{display:block;font-size:15px;font-weight:400;color:#C9D6E6}',
+      '.qo-pick{min-height:64px;padding:8px 12px;border-radius:6px;border:1px solid #8B95A3;background:var(--surface,#fff);color:inherit;font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:2px;cursor:pointer}.qo-pick b{font-size:17px;font-weight:600}.qo-pick span{font-size:15px;color:#3A4656;line-height:1.4}.qo-pick:disabled{opacity:.6}',
       '.qo-card{width:min(440px,100%);background:var(--surface,#fff);border:1px solid var(--line,#d5dbe1);border-radius:6px;padding:22px;display:flex;flex-direction:column;gap:12px;overflow:hidden}',
       '.qo-card{padding-top:0!important}.qo-card h2{margin:0 -22px;padding:16px 22px;background:#0B1F3A;color:#fff;font-size:1.25rem;font-weight:600}.qo-card p{margin:0;color:var(--muted,#5a6672);font-size:.92rem;line-height:1.5}',
       '.qo-card input,.qo-card select{min-height:42px;padding:8px 10px;border:1px solid var(--line,#ccd);border-radius:6px;font:inherit;background:var(--bg,#fff);color:inherit}',
@@ -1227,7 +1236,7 @@
   function toOffline(){lsSet('qc-mode','offline');location.href=location.pathname}
   function showLogin(){
     var v=overlay(),err=el('div',{class:'qo-err'});
-    var b=el('button',{class:'btn primary qo-gbtn',type:'button'},'เข้าสู่ระบบด้วย Google');
+    var bt=el('b',null,'เข้าด้วย Google'),b=el('button',{class:'qo-pick',type:'button'},bt,el('span',null,'ใช้อีเมลบริษัทหรืออีเมลส่วนตัว'));   /* J13-1; LINE and phone sign-in are not on the server yet */
     b.addEventListener('click',function(){
       b.disabled=true;err.textContent='';if(window.qcDesktop)err.textContent='เปิดหน้าเข้าสู่ระบบในเบราว์เซอร์แล้ว เข้าสู่ระบบเสร็จระบบจะพากลับมาที่โปรแกรมเอง';
       api.signIn((window.qcDesktop&&window.qcDesktop.authRedirect)||(location.origin+location.pathname)).then(function(r){if(r&&r.error)throw r.error}).catch(function(e){b.disabled=false;err.textContent='เข้าสู่ระบบไม่สำเร็จ: '+(e.message||e)});
@@ -1237,10 +1246,9 @@
       ib.append(el('b',null,i.valid?(i.invited_by+' เชิญคุณเข้าโครงการ “'+i.project+'”'+(i.company?' ของ '+i.company:'')):'ลิงก์เชิญนี้หมดอายุหรือถูกยกเลิกแล้ว'),
         el('p',null,i.valid?'ในฐานะ '+({foreman:V()>=34?'โฟร์แมน':'ทีมควบคุมงาน',headman:'หัวหน้าช่าง / ผู้รับเหมา',viewer:'ผู้ดูอย่างเดียว'}[i.role]||i.role)+(i.firm?' · บริษัท '+i.firm:''):'ขอลิงก์ใหม่จากผู้เชิญ'),
         el('ul',null,el('li',null,'QC App คือแอปตรวจงานก่อสร้าง: เห็นจุดที่ต้องแก้ ถ่ายรูปหลังแก้ แล้วกด “แจ้งแก้แล้ว”'),el('li',null,'คุยงานในห้องของแต่ละโซน · ได้แจ้งเตือนทาง LINE'),el('li',null,'ใช้ฟรีสำหรับผู้ได้รับเชิญ · ใช้บัญชี Google ที่มีอยู่')))
-      b.textContent=i.valid?'เข้าร่วมด้วยบัญชี Google':'เข้าสู่ระบบด้วย Google'},function(){});
-    v.c.append(ib,el('h2',null,'QC App · ออนไลน์'),
-      el('p',null,'เข้าสู่ระบบเพื่อใช้เอกสารร่วมกับทีมในโครงการ ข้อมูลยังบันทึกในเครื่องก่อนเสมอ แม้สัญญาณหลุดก็ใช้งานต่อได้'),
-      b,err,el('button',{class:'btn',type:'button',onclick:toOffline},'กลับไปใช้แบบออฟไลน์ (เฉพาะเครื่องนี้)'));
+      bt.textContent=i.valid?'เข้าร่วมด้วยบัญชี Google':'เข้าด้วย Google'},function(){});
+    v.c.append(el('h2',null,'เข้าสู่ระบบ',el('small',null,'แอปตรวจงานก่อสร้าง')),ib,b,err,
+      el('button',{class:'qo-pick',type:'button',onclick:toOffline},el('b',null,'ใช้แบบออฟไลน์'),el('span',null,'เก็บข้อมูลเฉพาะในเครื่องนี้')));
     return new Promise(function(){});   /* the page redirects to Google */
   }
   /* 034: members and roles are changed by set_member_roles() only; whoever makes a project is its first PM by itself */

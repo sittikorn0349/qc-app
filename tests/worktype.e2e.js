@@ -40,42 +40,30 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok([['งานก่ออิฐ', 'ก่ออิฐ ชั้น 2'], ['งานฉาบ', 'ฉาบ ชั้น 2'], ['งานไฟฟ้า', 'ไฟฟ้า-สุขาภิบาล ชั้น 2'], ['งานกันซึม', 'ฝ้า / พื้น / สี'], ['ตรวจรับก่อนส่งมอบ', 'ตรวจรับก่อนส่งมอบ']].every(c => ts.some(t => t.cat === c[0] && t.zone === c[1])), 'architecture, services and handover in their sub-items (ก่ออิฐ ชั้น 2, ฉาบ ชั้น 2, ไฟฟ้า-สุขาภิบาล ชั้น 2, ฝ้า / พื้น / สี, ตรวจรับก่อนส่งมอบ)');
 
   console.log('\n[report linked to a plan task loads that task\'s checklist]');
-  await hash('#/new'); await page.waitForTimeout(1200);
-  if (await S(() => !!document.querySelector('#qh-sheet button[data-form]'))) { await page.click('#qh-sheet button[data-form="qc-inspection"]'); await page.waitForTimeout(1200); }
-  await until(() => window.__qcHome.view() === 'form');
-  ok(await S(() => document.getElementById('m-project').value === 'บ้านทดสอบ 2 ชั้น'), 'a plain new report belongs to the open project (it used to land in “ไม่ระบุโครงการ” offline)');
-  await S(() => { document.getElementById('m-task-w').hidden = false; document.getElementById('m-task').click(); });
-  await until(() => !!document.querySelector('#phsheet-b .tp-row'));
-  await page.click('#phsheet-b .tp-row:has-text("เทคอนกรีตคาน-พื้น") >> nth=0'); await page.waitForTimeout(800);
-  const it1 = await S(() => [...document.querySelectorAll('#items .item')].map(r => (r.querySelector('.chk textarea, textarea[aria-label^="รายการตรวจ"]') || {}).value || ''));
-  ok(it1.length === 2 && it1.some(x => /แบบหล่อและเหล็กเสริมตรวจผ่านแล้ว/.test(x)) && it1.some(x => /ใบส่งของ/.test(x)), '“เทคอนกรีตคาน-พื้น” → concrete checklist, stage ก่อนเท only (' + it1.length + ' items)');
-  ok(await S(() => [...document.querySelectorAll('#items .item select[aria-label^="หมวดงาน"]')].every(s => s.value === 'คอนกรีต')), 'items carry the task category');
-  ok(await S(() => /^เสา-คาน-พื้น ชั้น [12]$/.test(document.getElementById('m-zone').value)), 'header zone set from the task (its sub-item)');
+  const T = require('./rep.js')(page), info = async i => { await hash('#/reports/info/' + i); await page.waitForSelector('#rep-task'); await page.waitForTimeout(500); };
+  await hash('#/tasks/forms'); await S(() => { const b = document.querySelector('#qa-main [data-form="qc-inspection"]'); b.closest('details').open = true; b.click(); });
+  await until(() => /^#\/reports\/info\//.test(location.hash) && !!document.querySelector('#rep-task')); const id = (await S(() => location.hash)).split('/')[3];
+  ok((await T.doc(id)).meta.project === 'บ้านทดสอบ 2 ชั้น', 'a plain new report belongs to the open project');
+  const pour = ts.filter(t => /^เทคอนกรีตคาน-พื้น/.test(t.name))[0]; await page.waitForFunction(i => [...document.querySelectorAll('#rep-task option')].some(o => o.value === i), pour.id);
+  await page.selectOption('#rep-task', pour.id); await page.waitForTimeout(900); let d = await T.doc(id), its = d.items.filter(i => i.chk);
+  ok(its.length === 2 && its.some(x => /แบบหล่อและเหล็กเสริมตรวจผ่านแล้ว/.test(x.chk)) && its.some(x => /ใบส่งของ/.test(x.chk)), '“เทคอนกรีตคาน-พื้น” → concrete checklist, stage ก่อนเท only (' + its.length + ' items)');
+  ok(its.every(i => i.cat === 'คอนกรีต'), 'items carry the task category');
+  ok(/^เสา-คาน-พื้น ชั้น [12]$/.test(d.meta.zone), 'header zone set from the task (its sub-item)');
+  const cz = d.meta.zone; await T.item(id, its[0].id, { res: 'fix' });
 
-  const cz = await S(() => document.getElementById('m-zone').value);
-  await page.locator('#items .item').first().locator('.irow .seg button[data-k="fix"]').click(); await page.waitForTimeout(400);
   console.log('\n[a category with stages asks which stage]');
-  await page.selectOption('#tpl', 'งานไฟฟ้า'); await page.waitForTimeout(400);
-  ok(await S(() => !document.getElementById('phsheet').hidden && document.querySelectorAll('#phsheet-b [data-stage]').length === 3), 'stage choice: ก่อนปิดผนัง / ฝ้า · หลังเดินสาย · ทั้งหมด');
-  await page.click('#phsheet-b [data-stage="ก่อนปิดผนัง / ฝ้า"]'); await page.waitForTimeout(500);
-  ok(await S(() => document.querySelectorAll('#items .item').length === 5), 'adds that stage\'s 3 checks');
-  ok(await S(() => { const s = document.querySelector('#items .item select[aria-label^="หมวดงาน"]'); return s.querySelectorAll('optgroup').length === 4; }), 'category picker is grouped (S / A / M / X)');
+  await hash('#/reports/add/' + id); await page.locator('#qa-main select').first().selectOption('งานไฟฟ้า'); await page.waitForTimeout(300);
+  const stages = await S(() => [...document.querySelectorAll('#qa-main select')][1].options.length); ok(stages === 3, 'every stage, or one: ' + stages);
+  await page.locator('#qa-main select').nth(1).selectOption({ label: 'ก่อนปิดผนัง / ฝ้า' }); await page.waitForTimeout(200); await page.locator('button', { hasText: 'ข้อที่เลือก' }).click(); await page.waitForTimeout(500);
+  ok((await T.doc(id)).items.filter(i => i.chk).length === 5, 'adds that stage\'s 3 checks');
+  await hash('#/reports/item/' + id + '/' + its[0].id); ok(await S(() => document.querySelectorAll('#qa-main optgroup').length) === 4, 'category picker is grouped (S / A / M / X)');
 
   console.log('\n[criteria typed once come back in the project\'s next report — also on a phone that never typed them]');
-  await page.selectOption('#tpl', 'เหล็กเสริม'); await page.waitForTimeout(500);
-  const cover = page.locator('#items .item', { hasText: '' }).filter({ has: page.locator('textarea') });
-  const idx = await S(() => [...document.querySelectorAll('#items .item')].findIndex(r => [...r.querySelectorAll('textarea')].some(t => /ระยะหุ้มคอนกรีต/.test(t.value))));
-  ok(idx >= 0, 'cover check added with a measurement');
-  const row = page.locator('#items .item').nth(idx);
-  const lo = row.locator('input[aria-label*="ต่ำสุด"], input[aria-label*="เกณฑ์ต่ำ"]').first(), hi = row.locator('input[aria-label*="สูงสุด"], input[aria-label*="เกณฑ์สูง"]').first();
-  if (!(await lo.count())) { await row.locator('button:has-text("รายละเอียด"), button.xpand').first().click().catch(() => {}); await page.waitForTimeout(300); }
-  await lo.fill('40'); await lo.dispatchEvent('change'); await hi.fill('50'); await hi.dispatchEvent('change'); await page.waitForTimeout(1200);
+  const cover = () => S(() => { const E = window.__qcRep, c = E.tpl.list('เหล็กเสริม', null).filter(x => /ระยะหุ้มคอนกรีต/.test(x))[0]; return E.item(c, 'เหล็กเสริม'); });
+  const cv = await cover(); cv.id = 'cov1'; cv.loc = cz; cv.ms.lo = '40'; cv.ms.hi = '50'; await S(([i, x]) => window.__qcForm.patchDoc(i, s => { s.items.push(x); }), [id, cv]);
   await S(() => Object.keys(localStorage).filter(k => k.startsWith('qc-itp:')).forEach(k => localStorage.removeItem(k)));   /* this phone forgets */
-  await hash('#/'); await hash('#/new'); await page.waitForTimeout(1200);
-  if (await S(() => !!document.querySelector('#qh-sheet button[data-form]'))) { await page.click('#qh-sheet button[data-form="qc-inspection"]'); await page.waitForTimeout(1200); }
-  await page.selectOption('#tpl', 'เหล็กเสริม'); await page.waitForTimeout(600);
-  const got = await S(() => { const r = [...document.querySelectorAll('#items .item')].find(r => [...r.querySelectorAll('textarea')].some(t => /ระยะหุ้มคอนกรีต/.test(t.value))); if (!r) return null; return [...r.querySelectorAll('input')].map(i => i.value).join('|'); });
-  ok(!!got && /40/.test(got) && /50/.test(got), 'new report of the same project: criterion 40–50 filled in from the project\'s reports (' + got + ')');
+  await T.start('qc-inspection', { project: 'บ้านทดสอบ 2 ชั้น' }); const got = await cover();
+  ok(got.ms.lo === '40' && got.ms.hi === '50', 'new report of the same project: criterion 40–50 filled in from the project\'s reports');
 
   console.log('\n[QC status matrix: zones × work categories]');
   await hash('#/'); await hash('#/matrix'); await page.waitForTimeout(1200);

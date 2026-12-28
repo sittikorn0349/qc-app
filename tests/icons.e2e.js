@@ -33,15 +33,12 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await hash('#/');
   ok(await free('#qa a[href="#/me"]'), 'the user row with the gear can be tapped without closing the card first');
 
-  console.log('\n[I1 “next item” button vs ส่งเอกสาร and ⋯ while typing]');
+  console.log('\n[a new report on a phone]');
   await hash('#/new'); await page.waitForTimeout(1500);
-  if (await S(() => !!document.querySelector('#qh-sheet button[data-form]'))) { await page.click('#qh-sheet button[data-form] >> nth=0'); await page.waitForTimeout(1200); }
-  ok(await until(() => { const e = document.getElementById('qc-formbar'); return e && window.__qcHome.view() === 'form'; }), 'report form open');
-  ok(await S(() => document.activeElement && document.activeElement.id !== 'm-docno'), 'phones: the form opens without focusing a field (no keyboard)');
-  await S(() => { const t = [...document.querySelectorAll('#items textarea, #m-project')].find(e => e.offsetParent); t.scrollIntoView({ block: 'center' }); t.focus(); }); await page.waitForTimeout(400);
-  ok(await S(() => document.body.classList.contains('typing')), 'typing state on');
-  ok(await S(() => { const n = document.querySelector('.qc-next'); return !n || getComputedStyle(n).display === 'none'; }), 'the floating button hides while typing');
-  ok(await free('#qf-send, #qf-more'), 'every visible header button (ส่งเอกสาร, ⋯) is on top where it is drawn');
+  if (await S(() => location.hash === '#/tasks/forms')) await require('./rep.js')(page).pick('qc-inspection');
+  ok(await S(() => /^#\/reports\/info\//.test(location.hash)), 'the head of the report opens');
+  ok(await S(() => !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)), 'phones: it opens without focusing a field (no keyboard)');
+  ok(await free('.u2-ft a, .u2-ft button'), 'the button at the end of the page is on top where it is drawn');
 
   console.log('\n[I8 I12 zone rows · I10 no special characters as icons]');
   await page.setViewportSize({ width: 1440, height: 900 }); await hash('#/');

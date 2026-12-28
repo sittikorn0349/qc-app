@@ -6,11 +6,9 @@
 window.QAfeat=function(A){
   'use strict';
   var el=A.el,flash=A.flash;
-  var KEYS=['ctr_users','conditional','remote_sign','scores','rfi'];   /* rfi = questions on the drawing: key reserved, no code yet */
+  var KEYS=['ctr_users','conditional','remote_sign','scores','rfi'];   /* rfi = questions on the drawing: key reserved, no code yet. conditional, remote_sign: were on the old form, no page uses them now, so no switch is shown */
   var DOCS=['submittals','rfi','vo','claims','meetings','delays','transmittals','warranty','daily','concrete','incidents','permits'];
   var ROWS=/** @type {any[][]} */([['ctr_users','ผู้รับเหมาใช้แอปเอง','ผู้รับเหมาขอตรวจและแจ้งแก้แล้วได้เอง เห็นเฉพาะงานของตัวเอง',true],
-    ['conditional','ผล “ผ่านโดยมีเงื่อนไข”','เพิ่มตัวเลือกนี้ในสรุปผลการตรวจ',false],
-    ['remote_sign','ขอลายเซ็นทางลิงก์','ส่งลิงก์ให้คนนอกลงนามในรายงาน ไม่ต้องมีบัญชี',true],
     ['scores','คะแนนผู้รับเหมา','คิดจากงานแก้จริง: ทันกำหนด และผ่านรอบแรก',false]]);
   var EVERY=window.__qcFeatEvery||20000;   /* at most one look at the server in this time */
 

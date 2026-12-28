@@ -66,6 +66,9 @@ window.QAzones=function(A){
         var n=U.line(function(){if(o.doc)see(o.doc);else if(o.req)toReq(o.req);else if(mayNew)startStep(o);else if(can('req_create')&&A.ONLINE)askStep(o);else A.flash('ยังไม่มีรายงานของขั้นตอนนี้')},stepName(o),ST_L[o.st],
           U.dot(PT_L[o.s.pt],o.doc&&o.doc.data.meta.docno,o.doc&&fmtDate(o.doc.data.meta.date||''),o.R&&o.R.open&&'ค้าง '+o.R.open,o.req&&'นัด '+fmtDate(o.req.scheduled_at),o.failed&&o.st!=='ok'&&'ตรวจไม่ผ่าน รอแก้',o.cube&&o.cube.open&&o.cube.next&&'รอผลกด '+o.cube.next.age+' วัน ('+fmtDate(o.cube.next.due)+')'));
         n.setAttribute('data-step',o.k);n.setAttribute('data-st',o.st);n.setAttribute('data-pt',o.s.pt);stepBox.appendChild(n)});
+      /* the drawings of this sub-item, suggested by its work and floor (only when the project has a drawing set) */
+      if(!c.virtual&&A.drawsetCount()){var cur=ST.filter(function(o){return o.st==='todo'||o.st==='req'||o.st==='doing'})[0],dw=U.btn('ดูแบบ','',function(){
+          A.drawsetView({work:(cur?[cur]:ST).map(function(o){return o.f.id}),level:QCU.FLOOR.of(c),title:'แบบของ '+c.name})});dw.classList.add('zb-draw');stepBox.appendChild(dw)}
       primary(ST)}
     openReq.concat(failReq).forEach(function(r,i){if(!i)reqBox.appendChild(h('นัดและคำขอตรวจ'));var bad=r.status==='failed',n=U.line('#/tasks/req/'+r.id,r.title,bad?['red','ไม่ผ่าน']:r.status==='accepted'?['blu','รับนัดแล้ว']:['ora','รอรับนัด'],U.dot('นัด '+fmtDate(r.scheduled_at),r.inspector_id===me?'คุณเป็นผู้ตรวจ':'ผู้ตรวจ '+A.W.nameOf(r.inspector_id)));n.setAttribute('data-req',r.id);reqBox.appendChild(n)});
     /* A2: compressive tests of the pours in this sub-item */
