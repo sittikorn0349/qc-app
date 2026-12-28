@@ -445,13 +445,18 @@ window.QAui2rep=function(A){
       fi.addEventListener('change',function(){var f=fi.files&&fi.files[0];fi.value='';if(!f)return;var base=(f.name||'แบบ').replace(/\.[a-z0-9]+$/i,'').slice(0,30),pdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');A.flash(pdf?'กำลังเปิดไฟล์ PDF…':'กำลังเตรียมรูปแบบ…');
         (pdf?PX.pages(f,function(i,n){A.flash('กำลังเตรียมแบบหน้า '+i+' / '+n)}).then(function(ps){return ps.reduce(function(c,b,i){return c.then(function(l){return PX.keep(b,ps.length>1?base.slice(0,22)+' · หน้า '+(i+1):base).then(function(x){return l.concat([x])})})},Promise.resolve([])).then(function(l){if(ps.more)A.flash('ไฟล์มี '+ps.total+' หน้า · เพิ่มให้ '+ps.length+' หน้าแรก แยกไฟล์ถ้าต้องการหน้าที่เหลือ');return l})}):PX.keep(f,base).then(function(x){return [x]})).then(add)
           .catch(function(e){A.flash('เพิ่มแบบไม่สำเร็จ'+(e&&e.code==='too_large'?' · ไฟล์ใหญ่เกิน':e&&e.code==='pdf'?' · เปิด PDF นี้ไม่ได้ เช่น มีรหัสผ่าน ลองบันทึกเป็นรูปแล้วเพิ่มใหม่':e&&e.code==='pdflib'?' · ต้องต่ออินเทอร์เน็ตครั้งแรกที่เปิด PDF':''))})});return b}
+    /* sheets from the project's full drawing set, suggested by this check's work category and place */
+    function setPick(cls){if(!A.drawsetCount())return null;var b=U.btn('+ จากชุดแบบ',cls||'',function(){
+        A.drawsetPages({work:(cur&&cur.cat)||R.m.taskCat||'',loc:(cur&&cur.loc)||'',multi:true,title:'เลือกแผ่นจากชุดแบบ'},function(i,n){A.flash('กำลังเตรียมแบบ '+i+' / '+n)})
+          .then(function(ps){return ps.reduce(function(c,x){return c.then(function(l){return E().plan.keep(x.blob,x.name).then(function(y){return l.concat([y])})})},Promise.resolve([]))}).then(function(l){if(l.length)return add(l)})
+          .catch(function(e){A.flash('เพิ่มแบบจากชุดแบบไม่สำเร็จ'+(e&&e.message?' · '+e.message:''))})});return b}
     function draw(){
       box.textContent='';ft.textContent='';ft.hidden=true;ghost=null;var s=sheet();
       if(cur&&R.its.length>1){var cs=el('select',{id:'pin-item'},R.its.map(function(i,n){return el('option',{value:i.id},(n+1)+' · '+nm(i)+(PL&&(PL.pins[i.id]||[]).length?' ✓':''))}));cs.value=cur.id;cs.addEventListener('change',function(){cur=R.its.filter(function(i){return i.id===cs.value})[0];var q=PL&&(PL.pins[cur.id]||[])[0],z=E().plan.forZone(cur,PL);k=q?q.s:z>=0?z:k;draw()});box.appendChild(U.field('ข้อที่จะปัก',cs))}
       else if(cur)box.appendChild(el('b',null,nm(cur)));
       if(!s){
         box.appendChild(U.mu(R.edit?'ยังไม่มีแบบในรายงานนี้ · เพิ่มไฟล์ PDF หรือรูปถ่ายของแบบ แล้วแตะจุดบนแบบเพื่อวางหมุด':'รายงานนี้ไม่มีแบบ'));
-        if(R.edit){box.appendChild(filePick('+ เพิ่มแบบ (รูป / PDF)'));E().open(id).then(function(){var l=E().plan.project();if(l.length&&box.isConnected&&!sheet())box.append(el('b',null,'หรือใช้แบบที่มีในโครงการนี้แล้ว'),el('div',{class:'u2-list'},l.map(function(x,i){return U.btn(x.name||'แบบ '+(i+1),'',function(){add([x])})})))})}
+        if(R.edit){box.appendChild(filePick('+ เพิ่มแบบ (รูป / PDF)'));var ds=setPick();if(ds)box.appendChild(ds);E().open(id).then(function(){var l=E().plan.project();if(l.length&&box.isConnected&&!sheet())box.append(el('b',null,'หรือใช้แบบที่มีในโครงการนี้แล้ว'),el('div',{class:'u2-list'},l.map(function(x,i){return U.btn(x.name||'แบบ '+(i+1),'',function(){add([x])})})))})}
         return}
       if(PL.sheets.length>1){var sh=U.choice('แผ่นแบบ',PL.sheets.map(function(x,i){return [String(i),x.name||'แผ่น '+(i+1)]}),String(k),function(v){k=+v;draw()});box.appendChild(sh)}else box.appendChild(el('b',null,s.name||'แบบ'));
       var nb=E().plan.newer(s);if(nb)box.appendChild(warn(el('b',null,'แบบฉบับนี้ถูกยกเลิกแล้ว'),' · มีฉบับใหม่ “'+nb+'” · ตรวจตำแหน่งกับฉบับใหม่ก่อนสั่งแก้',U.btn('รายงานที่ใช้แบบฉบับเก่า (Excel)','',function(){QCU.saveBlob(QCU.xlsx(E().plan.stale(),'ใช้แบบผิดฉบับ'),'ใช้แบบผิดฉบับ.xlsx')})));
@@ -486,7 +491,7 @@ window.QAui2rep=function(A){
         (function ask(on){dl.textContent='';if(!on){dl.appendChild(U.btn('ลบแผ่นนี้','red',function(){ask(1)}));return}
           dl.appendChild(warn('ลบแผ่นนี้ใช่ไหม'+(pn?' หมุด '+pn+' จุดบนแผ่นนี้จะหายไปด้วย':''),el('div',{class:'u2-2b'},U.btn('ไม่ลบ','',function(){ask(0)}),U.btn('ยืนยัน ลบแผ่นนี้','red',function(){
             PL.sheets.splice(k,1);Object.keys(PL.pins).forEach(function(i){PL.pins[i]=PL.pins[i].filter(function(q){return q.s!==k}).map(function(q){return q.s>k?{s:q.s-1,x:q.x,y:q.y}:q});if(!PL.pins[i].length)delete PL.pins[i]});k=0;if(!PL.sheets.length)PL=null;store().then(draw,function(){})}))))})(0);
-        box.append(el('details',{class:'u2-card'},el('summary',null,'แบบในรายงานนี้'),el('div',{class:'u2-in'},U.field('ชื่อแผ่นนี้',nmI),filePick('+ เพิ่มแบบ (รูป / PDF)'),dl)))}
+        box.append(el('details',{class:'u2-card'},el('summary',null,'แบบในรายงานนี้'),el('div',{class:'u2-in'},U.field('ชื่อแผ่นนี้',nmI),filePick('+ เพิ่มแบบ (รูป / PDF)'),setPick(),dl)))}
     }
     draw();
   };
