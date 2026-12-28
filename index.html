@@ -689,9 +689,6 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     <div class="dlg-h">
       <h2 id="dlg-title">คลังเอกสาร</h2>
       <div class="dlg-hb">
-        <button class="btn sm" id="bk-export" type="button" title="ส่งออกข้อมูลทั้งหมด (ฉบับ โฟลเดอร์ รูป) เป็นไฟล์ ZIP">สำรองข้อมูล (ZIP)</button>
-        <button class="btn sm" id="bk-import" type="button" hidden title="นำเข้าไฟล์สำรอง ZIP">นำเข้า</button>
-        <input type="file" id="bk-file" accept=".zip,.qcz,application/zip,application/octet-stream" hidden>
         <button class="btn sm" id="dlg-close" type="button">ปิด</button>
       </div>
     </div>
@@ -2838,32 +2835,32 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   function daysLeft(t){var d=new Date(t);return isNaN(d)?30:Math.max(0,30-Math.floor((Date.now()-d.getTime())/864e5))}
   function restoreRecord(id){
     var r=trashRecs.filter(function(x){return x.id===id})[0];if(!r)return;
-    col.doc(id).update({deletedAt:''}).then(function(){
+    return col.doc(id).update({deletedAt:''}).then(function(){
       trashRecs=trashRecs.filter(function(x){return x.id!==id});r.data.deletedAt='';records.unshift(r);
-      renderList();renderBar();dmsg('กู้คืนฉบับแล้ว');
-    }).catch(function(){dmsg('กู้คืนไม่สำเร็จ ลองอีกครั้ง',true)});
+      renderList();renderBar();dmsg('กู้คืนฉบับแล้ว');return true;
+    }).catch(function(){dmsg('กู้คืนไม่สำเร็จ ลองอีกครั้ง',true);return false});
   }
   function restoreFolder(id){
     var f=trashFolders.filter(function(x){return x.id===id})[0];if(!f)return;
-    col.doc(id).update({deletedAt:''}).then(function(){
+    return col.doc(id).update({deletedAt:''}).then(function(){
       trashFolders=trashFolders.filter(function(x){return x.id!==id});f.deletedAt='';folders.push(f);
       folders.sort(function(a,b){return a.createdAt<b.createdAt?-1:a.createdAt>b.createdAt?1:0});
-      renderList();renderBar();dmsg('กู้คืนโฟลเดอร์ “'+f.name+'” แล้ว');
-    }).catch(function(){dmsg('กู้คืนไม่สำเร็จ ลองอีกครั้ง',true)});
+      renderList();renderBar();dmsg('กู้คืนโฟลเดอร์ “'+f.name+'” แล้ว');return true;
+    }).catch(function(){dmsg('กู้คืนไม่สำเร็จ ลองอีกครั้ง',true);return false});
   }
   function permDeleteRecord(id,quiet){
     var r=trashRecs.filter(function(x){return x.id===id})[0];if(!r)return Promise.resolve();
     return col.doc(id).delete().then(function(){
       trashRecs=trashRecs.filter(function(x){return x.id!==id});
       photosOf(r.data).forEach(queueDel);processDeletes();
-      if(!quiet){renderList();renderBar();dmsg('ลบถาวรแล้ว')}
-    }).catch(function(){if(!quiet)dmsg('ลบถาวรไม่สำเร็จ ลองอีกครั้ง',true)});
+      if(!quiet){renderList();renderBar();dmsg('ลบถาวรแล้ว')}return true;
+    }).catch(function(){if(!quiet)dmsg('ลบถาวรไม่สำเร็จ ลองอีกครั้ง',true);return false});
   }
   function permDeleteFolder(id,quiet){
     return col.doc(id).delete().then(function(){
       trashFolders=trashFolders.filter(function(x){return x.id!==id});
-      if(!quiet){renderList();dmsg('ลบโฟลเดอร์ถาวรแล้ว')}
-    }).catch(function(){if(!quiet)dmsg('ลบถาวรไม่สำเร็จ ลองอีกครั้ง',true)});
+      if(!quiet){renderList();dmsg('ลบโฟลเดอร์ถาวรแล้ว')}return true;
+    }).catch(function(){if(!quiet)dmsg('ลบถาวรไม่สำเร็จ ลองอีกครั้ง',true);return false});
   }
   function emptyTrash(){
     var ps=trashRecs.slice().map(function(r){return permDeleteRecord(r.id,true)}).concat(trashFolders.slice().map(function(f){return permDeleteFolder(f.id,true)}));
@@ -3641,7 +3638,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   function deleteRecord(id){
     var isCur=id===state.id;
     if(v36()){var sr=isCur&&!viewing?state:(records.filter(function(x){return x.id===id})[0]||{}).data;
-      if(sr&&signedOff(sr)){setStatus('รายงานที่ลงนามแล้วย้ายไปถังขยะไม่ได้ ให้ออกฉบับแก้ไข (Rev.) แทน');return Promise.resolve()}}   /* decision 8-13 */
+      if(sr&&signedOff(sr)){setStatus('รายงานที่ลงนามแล้วย้ายไปถังขยะไม่ได้ ให้ออกฉบับแก้ไข (Rev.) แทน');return Promise.resolve(false)}}   /* decision 8-13 */
     var pr=isCur?drain():Promise.resolve(true);
     return pr.then(function(){
       var rec=records.filter(function(x){return x.id===id})[0];
@@ -3656,8 +3653,8 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     }).then(function(){
       if(isCur){var base=state;state=freshState(carryOf(base));fillMe(state);touched=false;dirty=false;renderAll()}
       else{renderBar();renderList()}
-      setStatus('ย้ายไปถังขยะแล้ว กู้คืนได้ภายใน 30 วันที่ คลังเอกสาร > ถังขยะ');qcAction('trash',{current:!!isCur});
-    }).catch(function(){setStatus('ย้ายไปถังขยะไม่สำเร็จ ลองอีกครั้ง')});
+      setStatus('ย้ายไปถังขยะแล้ว กู้คืนได้ภายใน 30 วันที่ คลังเอกสาร > ถังขยะ');qcAction('trash',{current:!!isCur});return true;
+    }).catch(function(){setStatus('ย้ายไปถังขยะไม่สำเร็จ ลองอีกครั้ง');return false});
   }
   function clearLocal(){
     state=freshState(carryOf(state));fillMe(state);touched=false;lsDel(KEY);
@@ -3682,13 +3679,18 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
       state.items=(o.items||[]).map(function(x){var it=blankItem();it.loc=x.loc||o.loc||'';it.chk=x.chk||'';it.note=x.note||'';it.res='fix';return it});
       if(!state.items.length)state.items=[blankItem()];
       state.remarks=o.from?'ตามแก้จาก '+o.from:'';
-      save();renderAll();try{if(window.__qcHome)window.__qcHome.go('form')}catch(e){}setStatus('เริ่มรายงานตรวจงานจาก '+(o.from||'แบบฟอร์ม')+' · '+state.items.length+' ข้อที่ต้องแก้ · มอบหมายผู้แก้และกำหนดเสร็จได้ในแต่ละข้อ');return true})},
+      save();renderAll();setStatus('เริ่มรายงานตรวจงานจาก '+(o.from||'แบบฟอร์ม')+' · '+state.items.length+' ข้อที่ต้องแก้ · มอบหมายผู้แก้และกำหนดเสร็จได้ในแต่ละข้อ');return drain().then(function(){return state.id})})},
     openRecord:function(id){return openRecord(id).then(function(r){return r===true})},
     trashCurrent:function(){return Promise.resolve(mode==='store'?deleteRecord(state.id):clearLocal()).then(function(){return true},function(){return false})},
     openList:function(){if(dlg.hidden)openList()},closeList:closeList,listOpen:function(){return !dlg.hidden},
     /* direct calls (no timed synthetic clicks from other modules) */
     openTrash:function(){if(dlg.hidden)openList();activeF='trash';renamingF=null;addingF=false;var mm=$('#dlg-msg');if(mm)mm.textContent='';renderList()},
-    exportBackup:function(){if(dlg.hidden)openList();var b=$('#bk-export');if(b&&!b.disabled)b.click()},
+    /* the trash page (J21-10): what is in it, and one thing at a time; each answers true when it was done */
+    trash:function(){return trashRecs.map(function(r){return {id:r.id,data:r.data,left:daysLeft(r.data.deletedAt)}}).concat(trashFolders.map(function(f){return {id:f.id,folder:f.name,data:f,left:daysLeft(f.deletedAt)}}))},
+    toTrash:function(id){return Promise.resolve(deleteRecord(id))},
+    restore:function(id){return Promise.resolve(trashFolders.some(function(f){return f.id===id})?restoreFolder(id):restoreRecord(id))},
+    purge:function(id){return trashFolders.some(function(f){return f.id===id})?permDeleteFolder(id):permDeleteRecord(id)},
+    backup:function(step){return backup(step||function(){})},
     pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})},
     /* the fix notice for one contractor: these checks of this report, with photos. o = {doc, id, ids, plan, rows: [[label, value]], due: "" , title} */
     noticePdf:function(o){var d=norm(JSON.parse(JSON.stringify(o.doc)),o.id);d.items=d.items.filter(function(i){return o.ids.indexOf(i.id)>=0});d.notice=o;if(!o.plan)d.plan=null;
@@ -4399,43 +4401,18 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   var IS_PWA=!!window.__PWA,BLOBBASE=IS_PWA?'./_blob/':'./_blob/';
   function stampName(){var t=new Date(),q=function(n){return String(n).padStart(2,'0')};return 'qc-backup-'+t.getFullYear()+q(t.getMonth()+1)+q(t.getDate())+'-'+q(t.getHours())+q(t.getMinutes())+'.zip'}
   function getPhotoBlob(id){return fetch(BLOBBASE+id).then(function(r){if(!r.ok)throw new Error('http');return r.blob()})}
-  $('#bk-export').addEventListener('click',function(){
-    var btn=this;if(btn.disabled)return;btn.disabled=true;
-    dmsg('กำลังรวบรวมข้อมูล…');
-    drain().then(function(){
+  /* one ZIP of everything on this device; answers {counts}, or fails with .code 'declined' when the save was cancelled */
+  function backup(step){
+    return drain().then(function(){
       return window.__qcForms?window.__qcForms.exportAll():null;
     }).then(function(forms){
       return QC.buildBackup({records:records,folders:folders,trashRecs:trashRecs,trashFolders:trashFolders,source:IS_PWA?'pwa':'claude-artifact',forms:forms,zones:QC.zonesAll(),matlib:QC.matlibAll(),
-        getPhoto:getPhotoBlob,onProgress:function(n,t){if(n%5===0||n===t)dmsg('กำลังรวมรูป '+n+' / '+t)}});
+        getPhoto:getPhotoBlob,onProgress:step});
     }).then(function(r){
       return dlP.then(function(dl){
         if(!dl)throw {code:'unavailable'};
         return dl.save({filename:stampName(),data:r.blob});
-      }).then(function(){
-        dmsg('ส่งไฟล์สำรองให้บันทึกแล้ว · '+r.counts.inspections+' ฉบับ '+r.counts.photos+' รูป'+(r.counts.formDocs?' · รายงานแบบอื่น '+r.counts.formDocs+' ฉบับ':'')+(r.counts.files?' · ไฟล์แนบ '+r.counts.files+' ไฟล์':'')+(r.counts.matlib?' · คลังเอกสารวัสดุ '+r.counts.matlib+' รายการ':'')+(r.missing?' · ดึงรูปไม่ได้ '+r.missing+' รูป':''));
-      });
-    }).catch(function(e){
-      var c=e&&e.code;dmsg(c==='declined'?'ยกเลิกการบันทึกไฟล์สำรอง':'สำรองข้อมูลไม่สำเร็จ ลองอีกครั้ง',c!=='declined');
-    }).then(function(){btn.disabled=false});
-  });
-  if(IS_PWA){
-    $('#bk-import').hidden=false;
-    $('#bk-import').addEventListener('click',function(){$('#bk-file').click()});
-    $('#bk-file').addEventListener('change',function(){
-      var f=this.files&&this.files[0];this.value='';if(!f)return;
-      if(window.__qcImport){window.__qcImport(f,dmsg);return}
-      dmsg('กำลังอ่านไฟล์สำรอง…');
-      QC.readZip(f).then(function(z){
-        return z.read('data.json').then(function(b){return b?b.text():null}).then(function(t){
-          if(!t)throw new Error('no data');
-          var dj=JSON.parse(t);
-          return window.__qc.importData(dj,function(ph){return z.read(ph.file,ph.mime)},function(n,t2){if(n%5===0||n===t2)dmsg('กำลังนำเข้ารูป '+n+' / '+t2)}).then(function(n){
-            return QC.restoreForms(z,dj).then(function(fr){n.forms=fr;n.zones=QC.restoreZones(dj);n.matlib=QC.restoreMatlib(dj);return n});
-          });
-        });
-      }).then(function(n){
-        dmsg('นำเข้าแล้ว '+n.inspections+' ฉบับ'+(n.skipped?' (ข้าม '+n.skipped+' ฉบับที่ในเครื่องใหม่กว่า)':'')+' · รูปใหม่ '+n.photos+(n.badPhotos?' · รูปที่ไฟล์เสียในไฟล์สำรอง '+n.badPhotos+' รูป':'')+(n.files?' · ไฟล์แนบใหม่ '+n.files:'')+(n.matlib?' · คลังเอกสารวัสดุ '+n.matlib+' รายการ':'')+(n.forms&&(n.forms.docs||n.forms.forms)?' · รายงานแบบอื่น '+n.forms.docs+' ฉบับ แบบฟอร์ม '+n.forms.forms+' แบบ':''));
-      }).catch(function(){dmsg('นำเข้าไม่สำเร็จ ไฟล์อาจไม่ใช่ไฟล์สำรองของแอปนี้',true)});
+      }).then(function(){return r.counts});
     });
   }
   window.addEventListener('qc-sync',function(){
@@ -4477,6 +4454,8 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
 <script src="./pwa-ui2-jobs.js"></script>
 <script src="./pwa-ui2-set.js"></script>
 <script src="./pwa-ui2-reports.js"></script>
+<script src="./pwa-ui2-forms.js"></script>
+<script src="./pwa-ui2-files.js"></script>
 <script src="./pwa-app.js"></script>
 <script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){
   navigator.serviceWorker.register('./sw.js').then(function(reg){

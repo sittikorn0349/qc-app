@@ -533,7 +533,7 @@
   /* ---------- form-engine documents + team templates (migration 005) ----------
      newest-wins per document (the documents are filled by one person); deletions travel as deleted_at.
      If the server has no tables yet, everything keeps working locally and the status says so. */
-  var FS={ready:null,why:'',pending:0},FSK=function(){return 'qc-fsync:'+UID+':'+CUR},TOMB=function(){return 'qc-ftomb:'+UID};
+  var FS={ready:null,why:'',pending:0},FSK=function(){return 'qc-fsync:'+UID+':'+CUR},TOMB=function(){return 'qc-ftomb:'+UID},BACK=function(){return 'qc-fback:'+UID};
   function fsGet(k,d){try{return JSON.parse(lsGet(k)||'')||d}catch(e){return d}}
   function noTable(e){return !!e&&(e.code==='42P01'||e.code==='PGRST205'||e.code==='PGRST202'||e.status===404||/form_docs|form_templates|schema cache/i.test(e.message||''))}
   function formPending(){
@@ -543,7 +543,7 @@
   }
   function formSync(){
     var F=window.__qcForms;if(!F||!CUR)return;
-    var done=fsGet(FSK(),{}),tomb=fsGet(TOMB(),{}),proj=CUR;
+    var done=fsGet(FSK(),{}),tomb=fsGet(TOMB(),{}),back=fsGet(BACK(),{}),proj=CUR;
     return api.formDocs(proj).then(function(rows){
       FS.ready=true;FS.why='';
       var srv={};(rows||[]).forEach(function(r){srv[r.id]=r});
@@ -560,15 +560,15 @@
           if(d._owner&&d._owner!==UID)return;
           if(!d._project){d=Object.assign({},d,{_project:proj,_owner:UID});tag.push(d)}
           var r=srv[d.id];
-          if(r&&r.deleted_at)return;
-          if(done[d.id]===(d.updatedAt||'')&&r)return;
+          if(r&&r.deleted_at&&!back[d.id])return;
+          if(done[d.id]===(d.updatedAt||'')&&r&&!back[d.id])return;
           if(r&&((r.data&&r.data.updatedAt)||'')>(d.updatedAt||''))return;      /* server is newer: pulled below */
           push.push(d);
         });
         var c2=tag.length?F.putDocs(tag):Promise.resolve();
         push.forEach(function(d){
           c2=c2.then(function(){return api.putFormDoc({id:d.id,project_id:proj,form_id:(d.form&&d.form.id)||d.formId||'',title:F.titleOf(d),data:d,updated_at:d.updatedAt||new Date().toISOString(),deleted_at:null})})
-            .then(function(){done[d.id]=d.updatedAt||''});
+            .then(function(){done[d.id]=d.updatedAt||'';if(back[d.id]){delete back[d.id];lsSet(BACK(),JSON.stringify(back))}});
         });
         return c2.then(function(){
           /* 2. pull what is newer on the server (other devices, other members) */
@@ -605,6 +605,12 @@
   window.addEventListener('qc-form-deleted',function(e){
     var dt=e&&/** @type {CustomEvent} */(e).detail,id=dt&&dt.id;if(!id||!UID)return;
     var t=fsGet(TOMB(),{});t[id]=new Date().toISOString();lsSet(TOMB(),JSON.stringify(t));schedule(500);
+  });
+  /* deleted, then taken back: the next sync clears the server's deleted mark too */
+  window.addEventListener('qc-form-restored',function(e){
+    var dt=e&&/** @type {CustomEvent} */(e).detail,id=dt&&dt.id;if(!id||!UID)return;
+    var t=fsGet(TOMB(),{}),b=fsGet(BACK(),{}),n=fsGet(FSK(),{});delete t[id];delete n[id];b[id]=1;
+    lsSet(TOMB(),JSON.stringify(t));lsSet(FSK(),JSON.stringify(n));lsSet(BACK(),JSON.stringify(b));schedule(500);
   });
   window.addEventListener('qc-change',function(){if(UID&&CUR)formPending().then(function(n){if(n!==FS.pending){FS.pending=n;status();schedule(2000)}})});
   function uploadAll(){

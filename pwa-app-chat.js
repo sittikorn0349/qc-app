@@ -30,7 +30,7 @@ window.QAchat=function(A){
     sheet('ส่ง '+docTitle(d.data)+' ให้คนนอก',function(box,close){
       if(!A.ONLINE){
         box.appendChild(el('p',{style:'margin:0'},'โหมดออฟไลน์: ส่งเป็นไฟล์ (PDF หรือ ZIP) ผ่าน LINE / อีเมล · ลิงก์หมดอายุใช้ได้ในโหมดออนไลน์'));
-        var f=el('button',{type:'button',class:'qa-btn pri big'},'เลือกวิธีส่ง');f.addEventListener('click',function(){loadDoc(d.id).then(function(){close();window.__qcHome.send()})});box.appendChild(f);return}
+        var f=el('button',{type:'button',class:'qa-btn pri big'},'เลือกวิธีส่ง');f.addEventListener('click',function(){close();A.go('#/reports/send/'+encodeURIComponent(d.id))});box.appendChild(f);return}
       var days=7,tri=el('div',{class:'qa-tri',role:'radiogroup','aria-label':'อายุลิงก์'});
       /** @type {Array<[number,string]>} */([[1,'1 วัน'],[7,'7 วัน'],[30,'30 วัน']]).forEach(function(x){var b=el('button',{type:'button',role:'radio','aria-checked':x[0]===days?'true':'false'},x[1]);b.addEventListener('click',function(){days=x[0];tri.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false')})});tri.appendChild(b)});
       box.append(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'คนนอก (ผู้ว่าจ้าง ผู้ควบคุมงาน) เปิดดู PDF ได้โดยไม่ต้องมีบัญชี · คนในโครงการเห็นผ่านแอปอยู่แล้ว'),el('div',{class:'qa-field'},el('span',null,'อายุลิงก์'),tri));

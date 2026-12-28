@@ -385,8 +385,10 @@
     pendingStep=step&&step.wf?step:null;
     if(pendingStep&&window.__qcHome&&window.__qcHome.start&&window.__qcHome.start('wf:'+pendingStep.wf))return;
     if(quick&&window.__qcHome&&window.__qcHome.quick&&window.__qcHome.quick())return;
-    if(window.__qcHome&&window.__qcHome.picker)window.__qcHome.picker();
+    go('#/tasks/forms');
   }
+  /* the form chosen on that page: the new report takes the zone, plan task or request kept above */
+  function startForm(id){pendingNew=true;return window.__qcHome.start(id)}
   /* the home-screen shortcut “รายงานใหม่” (manifest) lands here: the last form, straight away */
   VIEWS['new']=function(){try{history.replaceState(null,'','#/')}catch(e){}route={name:'home',args:[]};VIEWS.home();setTimeout(function(){newReport(null,true)},0)};
   /* after a new report opens from a channel: its first location starts with the channel's zone */
@@ -562,7 +564,7 @@
   /* Plan module: table + Gantt like Microsoft Project, task details, plan ↔ zone ↔ report automation, S-curve: in pwa-app-plan.js */
   /* context handed to the feature modules (pwa-app-*.js): helpers by reference, shared state through getters */
   var MODS=['QAfeat','QAchat','QAzones','QAnotify','QAplan','QAadmin','QAdocs','QAtoday','QAfield','QAui2set','QAui2reports'];
-  var A={applyPrefs:applyPrefs,exportItems:exportProjectItems,addSub:addSub,addRoom:addRoom,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,chByZoneName:chByZoneName,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()},chatOn:chatOn,syncLine:syncLine,unreadOf:unreadOf,libOpen:function(){go('#/reports')},wide:wide};
+  var A={buildOn:buildOn,startForm:startForm,applyPrefs:applyPrefs,exportItems:exportProjectItems,addSub:addSub,addRoom:addRoom,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,chByZoneName:chByZoneName,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()},chatOn:chatOn,syncLine:syncLine,unreadOf:unreadOf,libOpen:function(){go('#/reports')},wide:wide};
   Object.defineProperties(A,{ui2:{get:function(){return UI2}},railEl:{get:function(){return railEl}},sideEl:{get:function(){return sideEl}},navEl:{get:function(){return navEl}},W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},asideEl:{get:function(){return asideEl}},ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}},root:{get:function(){return root}},sticky:{get:function(){return sticky}},liveFeed:{get:function(){return liveFeed},set:function(v){liveFeed=v}}});
   if(MODS.some(function(m){return !window[m]})){try{console.error('app modules missing: '+MODS.filter(function(m){return !window[m]}).join(', '))}catch(e){}return}
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
@@ -570,7 +572,7 @@
   var MODX={};function fw(n){return function(){return MODX[n].apply(this,arguments)}}
 ["ackBars", "actualPct", "assignSheet_", "avatar", "calConf", "canPost", "chatRooms", "composer", "dAdd", "detOf", "heldBy", "loadDoc", "msgView", "myHelpRole", "photoImg", "planAuto", "planAutoSoon", "planData", "planMode", "planTasksMine", "refName", "refPct", "repStats", "saveRows", "shareSheet", "sheet", "shrink", "sidOf", "taskCard", "taskInfo", "tplPending", "timelineOf", "zoneBoard", "zonePanel", "landing", "menuOn", "sampleBar", "sampleButton", "floorStore", "sortBanner", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal", "featConf", "featOn", "docOn", "featKnown", "featLoad", "featReady", "featNew", "docLine", "seeDoc", "openCube", "featPage", "helpText", "myScoreBadge", "docTypes"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
   MODS.forEach(function(m){var x=window[m](A);Object.keys(x).forEach(function(k){MODX[k]=x[k]})});
-  UI2=window.QAui2(A);
+  UI2=window.QAui2(A);window.QAui2forms(A);window.QAui2files(A);
   var avatar=MODX.avatar,chatRooms=MODX.chatRooms,composer=MODX.composer,photoImg=MODX.photoImg,planAuto=MODX.planAuto,planAutoSoon=MODX.planAutoSoon,planData=MODX.planData,progressCard=MODX.progressCard,sheet=MODX.sheet,taskInfo=MODX.taskInfo,tplPending=MODX.tplPending;
   /* ---------- welcome / first run (M33) ---------- */
   VIEWS.welcome=function(){

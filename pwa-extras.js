@@ -12,7 +12,7 @@
   bar.style.cssText='display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;justify-content:space-between';
   var msg=document.createElement('span');msg.style.cssText='flex:1 1 18rem;min-width:0';
   var btn=document.createElement('button');btn.type='button';btn.className='btn sm primary';btn.textContent='สำรองตอนนี้';
-  btn.addEventListener('click',function(){var b=$('#bk-export');if(b)b.click()});
+  btn.addEventListener('click',function(){btn.disabled=true;window.__qcActions.backup().then(function(){},function(){}).then(function(){btn.disabled=false})});
   bar.appendChild(msg);bar.appendChild(btn);
   /* ---- install card: one button on Android, step-by-step on iPhone, "open in browser" inside LINE/Facebook ---- */
   var UA=navigator.userAgent,inApp=/Line\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/i.test(UA),isFile=location.protocol==='file:';
