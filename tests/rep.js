@@ -24,5 +24,13 @@ module.exports = p => {
     /* a PDF of the report: {n: pages, html: what is on them}. kind: 'full' | 'pend' */
     pdf: (id, kind) => S(async ([i, k]) => { window.__qcLastPlanPages = ''; const b = await window.__qcRep.file(k, window.__qcForm.doc(i), i), t = await b.text(); return { n: (t.match(/\/Type \/Page\b/g) || []).length, html: window.__qcLastPlanPages || '' }; }, [id, kind || 'full']),
   };
+  /* on the page “เลือกแบบฟอร์ม”: tap a form, answer the new report's id */
+  R.pick = async id => {
+    await p.waitForSelector('#qa-main [data-form="' + id + '"]', { state: 'attached' });
+    await S(f => { const b = document.querySelector('#qa-main [data-form="' + f + '"]'), d = b.closest('details'); if (d) d.open = true; b.click(); }, id);
+    return R.opened();
+  };
+  /* the report of the page that just opened (its checks or its head) */
+  R.opened = async () => { await p.waitForFunction(() => /^#\/(tasks\/check|reports\/info)\//.test(location.hash)); await p.waitForTimeout(500); return S(() => decodeURIComponent(location.hash.split('/')[3])); };
   return R;
 };

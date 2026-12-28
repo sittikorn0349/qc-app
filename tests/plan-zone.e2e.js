@@ -55,26 +55,24 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await hash(ch2 + '/all'); ok(await until(() => /งานในแผน[\s\S]*ผูกเหล็กพื้นชั้น 2/.test(document.querySelector('#qa-main').innerText)), 'the sub-item lists its plan task');
   await page.click('#qa-main .u2-ft [data-mode="start"]'); await page.waitForTimeout(900);
   /* design r3 10.4 / A1: a task whose category has a work form opens that form directly (the picker used to open here) */
-  ok(await until(() => !document.querySelector('#qh-sheet') && (document.querySelector('.top h1') || {}).textContent === 'แบบฟอร์มตรวจงานเหล็กเสริม'), 'task with a work form opens it directly (no picker)');
-  ok(await until(() => /ผูกกับงาน “ผูกเหล็กพื้นชั้น 2”/.test(document.getElementById('m-task-h').textContent)), 'report linked to the task');
-  ok(await S(() => document.getElementById('m-zone').value === 'ชั้น 2' && /ผูกเหล็กพื้นชั้น 2/.test(document.getElementById('m-work').value)), 'zone and work filled from the task');
+  const T = require('./rep.js')(page), rid = await T.opened(); let d = await T.doc(rid);
+  ok(/^#\/tasks\/check\//.test(await S(() => location.hash)) && d.meta.wf === 'เหล็กเสริม', 'task with a work form opens its checks directly (no picker)');
+  ok(d.meta.task === t0.id && d.meta.taskName === 'ผูกเหล็กพื้นชั้น 2', 'report linked to the task');
+  ok(d.meta.zone === 'ชั้น 2' && /ผูกเหล็กพื้นชั้น 2/.test(d.meta.work), 'zone and work filled from the task');
 
-  console.log('\n[report header: zone applies to rows]');
-  const r0 = page.locator('#items .item').first();
-  await r0.locator('textarea[aria-label="รายการตรวจ"]').fill('ระยะเรียงเหล็ก');
-  ok(await until(() => document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]').value.startsWith('ชั้น 2 · ')), 'a filled row gets the report zone');
-  ok(await S(() => document.querySelectorAll('#items .item').length === 6 && [...document.querySelectorAll('#items textarea')].some(t => /ระยะหุ้มคอนกรีต/.test(t.value))), 'the task\'s checklist (เหล็กเสริม, 6 checks) loaded into the empty report');
-  ok(await S(() => document.querySelector('#items .item select[aria-label^="หมวดงาน"]').value === 'เหล็กเสริม'), 'category from the task');
-  for (let k = 0; k < 6; k++) { await page.locator('#items .item').nth(k).locator('.irow .seg button[data-k="ok"]').click(); await page.waitForTimeout(120); }
-  await page.fill('#m-docno', 'P-001'); await page.waitForTimeout(900);
+  console.log('\n[the task\'s checks]');
+  const its = d.items.filter(i => i.chk);
+  ok(its.length === 6 && its.some(i => /ระยะหุ้มคอนกรีต/.test(i.chk)), 'the checklist of the task (เหล็กเสริม, 6 checks) is in the new report');
+  ok(its.every(i => i.loc.startsWith('ชั้น 2')), 'every check has the zone of the report');
+  ok(its.every(i => i.cat === 'เหล็กเสริม'), 'category from the task');
+  await T.items(rid, its.map(i => Object.assign(i, { res: 'ok' }))); await T.meta(rid, { docno: 'P-001' });
 
-  console.log('\n[task picker grouped by category, filtered by zone]');
-  await page.click('#m-task'); await page.waitForTimeout(500);
-  ok(await S(() => { const b = document.getElementById('phsheet-b'); return /เหล็กเสริม/.test(b.querySelector('.tp-g').textContent) && b.querySelector('.tp-row.on') && /เฉพาะงานในโซน ชั้น 2/.test(b.textContent); }), 'picker: grouped by หมวด, current task marked, zone filter');
-  await S(() => { document.getElementById('phsheet').hidden = true; });
+  console.log('\n[choosing the task on the head of the report]');
+  await hash('#/reports/info/' + rid);
+  ok(await until(() => { const s = document.getElementById('rep-task'), o = s && s.selectedOptions[0]; return o && /ผูกเหล็กพื้นชั้น 2/.test(o.text) && s.querySelector('optgroup').label === 'ชั้น 2'; }), 'grouped by zone, this zone first, the current task chosen');
 
   console.log('\n[plan updates itself]');
-  await page.click('#qa-back-bar button'); await page.waitForTimeout(600);
+  await hash('#/');
   ok(await until(() => window.__qcApp.planTasks().then(l => { const t = l.find(x => x.name === 'ผูกเหล็กพื้นชั้น 2'); return t && t.pct === 100; }), null, 12000), 'all linked items passed → task 100%');
   await hash('#/plan'); await page.waitForTimeout(600);
   await openTask('ผูกเหล็กพื้นชั้น 2');
@@ -141,9 +139,8 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await hash('#/me'); await page.waitForTimeout(300);
   ok(await S(() => !document.querySelector('#qa a[href="#/plan"]')), 'no plan in the menu for a contractor');
   await hash('#/plan'); ok(/บัญชีนี้ไม่ได้ใช้แผนงาน/.test(await mainText()), 'plan page explains instead of showing');
-  await S(() => window.__qcHome.picker()); await page.waitForTimeout(300);
-  ok(await S(() => !document.querySelector('#qh-build') && !document.querySelector('#qh-sheet button[aria-label^="แก้แบบฟอร์ม"]')), 'no form builder for a contractor');
-  await S(() => document.querySelector('#qh-sheet') && window.__qcHome.closeSheet && window.__qcHome.closeSheet());
+  await hash('#/tasks/forms');
+  ok(await S(() => !document.querySelector('#qa-main a[href^="#/me/form"]')), 'no form builder for a contractor');
   await S(() => window.__qcApp.previewAs(null)); await page.waitForTimeout(300);
   await hash('#/me'); ok(/แผนงาน/.test(await S(() => document.querySelector('#qa-main').innerText)), 'owner still sees the plan');
   console.log('\n[project template]');
