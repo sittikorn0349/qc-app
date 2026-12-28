@@ -4,7 +4,8 @@
 # Needs: psql + pg_restore (same major version as the server or newer), age, rclone with remotes "dest" and "sbs3test"
 # (the test project's Storage S3 endpoint). It empties the test project's app tables and accounts, then loads the backup.
 # Then point the app at the test project and compare it with the numbers printed at the end (docs/restore-log.md).
-# Files are the latest mirror, not the state of that date (older versions: files/changed/<date>/ in the backup store).
+# The age key may be either holder's; the files password comes out of the backup itself (see backup.sh).
+# Files are the latest mirror, not the state of that date (older versions: changed/<date>/ in the backup store).
 # Not restored, on purpose: scheduled jobs (pg_cron) and the LINE notify address, so a test copy never messages anyone.
 set -euo pipefail
 D=${1:?date YYYY-MM-DD}; DB=${2:?test database url}; KEY=${3:-$HOME/.config/qc-backup/age.key}; ROOT=${ROOT:-qc-backup}
@@ -25,6 +26,10 @@ T0=$(date +%s); TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 for k in daily weekly monthly; do rclone copyto "dest:$ROOT/db/$k/$D.dump.age" "$TMP/db.age" 2>/dev/null || true; [[ -s "$TMP/db.age" ]] && break; done
 [[ -s "$TMP/db.age" ]] || { echo "no backup for $D"; exit 1; }
 age -d -i "$KEY" -o "$TMP/db.dump" "$TMP/db.age"
+rclone copyto "dest:$ROOT/key/files-password.age" "$TMP/pw.age"; rclone copyto "dest:$ROOT/key/realtime-tables.txt" "$TMP/realtime"
+export RCLONE_CONFIG_DESTFILES_TYPE=crypt RCLONE_CONFIG_DESTFILES_REMOTE="dest:$ROOT/files"
+RCLONE_CONFIG_DESTFILES_PASSWORD=$(age -d -i "$KEY" "$TMP/pw.age" | rclone obscure -); export RCLONE_CONFIG_DESTFILES_PASSWORD
+[[ "$(rclone cat destfiles:key-check)" == ok ]] || { echo "the stored files password does not open the files"; exit 1; }
 Q=(psql "$DB" -X -q -v ON_ERROR_STOP=1)
 pg_restore --list "$TMP/db.dump" > "$TMP/list"
 part(){ grep -E "$1" "$TMP/list" > "$TMP/part" || { echo "the backup has no: $1"; exit 1; }; pg_restore -L "$TMP/part" --no-owner "${@:2}" "$TMP/db.dump"; }
@@ -43,12 +48,12 @@ part ' (TRIGGER auth users on_auth_user_created|POLICY storage objects) ' --clea
   part ' TABLE DATA storage buckets ' --data-only -f - | sed 's/^COPY storage\.buckets /COPY pg_temp.qc_buckets /'
   echo 'insert into storage.buckets(id, name, public) select id, name, public from pg_temp.qc_buckets on conflict (id) do nothing;'; } | "${Q[@]}" >/dev/null
 { echo "do \$\$ declare t text; begin if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then foreach t in array string_to_array('$(
-    grep -hoE 'alter publication supabase_realtime add table [^;]+' supabase/migrations/*.sql | sed 's/.*add table //' | tr -d ' \n' | sed 's/public\./,&/g; s/,,*/,/g; s/^,//')', ',') loop
+    sed 's/^/public./' "$TMP/realtime" | paste -sd,)', ',') loop
     if to_regclass(t) is not null then begin execute 'alter publication supabase_realtime add table ' || t; exception when duplicate_object then null; end; end if; end loop; end if; end \$\$;"
   echo "update public.app_settings set value = '' where key in ('notify_url', 'line_notify_cron_secret');"; } | "${Q[@]}"
 echo "== files"
-BK=$(rclone lsf --dirs-only "dest:$ROOT/files/current" | tr -d '/'); [[ -n "$BK" ]] || { echo "the backup has no files"; exit 1; }
-for b in $BK; do rclone sync "dest:$ROOT/files/current/$b" "sbs3test:$b" --transfers 8 --stats-one-line; done
+BK=$(rclone lsf --dirs-only destfiles:current | tr -d '/'); [[ -n "$BK" ]] || { echo "the backup has no files"; exit 1; }
+for b in $BK; do rclone sync "destfiles:current/$b" "sbs3test:$b" --transfers 8 --stats-one-line; done
 
 echo "restored $D in $(( ($(date +%s)-T0+59)/60 )) min — compare with the live app and fill docs/restore-log.md:"
 psql "$DB" -X -At -F ': ' -c "select 'projects', count(*) from public.projects union all select 'reports', count(*) from public.inspections
