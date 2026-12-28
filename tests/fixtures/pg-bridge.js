@@ -29,6 +29,7 @@ async function open() {
   const { PGlite } = await import('@electric-sql/pglite');
   const db = new PGlite(); await db.exec(STUBS);
   for (const f of readdirSync(MIG).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(MIG, f), 'utf8'));
+  await db.exec(`update company set plan='org', project_quota=null, trial_until=null, join_open=true`);   // a paying customer
   const blobs = {}, log = [];
   function where(fs, args) {
     return fs.length ? ' where ' + fs.map(([op, c, v]) => {

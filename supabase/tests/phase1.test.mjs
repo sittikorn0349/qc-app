@@ -56,6 +56,7 @@ async function users() {
 const setRoles = (by, u, r, p = 'p1') => as(by, `select set_member_roles($1,$2,$3)`, [p, u, r]);
 async function fresh() {
   db = new PGlite(); await db.exec(STUBS); await run(files); await users();
+  await q(`update company set plan='org', project_quota=null, trial_until=null, join_open=true`);   // a customer that pays; the plan itself is tested under 046
   await as(U.admin, `insert into projects(id, name) values ('p1','อาคาร A')`);
   for (const [u, r] of [[U.pm, 'pm'], [U.pm2, 'pm'], [U.qc, 'qc'], [U.qc2, 'qc'], [U.fm, 'foreman'], [U.hm, 'headman'], [U.vw, 'everyone']]) await setRoles(U.admin, u, [r]);
 }
@@ -269,6 +270,88 @@ console.log('\n[044 plan]');
   ok(JSON.stringify((await q(`select no, reason from plan_baselines where project_id='p1' order by no`)).rows.map(x => [x.no, x.reason]).slice(-2)).includes('เพิ่มงาน'), 'baselines are numbered');
   await no(U.pm, `insert into public_holidays(day, name) values ('2029-01-01','x')`, [], DENIED, 'holidays belong to the company admin');
   await as(U.admin, `insert into public_holidays(day, name) values ('2029-01-01','ปีใหม่')`); ok((await as(U.fm, `select * from public_holidays`)).length === 1, 'and everybody uses them');
+}
+
+console.log('\n[045 chat and files]');
+{
+  const ch = await val(U.pm, `select ensure_channels('p1')`).catch(() => null); let z = (await q(`select id from channels where project_id='p1' order by position limit 1`)).rows[0]?.id;
+  if (!z) { await as(U.pm, `insert into channels(id, project_id, name, kind) values ('c1','p1','ห้อง','zone')`); z = 'c1'; }
+  const un = async u => (await as(u, `select n, threads from unread_counts('p1') where channel_id=$1`, [z]))[0];
+  await as(U.pm, `select mark_read($1)`, [z]); await as(U.pm, `select mark_read($1,'threads')`, [z]);
+  await as(U.qc, `insert into messages(client_id, project_id, channel_id, body) values ('m-1','p1',$1,'x')`, [z]); await as(U.qc, `insert into messages(client_id, project_id, channel_id, item_id, body) values ('m-2','p1',$1,'r1.a','y')`, [z]);
+  let r = await un(U.pm); ok(r.n === 1 && r.threads === 1, 'the room and the talk about a point are counted apart', r);
+  await as(U.pm, `select mark_read($1)`, [z]); r = await un(U.pm); ok(r.n === 0 && r.threads === 1, 'reading the room leaves the talk unread', r);
+  await as(U.qc, `insert into inspections(id, project_id, docno, channel_id) values ('u1','p1','u1',$1)`, [z]); await as(U.pm, `select mark_read($1)`, [z]);
+  await as(U.qc, `update inspections set work='แก้คำ' where id='u1'`); ok((await un(U.pm)).n === 0, 'saving a report again is not news');
+  await no(U.out, `select mark_read($1)`, [z], /not allowed/, 'not a room of somebody else');
+
+  await q(`insert into channels(id, project_id, name, kind) values ('c9','p9','ห้อง','zone') on conflict do nothing`); await setRoles(U.admin, U.out, ['foreman'], 'p9');
+  const path = U.qc + '/abc.jpg'; await as(U.qc, `update inspection_items set before=$1 where id='m1.a'`, [[path]]);
+  ok((await q(`select project_id from assets where path=$1`, [path])).rows[0]?.project_id === 'p1', 'a file belongs to the project that used it first');
+  await q(`insert into daily_logs(id, project_id, day, photos, created_by) values ('dl9','p9','2026-12-01',$1,$2)`, [[path], U.out]);
+  ok(await val(U.pm, `select photo_visible($1)`, [path]) === true && await val(U.out, `select photo_visible($1)`, [path]) === false, 'naming it in another project opens nothing');
+  await no(U.pm, `insert into assets(path, project_id) values ('x','p1')`, [], DENIED, 'the app does not write the list');
+  await as(U.pm, `select set_member_floors('p1',$1,'{2,3}')`, [U.fm]); ok((await q(`select floors from project_members where project_id='p1' and user_id=$1`, [U.fm])).rows[0].floors.length === 2, 'the PM sets the floors of a foreman');
+  await no(U.fm, `select set_member_floors('p1',$1,'{}')`, [U.fm], /not allowed/, 'he does not himself');
+}
+
+console.log('\n[046 what is paid for]');
+{
+  const plan = (...a) => q(`select set_company_plan($1,$2,$3,$4)`, a), RO = /readonly/;
+  await no(U.admin, `update company set plan='org'`, [], DENIED, 'the customer does not set the plan');
+  await no(U.admin, `select set_company_plan('org',null,null,null)`, [], DENIED, 'nor through the function');
+  await no(U.fm, `select join_code from company`, [], DENIED, 'and the code is not for everybody');
+  await as(U.admin, `update company set progress_every='day', name='บจก. ก'`); ok((await q(`select name from company`)).rows[0].name === 'บจก. ก', 'its own settings it does');
+  const used = +(await q(`select count(*) n from projects where archived_at is null`)).rows[0].n;
+  await plan('team', used, null, day(20));
+  await no(U.admin, `insert into projects(id, name) values ('px','เกิน')`, [], /plan_limit_projects/, 'no more projects than paid for');
+  await q(`update projects set archived_at = now() where id='p9'`); await as(U.admin, `insert into projects(id, name) values ('px','แทน')`); ok(true, 'closing one makes room');
+  await no(U.admin, `update projects set archived_at = null where id='p9'`, [], /plan_limit_projects/, 'opening it again counts');
+  await no(U.out, `insert into messages(client_id, project_id, channel_id, body) values ('m-9','p9','c9','x')`, [], RO, 'a closed project is read-only');
+  await no(U.admin, `update projects set name='x' where id='p9'`, [], RO, 'its name too');
+  await plan('team', 5, null, day(-7)); ok(await val(U.qc, `select effective_plan()`) === 'team' && (await val(U.pm, `select plan_state()`)).grace === true, 'seven days of grace');
+  await plan('team', 5, null, day(-8)); ok((await val(U.fm, `select plan_state()`)).readonly === true, 'then read-only');
+  await no(U.qc, `insert into inspections(id, project_id, docno) values ('late','p1','late')`, [], RO, 'no new report');
+  await no(U.qc, `update inspection_items set note='x' where id='m1.a'`, [], RO, 'no change');
+  await no(U.fm, `select site_progress('k2',50)`, [], RO, 'also not through a function');
+  await no(U.pm, `select plan_apply('p1','[{"id":"k2","name":"x"}]')`, [], RO, 'nor the plan');
+  await no(U.pm, `select create_invite('p1','foreman')`, [], RO, 'nobody new');
+  ok((await as(U.qc, `select id from inspections where project_id='p1'`)).length > 0 && await val(U.pm, `select plan_state()->>'price'`) === null, 'everything can still be read');
+  await as(U.pm, `select request_plan('renew')`); await as(U.pm, `select request_plan('renew')`); ok((await q(`select * from plan_requests`)).rows.length === 1, 'asking the seller, once');
+  ok((await val(U.admin, `select plan_state()`)).asked.want === 'renew', 'the admin sees that it was asked');
+  await plan('trial', 1, day(-1), null); ok(await val(U.qc, `select effective_plan()`) === 'readonly', 'a trial ends without grace');
+  await plan('org', null, null, null); ok(await val(U.qc, `select effective_plan()`) === 'org', 'paid again: goes on');
+  await q(`update company set join_open=false`); await no(U.stranger, `select join_company('x')`, [], /join_closed/, 'joining by code is off unless the admin opens it');
+  await q(`update company set join_open=true`); for (let i = 0; i < 5; i++) await as(U.stranger, `select join_company('x')`);
+  await no(U.stranger, `select join_company('x')`, [], /too many/, 'and guessing is stopped after five');
+}
+
+console.log('\n[047 keeping and deleting, 048 consent]');
+{
+  await q(`insert into inspections(id, project_id, docno, owner_id, deleted_at) values ('bin1','p1','bin1',$1, now() - interval '31 days'), ('bin2','p1','bin2',$1, now() - interval '29 days')`, [U.qc]);
+  await q(`update inspections set deleted_at = now() - interval '40 days' where id='bin1'`); await q(`update inspections set deleted_at = now() - interval '29 days' where id='bin2'`);
+  await q(`select retention_daily()`); const pg = (await q(`select id, purged_at is not null p from inspections where id like 'bin%' order by id`)).rows; ok(pg[0].p && !pg[1].p, 'the bin is emptied after 30 days', pg);
+  await as(U.admin, `update projects set handover_date=$1 where id='px'`, [day(-3650 + 60)]); await q(`delete from notifications`); await q(`select retention_daily()`); await q(`select retention_daily()`);
+  ok((await notes(U.admin, 'retention')).length === 1, 'the admin is told 90 days before, once');
+  await no(U.admin, `select agree_purge('px','แทน')`, [], /has to be kept/, 'not deleted before its time');
+  await as(U.admin, `update projects set handover_date='2010-01-01' where id='px'`); await no(U.admin, `select agree_purge('px','ผิด')`, [], /type the name/, 'the name is typed');
+  await as(U.admin, `select set_legal_hold('px','คดี 1/2570')`); await no(U.admin, `select agree_purge('px','แทน')`, [], /legal_hold/, 'not under legal hold'); await as(U.admin, `select set_legal_hold('px','')`);
+  await no(U.pm, `select agree_purge('px','แทน')`, [], /not allowed/, 'only the admin'); await as(U.admin, `select agree_purge('px','แทน')`);
+  let e = null; try { await q(`select * from purge_project('px')`); } catch (x) { e = x; } ok(e && /not agreed/.test(e.message), 'and 30 more days to change one’s mind');
+  await q(`insert into plan_tasks(id, project_id, name) values ('pxt','px','x')`); await q(`insert into inspections(id, project_id, docno, owner_id) values ('pxi','px','pxi',$1)`, [U.qc]); await q(`insert into inspection_items(id, inspection_id, before) values ('pxi.a','pxi',$1)`, [[U.admin + '/z.jpg']]);
+  await q(`update projects set purge_after = current_date - 1 where id='px'`); const f = (await q(`select purge_project('px') f`)).rows; ok(f.length === 1 && !(await q(`select 1 from projects where id='px'`)).rows.length, 'then it goes with everything in it, and the files are listed', f);
+  await no(U.admin, `select purge_project('p1')`, [], DENIED, 'never from the app');
+
+  await as(U.fm, `select request_deletion('ลาออก')`); await as(U.fm, `select request_deletion('ลาออก')`); ok((await as(U.admin, `select * from deletion_requests`)).length === 1 && (await notes(U.admin, 'delete_request')).length === 1, 'a person asks to be deleted, the admin is told once');
+  ok((await as(U.qc, `select * from deletion_requests`)).length === 0, 'nobody else sees it');
+  await no(U.pm, `select anonymize_user($1)`, [U.fm], /not allowed/, 'only the admin does it');
+  await sign(U.qc, 'u1').catch(() => {}); ok(await val(U.admin, `select anonymize_user($1)`, [U.fm]) === 'ok', 'done');
+  const p = (await q(`select * from profiles where id=$1`, [U.fm])).rows[0]; ok(!p.email && !p.line_user_id && !p.joined && p.anonymized_at && !(await q(`select 1 from project_members where user_id=$1`, [U.fm])).rows.length, 'name, e-mail, LINE and access are gone');
+  ok((await q(`select state from deletion_requests`)).rows[0].state === 'done' && (await q(`select signer_name_snap n from inspection_signatures where role='inspector' limit 1`)).rows[0].n === 'QC', 'signed reports keep their names');
+  ok(await val(U.admin, `select anonymize_user($1)`, [U.admin]) === 'self', 'not oneself');
+
+  await as(U.qc, `select accept_policies('2','2')`); await as(U.qc, `select accept_policies('2','2')`); ok((await as(U.qc, `select * from policy_consents`)).length === 2, 'what was accepted is kept with the server’s time');
+  await no(U.qc, `insert into policy_consents(doc, version) values ('terms','9')`, [], DENIED, 'and not written by hand'); ok((await as(U.pm, `select * from policy_consents`)).length === 0, 'each sees their own');
 }
 
 //NEXT

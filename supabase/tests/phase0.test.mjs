@@ -58,7 +58,7 @@ async function users() {
 }
 const setRoles = (by, u, r, p = 'p1') => as(by, `select set_member_roles($1,$2,$3)`, [p, u, r]);
 async function fresh() {
-  db = new PGlite(); await db.exec(STUBS); await run(files); await users();
+  db = new PGlite(); await db.exec(STUBS); await run(files); await users(); await q(`update company set plan='org', project_quota=null, trial_until=null, join_open=true`);
   await as(U.admin, `insert into projects(id, name) values ('p1','อาคาร A')`);
   for (const [u, r] of [[U.pm, 'pm'], [U.pm2, 'pm'], [U.qc, 'qc'], [U.qc2, 'qc'], [U.fm, 'foreman'], [U.hm, 'headman'], [U.vw, 'everyone']]) await setRoles(U.admin, u, [r]);
 }

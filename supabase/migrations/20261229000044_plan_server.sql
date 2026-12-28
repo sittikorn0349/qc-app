@@ -151,7 +151,7 @@ begin
   if d0 is not null and t.astart is null then
     update plan_tasks set astart = least(d0, today), updated_at = now() where id = t.id; t.astart := least(d0, today);
   end if;
-  if t.pct >= 100 or coalesce(t.auto_mode, case when t.work_type_id is not null then 'insp' end, 'off') <> 'insp' or public.task_is_held(t.id) then return; end if;
+  if t.pct >= 100 or not (select plan_auto from projects where id = t.project_id) or coalesce(t.auto_mode, case when t.work_type_id is not null then 'insp' end, 'off') <> 'insp' or public.task_is_held(t.id) then return; end if;
 
   /* every check of its reports, followed to the report it was carried to */
   with recursive c as (
@@ -249,9 +249,12 @@ begin
 end $$;
 
 -- 6. the foreman taps how far it is -------------------------------------------------------
-alter table public.company add column if not exists progress_every text not null default 'week' check (progress_every in ('day','week','off'));
+alter table public.company add column if not exists progress_every text not null default 'week' check (progress_every in ('day','3day','week','off'));
 alter table public.company add column if not exists look_weeks int not null default 2 check (look_weeks between 1 and 4);
-alter table public.projects add column if not exists progress_every text check (progress_every in ('day','week','off'));
+alter table public.projects add column if not exists plan_auto boolean not null default true;     -- checks move the plan (off for the whole project)
+alter table public.projects add column if not exists photo_after boolean not null default false;  -- a photo after the repair is needed before the recheck
+alter table public.projects add column if not exists due_days int not null default 3 check (due_days between 0 and 60);
+alter table public.projects add column if not exists progress_every text check (progress_every in ('day','3day','week','off'));
 
 /* st: '' = how far (100 = all of it, inspection not asked for yet) · 'done' = finished, waits for the inspection · 'blocked' = a problem (why) */
 create or replace function public.site_progress(t text, progress numeric, st text default '', why text default '') returns text
@@ -286,7 +289,7 @@ declare p record; n int := 0; k int; d date := (now() at time zone 'Asia/Bangkok
 begin
   for p in select pr.id, pr.name, coalesce(pr.progress_every, c.progress_every, 'week') ev from projects pr left join company c on true where pr.archived_at is null loop
     if p.ev = 'off' or (p.ev = 'week' and extract(isodow from d) <> 5) or extract(isodow from d) = 7 then continue; end if;
-    since := (case when p.ev = 'day' then d else date_trunc('week', d)::date end)::timestamp at time zone 'Asia/Bangkok';
+    since := (case p.ev when 'day' then d when '3day' then d - 2 else date_trunc('week', d)::date end)::timestamp at time zone 'Asia/Bangkok';
     select count(*) into k from plan_tasks t where t.project_id = p.id and t.pct < 100 and t.id not like 'pcal\_%' and coalesce(t.progress_at, '-infinity') < since
        and (t.astart is not null or exists (select 1 from plan_commitments c where c.task_id = t.id and c.week = date_trunc('week', d)::date));
     if k = 0 then continue; end if;
