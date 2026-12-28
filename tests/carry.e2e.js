@@ -10,14 +10,14 @@ const OFFLINE = process.argv[3] === 'offline';
   const browser = await chromium.launch();
   /* a phone whose clock is set to another zone: dates must still be Thai dates */
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, timezoneId: 'America/Los_Angeles' });
-  await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem('qa-welcomed', '1'); } catch (e) {} });
   if (!OFFLINE) await ctx.addInitScript(FAKE);
   const page = await ctx.newPage();
   const errs = [];
   page.on('console', m => { if (m.type() === 'error') errs.push('[console] ' + m.text()); });
   page.on('pageerror', e => errs.push('[pageerror] ' + e.message));
   let pass = 0, fail = 0;
-  const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
+  const ok = (c, m, x) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m, x === undefined ? '' : JSON.stringify(x)); } };
   const S = (expr, arg) => page.evaluate(expr, arg);
   async function until(fn, arg, ms = 10000) { const t = Date.now(); while (Date.now() - t < ms) { if (await page.evaluate(fn, arg)) return true; await page.waitForTimeout(150); } return false; }
   const bkk = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
@@ -29,24 +29,20 @@ const OFFLINE = process.argv[3] === 'offline';
   ok(await S(() => window.QCU && window.QCU.today()) === bkk, 'QCU.today() is the Bangkok date ' + bkk);
 
   console.log('\n[a report with one defect]');
-  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
-  await page.fill('#m-project', 'Tower A'); await page.fill('#m-docno', 'QC-CR-001');
-  const r0 = page.locator('.item').nth(0);
-  await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-3');
-  await r0.locator('textarea[aria-label="รายการตรวจ"]').fill('ระยะหุ้มเหล็ก');
-  await r0.locator('button[data-k="fix"]').first().click();
+  const T = require('./rep.js')(page), rid = await T.start(); await T.meta(rid, { project: 'Tower A', docno: 'QC-CR-001' });
+  await T.items(rid, [{ id: 'cr1', loc: 'เสา C-3', chk: 'ระยะหุ้มเหล็ก', res: 'fix' }]); await T.doc(rid);
   if (!OFFLINE) {
-    await r0.locator('select[aria-label^="มอบหมายรายการที่ 1"]').selectOption({ label: 'เฮดแมน สมศักดิ์ (เฮดแมน)' });
-    await r0.locator('input[aria-label^="กำหนดแก้เสร็จรายการที่ 1"]').fill(yest);
-    await r0.locator('input[aria-label^="กำหนดแก้เสร็จรายการที่ 1"]').dispatchEvent('change');
-    ok(await until(() => Object.values(window.__fake.S.items).some(i => i.loc === 'เสา C-3' && i.status === 'assigned')), 'item reaches the server assigned');
+    ok(await until(() => Object.values(window.__fake.S.items).some(i => i.loc === 'เสา C-3')), 'item reaches the server');
+    await T.item(rid, 'cr1', { asg: await S(() => window.__fake.HM), due: yest, st: 'assigned' });
+    ok(await until(() => Object.values(window.__fake.S.items).some(i => i.loc === 'เสา C-3' && i.status === 'assigned')), 'and is assigned there');
+    ok(await until(i => { const d = window.__qcForm.doc(i); return d.items[0].asg === window.__fake.HM; }, rid), 'the report knows who fixes it');
   }
   await page.waitForTimeout(800);
   const oldId = await S(() => window.__qcDocs().find(d => d.data.meta && d.data.meta.docno === 'QC-CR-001').id);
   ok(!!oldId, 'report saved: ' + oldId);
 
   console.log('\n[follow-up carries the same defect]');
-  ok(await S(() => window.__qcActions.followUp()), 'follow-up report created');
+  ok(await S(i => window.__qcRep.round(i), rid), 'follow-up report created');
   await page.waitForTimeout(1200);
   const docs = await S(() => window.__qcDocs().map(d => ({ id: d.id, items: d.data.items, remarks: d.data.remarks })));
   const old = docs.find(d => d.id === oldId), nw = docs.find(d => d.id !== oldId && /QC-CR-001/.test(d.remarks || ''));
@@ -61,28 +57,25 @@ const OFFLINE = process.argv[3] === 'offline';
     ok(await until((a) => { const S = window.__fake.S, o = S.items[a.o], n = S.items[a.n]; return o && n && o.status === 'carried' && o.carried_to === a.n && n.round === 2 && n.defect_id === a.o && n.carried_from === a.o; },
       { o: oldId + '.' + oi.id, n: nw.id + '.' + ni.id }), 'server: earlier item carried, new item round 2 with the same defect id');
   }
-  ok(await S(() => /รอบที่ 2/.test(document.querySelector('.item').textContent)), 'new item shows "รอบที่ 2"');
 
   console.log('\n[the earlier report]');
-  ok(await S((id) => window.__qcActions.openRecord(id), oldId), 'earlier report opens');
-  await page.waitForTimeout(600);
-  ok(await S(() => /ตามต่อในฉบับใหม่/.test(document.querySelector('.item').textContent)), 'earlier item says it continues in the new report');
-  ok(await S(() => !document.querySelector('.item [data-k][aria-label*="ตรวจซ้ำ"], .item .rres button')), 'no recheck buttons on the carried item');
+  await S(i => { location.hash = '#/t/' + i + '/cr1'; }, oldId); await page.waitForTimeout(600);
+  const tx = await page.textContent('#qa-main');
+  ok(/ตามต่อในราย/.test(tx), 'earlier item says it continues in the new report', tx.slice(0, 200));
+  ok(!/ไปตรวจซ้ำ|ตรวจซ้ำจุดนี้/.test(tx), 'no recheck on the carried item');
   if (!OFFLINE) {
     const n = await S(() => { let k = 0; const own = window.__qcDocs().map(d => d.data); own.forEach(d => (d.items || []).forEach(i => { if (i.chk === 'ระยะหุ้มเหล็ก' && !i.cto && i.st !== 'carried') k++; })); return k; });
     ok(n === 1, 'the defect is counted once, not twice (' + n + ')');
   }
-  ok(await S(() => { const b = [...document.querySelectorAll('.item button')].find(x => /ไปที่ฉบับใหม่|เปิดฉบับใหม่/.test(x.textContent)); if (b) b.click(); return !!b; }), 'button opens the new report');
-  await page.waitForTimeout(600);
-  ok(await S(() => /รอบที่ 2/.test(document.querySelector('.item').textContent)), 'back on the new report');
+  await page.locator('#qa-main a, #qa-main button', { hasText: /รายงานใหม่|ฉบับใหม่|ติดตาม/ }).first().click(); await page.waitForTimeout(600);
+  ok((await S(() => location.hash)).indexOf(nw.id) > 0, 'a button opens it in the new report');
 
   if (!OFFLINE) {
     console.log('\n[the person who fixed an item cannot close it]');
     await S(() => { window.__fake.addShared('ipm3', 'PM-030', window.__fake.ME); window.__fake.fixedBy('ipm3.x1', 'แก้แล้ว'); window.__fake.fire(); });
-    ok(await until(async () => { await window.__qcForm.openDoc('ipm3', 'x1'); return window.__qcForm.viewing() && [...document.querySelectorAll('.item textarea')].some(t => t.value === 'คาน B1'); }, null, 15000), 'shared report opens');
-    await page.waitForTimeout(800);
-    const t = await S(() => document.querySelector('.item').textContent);
-    ok(/ปิดงานเองไม่ได้/.test(t), 'fixer sees why they cannot recheck');
+    ok(await until(() => { window.__qcApp.sig(); return window.__qcApp.model().docs.some(d => d.id === 'ipm3'); }, null, 15000), 'shared report is here');
+    await S(() => { location.hash = '#/t/ipm3/x1'; }); await page.waitForTimeout(700);
+    ok(!/ไปตรวจซ้ำ/.test(await page.textContent('#qa-main')) , 'the fixer is not offered the recheck');
     const q = await S(() => window.__qcOnline.recheck('ipm3', 'x1', 'ok', '', []).then(() => 'queued', e => e.message));
     ok(/ปิดงานเองไม่ได้/.test(q), 'queue refuses the fixer\'s own recheck: ' + q);
     await S(() => { window.__fake.S.noAssign = true; });

@@ -183,19 +183,10 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
 
   await S(() => { location.hash = '#/'; }); await page.waitForTimeout(300);
   console.log('\n[8.6 report zone pickers grouped]');
-  await S(() => window.__qcApp.open('wm1')); await page.waitForTimeout(1500);
-  await until(() => window.__qcHome && window.__qcHome.view() === 'form');
-  await until(() => !!document.querySelector('#m-zone optgroup'));
-  const zp = await S(() => { const s = document.getElementById('m-zone'); return { label: document.querySelector('label[for="m-zone"]').textContent, groups: [...s.querySelectorAll('optgroup')].map(g => g.label), first: [...s.querySelectorAll('optgroup')][1] ? [...[...s.querySelectorAll('optgroup')][1].querySelectorAll('option')].map(o => o.value).slice(0, 3) : [] }; });
-  ok(zp.label === 'หมวดงาน / ข้อย่อย', 'header label: หมวดงาน / ข้อย่อย');
-  ok(zp.groups.slice(0, 3).join('|') === 'งานโครงสร้าง|งานสถาปัตย์|งานระบบ', 'header picker grouped in the menu\'s order (' + zp.groups.join(', ') + ')');
+  await hash('#/reports/info/wm1'); await until(() => !!document.querySelector('#rep-zone optgroup'));
+  const zp = await S(() => { const s = document.getElementById('rep-zone'), g = [...s.querySelectorAll('optgroup')]; return { groups: g.map(x => x.label), first: g[1] ? [...g[1].querySelectorAll('option')].map(o => o.value).slice(0, 3) : [] }; });
+  ok(zp.groups.slice(0, 3).join('|') === 'งานโครงสร้าง|งานสถาปัตย์|งานระบบ', 'zones of the report grouped in the menu\'s order (' + zp.groups.join(', ') + ')');
   ok(zp.first.join('|') === 'ก่ออิฐ ชั้น 1|ก่ออิฐ ชั้น 2|ฉาบ ชั้น 1', 'sub-items in the menu\'s order inside a group');
-  const ip = await S(() => { const s = document.querySelector('#items .item select.zsel'); return s && { g: [...s.querySelectorAll('optgroup')].map(g => g.label).slice(0, 3).join('|'), v: s.value, aria: s.getAttribute('aria-label') }; });
-  ok(ip && ip.g === 'งานโครงสร้าง|งานสถาปัตย์|งานระบบ' && ip.v === 'ก่ออิฐ ชั้น 1' && /หมวดงาน \/ ข้อย่อย/.test(ip.aria), 'item picker grouped too; the item shows its sub-item');
-  await page.selectOption('#items .item select.zsel >> nth=0', 'ฉาบ ชั้น 1'); await page.waitForTimeout(600);
-  ok(await S(() => /^ฉาบ ชั้น 1 · ผนังห้องนอน/.test(document.querySelector('#items .item .loc textarea').value)), 'picking a sub-item writes it before the location text');
-  await page.selectOption('#items .item select.zsel >> nth=0', 'ก่ออิฐ ชั้น 1'); await page.waitForTimeout(600);
-  await S(() => { location.hash = '#/'; window.__qcHome.go('home'); }); await page.waitForTimeout(1000);
 
   console.log('\n[8.9 old project, old plan, old report]');
   await S(async () => {
@@ -213,12 +204,11 @@ const ONLINE = process.argv[3] === 'online';   // online (fake server of online-
   ok(mo.length === 1 && mo[0].g === 'ยังไม่จัดหมวด' && mo[0].n.join('|') === 'ฐานราก|ชั้น 1|ชั้น 2', 'old zones under “ยังไม่จัดหมวด”');
   ok(await S(() => window.__qcApp.model().items.filter(x => x.it.id === 'o1')[0].zone === 'ชั้น 2'), 'old items stay in their zones');
   ok(JSON.stringify((await plan()).map(t => [t.id, t.lvl, t.name, t.channel_id])) === JSON.stringify([['op1', 0, 'ชั้น 2', 'L:บ้านคุณเดิม::ชั้น 2'], ['op2', 1, 'ก่ออิฐ', 'L:บ้านคุณเดิม::ชั้น 2']]), 'old plan unchanged');
-  await S(() => window.__qcApp.open('old1')); await page.waitForTimeout(1500);
-  await until(() => window.__qcHome && window.__qcHome.view() === 'form');
-  ok(await S(() => { const s = document.querySelector('#items .item select[aria-label^="หมวดงาน"]'); return s && s.value === 'งานก่ออิฐ / ฉาบ'; }), 'old report opens; its item keeps “งานก่ออิฐ / ฉาบ”');
-  ok(await S(() => { const s = document.getElementById('tpl'); return s && ![...s.options].some(o => o.value === 'งานก่ออิฐ / ฉาบ') && [...s.options].some(o => o.value === 'งานก่ออิฐ') && [...s.options].some(o => o.value === 'งานฉาบ'); }), 'new checklists offer งานก่ออิฐ and งานฉาบ, not the combined one');
-  ok(await S(() => document.getElementById('m-zone').querySelector('optgroup') && document.getElementById('m-zone').querySelector('optgroup').label === 'ยังไม่จัดหมวด'), 'old project: zone picker shows the one group “ยังไม่จัดหมวด”');
-  await S(() => { location.hash = '#/'; window.__qcHome.go('home'); }); await page.waitForTimeout(1000);
+  await hash('#/reports/info/old1'); await until(() => !!document.querySelector('#rep-zone optgroup'));
+  ok(await S(() => { const g = document.querySelectorAll('#rep-zone optgroup'); return g[0].label === 'ยังไม่จัดหมวด'; }), 'old project: zones under the one group “ยังไม่จัดหมวด”');
+  const oc = await S(() => window.__qcRep.open('old1').then(() => { const s = document.createElement('select'), n = document.createElement('select'); window.__qcRep.catOptions(s, 'งานก่ออิฐ / ฉาบ'); window.__qcRep.catOptions(n, ''); return { v: s.value, l: window.__qcRep.tpl.cats(), n: [...n.options].map(o => o.value) }; }));
+  ok(oc.v === 'งานก่ออิฐ / ฉาบ', 'old report: its item keeps “งานก่ออิฐ / ฉาบ”');
+  ok(!oc.l.includes('งานก่ออิฐ / ฉาบ') && !oc.n.includes('งานก่ออิฐ / ฉาบ') && oc.l.includes('งานก่ออิฐ') && oc.l.includes('งานฉาบ'), 'new checklists offer งานก่ออิฐ and งานฉาบ, not the combined one');
 
   console.log('\n[phone 390×844]');
   await S(() => { const p = window.__qcApp.model().projects.find(x => x.name === 'อาคาร 5 ชั้น ทดสอบ'); window.__qcApp.ws().switchProject(p.id); }); await page.waitForTimeout(1200);

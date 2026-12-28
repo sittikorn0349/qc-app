@@ -15,18 +15,19 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=';
   const go = async (k, project) => { pages[k] = await person(browser, srv, U[k], k + '@example.com', project, BASE); await until(() => pages[k].evaluate(() => !!(window.__qcOnline && window.__qcOnline.role()))); return pages[k]; };
   const sync = async p => { await p.evaluate(() => window.__qcOnline.sync()); return until(() => p.evaluate(() => { const s = window.__qcSync(); return s.state === 'ok'; }), 15000); };
   const text = (p, sel) => p.evaluate(s => (document.querySelector(s) || {}).textContent || '', sel);
-  /* the form is under the app shell: open a report there and draw a signature with the mouse */
-  const openDoc = (p, d, i) => p.evaluate(([a, b]) => window.__qcApp.open(a, b || ''), [d, i]).then(() => p.waitForTimeout(700));
-  async function sign(p, label) {
-    await p.locator(`.sign button[aria-label="เซ็นชื่อด้วยนิ้ว ${label}"]`).click();
-    if (!await p.locator('.sp-card').count()) throw new Error('no pad: ' + await p.evaluate(() => (document.querySelector('#status') || {}).textContent + ' | ' + JSON.stringify(window.__qcGetDoc(window.__qcForm.cur())).slice(0, 900)));
-    const c = p.locator('.sp-card canvas'); await c.scrollIntoViewIfNeeded(); const b = await c.boundingBox();
-    await p.mouse.move(b.x + 40, b.y + 40); await p.mouse.down(); await p.mouse.move(b.x + 140, b.y + 90, { steps: 4 }); await p.mouse.up();
-    await p.locator('.sp-card button:has-text("บันทึกลายเซ็น")').click();
+  const show = async (p, h) => { await p.evaluate(x => { location.hash = '#/'; location.hash = x; }, h); await p.waitForTimeout(700); return text(p, '#qa-main'); };
+  /* the inspector signs on the signing page, with the mouse */
+  async function sign(p, d) {
+    await show(p, '#/tasks/sign/' + d); await p.locator('.u2-ft .pri').click(); await p.waitForTimeout(400);
+    const c = p.locator('.u2-pg canvas:visible'); if (!await c.count()) throw new Error('no pad: ' + await text(p, '#qa-main'));
+    await c.scrollIntoViewIfNeeded(); const b = await c.boundingBox();
+    await p.mouse.move(b.x + 40, b.y + 40); await p.mouse.down(); await p.mouse.move(b.x + 140, b.y + 80, { steps: 4 }); await p.mouse.up();
+    await p.check('.u2-ck input'); await p.locator('.u2-ft .pri').click(); await p.waitForTimeout(400); await p.locator('.u2-ft .pri').click(); await p.waitForTimeout(400);
   }
+  const doc = (p, d) => p.evaluate(i => window.__qcForm.drain().then(() => JSON.parse(JSON.stringify(window.__qcGetDoc(i)))), d);
   async function report(p, docno, items, extra = {}) {
     const d = await p.evaluate(async ([no, its, x]) => {
-      await window.__qcActions.newRecord(); const id = window.__qcForm.cur(), db = await window.claude.use('db'), u = window.__qcOnline.uid();
+      const db = await window.claude.use('db'), u = window.__qcOnline.uid();
       const doc = { v: 2, kind: 'inspection', meta: Object.assign({ docno: no, project: 'อาคาร A', work: 'งานเหล็กเสริม', date: '2026-12-25' }, x.meta || {}), sign: {}, summary: '', remarks: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), rev: 1,
         items: its.map((t, i) => Object.assign({ id: 'i' + i, loc: 'ชั้น 1 · เสา C' + i, chk: 'ระยะหุ้มเหล็ก', note: '', cat: '', ref: '', before: [], after: [], rres: '', rdate: '', rnote: '' }, t)) };
       const nid = 'rep_' + no.replace(/\W/g, ''); await db.collection('data/users/' + u).doc(nid).set(doc); return nid;
@@ -48,66 +49,62 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=';
     const qc = await go('qc', P), fm = await go('fm', P);
     ok(await qc.evaluate(() => window.__qcOnline.canCreate()) && !(await fm.evaluate(() => window.__qcOnline.canCreate())) && !(await pm.evaluate(() => window.__qcOnline.canCreate())), 'only the inspector may write reports');
     ok(await until(() => fm.evaluate(() => window.__qcApp.can('ins_fix') && window.__qcApp.can('req_create') && !window.__qcApp.can('ins_recheck'))), 'the foreman: fixes and requests, no recheck');
-    ok(/เฉพาะผู้ตรวจ/.test(await text(pm, '#signlock')) && await pm.evaluate(() => document.querySelector('#m-docno').disabled), 'the PM\'s form is read-only and says why');
 
     console.log('\n[P0-04 a defect in my own report]');
     const d1 = await report(qc, 'QC-1', [{ res: 'fix', asg: U.fm }, { res: 'ok' }, { res: 'fix' }]);
     ok(await one(`select count(*)::int from inspection_items where inspection_id=$1`, [d1]) === 3 && await one(`select status from inspection_items where id=$1`, [d1 + '.i0']) === 'assigned', 'the report is on the server');
-    await openDoc(qc, d1, 'i2');
-    const it2 = qc.locator('.item').nth(2);
-    await it2.locator('.act .seg button[data-k="ok"]').click(); await it2.locator('.act button:has-text("บันทึกผลตรวจซ้ำ")').click(); await qc.waitForTimeout(500);
-    ok(await one(`select status from inspection_items where id=$1`, [d1 + '.i2']) === 'open', 'closing a point nobody reported fixed asks for a reason first (8-10)');
-    await it2.locator('.act textarea').fill('แก้ต่อหน้าแล้ว'); await it2.locator('.act button:has-text("บันทึกผลตรวจซ้ำ")').click();
+    await qc.evaluate(d => { window.__qcOnline.recheck(d, 'i2', 'ok', '', []).catch(() => {}); }, d1); await sync(qc); await qc.waitForTimeout(800);
+    ok(await one(`select status from inspection_items where id=$1`, [d1 + '.i2']) === 'open', 'a point nobody reported fixed does not close without a reason (8-10)');
+    await qc.evaluate(d => { window.__qcOnline.recheck(d, 'i2', 'ok', 'แก้ต่อหน้าแล้ว', []).catch(() => {}); }, d1);
     ok(await until(async () => await one(`select status from inspection_items where id=$1`, [d1 + '.i2']) === 'approved'), 'with a reason it closes');
     ok(await one(`select count(*)::int from item_events where item_id=$1 and kind='inspector_verified_without_fix'`, [d1 + '.i2']) === 1, 'and the history says how');
     await sync(fm); await fm.evaluate(d => window.__qcOnline.reportFixed(d, 'i0', 'เสริมลูกปูนแล้ว', []), d1);
     ok(await until(async () => await one(`select status from inspection_items where id=$1`, [d1 + '.i0']) === 'fixed'), 'the foreman reports the other one fixed');
 
     console.log('\n[P0-06 signing locks the report]');
-    await sync(qc); await openDoc(qc, d1);
-    await sign(qc, 'ผู้ตรวจ');
+    await sync(pm); ok(/อ่านอย่างเดียว/.test(await show(pm, '#/reports/all/' + d1)) && !await pm.locator('#qa-main .u2-r3').count(), 'the PM reads the inspector\'s report and cannot change it');
+    await sync(qc); await sign(qc, d1);
     ok(await until(async () => await one(`select signed_at is not null from inspections where id=$1`, [d1])), 'the signature reaches the server through sign_report');
     ok(await one(`select signer_name_snap from inspection_signatures where inspection_id=$1`, [d1]) === NAME.qc && await one(`select coalesce(sign #>> '{inspector,img}','') from inspections where id=$1`, [d1]) === '', 'under the account\'s name; no image in the report row');
-    ok(await until(() => qc.evaluate(() => !!document.querySelector('[data-signed="inspector"]') && document.querySelector('#m-docno').disabled && !document.querySelector('.act button').disabled)), 'the form is locked, the fix steps are not');
-    await qc.evaluate(() => window.__qcActions.trashCurrent()); await sync(qc);
+    ok(/ลงนามแล้ว[^]*แก้ไม่ได้/.test(await show(qc, '#/reports/all/' + d1)) && /ตรวจซ้ำ/.test(await show(qc, '#/t/' + d1 + '/i0')), 'the report is locked, the recheck is not');
+    await qc.evaluate(d => window.__qcActions.toTrash(d), d1); await sync(qc);
     ok(await one(`select deleted_at is null from inspections where id=$1`, [d1]), 'a signed report does not go to the bin (8-13)');
-    await openDoc(qc, d1, 'i0'); const it0 = qc.locator('.item').nth(0);
-    await it0.locator('.act .seg button[data-k="ok"]').click(); await it0.locator('.act button:has-text("บันทึกผลตรวจซ้ำ")').click();
+    await qc.evaluate(d => { window.__qcOnline.recheck(d, 'i0', 'ok', '', []).catch(() => {}); }, d1);
     ok(await until(async () => await one(`select status from inspection_items where id=$1`, [d1 + '.i0']) === 'approved'), 'rechecking goes on after signing');
     /* signed on paper, changed before it was sent */
-    const d2 = await report(qc, 'QC-2', [{ res: 'ok' }]); await openDoc(qc, d2);
-    await qc.locator('input[data-path="sign.supervisor.name"]').fill('นาย ก'); await qc.context().setOffline(true);
-    await sign(qc, 'ผู้ควบคุมงาน'); await qc.locator('.item textarea[aria-label="รายการตรวจ"]').first().fill('ระยะหุ้มเหล็ก แก้ทีหลัง'); await qc.evaluate(() => document.activeElement.blur()); await qc.waitForTimeout(1500);
+    const d2 = await report(qc, 'QC-2', [{ res: 'ok' }]); 
+    await qc.context().setOffline(true); await sign(qc, d2);
+    ok((await doc(qc, d2)).sign.inspector.img, 'signed without a signal: kept on the device');
+    await qc.evaluate(d => window.__qcForm.patchDoc(d, x => { x.items[0].chk = 'ระยะหุ้มเหล็ก แก้ทีหลัง'; }), d2); await qc.waitForTimeout(1500);
     await qc.context().setOffline(false); await sync(qc);
     ok(await until(async () => await one(`select chk from inspection_items where id=$1`, [d2 + '.i0']) === 'ระยะหุ้มเหล็ก แก้ทีหลัง') && await one(`select count(*)::int from inspection_signatures where inspection_id=$1`, [d2]) === 0, 'a signature given before the report was changed is not sent');
-    ok(await until(() => qc.evaluate(() => !!document.querySelector('.sign button[aria-label="เซ็นชื่อด้วยนิ้ว ผู้ควบคุมงาน"]'))), 'and the box is free to be signed again');
+    ok(await until(async () => !((await doc(qc, d2)).sign.inspector || {}).img && /ลงนามผลตรวจ/.test(await show(qc, '#/tasks/sign/' + d2))), 'and the inspector can sign again');
 
-    await sync(pm); await openDoc(pm, d1);
-    ok(await until(() => pm.evaluate(() => document.querySelector('#m-docno').value === 'QC-1' && !!document.querySelector('[data-signed="inspector"]'))), 'the PM opens the inspector\'s report from the app and sees the signature');
+    await sync(pm); const pv = await show(pm, '#/reports/view/' + d1);
+    ok(/QC-1/.test(pv) && /ลายเซ็นผู้ตรวจ/.test(pv) && await pm.locator('.u2-sig').count() === 1, 'the PM opens the inspector\'s report and sees the signature');
 
     console.log('\n[contractors do not sign]');
-    const box = () => qc.evaluate(() => { const b = document.querySelectorAll('.sign .box')[2]; return { shown: b.offsetParent !== null, img: !!b.querySelector('.line img'), btn: !!b.querySelector('button') }; });
-    ok(!(await box()).shown && await qc.evaluate(() => !/ผู้รับเหมาเซ็น|พยาน/.test(document.querySelector('.sign').innerText)), 'the form has no contractor box');
+    ok(!/ผู้รับเหมาเซ็น|พยาน|ลายเซ็นผู้รับเหมา/.test(await show(qc, '#/reports/view/' + d1)), 'the report has no contractor signature');
     const dOld = await report(qc, 'QC-OLD', [{ res: 'ok' }]); await sync(qc);
     await db.query(`insert into inspection_signatures(inspection_id, role, mode, signer_name_snap, sig_img, server_at, content_sha256) values ($1,'contractor','legacy','ช่างเก่า',$2,null,inspection_sha($1))`, [dOld, PNG]);
-    await db.query(`update inspections set updated_at=now() where id=$1`, [dOld]); await sync(qc); await openDoc(qc, dOld);
-    ok(await until(async () => { const b = await box(); return b.shown && b.img && !b.btn; }), 'an old contractor signature still shows and cannot be drawn again');
+    await db.query(`update inspections set updated_at=now() where id=$1`, [dOld]); await sync(qc);
+    ok(await until(async () => /ลายเซ็นผู้รับเหมา/.test(await show(qc, '#/reports/view/' + dOld)) && await qc.locator('.u2-sig[alt*="ช่างเก่า"]').count() === 1), 'an old contractor signature still shows');
 
     console.log('\n[P0-07 copy]');
-    await openDoc(qc, d1); await qc.evaluate(() => window.__qcActions.dupRecord()); await qc.waitForTimeout(600);
-    const c = await qc.evaluate(() => { const id = window.__qcForm.cur(); return window.__qcForm.drain().then(() => ({ id, d: window.__qcGetDoc(id) })); });
+    const copy = p => p.evaluate(d => window.__qcRep.dup(d, (window.__qcWS.docs().find(x => x.id === d) || {}).data).then(id => window.__qcForm.drain().then(() => ({ id, d: window.__qcGetDoc(id) }))), d1);
+    const c = await copy(qc);
     ok(c.id !== d1 && !Object.values(c.d.sign).some(x => x.img || x.date || x.srv) && !c.d.meta.req && !c.d.meta.revOf, 'nobody has signed the copy and it answers no request');
     ok(c.d.items.length === 3 && c.d.items.every(x => !x.cto && !x.cfrom && !x.did && !x.rres && !/^i\d$/.test(x.id)), 'its checks are new ones');
-    const qv = await go('qc2', P); await sync(qv); await openDoc(qv, d1); await qv.evaluate(() => document.querySelector('#view-copy').click()); await qv.waitForTimeout(600);
-    const c2 = await qv.evaluate(() => { const id = window.__qcForm.cur(); return window.__qcForm.drain().then(() => ({ id, d: window.__qcGetDoc(id) })); });
+    const qv = await go('qc2', P); await sync(qv);
+    const c2 = await copy(qv);
     ok(c2.id !== d1 && !Object.values(c2.d.sign).some(x => x.img || x.date || x.srv) && c2.d.items.every(x => !x.did && !x.rres), 'nor a colleague\'s copy of it');
 
     console.log('\n[P0-08 signature by link]');
     const link = await qc.evaluate(d => window.__qcOnline.askSign(d, 'supervisor', 'นาย ก', {}), d2), tok = /t=([^&]+)/.exec(link)[1];
     const sg = await srv.call(null, { kind: 'rpc', fn: 'submit_signature', args: { t: tok, name: 'นาย ก ใจดี', img: PNG } });
     ok(sg.data === true, 'the supervisor signs without an account' + (sg.error ? ' ' + sg.error.message : ''));
-    await sync(qc); await openDoc(qc, d2);
-    ok(await until(() => qc.evaluate(() => /ลงนามทางลิงก์/.test((document.querySelector('[data-signed="supervisor"]') || {}).textContent || ''))), 'it shows in the report by itself');
+    await sync(qc);
+    ok(await until(async () => /นาย ก ใจดี[^]{0,40}ลงนามทางลิงก์/.test(await show(qc, '#/reports/view/' + d2))), 'it shows in the report by itself');
 
     console.log('\n[P0-05 hold point]');
     await db.query(`insert into plan_tasks(id, project_id, name, dur) values ('t1',$1,'เทพื้นชั้น 1',1)`, [P]);
@@ -123,7 +120,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=';
     rt = await reqPage(pm); ok(/ตรวจเหล็กพื้น/.test(rt) && !/เริ่มตรวจ|รับนัด/.test(rt), 'the PM sees the request without result buttons (8-2)');
     const held = await pm.evaluate(() => window.__qcWS.savePlanTask({ id: 't1', name: 'เทพื้นชั้น 1', dur: 1, pct: 50, preds: [] }).then(() => 'saved', e => QCU.humanize(e.message)));
     ok(/จุดหยุดตรวจยังไม่ผ่าน/.test(held), 'progress is refused while it is held, in Thai: ' + held);
-    const d3 = await report(qc, 'QC-3', [{ res: 'ok' }], { meta: { req: rid } }); await openDoc(qc, d3); await sign(qc, 'ผู้ตรวจ');
+    const d3 = await report(qc, 'QC-3', [{ res: 'ok' }], { meta: { req: rid } }); await sign(qc, d3);
     ok(await until(async () => await one(`select status from inspection_requests where id=$1`, [rid]) === 'passed', 20000) && await one(`select status from task_hold_points where task_id='t1'`) === 'released', 'signed with every check passed → the request passes and the task is released');
 
     console.log('\n[P0-09 one refusal does not stop the rest]');

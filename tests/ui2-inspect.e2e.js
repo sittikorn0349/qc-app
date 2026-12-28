@@ -56,13 +56,13 @@ run('ui2-inspect', async ({ open, ok }) => {
   t = await p.text(); ok(t.includes('ผู้ลงนาม') && t.includes('เวลาลงนาม') && (await foot(p)).join().includes('แจ้งผู้รับเหมา'), 'then tell the contractor', t);
   await p.go('#/tasks/check/' + id); ok(!await p.$('.u2-r3'), 'signed: no longer to be changed here');
   await p.go('#/reports/view/' + id); await p.click('.u2-pg .u2-b:has-text("ออกฉบับแก้ไข")'); await p.waitForTimeout(900);
-  ok(await p.evaluate(() => document.body.classList.contains('signed') && !!document.querySelector('#btn-rev')), 'the full form is locked and offers a revision'); await p.ctx.close();
+  await p.go('#/reports/all/' + id); t = await p.text(); ok(/ลงนามแล้ว/.test(t) && !/\+ เพิ่มข้อตรวจ/.test(t) && /ออกฉบับแก้ไข/.test(t), 'the whole report is locked and offers a revision', t.slice(0, 300)); await p.ctx.close();
 
   /* ---------- everything passes ---------- */
   p = await open('qc', { schema: 25 }); await licence(p); const id2 = await start(p);
   for (let i = 0, m = await p.locator('.u2-pos').count(); i < m; i++) await pos(i).locator('[data-v=ok]').click();
   await p.waitForTimeout(1200);
-  /* the full form can mark a check ไม่เกี่ยวข้อง: it is answered, not left over */
+  /* a check marked ไม่เกี่ยวข้อง is answered, not left over */
   await p.evaluate(id => window.__qcForm.patchDoc(id, s => { s.items[2].res = 'na'; }), id2); await p.waitForTimeout(1000);
   await p.go('#/tasks/done/' + id2); await p.waitForTimeout(400); t = await p.text();
   ok(t.includes('ตรวจครบ') && t.includes('ไม่เกี่ยวข้อง 1 ข้อ') && (await foot(p)).join().includes('ลงนาม'), 'a check that does not apply does not stop the signing', t);
@@ -100,14 +100,13 @@ run('ui2-inspect', async ({ open, ok }) => {
   await licence(p); await next(p); await next(p); await sign(p); await p.check('.u2-ck input'); await next(p); await next(p); await p.waitForTimeout(1200);
   d = await rep(p, id3); ok(d.sign.done.res === 'ok' && d.sign.inspector.img.startsWith('data:') && d.meta.na.length === 1 && (await p.text()).includes('เวลาลงนาม'), 'a fitted report is signed, with the reasons in it', d.meta);
   await p.go('#/reports/view/' + id3); t = await p.text(); ok(t.includes('เหตุผล: ใช้ตะแกรงสำเร็จรูป') && t.includes('เพิ่มที่หน้างาน') && t.includes('ข้อความเดิม: ' + was[1]), 'the report page too', t.slice(0, 600));
-  await p.evaluate(i => window.__qcApp.openDoc ? window.__qcApp.openDoc(i) : window.__qcForm.openDoc(i), id3); await p.waitForTimeout(600);
-  const pdf = await p.evaluate(async () => { const r = document.getElementById('pdfroot'); let h = ''; const o = new MutationObserver(() => { if (r.textContent.length > h.length) h = r.textContent; }); o.observe(r, { childList: true, subtree: true }); await window.__qcActions.pdfBlob('full'); o.disconnect(); return h; });
+  const pdf = await p.evaluate(async i => { const r = document.getElementById('pdfroot'); let h = ''; const o = new MutationObserver(() => { if (r.textContent.length > h.length) h = r.textContent; }); o.observe(r, { childList: true, subtree: true }); await window.__qcRep.file('full', window.__qcForm.doc(i), i); o.disconnect(); return h; }, id3);
   ok(pdf.includes('รายการที่ไม่เกี่ยวข้องกับงานนี้') && pdf.includes('ใช้ตะแกรงสำเร็จรูป') && pdf.includes('เพิ่มที่หน้างาน') && pdf.includes('ข้อความเดิม: ' + was[1]), 'and the PDF', pdf.slice(0, 500));
-  const cur = () => p.evaluate(() => { const c = window.__qcForm.doc(window.__qcForm.currentId()); return { id: window.__qcForm.currentId(), items: c.items, meta: c.meta }; });
+  const cur = i => p.evaluate(async i => { await window.__qcForm.drain(); const c = window.__qcForm.doc(i); return { id: i, items: c.items, meta: c.meta }; }, i);
   const marks = c => c.items.filter(i => (c.meta.adj || {})[i.id]).map(i => i.chk).join();
-  await p.evaluate(() => { const b = document.getElementById('btn-rev'); b.click(); b.click(); }); await p.waitForTimeout(1200); let c2 = await cur();
+  const rv = await p.evaluate(i => window.__qcRep.revise(i, 'ระยะปลอก', 'แก้ข้อความ'), id3); let c2 = await cur(rv);
   ok(c2.meta.revOf === id3 && marks(c2) === 'ระยะปลอกช่วงโคนเสา,เหล็กเสริมใต้ถังน้ำ' && c2.meta.na.length === 1, 'a revision keeps the marks and the reasons', [c2.id, c2.meta]);
-  await p.evaluate(() => window.__qcActions.dupRecord()); await p.waitForTimeout(900); c2 = await cur();
+  c2 = await cur(await p.evaluate(i => window.__qcRep.dup(i, window.__qcForm.doc(i)), rv));
   ok(!c2.meta.revOf && !c2.meta.na && marks(c2) === 'ระยะปลอกช่วงโคนเสา,เหล็กเสริมใต้ถังน้ำ' && (c2.items.find(i => i.chk === was[3]) || {}).res === '', 'a copy asks the check again: the reason was for the other job', [c2.meta, c2.items.map(i => i.chk + '|' + i.res)]); await p.ctx.close();
 
   /* ---------- signed before the contractor's step was taken out: what was signed is still shown ---------- */

@@ -58,27 +58,20 @@ const HM = '77777777-6666-5555-4444-333333333333', OTHER = '99999999-8888-7777-6
   ok(await A.S(() => { const o = [...document.querySelectorAll('.qa-sheet select option')].map(x => x.value); return o.includes('foreman') && !o.includes('headman'); }), 'invite: no contractor role to choose');
   ok(await A.S(() => !document.querySelector('[data-firm-edit]')), 'members: no “ระบุบริษัทผู้รับเหมา”');
 
-  console.log('\n[the report form]');
-  const openForm = async d => { await d.hash('#/'); await d.S(() => window.__qcHome.start('qc-inspection')); await d.until(() => !!document.querySelector('.sign .box') && !document.body.classList.contains('qc-home-on')); await d.page.waitForTimeout(700); };
-  await openForm(A);
-  const sum = d => d.S(() => [...document.querySelectorAll('#sum option')].map(o => o.value).join('|'));
-  ok(await sum(A) === '|ผ่าน|ไม่ผ่าน', 'result: ผ่าน / ไม่ผ่าน only (' + await sum(A) + ')');
-  ok(await A.S(() => !document.querySelector('[data-remote-sign]')), 'no “ขอลายเซ็นทางลิงก์”');
-
   console.log('\n[the PM turns features on; another device gets them after a sync]');
-  await A.S(() => window.__qcHome.go('home')); await A.hash('#/me');
   const openSheet = async d => { await d.hash('#/me'); await d.hash('#/me/features'); await d.until(() => !!document.getElementById('qa-feat-save')); };
   await openSheet(A); await A.shot('feat-sheet-390');
-  ok(await A.S(() => document.querySelectorAll('#qa-main [data-feat]').length === 16), 'settings: 4 features + 12 document types');
+  ok(await A.S(() => document.querySelectorAll('#qa-main [data-feat]').length === 14), 'settings: 2 features + 12 document types');
+  ok(await A.S(() => !document.querySelector('[data-feat="conditional"], [data-feat="remote_sign"]')), 'no switch for what no page offers');
   ok(await A.S(() => [...document.querySelectorAll('#qa-main [data-feat][aria-checked="true"]')].map(b => b.dataset.feat).join() === 'docs.daily'), 'only docs.daily is on');
   ok(await A.S(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'fits 390 px');
-  for (const k of ['docs.rfi', 'conditional', 'remote_sign']) await A.page.click('[data-feat="' + k + '"]');
+  for (const k of ['docs.rfi', 'ctr_users']) await A.page.click('[data-feat="' + k + '"]');
   /* meanwhile someone else changes the calendar and another switch: both must survive */
   await A.S(() => { const c = window.__fake.S.cals.p1; c.off.push({ d: '2027-01-02', n: 'หยุดเพิ่ม' }); c.feat.scores = true; });
   await A.page.click('#qa-feat-save');
   ok(await A.until(() => !document.querySelector('.qa-sheet')), 'saved');
   const cal = await A.S(() => window.__fake.S.cals.p1);
-  ok(cal.feat.docs.rfi && cal.feat.conditional && cal.feat.remote_sign && !cal.feat.docs.vo && !cal.feat.ctr_users, 'the switches are in the project calendar');
+  ok(cal.feat.docs.rfi && cal.feat.ctr_users && !cal.feat.docs.vo && !cal.feat.conditional, 'the switches are in the project calendar');
   ok(cal.a3 === 'off' && cal.off.length === 2 && cal.feat.scores === true, 'the rest of the calendar and the other person’s switch are kept');
   await A.hash('#/docs'); ok(await A.until(() => !!document.querySelector('a[data-mod="rfi"]')), 'this device: RFI in the menu');
   let B = await device({ cals: { p1: { feat: feat({}, ['daily']) } } });
@@ -86,13 +79,10 @@ const HM = '77777777-6666-5555-4444-333333333333', OTHER = '99999999-8888-7777-6
   await B.S(f => { window.__fake.S.cals.p1.feat = f; }, cal.feat); await B.page.waitForTimeout(350); await B.S(() => window.__qcOnline.sync());
   ok(await B.until(() => !!document.querySelector('a[data-mod="rfi"]')), 'device B after a sync: RFI appears by itself');
   await B.hash('#/docs/rfi'); ok(await B.until(() => !!document.getElementById('qdc-new')), 'and can be created there');
-  await openForm(A);
-  ok(await sum(A) === '|ผ่าน|ผ่านโดยมีเงื่อนไข|ไม่ผ่าน', 'report: ผ่านโดยมีเงื่อนไข is back, in its place');
-  ok(await A.S(() => !!document.querySelector('[data-remote-sign="supervisor"]')), 'report: ขอลายเซ็นทางลิงก์ is back');
-  await A.page.selectOption('#sum', 'ผ่านโดยมีเงื่อนไข'); await A.page.waitForTimeout(300);
-  await A.S(() => { window.__fake.S.cals.p1.feat.conditional = false; window.__qcOnline.sync(); });
-  ok(await A.until(() => window.__qcApp.feat('conditional') === false) && await A.S(() => document.getElementById('sum').value === 'ผ่านโดยมีเงื่อนไข'), 'switched off later: a report that has the result keeps it');
-  await A.S(() => window.__qcHome.go('home'));
+  /* an old report with that result and a supervisor's signature by link: both still show */
+  await A.S(async () => { const id = await window.__qcRep.start('qc-inspection', {}); await window.__qcForm.patchDoc(id, s => { s.summary = 'ผ่านโดยมีเงื่อนไข'; s.items = [Object.assign({}, s.items[0], { chk: 'แนวผนัง', loc: 'ชั้น 1', res: 'ok' })]; s.sign.supervisor = { name: 'นาย ก ใจดี', mode: 'link', date: '2026-12-01', img: 'data:image/png;base64,iVBORw0KGgo=' }; }); window.__old = id; });
+  await A.hash('#/reports'); await A.S(() => window.__qcApp.reload()); await A.S(() => { location.hash = '#/reports/view/' + window.__old; });
+  ok(await A.until(() => /ผ่านโดยมีเงื่อนไข/.test(document.querySelector('#qa-main').innerText) && /นาย ก ใจดี[^\n]*ลงนามทางลิงก์/.test(document.querySelector('#qa-main').innerText) && !!document.querySelector('.u2-sig[alt^="ลายเซ็นผู้ควบคุมงาน"]')), 'an old report keeps its conditional result and its signature by link');
   /* the calendar sheet does not wipe the switches */
   await A.S(() => { window.__fake.S.cals.p1.feat.docs.vo = true; });
   ok(await A.S(async () => { await window.__qcWS.updateCalendar(c => Object.assign(c, { th: false }), 'p1'); const c = window.__fake.S.cals.p1; return c.th === false && c.feat.docs.vo === true; }), 'changing work days keeps the switches');

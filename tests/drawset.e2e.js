@@ -70,24 +70,22 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
     return s.sheets.filter(x => !x.notSheet && x.qcCats.includes('S4')).map(x => x.sheetNo).sort(); });
   ok(sug.includes('S1-02') && sug.includes('S2-04') && !sug.includes('EE-05'), 'S4 (เหล็กเสริม) suggests structural sheets: ' + sug.join(','));
 
-  console.log('\n[report plan editor: + จากชุดแบบ]');
+  console.log('\n[report pin page: + จากชุดแบบ]');
   const pjName = await S(() => { const m = window.__qcApp.model(), p = m.projects.find(p => p.id === m.project); return p ? p.name : '' });
   await S(async (pj) => { const db = await window.claude.use('db'), now = new Date().toISOString();
     await db.collection('data/users/local').doc('ds1').set({ v: 2, meta: { project: pj, docno: 'DS-1', date: now.slice(0, 10) }, sign: {}, createdAt: now, updatedAt: now, rev: 1,
       items: [{ id: 'i1', loc: 'ชั้น 1 · คาน', chk: 'เหล็กเสริม', res: 'fix', note: '', cat: 'เหล็กเสริม', ref: '', before: [], after: [], rres: '', rdate: '', rnote: '' }] }); }, pjName);
   await page.waitForTimeout(800);
-  const opened = await S(async () => { const A = window.__qcActions; if (!A || !A.openRecord || !window.__qcPlan) return false; await A.openRecord('ds1'); window.__qcHome.go('form'); await new Promise(r => setTimeout(r, 400)); window.__qcPlan.open(null); return true });
-  if (opened) {
-    const tab = await until(() => [...document.querySelectorAll('.pl-tab')].some(b => /จากชุดแบบ/.test(b.textContent)), null, 8000);
-    ok(tab, 'plan editor offers "+ จากชุดแบบ"');
-    if (tab) {
-      await S(() => [...document.querySelectorAll('.pl-tab')].find(b => /จากชุดแบบ/.test(b.textContent)).click());
-      await page.waitForSelector('.qds .qds-pick');
-      ok(await S(() => /แนะนำสำหรับ เหล็กเสริม/.test(document.querySelector('.qds-body').textContent)), 'suggestions for the item\'s work category');
-      await page.click('.qds .qds-pick'); await page.click('.qds-foot button.pri');
-      ok(await until(() => [...document.querySelectorAll('.pl-tab')].some(b => /S1-0|S2-04/.test(b.textContent)), null, 20000), 'sheet added to the report as an image sheet');
-    }
-  } else console.log('  (plan editor hooks not exposed in this build)');
+  await S(() => { location.hash = '#/reports/pin/ds1/i1' });
+  const pick = await until(() => [...document.querySelectorAll('#qa-main button')].some(b => /จากชุดแบบ/.test(b.textContent)), null, 8000);
+  ok(pick, 'the pin page offers "+ จากชุดแบบ"');
+  if (pick) {
+    await S(() => [...document.querySelectorAll('#qa-main button')].find(b => /จากชุดแบบ/.test(b.textContent)).click());
+    await page.waitForSelector('.qds .qds-pick');
+    ok(await S(() => /แนะนำสำหรับ เหล็กเสริม/.test(document.querySelector('.qds-body').textContent)), 'suggestions for the item\'s work category');
+    await page.click('.qds .qds-pick'); await page.click('.qds-foot button.pri');
+    ok(await until(() => { const i = document.querySelector('.u2-pls-st img'); return i && i.naturalWidth > 1000 && /S1-0|S2-04/.test(document.querySelector('#qa-main').textContent) }, null, 20000), 'sheet added to the report as an image sheet');
+  }
   console.log('\n[new edition of the whole set, with scanned Thai pages, under the CSP of the security PR]');
   /* the policy of the security PR, as the <meta> it adds (no 'wasm-unsafe-eval'): the OCR runs in its own worker file, which a
      page's <meta> policy does not cover, so the reader must work without loosening it */

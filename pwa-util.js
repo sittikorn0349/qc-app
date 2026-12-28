@@ -365,8 +365,7 @@
       for(var j=1;j<=Math.max(10,Math.min(98,max||0));j++)o.push([String(j),label(j)]);o.push([String(ROOF),label(ROOF)]);return o}
     return {ROOF:ROOF,parse:parse,readable:readable,label:label,of:of,cmp:cmp,choices:choices};
   })();
-  /* a snackbar at the bottom: a message and one action (e.g. "เลิกทำ"), gone after ms. One at a time: a new one closes
-     the earlier one (its onClose runs). Returns {close}. */
+
   /* save a file the user asked for: the shell's downloads.save when there is one (it also records a backup), else a
      link that is put in the page before the click (some browsers ignore a click on a link that is not in the page)
      and taken out after; the object URL is freed a minute later, once the download has started. */
@@ -376,22 +375,13 @@
     document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000);
     return Promise.resolve({status:'saved'});
   }
-  var snackCur=null;
-  function snack(msg,o){o=o||{};if(snackCur)snackCur.close();
-    var qa=document.getElementById('qa'),host=qa&&!qa.hidden?qa:document.body,box=document.createElement('div'),t=0,done=false;
-    box.className='qc-snack';box.setAttribute('role','status');box.setAttribute('aria-live','polite');
-    var tx=document.createElement('span');tx.textContent=msg;box.appendChild(tx);
-    function close(){if(done)return;done=true;clearTimeout(t);box.remove();if(snackCur===api)snackCur=null;if(o.onClose)try{o.onClose()}catch(e){}}
-    if(o.action){var b=document.createElement('button');b.type='button';b.textContent=o.action;b.addEventListener('click',function(){close();if(o.onAction)o.onAction()});box.appendChild(b)}
-    host.appendChild(box);t=setTimeout(close,o.ms||5000);
-    var api={close:close,el:box};snackCur=api;return api}
 
   /* what the inspector changed in a check at the site: meta.adj = {itemId: {add:1} | {was: the words of the list}}. In the
      header on purpose: it is part of what is signed. Checks marked “not applicable” leave the list for
      meta.na = [{i: the item, why, at: its place}] — the server knows no such result, and signs only answered checks. */
   function adjNote(meta,it){var a=((meta||{}).adj||{})[it.id];return !a?'':a.add?'เพิ่มที่หน้างาน':a.was?'แก้คำที่หน้างาน · ข้อความเดิม: '+a.was:''}
 
-  window.QCU={adjNote:adjNote,saveBlob:saveBlob,snack:snack,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  window.QCU={adjNote:adjNote,saveBlob:saveBlob,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 
   /* sample data, one copy: demo mode (?mode=demo, item 29) and the sample project (review P3-16) both use it.
      sampleReports(project, idOf) → [{id, data}] reports dated around today (one item late, one critical, one waiting

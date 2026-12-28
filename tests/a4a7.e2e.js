@@ -142,18 +142,18 @@ const ONLINE = process.argv[3] === 'online';
       await mk('cn2', 'ชั้น 2', a.d0, {}, '2026-01-04T00:00:00Z');
     }, { pj: PJ, d5: d(-5), d2: d(-2), d1: d(-1), d0: d(0) });
     await page.waitForTimeout(900);
-    await S(() => window.__qcApp.open('cn2')); await page.waitForTimeout(1200);
-    const lbl = await S(() => { const b = document.getElementById('wf-carry'); return b ? b.textContent : ''; });
+    const carry = () => S(() => { const b = [...document.querySelectorAll('#qa-main button')].find(x => /^ใช้ข้อมูลจาก/.test(x.textContent)); return b ? b.textContent : ''; });
+    const info = async id => { await S(() => window.__qcApp.reload()); await hash('#/reports/info/' + id); await page.waitForTimeout(700); };
+    await info('cn2'); const lbl = await carry();
     ok(/ใช้ข้อมูลจาก งานรั้ว/.test(lbl), 'floor 2 → “' + lbl + '” (floor 1 by its stored floor; newest of floor 1; not the newer foundation report)');
-    await page.click('#wf-carry'); await page.waitForTimeout(500);
+    await page.click('#qa-main button:has-text("ใช้ข้อมูลจาก")'); await page.waitForTimeout(500);
     ok(await S(() => document.querySelector('[data-wf="plant"]').value === 'แพลนท์รั้ว'), 'its values filled in');
     /* a sub-item without a floor: the newest report of the form, as before */
     await S(async (a) => { const db = await window.claude.use('db'), now = new Date().toISOString();
       await db.collection('data/users/local').doc('cnw').set({ v: 2, meta: { project: a.pj, docno: 'cnw', date: a.d0, zone: 'ไม่มีชั้น', wf: 'คอนกรีต', stage: 'pre', wfx: {} }, sign: {}, createdAt: now, updatedAt: now, rev: 1, items: [] }); }, { pj: PJ, d0: d(0) });
-    await page.waitForTimeout(700); await S(() => window.__qcApp.open('cnw')); await page.waitForTimeout(1200);
-    const lbl2 = await S(() => { const b = document.getElementById('wf-carry'); return b ? b.textContent : ''; });
+    await page.waitForTimeout(700); await info('cnw'); const lbl2 = await carry();
     ok(/ใช้ข้อมูลจาก ชั้น 2/.test(lbl2) || /ใช้ข้อมูลจาก ฐานราก/.test(lbl2), 'no floor: the newest report of the form (' + lbl2 + ')');
-    await S(() => { window.__qcHome.go('home'); location.hash = '#/'; }); await page.waitForTimeout(800);
+    await hash('#/'); await page.waitForTimeout(800);
 
     console.log('\n[A7: templates set the floor]');
     await hash('#/newproject');
