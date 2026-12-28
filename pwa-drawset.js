@@ -78,7 +78,13 @@
     var best=cands[0],distinct={};cands.forEach(function(c){distinct[c.no]=1});
     best.distinct=Object.keys(distinct).length;best.alone=best.len<=best.tl+12;return best}
   /* the sheet name: a text run with a drawing-name word, near the number (title block) if possible */
-  function bestName(items,at){var pool=items.filter(function(it){return NAME_RE.test(it.s)&&/[ก-๙A-Za-z]{3}/.test(it.s)&&it.s.trim().length<=80&&!findNos(it.s).length});
+  /* the cell under (or beside) a "Drawing Title:" label holds the sheet name, whatever its words are; a line that only says what the set is for is not it */
+  var TITLE_L=/DRAWING\s*TITLE|SHEET\s*TITLE|TITLE\s*:|ชื่อแบบ|แบบแสดง/i,STAGE_RE=/แบบ(?:ขออนุญา|เพื่อ|ก่อสร้างจริง|ประกวดราคา)|FOR\s+(?:PERMIT|CONSTRUCTION|APPROVAL|TENDER)/i;
+  function titleLabel(items,at){return items.filter(function(it){return TITLE_L.test(it.s)&&it.s.length<=30&&(at?Math.abs(it.x-at.x)<0.3&&Math.abs(it.y-at.y)<0.35:it.x>0.55)})[0]||null}
+  function cellName(items,l){var got=items.filter(function(it){return it!==l&&it.x>l.x-0.012&&it.y>l.y-0.002&&it.y<l.y+0.032&&/[ก-๙A-Za-z]{3}/.test(it.s)&&!STAGE_RE.test(it.s)&&!TITLE_L.test(it.s)&&!LABEL_RE.test(it.s)&&!findNos(it.s).length});
+    got.sort(function(a,b){return Math.abs(a.y-b.y)<0.005?a.x-b.x:a.y-b.y});var n=got.map(function(i){return i.s}).join(' ').replace(/\s+/g,' ').trim();return n.length<=120?n:''}
+  function bestName(items,at){var lb=titleLabel(items,at),cell=lb&&cellName(items,lb);if(cell)return cell;
+    var pool=items.filter(function(it){return NAME_RE.test(it.s)&&!STAGE_RE.test(it.s)&&/[ก-๙A-Za-z]{3}/.test(it.s)&&it.s.trim().length<=80&&!findNos(it.s).length});
     if(!pool.length)return '';
     pool.forEach(function(it){var sc=it.h*100;if(at){var d=Math.hypot(it.x-at.x,(it.y-at.y)*1.2);sc+=d<0.25?6*(1-d/0.25):-2}if(/^แบบ(สถาปัตย์|โครงสร้าง)\s*หน้า/.test(it.s))sc-=10;it._n=sc});
     pool.sort(function(a,b){return b._n-a._n});return pool[0].s.replace(/\s+/g,' ').trim()}
@@ -111,10 +117,28 @@
     var f=findNos(s,rules);return f.length?f[f.length-1].no:''}
   /* OCR puts a space between Thai words: take them out, keep one before a floor / number / Latin word */
   function cleanThai(t){return String(t||'').replace(/\s+/g,' ').replace(/([\u0E00-\u0E7F]) (?=[\u0E00-\u0E7F])/g,'$1').replace(/([^ (])(?=ชั้น\s*\d)/g,'$1 ').replace(/(ชั้น(?:ที่)?)(?=\d)/g,'$1 ').replace(/^[^ก-๙A-Za-z0-9]+|[^ก-๙A-Za-z0-9)]+$/g,'').trim()}
+  /* Thai drawing words the reader mixes up letter by letter (ผ/ฝ, ส/ล, ต/ด/ค, a lost ํ) → the word that is meant */
+  var SLIPS=[[/ํ([่้]?)า/g,'$1ำ'],[/(^|[^ห])น้า/g,'$1น้ำ'],[/^[A-Z0-9๐-๙] (?=[ก-ฮเแโใไ])/,''],[/ฝัง(?=ฐาน|คาน|พื้น|บริเวณ|เสา|เพดาน|ฝ้า|หลังคา|ไฟ|โครง)/g,'ผัง'],[/ก่อ[ลส]ร้าง/g,'ก่อสร้าง'],[/วั[ลส]ดุ/g,'วัสดุ'],[/(^|[^ก-๙])[สล]{0,2}ารบัญ/g,'$1สารบัญ'],
+    [/[ตค]ิ[ดต][ดตค][ิั][้่]?ง/g,'ติดตั้ง'],[/รูป[ดค]ัด/g,'รูปตัด'],[/รูปต้าน/g,'รูปด้าน'],[/ก[ั้]น[สล]{1,2}าด/g,'กันสาด'],[/แปสน|^เปลน/g,'แปลน'],[/แปลน[หท]?พ[ิื]้?น/g,'แปลนพื้น'],[/ชัน(?= ?\d)/g,'ชั้น'],[/ฝ่า(?= ?ชั้น|เพดาน)/g,'ฝ้า'],[/^(?:[ชซข]?[ั้ิ่]?[อโ][อ]?|[ชซข][ั้])[กภ]ำหนด/g,'ข้อกำหนด'],
+    [/มาดรฐาน/g,'มาตรฐาน'],[/ซัญลักษณ์/g,'สัญลักษณ์'],[/ระบับ/g,'ระบบ'],[/ส[ุ]?ขาภ[ิี][๊้]?บาล/g,'สุขาภิบาล'],[/(^|[^ก-ฮ])[1ๆห]มวด/g,'$1หมวด']];
+  function fixThai(t){return SLIPS.reduce(function(s,r){return s.replace(r[0],r[1])},String(t||''))}
+  /* lines of the title cell, top to bottom → {name, c: mean confidence} ('' when they are too unsure to use) */
+  function cellText(lines){var good=lines.filter(function(l){return l.c>=80&&/[ก-๙A-Za-z]{3}/.test(l.s)&&!STAGE_RE.test(l.s)&&!TITLE_L.test(l.s)});
+    var n=fixThai(cleanThai(good.map(function(l){return fixThai(cleanThai(l.s))}).join(' ')));
+    return {name:n.length<=120?n:'',c:good.reduce(function(a,l){return a+l.c},0)/(good.length||1)}}
+  /* two readings of one title cell ({name, c}) → the better name: a drawing word first, then clearly more of the name, then confidence; no usable word in either and stray signs → '' */
+  function betterName(a,b){var ka=NAME_RE.test(a.name),kb=NAME_RE.test(b.name),junk=/[|@๐-๙]/;
+    if(ka!==kb)return ka?a.name:b.name;
+    var ha=/ชั้น(?:ที่)?$/.test(a.name),hb=/ชั้น(?:ที่)?$/.test(b.name);if(ha!==hb&&a.name&&b.name)return ha?b.name:a.name;   /* "ชั้น" with its number lost */
+    if(!ka){if(junk.test(a.name))a={name:'',c:0};if(junk.test(b.name))b={name:'',c:0}}
+    if(!a.name||!b.name)return a.name||b.name;var la=a.name.length,lb=b.name.length;
+    if(Math.max(la,lb)>Math.min(la,lb)*1.25)return la>lb?a.name:b.name;return b.c>=a.c?b.name:a.name}
+  /* a page with no number that lists the kinds of drawings in the set is its cover */
+  function coverLines(it){return it.filter(function(l){return /^แบบ(?:ระบบ|วิศวกรรม|เพื่อ|สถาปัต|ภูมิ|สุขา|ไฟฟ้า|ตกแต่ง)|DRAWING\s*SET/i.test(l.s)}).length>=3}
   /* OCR lines of the title block → {name, no, rev, date} ([{s,x,y,h,c}] page coordinates 0..1, c = confidence 0..100) */
-  function fromOcrLines(lines,at,rules){var it=lines.filter(function(l){return l.c>=45}).map(function(l){return {s:cleanThai(l.s),x:l.x,y:l.y,h:l.h}}).filter(function(l){return l.s});
+  function fromOcrLines(lines,at,rules){var it=lines.filter(function(l){return l.c>=45}).map(function(l){return {s:fixThai(cleanThai(l.s)),x:l.x,y:l.y,h:l.h}}).filter(function(l){return l.s});
     var nos=lines.map(function(l){return {s:noFromOcr(l.s,rules),x:l.x,y:l.y,h:l.h}}).filter(function(l){return l.s}),b=nos.length?bestNo(nos,at,rules):null,rv=revOf(it,at||b);
-    return {name:bestName(it,at||b),no:b?b.no:'',at:b?{x:b.x,y:b.y}:null,rev:rv.rev,date:rv.date}}
+    return {name:bestName(it,at||b),no:b?b.no:'',at:b?{x:b.x,y:b.y}:null,rev:rv.rev,date:rv.date,cover:!at&&!b&&coverLines(it),label:titleLabel(it,at||b)}}
   /* the same page in two editions: the text says so when both have text; the picture (ink per small cell, 0..255) always must */
   function samePage(a,b){if(a.text&&b.text&&a.text!==b.text)return false;if(!a.ink||!b.ink||a.ink.length!==b.ink.length||a.inkW!==b.inkW)return false;
     for(var i=0;i<a.ink.length;i++)if(Math.abs(a.ink[i]-b.ink[i])>4)return false;return true}
@@ -143,7 +167,7 @@
   function dupes(set){var n={},d={};sheetsOf(set).forEach(function(s){if(s.sheetNo){if(n[s.sheetNo])d[s.sheetNo]=1;n[s.sheetNo]=1}});return d}
   var CORE={DEFAULT_RULES:DEFAULT_RULES,DISC:DISC,findNos:findNos,discipline:discipline,floorOf:floorOf,floorLabel:floorLabel,kindOf:kindOf,qcCatsOf:qcCatsOf,
     bestNo:bestNo,bestName:bestName,classifyItems:classifyItems,learn:learn,noFromOcr:noFromOcr,
-    floorKey:floorKey,floorRank:floorRank,revOf:revOf,cleanThai:cleanThai,fromOcrLines:fromOcrLines,samePage:samePage,sheetsOf:sheetsOf,compareSets:compareSets,carryOver:carryOver,mergeSets:mergeSets,dupes:dupes};
+    floorKey:floorKey,floorRank:floorRank,revOf:revOf,cleanThai:cleanThai,fixThai:fixThai,cellText:cellText,betterName:betterName,fromOcrLines:fromOcrLines,samePage:samePage,sheetsOf:sheetsOf,compareSets:compareSets,carryOver:carryOver,mergeSets:mergeSets,dupes:dupes};
   if(typeof window==='undefined'){module.exports=CORE;return}
 
   /* ------------------------------------------------------------------ browser part ------------------------------- */
@@ -216,7 +240,14 @@
   /* the title block around the number (or the bottom-right quarter): name, edition, and the number when still unknown */
   function ocrTitle(pg,at,rules){var b=at?{x:Math.max(0,at.x-0.24),y:Math.max(0,at.y-0.26)}:{x:0.6,y:0.55};b.w=Math.min(1-b.x,at?0.4:0.4);b.h=Math.min(1-b.y,at?0.34:0.45);
     var v=pg.getViewport({scale:1}),dpi=Math.min(200,2200/Math.max(b.w*v.width,b.h*v.height)*72);
-    return ocrBox(pg,b,'name',dpi).then(function(r){return fromOcrLines(r.lines,at,rules)})}
+    return ocrBox(pg,b,'name',dpi).then(function(r){var t=fromOcrLines(r.lines,at,rules);if(!t.label)return t;
+      var y=t.label.y,x=t.label.x,first=r.lines.filter(function(l){return l.x>x-0.012&&l.y>y+0.003&&l.y<y+0.032&&!STAGE_RE.test(l.s)&&/[ก-๙A-Za-z]{3}/.test(l.s)}),c=first.reduce(function(a,l){return a+l.c},0)/(first.length||1);
+      return ocrCell(pg,t.label).then(function(n){t.name=first.length||!n.name?betterName({name:t.name,c:c},n):n.name;return t})})}
+  /* a second, closer look at the title cell alone, as a block of text: whole two-line names, no lost first letter */
+  function ocrCell(pg,l){var x=l.x+0.0015,y=l.y+0.0045,b={x:x,y:y,w:Math.min(0.978-x,0.2),h:0.0225};if(b.w<0.03||y+b.h>1)return Promise.resolve({name:'',c:0});
+    function mode(m){return ocrWorker('name').then(function(w){return w.setParameters({tessedit_pageseg_mode:m})})}
+    return mode('6').then(function(){return ocrBox(pg,b,'name',300)}).then(function(r){return mode('11').then(function(){
+      return cellText(r.lines)})})}
   /* ---- classify one or more PDF files ----
    * files: File[] · opts.onProgress(done,total,label) · opts.clipX: ignore text right of this fraction of the page (a
    * marked-up copy with a notes column) · out: {files:[{id,name,size,pages}], sheets:[…]} */
@@ -244,6 +275,7 @@
             var had=!!s.sheetNo;if(n.no&&!had){s.sheetNo=n.no;s.source='ocr';s.confidence=0.55;spot(n.at)}
             return ocrTitle(pg,n.at||learned,rules).then(function(t){
               if(!s.sheetNo&&t.no){s.sheetNo=t.no;s.source='ocr';s.confidence=0.4;spot(t.at)}
+              if(!s.sheetNo&&!t.no&&t.cover){s.notSheet=true;s.source='ocr';s.confidence=0.6;return}
               if(t.name){s.name=t.name;s.nameOcr=true;s.floor=floorOf(t.name);s.kind=kindOf(t.name);if(had)s.confidence=Math.min(s.confidence,0.6)}
               s.rev=s.rev||t.rev;s.revDate=s.revDate||t.date;
               if(s.sheetNo){s.discipline=discipline(s.sheetNo,s.name,rules);s.qcCats=qcCatsOf(s.name,s.discipline)}})}).then(function(){pg.cleanup()})})

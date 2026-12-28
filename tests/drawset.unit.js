@@ -41,6 +41,18 @@ ok(C.classifyItems(tb([{ s: 'REV. B', x: 0.92, y: 0.90, h: 0.008 }]), null).rev 
 ok(C.revOf(tb([{ s: 'REVISION DESCRIPTION', x: 0.86, y: 0.5, h: 0.008 }, { s: 'REV. B', x: 0.1, y: 0.1, h: 0.008 }]), { x: 0.92, y: 0.95 }).rev === '', 'a heading without a value, or text far from the title block, is not an edition');
 // Thai OCR of a title block
 ok(C.cleanThai('| แปลน โครงสร้าง พื้น ชั้น 2 .') === 'แปลนโครงสร้างพื้น ชั้น 2', 'spaces between Thai words removed: ' + C.cleanThai('| แปลน โครงสร้าง พื้น ชั้น 2 .'));
+{ const L = (s, x, y, c) => ({ s, x, y, h: 0.008, c: c || 92 }), at = { x: 0.935, y: 0.952 };
+  const cell = [L('[Drawing Title:', 0.88, 0.81), L("'แปลนโครงหลังคา", 0.91, 0.821), L('*แบบขออนุญาติก่อสร้าง', 0.884, 0.847), L('Sheet No:', 0.921, 0.925), L('S-05', 0.935, 0.952)];
+  ok(C.fromOcrLines(cell.concat({ s: 'แบบขยายกันสาด', x: 0.777, y: 0.876, h: 0.014, c: 90 }), at).name === 'แปลนโครงหลังคา', 'the cell under "Drawing Title" wins over a bigger caption in the drawing');
+  ok(C.fromOcrLines([L('Drawing Title:', 0.88, 0.809), L('ระบบประปา', 0.905, 0.821), L('แบบขออนุญาติก่อสร้าง', 0.884, 0.847)], at).name === 'ระบบประปา', 'a name with no known drawing word');
+  ok(C.fromOcrLines([L('แบบขออนุญาติก่อสร้าง', 0.884, 0.847)], at).name === '', 'the purpose of the set is not a sheet name');
+  ok(C.fromOcrLines(['แบบระบบปรับอากาศและระบายอากาศ', 'แบบวิศวกรรมโครงสร้าง', 'แบบเพื่อประกวดราคา'].map((s, i) => L(s, 0.62, 0.84 + i * 0.03)), null).cover === true, 'a cover that ticks the kinds of drawings');
+  ok(!C.fromOcrLines(cell, at).cover, 'a numbered sheet is not a cover'); }
+{ const T = [['ฝังฐานราก', 'ผังฐานราก'], ['แปลนขยายห้องน้า', 'แปลนขยายห้องน้ำ'], ['แบบขยายหน้าต่าง', 'แบบขยายหน้าต่าง'], ['รายละเอียดปั๊มนํ้า', 'รายละเอียดปั๊มน้ำ'], ['มาตรฐานการติดดิ้งวัลดุ', 'มาตรฐานการติดตั้งวัสดุ'], ['สลารบัญแบบ', 'สารบัญแบบ'], ['สารบัญแบบ', 'สารบัญแบบ'], ['รูปดัดขยาย', 'รูปตัดขยาย'], ['ระยะฝังเหล็ก', 'ระยะฝังเหล็ก'], ['ชั้น 1', 'ชั้น 1']];
+  T.forEach(t => ok(C.fixThai(t[0]) === t[1], 'OCR slip ' + t[0] + ' → ' + C.fixThai(t[0]))); }
+ok(C.betterName({ name: 'รูปตัด A', c: 85 }, { name: '๑ๆ|ชัด A ว', c: 90 }) === 'รูปตัด A', 'a real drawing word beats noise');
+ok(C.betterName({ name: 'แปลนพื้นชั้นที่ 1', c: 81 }, { name: 'แปลนพื้นชั้น', c: 95 }) === 'แปลนพื้นชั้นที่ 1', 'the reading that kept the floor number');
+ok(C.betterName({ name: '', c: 0 }, { name: '๑เดคา|', c: 90 }) === '', 'noise is no name');
 { const o = C.fromOcrLines([{ s: 'แปลน พื้น ชั้น 2', x: 0.86, y: 0.88, h: 0.012, c: 88 }, { s: 'ผัง @@ ขยะ', x: 0.86, y: 0.86, h: 0.012, c: 12 }, { s: 'A2-O3', x: 0.93, y: 0.955, h: 0.014, c: 80 }], null);
   ok(o.name === 'แปลนพื้น ชั้น 2' && o.no === 'A2-03', 'name and number from OCR lines, unsure lines ignored: ' + JSON.stringify(o)); }
 // a new edition of the set
