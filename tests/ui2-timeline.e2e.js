@@ -16,7 +16,7 @@ run('ui2-timeline', async ({ open, ok, day, ME, OTHER, FM }) => {
     e(t(-2, '16:09'), 'status', 'b23', 'approved', { from: 'fixed' }); e(t(-2, '16:09'), 'recheck', 'b23', 'ok');
     const c3 = 'rc3.c32'; S.events.push({ at: t(-1, '16:10'), kind: 'status', item: c3, from: 'assigned', to: 'fixed', note: 'ปรับแนวแล้ว', by: S.items[c3].assignee_id }); S.insp.rc3.created_at = t(-3, '10:55');
     const m = (id, ch, au, at, body, item) => ({ id, project_id: 'p1', channel_id: ch, item_id: item || null, author: au, body, photos: [], created_at: at });
-    S.w.msgs = [m(1, 'ch_room', pm, t(-1, '08:10'), 'พรุ่งนี้ตรวจเหล็กเสา ชั้น 3'), m(2, 's2', pm, t(-1, '11:20'), 'จะแก้เสร็จวันที่ 25', 'rb2.s205'), m(3, 's2', q, t(-1, '11:30'), 'รับทราบครับ')];
+    S.w.msgs = [m(1, 'ch_room', pm, t(-1, '08:10'), 'พรุ่งนี้ตรวจเหล็กเสา ชั้น 3'), m(2, 's2', pm, t(-1, '11:20'), 'จะแก้เสร็จวันที่ 25', 'rb2.s205'), m(3, 's2', q, t(-1, '11:30'), 'รับทราบครับ'), m(4, 'ch_ann', pm, t(-1, '07:00'), 'พรุ่งนี้หยุดเทปูน')];
   };
   let p = await open('qc', { change: story }), l, x;
 

@@ -4,7 +4,7 @@
 // newer report left out (their newer copy is listed), Thai text kept, file named <project>_จุดตรวจ_<date>.xlsx.
 const { chromium } = require('playwright');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
-const COLS = ['เลขที่เอกสาร', 'วันที่ตรวจ', 'งาน', 'โซน', 'ตำแหน่ง', 'รายการตรวจ', 'ผล', 'สถานะ', 'ความรุนแรง', 'ผู้รับเหมา', 'กำหนดแก้', 'ผลตรวจซ้ำ', 'วันที่ตรวจซ้ำ', 'ผู้ตรวจ', 'หมายเหตุ'];
+const COLS = ['เลขที่เอกสาร', 'วันที่ตรวจ', 'งาน', 'โซน', 'ตำแหน่ง', 'รายการตรวจ', 'ผล', 'สถานะ', 'ความรุนแรง', 'ผู้รับเหมา', 'กำหนดแก้', 'ผลตรวจซ้ำ', 'วันที่ตรวจซ้ำ', 'ผู้ตรวจ', 'หมายเหตุ', 'รหัสจุด', 'รอบ', 'พบครั้งแรก'];
 
 (async () => {
   const browser = await chromium.launch();
@@ -52,7 +52,7 @@ const COLS = ['เลขที่เอกสาร', 'วันที่ตร�
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), btn.click()]);
   await until(() => !!window.__xl);
   const xl = await S(() => window.__xl);
-  ok(xl && JSON.stringify(xl.rows[0]) === JSON.stringify(COLS), 'header: the 15 columns in order');
+  ok(xl && JSON.stringify(xl.rows[0]) === JSON.stringify(COLS), 'header: the 18 columns in order');
   ok(xl && xl.rows.length - 1 === expected && expected === 5, 'one row per checked item (not-applicable and the carried copy left out) (' + (xl ? xl.rows.length - 1 : '-') + ' rows, expected ' + expected + ')');
   ok(xl && xl.rows.filter(r => r[4] === 'ชั้น 2 · คาน B4').length === 1 && xl.rows.some(r => r[0] === 'EX-2' && r[4] === 'ชั้น 2 · คาน B4'), 'the carried item appears once, from the newer report');
   const r2 = xl && xl.rows.find(r => r[4] === 'ชั้น 2 · คาน B2');

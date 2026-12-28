@@ -264,6 +264,9 @@
   function chatOn(){return ONLINE&&!M.legacy}
   /* every project gets one chat room; made once by someone who may manage channels */
   var roomMade={};
+  /* the announcement room shows only when something was said there (chatRooms in pwa-app-chat.js) */
+  function annRoom(){M.channels.forEach(function(c){var k='qa-ann:'+c.id;if(c.kind!=='announce'||!ONLINE||lsJ(k,0))return;
+    Promise.resolve(W.messages({channel:c.id})).then(function(l){if(l&&l.length){lsSJ(k,1);render(true)}}).catch(function(){})})}
   function ensureRoom(){if(!chatOn()||!can('ch_manage')||roomMade[M.project])return;roomMade[M.project]=1;
     if(M.channels.some(function(c){return c.kind==='topic'}))return;
     W.saveChannel({name:'ห้องรวม',category:'แชท',kind:'topic',position:100}).then(function(){return reloadChannels()}).catch(function(){roomMade[M.project]=0})}
@@ -627,7 +630,7 @@
   }
   function reloadChannels(soft){
     if(legacyMode()){M.legacy=true;M.channels=legacyChannels();render(soft);return Promise.resolve()}
-    var forP=M.project;return Promise.resolve(M.project?W.channels(M.project):[]).then(function(cs){M.chProject=forP;M.channels=(cs||[]).slice().sort(function(a,b){return (a.kind==='announce'?-1:0)-(b.kind==='announce'?-1:0)||(a.position||0)-(b.position||0)});if(ONLINE)zonesToForm();render(soft);if(M.perms&&M.perms.length)ensureRoom()}).catch(function(){});
+    var forP=M.project;return Promise.resolve(M.project?W.channels(M.project):[]).then(function(cs){M.chProject=forP;M.channels=(cs||[]).slice().sort(function(a,b){return (a.kind==='announce'?-1:0)-(b.kind==='announce'?-1:0)||(a.position||0)-(b.position||0)});if(ONLINE)zonesToForm();render(soft);if(M.perms&&M.perms.length)ensureRoom();annRoom()}).catch(function(){});
   }
   /* a question the report itself asks (which stage of the work): [[key, label]] → the key, or null when closed */
   function ask(title,help,opts){return new Promise(function(done){

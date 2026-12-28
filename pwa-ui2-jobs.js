@@ -444,7 +444,8 @@ window.QAui2jobs=function(A,U){
       var mv=el('input',{type:'text',inputmode:it.ms&&(it.ms.lo||it.ms.hi)?'decimal':null,placeholder:'ค่าที่วัดได้','aria-label':'ค่าที่วัดได้',value:it.ms&&it.ms.v||''});
       typed(mv,function(v){var was=QCU.measVerdict(it.ms),ms=Object.assign({u:'',lo:'',hi:''},it.ms||{},{v:v}),res=QCU.measRes(it.res,was,QCU.measVerdict(ms)),ch=res!==it.res;keep(it,function(t){t.ms=Object.assign({},ms);t.res=res});
         if(ch)[].forEach.call(r.children,function(b){b.setAttribute('aria-checked',String(b.getAttribute('data-v')===res))});draw()});
-      function draw(){more.textContent='';clash.hidden=!QCU.measWhy(it);if(it.res==='fix'||it.res==='bad'||(it.res==='ok'&&QCU.measVerdict(it.ms)==='bad')){var nt=el('textarea',{rows:'2'});nt.value=it.note||'';typed(nt,function(v){keep(it,function(t){t.note=v});clash.hidden=!QCU.measWhy(it)});more.append(it.res==='ok'?'':mu('ต้องแก้ = แก้แล้วตรวจซ้ำ · ไม่ผ่าน = รื้อทำใหม่'),field('สิ่งที่พบ',nt))}}
+      /* the note box stays the same box while it is needed: someone may be typing in it */
+      function draw(){clash.hidden=!QCU.measWhy(it);var k=it.res==='ok'?QCU.measVerdict(it.ms)==='bad'?'why':'':it.res==='fix'||it.res==='bad'?'fix':'';if(k===more.dataset.k)return;more.dataset.k=k;more.textContent='';if(k){var nt=el('textarea',{rows:'2'});nt.value=it.note||'';typed(nt,function(v){keep(it,function(t){t.note=v});clash.hidden=!QCU.measWhy(it)});more.append(it.res==='ok'?'':mu('ต้องแก้ = แก้แล้วตรวจซ้ำ · ไม่ผ่าน = รื้อทำใหม่'),field('สิ่งที่พบ',nt))}}
       box.append(field('ตำแหน่ง',lo),r,el('div',{class:'u2-2 m'},field('ค่าที่วัดได้'+(it.ms&&it.ms.u?' ('+it.ms.u+')':''),mv),cam),clash,more,ph);draw();pics();return box;
     }
     var old=groups.filter(function(g){return g.l.every(function(i){return i.res==='ok'})}),first=true;
@@ -677,23 +678,28 @@ window.QAui2jobs=function(A,U){
     var x=find(id,iid);if(!x||!x.st.open||x.st.k==='carried')return nope(x,'ตรวจซ้ำ');
     if(!mayCheck(x)){page({title:'ตรวจซ้ำ',sub:name(x),back:['กลับ',href(x)]}).add(el('p',{class:'qa-empty'},U.role()==='qc'?'คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้':'ผู้ตรวจเป็นผู้ตรวจซ้ำและลงนาม'));return}
     var it=x.it,re=x.st.k==='re',k=key(x),S=RS[k]=RS[k]||{after:[],t0:new Date().toISOString()},same=M.items.filter(function(y){return y.doc.id===id&&(y===x||(y.st.open&&y.st.k==='re'))}),mv=el('input',{type:'text',placeholder:'ค่าที่วัดได้',value:S.ms||''}),
-      p=page({title:'ตรวจซ้ำ: '+(code(x)||A.itemTitle(it)),sub:dot(A.itemTitle(it),same.length>1?'จุดที่ '+(same.indexOf(x)+1)+' จาก '+same.length:''),back:[code(x)||'กลับ',href(x)],edit:1}),af=el('div',{class:'u2-in'}),more=el('div',{class:'u2-in'}),next=btn('','pri',go);
+      p=page({title:'ตรวจซ้ำ: '+(code(x)||A.itemTitle(it)),sub:dot(A.itemTitle(it),same.length>1?'จุดที่ '+(same.indexOf(x)+1)+' จาก '+same.length:''),back:[code(x)||'กลับ',href(x)],edit:1}),af=el('div',{class:'u2-in'}),more=el('div',{class:'u2-in'}),rsn=el('div',{class:'u2-in'}),next=btn('','pri',go);
     var had=(it.after||[]).filter(function(a){return re||it.rres!=='bad'});
     p.add(re?el('div',{class:'u2-warn'},fixedBy(x)):el('div',{class:'u2-warn'},'ยังไม่มีใครแจ้งว่าแก้แล้ว · ตรวจแล้วปิดได้ แต่ต้องเขียนเหตุผล'));
     rxs(x).forEach(function(v,i){if(v.res!=='ok')p.add(el('div',{class:'u2-card'},el('b',null,'ตรวจซ้ำครั้งที่ '+(i+1)),mu(dot(clock(v.t0||v.at),v.ms&&'วัด '+v.ms,it.ms&&spec(it.ms),RES[v.res],v.note))))});
     p.add(el('div',{class:'u2-card'},el('b',null,'ก่อนแก้'),found(it)?mu(found(it)):null,pics(it.before,'รูปก่อนแก้')||mu('ไม่มีรูป')),el('div',{class:'u2-card'},el('b',null,'หลังแก้'),af,more));
     function mver(){return QCU.measVerdict(it.ms&&Object.assign({},it.ms,{v:S.ms||''}))}
     function off(){var v=mver();return !!S.res&&!!v&&(v==='ok')!==(S.res==='ok')}
-    typed(mv,function(v){var was=mver();S.ms=v;S.res=QCU.measRes(S.res,was,mver());draw()});
+    typed(mv,function(v){var was=mver();S.ms=v;S.res=QCU.measRes(S.res,was,mver());more.querySelectorAll('[data-v]').forEach(function(b){if(b.parentNode===more.res)b.setAttribute('aria-checked',String(b.getAttribute('data-v')===S.res))});reason(true)});
     function draw(){
       af.textContent='';add(af,pics(had.concat(S.after),'รูปหลังแก้'),camera('+ รูปหลังแก้','dash',function(l){S.after=S.after.concat(l.map(function(q){return q.a}));draw()}));more.textContent='';
       var ok=had.length+S.after.length>0;if(!ok){S.res='';more.appendChild(mu('ต้องมีรูปหลังแก้ก่อน จึงเลือกผลได้'))}
-      else{var c=choice('ผลตรวจซ้ำ',[['ok','ผ่าน'],['fix','ต้องแก้'],['bad','ไม่ผ่าน']],S.res,function(v){S.res=v;S.why='';draw()});c.classList.add('u2-r3');
+      else{var c=choice('ผลตรวจซ้ำ',[['ok','ผ่าน'],['fix','ต้องแก้'],['bad','ไม่ผ่าน']],S.res,function(v){S.res=v;S.why='';reason(true)});c.classList.add('u2-r3');more.res=c;
         add(more,field('ค่าที่วัดได้'+(it.ms&&it.ms.u?' '+it.ms.u:''),mv),it.ms&&spec(it.ms)?mu(spec(it.ms)):null,c,mu('ต้องแก้ = แก้แล้วตรวจซ้ำ · ไม่ผ่าน = รื้อทำใหม่'));
-        if(off())more.appendChild(el('div',{class:'u2-warn'},'ผลไม่ตรงกับค่าที่วัด · เขียนเหตุผลในรายละเอียด'));
+        more.appendChild(rsn)}
+      reason(ok)}
+    /* the reason box below the result; the value and the result stay where they are while someone types */
+    function reason(ok){
+      rsn.textContent='';if(ok){
+        if(off())rsn.appendChild(el('div',{class:'u2-warn'},'ผลไม่ตรงกับค่าที่วัด · เขียนเหตุผลในรายละเอียด'));
         if(S.res&&(S.res!=='ok'||!re||off())){var nt=el('textarea',{rows:'2'}),bad=S.res!=='ok';nt.value=S.note||'';typed(nt,function(v){S.note=v});
           if(bad&&!S.why)S.why='แก้ยังไม่ครบตามแบบ';
-          add(more,el('b',null,bad||re?'เหตุผล':'เหตุผลที่ปิดโดยยังไม่มีใครแจ้งแก้'),bad?choice('เหตุผล',['แก้ยังไม่ครบตามแบบ','ยังไม่ได้แก้','แก้แล้วเกิดปัญหาใหม่','อื่น ๆ'].map(function(v){return [v,v]}),S.why,function(v){S.why=v}):null,field('รายละเอียด',nt),
+          add(rsn,el('b',null,bad||re?'เหตุผล':'เหตุผลที่ปิดโดยยังไม่มีใครแจ้งแก้'),bad?choice('เหตุผล',['แก้ยังไม่ครบตามแบบ','ยังไม่ได้แก้','แก้แล้วเกิดปัญหาใหม่','อื่น ๆ'].map(function(v){return [v,v]}),S.why,function(v){S.why=v}):null,field('รายละเอียด',nt),
             bad&&it.due?mu('ครบกำหนดคงเดิม '+longD(it.due)+(schema()>=32?' · ขอเลื่อนได้หลังลงนาม (PM อนุมัติ)':'')):null)}}
       next.disabled=!ok||!S.res;next.textContent=!ok?'ถ่ายรูปหลังแก้ก่อน':!S.res?'เลือกผลก่อน':'บันทึกผลจุดนี้ · ถัดไป: ลงนาม'}
     function go(){if((off()||(S.res==='ok'?!re:S.why==='อื่น ๆ'))&&!(S.note||'').trim()){A.flash('เขียนเหตุผลก่อน');var t=more.querySelector('textarea');if(t)t.focus();return}
