@@ -60,5 +60,8 @@ const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
     await p.click('#main [data-a=out], nav [data-a=out] >> visible=true').catch(async () => { await go('home'); await p.click('[data-a=out] >> visible=true'); });
     await p.waitForSelector('#ge'); ok(!(await p.innerHTML('body')).includes('หนึ่ง'), w + ': signing out leaves nothing on the page'); up = true; await ctx.close();
   }
+  const own = f => fs.existsSync(path.join(ROOT, 'seller', f)), mf = JSON.parse(fs.readFileSync(path.join(ROOT, 'seller/manifest.webmanifest'), 'utf8'));
+  ok(mf.display === 'standalone' && mf.icons.every(i => own(i.src)) && !/(src|href)="\.\.\//.test(fs.readFileSync(path.join(ROOT, 'seller/index.html'), 'utf8')), 'it can be installed as an app of its own and needs no file outside its folder');
+  ok(fs.readFileSync(path.join(ROOT, 'seller/supabase.min.js')).equals(fs.readFileSync(path.join(ROOT, 'libs/supabase.min.js'))), 'its copy of the Supabase library is the app’s version');
   await browser.close(); console.log(`seller: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

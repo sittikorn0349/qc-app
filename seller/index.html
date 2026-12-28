@@ -4,12 +4,13 @@
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- connect-src: only the seller's own project (CFG.url in app.js). No inline script. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://xungmwndmtvtnudivyta.supabase.co; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://xungmwndmtvtnudivyta.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css"></head><body>
+<link rel="stylesheet" href="app.css"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0B1F3A">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-title" content="หลังบ้าน"></head><body>
 <div id="gate"><p>กำลังเปิดหลังบ้าน</p></div>
 <div id="app" hidden><nav aria-label="เมนูหลัก" id="nav"></nav><main id="main" tabindex="-1"></main></div>
 <dialog id="dlg" aria-labelledby="dt"></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="../libs/supabase.min.js"></script><script src="app.js"></script>
+<script src="supabase.min.js"></script><script src="app.js"></script>
 </body></html>

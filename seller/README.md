@@ -5,7 +5,7 @@
 
 | ส่วน | ไฟล์ |
 |---|---|
-| หน้าเว็บ | `seller/index.html`, `app.js`, `app.css` (ใช้ `libs/supabase.min.js` ของแอป) |
+| หน้าเว็บ | `seller/index.html`, `app.js`, `app.css` และไฟล์อื่นในโฟลเดอร์นี้ ครบในตัว ย้ายไปวางที่เว็บอื่นได้ทั้งโฟลเดอร์ ติดตั้งเป็นแอปได้ (`supabase.min.js` คัดลอกจาก `libs/`) |
 | ฐานข้อมูล | `seller/db/001_seller.sql` รันที่โปรเจกต์ของคนขายเท่านั้น **ห้ามรันที่ฐานของลูกค้า** จึงไม่อยู่ใน `supabase/migrations` |
 | คุยกับเซิร์ฟเวอร์ลูกค้า | Edge Function `supabase/functions/seller-ops` |
 | เทสต์ | `supabase/tests/seller.test.mjs`, `supabase/functions/seller-ops/test.mjs`, `tests/seller.e2e.js` |
