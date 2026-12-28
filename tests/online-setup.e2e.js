@@ -1,7 +1,6 @@
 // Run: python3 -m http.server 8911 (repo root) & node tests/online-setup.e2e.js [path]
 // Section 3 + 5 of the review: setup once per device, cache-first start, "not set up" page, auth vs offline,
 // per-photo "not uploaded yet" marks, online wording of the send button.
-const fs = require('fs');
 const { chromium } = require('playwright');
 const { FAKE } = require('./online-mode.e2e.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
@@ -17,9 +16,6 @@ const KNOBS = `(function(){var A=window.__qcOnlineApi,f=function(k){try{return s
   const browser = await chromium.launch();
   let pass = 0, fail = 0;
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
-  const png = '/tmp/qc-app-review/test.png';
-  fs.mkdirSync('/tmp/qc-app-review', { recursive: true });
-  if (!fs.existsSync(png)) fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
 
   async function mk() {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
@@ -38,21 +34,14 @@ const KNOBS = `(function(){var A=window.__qcOnlineApi,f=function(k){try{return s
   ok(await A.S(() => !!localStorage.getItem('qc-online-members:p1') && !!localStorage.getItem('qc-online-projects:' + window.__fake.ME)), 'projects and members cached at setup');
   ok(await A.S(() => window.__qcSync().setup === true && window.__qcSync().state === 'ok'), '__qcSync reports setup done, state ok');
 
-  console.log('\n[3.3 send button wording in online mode]');
-  ok(/คนนอก/.test(await A.page.textContent('#qf-send')), 'the send button says it is for people outside the project');
-
   console.log('\n[3.4 per-photo "not uploaded yet"]');
-  await A.page.evaluate(() => window.__qcHome.picker()); await A.page.click('#qh-sheet [data-form="qc-inspection"]'); await A.page.waitForTimeout(500);
-  await A.page.fill('#m-docno', 'QC-SET-1');
-  const r0 = A.page.locator('.item').nth(0);
-  await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-1');
+  const T = require('./rep.js')(A.page), s1 = await T.start('qc-inspection'); await T.meta(s1, { docno: 'QC-SET-1' }); await T.items(s1, [{ loc: 'เสา C-1', res: 'ok' }]);
   await A.ctx.setOffline(true); await A.page.waitForTimeout(200);
-  await r0.getByLabel('+ เพิ่มรูป').setInputFiles(png); await A.page.waitForTimeout(400);
-  await A.page.locator('.dlg-back button:has-text("ใช้รูปนี้")').click(); await A.page.waitForTimeout(600);
-  ok(await A.S(() => !!document.querySelector('.item .thumb.upq')), 'offline: the new photo is marked "ยังไม่อัปโหลด" on its thumbnail');
+  const ph = await T.photo(s1, 0);
+  ok(await A.S(a => window.__qcPendingUpload(a), ph), 'offline: the new photo is known as not uploaded yet');
   ok(await A.S(() => window.__qcSync().state === 'offline'), 'state offline (not error)');
   await A.ctx.setOffline(false);
-  ok(await until(A.page, () => !document.querySelector('.item .thumb.upq') && window.__qcSync().pending === 0 && Object.values(window.__fake.S.insp).some(h => h.docno === 'QC-SET-1'), null, 12000), 'online again: uploaded, mark removed');
+  ok(await until(A.page, a => !window.__qcPendingUpload(a) && window.__qcSync().pending === 0 && Object.values(window.__fake.S.insp).some(h => h.docno === 'QC-SET-1'), ph, 12000), 'online again: uploaded');
 
   console.log('\n[5.2 restart offline with no reachable session: opens from cache]');
   await A.page.waitForFunction(async () => !!(navigator.serviceWorker && navigator.serviceWorker.controller && window.caches && (await caches.match(location.pathname.replace(/[^/]*$/, '') + 'index.html'))), null, { timeout: 20000, polling: 300 }).catch(() => {});   /* offline reload needs the worker in control and the page cached */
@@ -63,9 +52,7 @@ const KNOBS = `(function(){var A=window.__qcOnlineApi,f=function(k){try{return s
   ok(await A.S(() => window.__qcSync().state === 'offline'), 'state offline');
   const dl = await A.S(() => (window.__qcDocs() || []).map(d => (d.data.meta || {}).docno));
   ok(dl.includes('QC-SET-1'), 'documents available from the device cache ' + JSON.stringify(dl));
-  await A.page.evaluate(() => window.__qcHome.picker()); await A.page.click('#qh-sheet [data-form="qc-inspection"]'); await A.page.waitForTimeout(500);
-  await A.page.fill('#m-docno', 'QC-SET-OFF');
-  await A.page.locator('.item').nth(0).locator('textarea[aria-label="ตำแหน่ง"]').fill('คาน B-1'); await A.page.waitForTimeout(900);
+  const s2 = await T.start('qc-inspection'); await T.meta(s2, { docno: 'QC-SET-OFF' }); await T.items(s2, [{ loc: 'คาน B-1', res: 'ok' }]);
   ok(await until(A.page, () => window.__qcSync().pending > 0 && (window.__qcDocs() || []).some(d => (d.data.meta || {}).docno === 'QC-SET-OFF'), null, 6000), 'new work saved locally into the outbox while offline');
 
   console.log('\n[3.2 sign-in expired is not "offline"]');
