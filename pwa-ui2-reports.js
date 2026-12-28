@@ -50,7 +50,7 @@ window.QAui2reports=function(A){
       var v=Q.trim().toLowerCase();
       return M.docs.filter(function(d){var m=d.data.meta||{};return (FO==='all'||R.folderOf(d.id)===(FO==='none'?'':FO))&&inRange(m)}).sort(function(a,b){if(SORT==='no')return no(a).localeCompare(no(b),'th',{numeric:true});
           var x=(a.data.meta||{}).date||'',y=(b.data.meta||{}).date||'',c=x<y?1:x>y?-1:String(b.data.updatedAt||'').localeCompare(String(a.data.updatedAt||''));return SORT==='old'?-c:c})
-        .map(function(d){var m=d.data.meta||{};return {d:d,m:m,hit:!v||[m.docno,m.work,m.reqTitle,m.site,m.zone].concat((d.data.items||[]).map(function(i){return i.loc+' '+i.chk})).join(' ').toLowerCase().indexOf(v)>=0,v:v}});
+        .map(function(d){var m=d.data.meta||{};return {d:d,m:m,hit:!v||[m.docno,m.work,m.reqTitle,m.site,m.zone].concat((d.data.items||[]).map(function(i){return i.loc+' '+i.chk+' '+(i.note||'')})).join(' ').toLowerCase().indexOf(v)>=0,v:v}});
     }
     /* a report went to the trash or came back: read the reports again first */
     function again(){window.__qcApp.sig();options();folders();list()}
