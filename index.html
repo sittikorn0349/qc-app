@@ -506,22 +506,28 @@ body.form-safety .m-wf{display:none}
 }
 /* start-up: the report form below is part of this page, so nothing of it shows until the app is ready */
 html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
-#qc-boot{position:fixed;inset:0;z-index:2147482000;background:#0B1F3A;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;font-size:17px;line-height:1.4}
-#qc-boot b{font-size:20px;font-weight:600}#qc-boot button{min-height:56px;padding:8px 24px;margin-top:8px;border:1px solid #fff;border-radius:6px;background:transparent;color:#fff;font:inherit;font-weight:600}
+#qc-boot{position:fixed;inset:0;z-index:2147482000;background:#0B1F3A;color:#fff;display:flex;flex-direction:column;text-align:center;font-family:'IBM Plex Sans Thai','Noto Sans Thai',system-ui,sans-serif}
+#qc-boot>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px}#qc-boot b{font-size:24px;font-weight:600;line-height:1.4}
+#qc-boot span{font-size:15px;line-height:1.5;color:#C9D6E6;white-space:pre-line}#qc-boot i{width:200px;height:6px;border-radius:999px;background:#3A4656;overflow:hidden}#qc-boot i::after{content:'';display:block;width:45%;height:6px;background:#fff;animation:qcb 1.4s ease-in-out infinite alternate}
+@keyframes qcb{to{transform:translateX(122%)}}@media (prefers-reduced-motion:reduce){#qc-boot i::after{animation:none}}
+#qc-boot i[hidden]{display:none}#qc-boot button{min-height:56px;margin:0 auto 12px;width:calc(100% - 24px);max-width:440px;border:0;border-radius:6px;background:#1F4F8A;color:#fff;font:inherit;font-size:17px;font-weight:600}
 .qc-ready #qc-boot{display:none}@media print{#qc-boot{display:none}}
 </style></head><body>
-<div id="qc-boot" role="status"><b>QC App</b><span>กำลังเปิดแอป…</span></div>
+<div id="qc-boot"><div><b>แอปตรวจงานก่อสร้าง</b><i></i><span role="status">กำลังเปิดแอป</span></div></div>
 <script>
 /* the app calls __qcReady() when its first page is drawn; if it cannot start, say so instead of leaving the old form or a blank page */
 (function(){
-  var d=document.documentElement,t;
-  function slow(){var b=document.getElementById('qc-boot');if(!b||d.classList.contains('qc-ready')||b.querySelector('button'))return;
-    b.querySelector('span').textContent='เปิดแอปยังไม่สำเร็จ · ตรวจสัญญาณแล้วลองอีกครั้ง ข้อมูลในเครื่องไม่หาย';
-    var r=document.createElement('button');r.type='button';r.textContent='ลองอีกครั้ง';r.addEventListener('click',function(){location.reload()});b.appendChild(r)}
-  function lost(e){if(e.target&&e.target.tagName==='SCRIPT')slow()}
+  /* the start-up screen (J21-13): opening, just updated, slow, and a first start without internet */
+  var d=document.documentElement,t,box=document.getElementById('qc-boot'),ver=document.querySelector('meta[name="qc-ver"]').content;
+  function say(x){box.querySelector('span').textContent=x}
+  function slow(e){if(d.classList.contains('qc-ready')||box.querySelector('button'))return;
+    if(e===true&&!navigator.onLine){say('เปิดครั้งแรกต้องใช้อินเทอร์เน็ต\nต่ออินเทอร์เน็ตแล้วลองใหม่');box.querySelector('i').hidden=true}else say('ใช้เวลานานกว่าปกติ\nงานที่บันทึกในเครื่องยังอยู่ครบ');
+    var r=document.createElement('button');r.type='button';r.textContent='ลองใหม่';r.addEventListener('click',function(){location.reload()});box.appendChild(r)}
+  function lost(e){if(e.target&&e.target.tagName==='SCRIPT')slow(true)}
+  try{var was=localStorage.getItem('qc-ver-seen');if(was?was!==ver:localStorage.length)say('กำลังอัปเดตเป็นรุ่นใหม่\nงานและรูปในเครื่องยังอยู่ครบ')}catch(e){}
   ['pointerdown','keydown'].forEach(function(n){window.addEventListener(n,function(){window.__qcUsed=true},{capture:true,once:true})});   /* touched yet? (see the new-version note at the end) */
-  t=setTimeout(slow,30000);window.addEventListener('error',lost,true);
-  window.__qcReady=function(){clearTimeout(t);window.removeEventListener('error',lost,true);d.classList.add('qc-ready')};
+  t=setTimeout(slow,10000);window.addEventListener('error',lost,true);
+  window.__qcReady=function(){clearTimeout(t);window.removeEventListener('error',lost,true);d.classList.add('qc-ready');try{localStorage.setItem('qc-ver-seen',ver)}catch(e){}};
   /* a new version took over: this page still runs the old files. Just opened and not touched yet: go straight to the new one.
      Otherwise reload when the app is in the background, or when the person taps the note — never in the middle of typing */
   if(!navigator.serviceWorker||location.protocol==='file:')return;

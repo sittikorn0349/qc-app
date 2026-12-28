@@ -40,8 +40,8 @@ const server = http.createServer((q, r) => {
 
   console.log('[a start that fails]');
   { const { c, p } = await open({ serviceWorkers: 'block' }); S.lose = '/pwa-app.js'; await p.goto(BASE + 'index.html'); await p.waitForSelector('#qc-boot button');
-    ok(/ยังไม่สำเร็จ/.test(await p.innerText('#qc-boot')), 'says that it did not open'); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/failed.png' });
-    S.lose = ''; await p.click('#qc-boot button'); await p.waitForSelector('#qa-main', { state: 'visible' }); ok(true, '"ลองอีกครั้ง" opens the app'); await c.close(); }
+    ok(/ใช้เวลานานกว่าปกติ[\s\S]*ลองใหม่/.test(await p.innerText('#qc-boot')), 'says that it takes long, and what is saved is kept'); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/failed.png' });
+    S.lose = ''; await p.click('#qc-boot button'); await p.waitForSelector('#qa-main', { state: 'visible' }); ok(true, '"ลองใหม่" opens the app'); await c.close(); }
 
   console.log('[from an installed older version]');
   { const { c, p } = await open(); S.old = true; await p.goto(BASE); await p.waitForFunction(() => navigator.serviceWorker.controller);
@@ -50,6 +50,7 @@ const server = http.createServer((q, r) => {
     const titles = []; p.on('response', async r => { if (r.url() === BASE) titles.push(/<title>old/.test(await r.text().catch(() => '')) ? 'old' : 'new'); });
     S.old = false; await p.goto(BASE).catch(() => {});
     await p.waitForSelector('#qa-main', { state: 'visible' }); ok(titles[0] === 'old' && titles.length === 2, 'the old version opens from its cache once and is replaced by itself, without a tap', titles);
+    ok(await p.evaluate(() => /อัปเดตเป็นรุ่นใหม่/.test(document.querySelector('#qc-boot span').textContent)), 'its first start says that it was updated');
     const ks = await p.evaluate(() => caches.keys()); ok(!ks.includes('qc-v53') && ks.includes('qc-beta-v40') && ks.some(k => /^qc-v\d+$/.test(k)), 'the old app files are cleared, the test version’s are left alone', ks);
     ok(await p.evaluate(() => new Promise(r => { const q = indexedDB.open('mine', 1); q.onsuccess = () => { const g = q.result.transaction('docs').objectStore('docs').get('a'); g.onsuccess = () => r(g.result === 'รายงาน' && localStorage.getItem('keep') === '1'); }; })), 'what is stored on the device stays');
     ok(/กำลังลงนาม/.test(await sg.innerText('body')), 'a page someone is signing on is not reopened'); await sg.close();
