@@ -2,6 +2,7 @@
 // Professional plan pages: BOQ × floor bar chart, numbered baselines, S-Curve + earned value, milestones and instalments,
 // look-ahead with ready-to-start checks, plan quality, A3 print. SHOTS=<folder> also saves screenshots and the PDF.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 const SHOTS = process.env.SHOTS, ONLINE = process.argv[3] === 'online';
 
@@ -9,7 +10,7 @@ const SHOTS = process.env.SHOTS, ONLINE = process.argv[3] === 'online';
   const browser = await chromium.launch();
   let pass = 0, fail = 0;
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+  const ctx = await browser.newContext({ timezoneId: 'Asia/Bangkok', viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(e.message));
   const S = (f, a) => page.evaluate(f, a);
@@ -64,9 +65,7 @@ const SHOTS = process.env.SHOTS, ONLINE = process.argv[3] === 'online';
   await page.goto(BASE + 'index.html', { waitUntil: 'networkidle' }); await wait(1200);
   await page.click('#qa-main button.qa-btn.pri.big'); await wait(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'bldg');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'อาคารพักอาศัย 5 ชั้น'); await page.fill('input[aria-label="จำนวนชั้น"]', '5');
-  await page.click('#qa-main button.qa-btn.pri.big'); await wait(2000);
+  await newProject(page, { tpl: 'bldg', name: 'อาคารพักอาศัย 5 ชั้น', floors: 5 }); await wait(2000);
   await edit(() => {
     const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const pk = Object.keys(localStorage).find(k => /^qc-loc-plan:/.test(k)), a = JSON.parse(localStorage.getItem(pk)); let n = 0;

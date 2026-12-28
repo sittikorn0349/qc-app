@@ -8,7 +8,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '') ;
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });   // these suites drive the classic home
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
   await ctx.addInitScript(FAKE);
   const page = await ctx.newPage();
   const errs = [];
@@ -24,10 +24,9 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '') ;
 
   await page.goto(BASE + 'index.html?mode=online', { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
-  ok(await S(() => !!document.querySelector('.qo-tb')), 'task button shown next to the status pill');
 
   console.log('\n[owner assigns an item with a due date]');
-  await page.click('button.qh-tile.primary'); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
   await page.fill('#m-project', 'Tower A'); await page.fill('#m-docno', 'QC-WF-001');
   const r0 = page.locator('.item').nth(0);
   await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-3');
@@ -44,20 +43,10 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '') ;
   ok(await until(() => /มอบหมายแล้ว/.test(document.querySelector('.item').textContent) && /ผู้แก้: เฮดแมน สมศักดิ์/.test(document.querySelector('.item').textContent)), 'item shows status chip and assignee');
   ok(await S(() => /เลยกำหนด/.test(document.querySelector('.item').textContent)), 'overdue due date flagged on the item');
 
-  console.log('\n[smart lists]');
-  await page.click('.qo-tb'); await page.waitForTimeout(300);
-  ok(await S(() => !!document.querySelector('.qo-tasks')), 'tasks panel opens');
-  await page.click('.qo-tab:has-text("เลยกำหนด")');
-  ok(/ระยะหุ้มเหล็ก/.test(await page.textContent('.qo-tasks')), '"เลยกำหนด" lists the overdue item');
-  await page.click('.qo-tasks button:has-text("ปิด")');
-
   console.log('\n[headman reports fixed on someone else\'s document]');
   await S(() => { window.__fake.addShared('ipm2', 'PM-020', window.__fake.ME); window.__fake.fire(); });
-  ok(await until(() => /\d/.test(document.querySelector('.qo-tb b').textContent)), 'task badge counts the item assigned to me');
-  await page.click('.qo-tb'); await page.waitForTimeout(300);
-  await page.click('.qo-tab:has-text("งานของฉัน")');
-  ok(/คาน B1/.test(await page.textContent('.qo-tasks')), '"งานของฉัน" lists it');
-  await page.click('.qo-task:has-text("คาน B1")'); await page.waitForTimeout(800);
+  ok(await until(() => { const d = window.__qcGetDoc('ipm2'); return d && d.items[0].asg === window.__fake.ME; }), 'the report with my item is pulled');
+  await S(() => { window.__qcHome.go('form'); return window.__qcForm.openDoc('ipm2', 'x1'); }); await page.waitForTimeout(800);
   ok(await S(() => window.__qcForm.viewing() && window.__qcForm.cur() === 'ipm2'), 'tapping the task opens that document');
   const fx = page.locator('.act button:has-text("แจ้งแก้แล้ว")');
   ok(await fx.count() === 1 && await fx.isEnabled(), '"แจ้งแก้แล้ว" button available to the assignee');
@@ -77,10 +66,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '') ;
   console.log('\n[member rechecks someone else\'s document while offline]');
   await S(() => { window.__fake.addShared('ipm1', 'PM-007'); window.__fake.fixedBy('ipm1.x1', 'ทำแล้ว'); window.__fake.fire(); });
   ok(await until(() => { const d = window.__qcGetDoc('ipm1'); return d && d.items[0].st === 'fixed'; }), 'fixed item pulled');
-  await page.click('.qo-tb'); await page.waitForTimeout(300);
-  await page.click('.qo-tab:has-text("รอตรวจซ้ำ")');
-  ok(/PM สมชาย/.test(await page.textContent('.qo-tasks')), '"รอตรวจซ้ำ" lists items from other people\'s documents with owner name');
-  await page.click('.qo-task:has-text("PM-007")'); await page.waitForTimeout(800);
+  await S(() => window.__qcForm.openDoc('ipm1', 'x1')); await page.waitForTimeout(800);
   ok(await S(() => window.__qcForm.cur() === 'ipm1'), 'opened PM-007');
   ok(/ผู้แก้แจ้งว่า: ทำแล้ว/.test(await page.textContent('.act')), 'shows the fix note from the headman');
   await ctx.setOffline(true); await page.waitForTimeout(200);
@@ -106,7 +92,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '') ;
   ok(await until(() => /ตรวจซ้ำไม่ผ่าน/.test(document.querySelector('.act').textContent)), 'form corrected to the server result');
 
   console.log('\n[LINE linking]');
-  await page.click('.qo-pill'); await page.click('.qo-card button:has-text("เชื่อม LINE")');
+  await S(() => window.__qcOnline.line());
   await page.click('.qo-card button:has-text("ขอรหัสเชื่อมบัญชี")');
   ok(/123456/.test(await page.textContent('.qo-card')), 'shows the 6-digit code');
   ok(await page.getAttribute('.qo-card a:has-text("เปิด LINE แล้วส่งรหัส")', 'href') === 'https://line.me/R/oaMessage/%40qcapp/?123456', 'deep link pre-fills the code in the OA chat');

@@ -67,7 +67,7 @@ const FAKE = `
     upload:function(path,blob){log('upload');S.blobs[path]=blob;return Promise.resolve({path:path})},
     download:function(path){return Promise.resolve(S.blobs[path]?(S.blobs[path] instanceof Blob?S.blobs[path]:new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'})):null)},
     remove:function(path){delete S.blobs[path];return Promise.resolve(null)},
-    profiles:function(ids){return Promise.resolve(ids.map(function(id){return {id:id,display_name:id===OTHER?'PM สมชาย':id===HM?'เฮดแมน สมศักดิ์':'Foreman Test',email:''}}))},
+    profiles:function(ids){var pp=S.w&&S.w.people||[];return Promise.resolve(ids.map(function(id){var x=pp.filter(function(q){return q.id===id})[0];return {id:id,display_name:x?x.name:id===OTHER?'PM สมชาย':id===HM?'เฮดแมน สมศักดิ์':'Foreman Test',email:''}}))},
     profileByEmail:function(){return Promise.resolve(null)},members:function(){return Promise.resolve([{user_id:ME,role:'foreman'},{user_id:OTHER,role:'pm'},{user_id:HM,role:'headman'}])},
     addMember:function(p,u,role){S.members=S.members||{};S.members[p]=role;return Promise.resolve(null)},removeMember:function(){return Promise.resolve(null)},
     createProject:function(name,site){S.newProjects=S.newProjects||[];var p={id:'pn'+S.newProjects.length,name:name,site:site||'',categories:[],role:'pm',zones:[]};S.newProjects.push(p);return Promise.resolve({id:p.id})},
@@ -78,15 +78,23 @@ const FAKE = `
     putFormTemplate:function(r){log('putFormTemplate');S.ftpl=S.ftpl||{};var x=c(r);x.owner_id=x.owner_id||ME;S.ftpl[r.id]=x;return Promise.resolve([{id:r.id}])},
     setZones:function(p,z){if(sessionStorage.getItem('fk-no005')==='1')return Promise.reject({code:'PGRST202',message:'set_project_zones'});S.zones=z;return Promise.resolve(z)},
     requests:function(){return Promise.resolve(Object.values(S.reqs||{}).map(c))},
-    reqTaskOk:function(){return Promise.resolve(sessionStorage.getItem('fk-no011')!=='1')},
+    reqTaskOk:function(){return new Promise(function(ok){setTimeout(function(){ok(sessionStorage.getItem('fk-no011')!=='1')},+(sessionStorage.getItem('fk-late011')||0))})},
     schema:function(){return Promise.resolve(+(sessionStorage.getItem('fk-schema')||0))},
     insertRequest:function(row){log('insertRequest');S.reqs=S.reqs||{};if(S.reqs[row.id])return Promise.reject(Object.assign(new Error('duplicate key'),{code:'23505'}));
-      if(row.inspector_id===ME)return Promise.reject(Object.assign(new Error('choose someone else to inspect'),{code:'P0001'}));
-      var r=c(row);r.status='requested';r.result_note='';r.result_photos=[];r.created_at=now();S.reqs[r.id]=r;return Promise.resolve(null)},
+      if(row.inspector_id===ME&&+(sessionStorage.getItem('fk-schema')||0)<32)return Promise.reject(Object.assign(new Error('choose someone else to inspect'),{code:'P0001'}));
+      var r=c(row);r.status=row.inspector_id===ME?'accepted':'requested';r.result_note='';r.result_photos=[];r.created_at=now();S.reqs[r.id]=r;return Promise.resolve(null)},
+    itemNote:function(id,kind,to,note){log('itemNote:'+kind);var i=S.items[id];if(!i)return Promise.resolve('gone');
+      if(kind==='notified'&&to&&S.insp[i.inspection_id].owner_id!==ME){var x=S.insp[i.inspection_id].extra=S.insp[i.inspection_id].extra||{};x.ntf=x.ntf||{};x.ntf[id.slice(i.inspection_id.length+1)]={at:now(),by:ME,ct:i.contractor_id||'',n:to}}
+      S.events=S.events||[];var rq=S.events.filter(function(e){return e.item===id&&/^extend_/.test(e.kind)}).pop();
+      if(kind==='extend_req'&&rq&&rq.kind==='extend_req')return Promise.resolve('waiting');
+      if(kind==='extend_ok'||kind==='extend_no'){if(!rq||rq.kind!=='extend_req')return Promise.resolve('none');to=kind==='extend_ok'&&to||rq.to;if(kind==='extend_ok')i.due_date=to}
+      S.events.push({item:id,kind:kind,to:to,note:note,by:ME});return Promise.resolve('ok')},
+    recheckSign:function(id,k,v){log('recheckSign');var d=S.insp[S.items[id].inspection_id];d.sign=d.sign||{};d.sign.rx=d.sign.rx||{};d.sign.rx[k]=v;return Promise.resolve('ok')},
+    requestTold:function(id){log('requestTold');S.reqs[id].contractor_told_at=now();return Promise.resolve('ok')},
     answerRequest:function(id,action,note,photos,at){log('answerRequest:'+action);var r=(S.reqs||{})[id];if(!r)return Promise.resolve('gone');
       if(r.status!=='requested'&&r.status!=='accepted')return Promise.resolve('closed');
       if(action==='accept')r.status='accepted';else if(action==='pass'||action==='fail'){r.status=action==='pass'?'passed':'failed';r.result_note=note||'';r.result_by=ME;r.result_at=now()}
-      else if(action==='cancel')r.status='cancelled';else if(action==='reschedule'){r.scheduled_at=at;r.status='requested'}
+      else if(action==='cancel')r.status='cancelled';else if(action==='reschedule'){r.scheduled_at=at;if(note)r.note=note;r.status=r.inspector_id===r.requested_by?'accepted':'requested';r.contractor_told_at=null}
       return Promise.resolve('ok')},
     lineStatus:function(){return Promise.resolve({linked:!!S.linked,oa:'@qcapp'})},lineLinkStart:function(){return Promise.resolve({code:'123456',oa:'@qcapp',linked:false})},lineUnlink:function(){S.linked=false;return Promise.resolve(null)},
     subscribe:function(p,cb){S.rt.push(cb);return function(){}},
@@ -107,7 +115,9 @@ const FAKE = `
         firms:function(p){var w=W();return Promise.resolve({firms:(w.firms||[]).slice(),member:Object.assign({},w.fmem||{})})},
         setFirm:function(p,u,n){var w=W();w.firms=w.firms||[];w.fmem=w.fmem||{};n=(n||'').trim();if(!n){delete w.fmem[u];return Promise.resolve(null)}
           var f=w.firms.filter(function(x){return x.name===n})[0];if(!f){f={id:'ct_'+w.firms.length,name:n};w.firms.push(f)}w.fmem[u]=f.id;return Promise.resolve(f.id)},
-        projectPeople:function(p){var w=W();return Promise.resolve([{id:ME,name:'Foreman Test',email:'foreman@example.com',base:'foreman',roles:w.my[p]||[]},{id:OTHER,name:'PM สมชาย',email:'pm@example.com',base:'pm',roles:['pm']},{id:HM,name:'เฮดแมน สมศักดิ์',email:'hm@example.com',base:'headman',roles:['headman']}])},
+        saveFirm:function(p,f){log('saveFirm');var w=W(),x=c(f);w.firms=w.firms||[];if(perms(p).indexOf('ins_assign')<0&&perms(p).indexOf('*')<0)return Promise.reject(new Error('not allowed'));
+          if(x.id)w.firms=w.firms.map(function(y){return y.id===x.id?Object.assign(y,x):y});else{x.id='ct_n'+w.firms.length;w.firms.push(x)}return Promise.resolve(x.id)},
+        projectPeople:function(p){var w=W();if(w.people)return Promise.resolve(c(w.people));return Promise.resolve([{id:ME,name:'Foreman Test',email:'foreman@example.com',base:'foreman',roles:w.my[p]||[]},{id:OTHER,name:'PM สมชาย',email:'pm@example.com',base:'pm',roles:['pm']},{id:HM,name:'เฮดแมน สมศักดิ์',email:'hm@example.com',base:'headman',roles:['headman']}])},
         perms:function(p){var w=W();return Promise.resolve({perms:perms(p),roles:w.my[p]||[],top:60})},
         roles:function(){return Promise.resolve(c(W().roles))},
         saveRole:function(r){var w=W();if(perms('p1').indexOf('*')<0)return Promise.reject(new Error('ไม่มีสิทธิ์จัดการยศ'));r=c(r);r.id=r.id||('rl_'+Math.random().toString(36).slice(2,8));w.roles=w.roles.filter(function(x){return x.id!==r.id}).concat([r]);return Promise.resolve([r])},
@@ -122,7 +132,7 @@ const FAKE = `
         access:function(ch){return Promise.resolve(c(W().access[ch]||[]))},setAccess:function(rows){var w=W();rows.forEach(function(r){w.access[r.channel_id]=(w.access[r.channel_id]||[]).filter(function(x){return x.role_id!==r.role_id}).concat([c(r)])});return Promise.resolve(null)},
         unread:function(p){var w=W(),n={};w.msgs.forEach(function(m){if(m.author!==ME&&!m.item_id&&(!w.reads[m.channel_id]||m.created_at>w.reads[m.channel_id]))n[m.channel_id]=(n[m.channel_id]||0)+1});return Promise.resolve(Object.keys(n).map(function(k){return {channel_id:k,n:n[k]}}))},
         markRead:function(ch){W().reads[ch]=now();return Promise.resolve(null)},
-        messages:function(f){return Promise.resolve(W().msgs.filter(function(m){return f.item?m.item_id===f.item:(m.channel_id===f.channel&&!m.item_id)}).map(c))},
+        messages:function(f){return Promise.resolve(W().msgs.filter(function(m){return f.item?m.item_id===f.item:f.project?!!m.item_id:(m.channel_id===f.channel&&(f.all||!m.item_id))}).map(c))},
         search:function(p,t){return Promise.resolve(W().msgs.filter(function(m){return (m.body||'').indexOf(t)>=0}).map(c))},
         post:function(row){log('post');if(window.__fakeHang){window.__fakeHang--;return new Promise(function(){})}var w=W();var ch=w.chs[row.channel_id];var p=perms('p1');
           if(ch&&ch.kind==='announce'&&p.indexOf('ch_manage')<0&&p.indexOf('*')<0)return Promise.reject(Object.assign(new Error('ช่องประกาศโพสต์ได้เฉพาะผู้จัดการช่อง'),{code:'42501'}));
@@ -130,7 +140,7 @@ const FAKE = `
           var m=c(row);m.id=w.msgs.length+1;m.author=ME;m.created_at=now();w.msgs.push(m);return Promise.resolve([m])},
         editMessage:function(){return Promise.resolve(null)},
         replies:function(ch){return Promise.resolve(W().msgs.filter(function(m){return m.channel_id===ch&&m.item_id}).map(function(m){return {item_id:m.item_id}}))},
-        itemEvents:function(ids){return Promise.resolve(S.events.filter(function(e){return ids.indexOf(e.item)>=0}).map(function(e){return {item_id:e.item,kind:e.kind,actor:ME,detail:{res:e.res},created_at:now()}}))},
+        itemEvents:function(ids){return Promise.resolve(S.events.filter(function(e){return ids.indexOf(e.item)>=0}).map(function(e){return {item_id:e.item,kind:e.kind,actor:e.by||ME,to_value:e.to||'',note:e.note||'',from_value:e.from||'',detail:{res:e.res},created_at:e.at||(e.at=now())}}))},
         /* 008 project calendar, only for tests that set S.cals ({p1:{feat:{…}}}); without it the app falls back to the pcal_ plan row */
         projectCalendar:function(p){return S.cals?Promise.resolve(c(S.cals[p]||null)):Promise.reject({code:'PGRST202',message:'function project_calendar not found'})},
         setProjectCalendar:function(p,x){if(!S.cals)return Promise.reject({code:'PGRST202',message:'function set_project_calendar not found'});
@@ -325,7 +335,7 @@ const FAKE = `
 module.exports = { FAKE };
 if (require.main === module) (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });   // these suites drive the classic home
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
   await ctx.addInitScript(FAKE);
   const page = await ctx.newPage();
   const errs = [];
@@ -339,11 +349,10 @@ if (require.main === module) (async () => {
   await page.goto('http://localhost:8911/' + (process.argv[2] || '') + 'index.html?mode=online', { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
   ok(await S(() => !!window.__ONLINE && localStorage.getItem('qc-mode') === 'online'), 'online shell loaded and mode remembered');
-  ok(await S(() => !!document.querySelector('.qo-pill')), 'status pill shown (single project auto-selected)');
-  ok(/Tower A/.test(await page.textContent('.qo-pill')), 'pill shows project name');
+  ok(await S(() => window.__qcOnline.project() === 'p1' && window.__qcSync().project === 'p1'), 'the only project is selected by itself');
 
   console.log('\n[create + photo + sync]');
-  await page.click('button.qh-tile.primary'); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
   await page.fill('#m-project', 'Tower A'); await page.fill('#m-docno', 'QC-ON-001');
   const r0 = page.locator('.item').nth(0), r1 = page.locator('.item').nth(1);
   await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-3');

@@ -2,6 +2,7 @@
 // Plan ↔ zone ↔ report (docs/PLAN-ZONE-LINK.md): task details, zone board lists its plan tasks (no chat),
 // report header picks zone + plan task, and the plan updates itself from linked reports.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -24,18 +25,13 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const hash = h => S(x => { location.hash = x }, h).then(() => page.waitForTimeout(500));
   const mainText = () => S(() => document.querySelector('#qa-main').innerText);
   async function openTask(n) { for (let i = 0; i < 3; i++) { if (await S(() => !!document.querySelector('.qa-sheet'))) return; await page.locator('.qp .qp-row:not(.qp-h)', { hasText: n }).first().click(); await page.waitForTimeout(400); } }
-  const chHref = name => S(n => { const a = [...document.querySelectorAll('.qa-ch')].find(x => x.textContent.replace(/^[#!]/, '').trim().startsWith(n)); return a && a.getAttribute('href') }, name);
+  const chHref = name => S(n => { const c = window.__qcApp.model().channels.find(x => x.name.startsWith(n)); return c && '#/c/' + encodeURIComponent(c.id) }, name);
 
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(400);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'none');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower P'); await page.fill('input[aria-label="จำนวนชั้น"]', '3');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(800);
+  await newProject(page, { tpl: 'none', name: 'Tower P', floors: 3 }); await page.waitForTimeout(800);
 
-  ok(await S(() => { const c = document.getElementById('qa-start'); return !!c && c.classList.contains('min') && !c.querySelector('.qa-start-r'); }), 'overview: first steps folded to a chip (nothing over the S-curve)');
-  await page.click('#qa-start .qa-start-chip'); await page.waitForTimeout(300);
-  ok(await S(() => { const c = document.getElementById('qa-start'); return !!c && /ส่งรายงานตรวจฉบับแรก/.test(c.innerText) && !c.querySelector('.qa-start-r.ok'); }), 'first steps card on a new project');
   console.log('\n[plan task with details and a zone]');
   await hash('#/plan'); await page.waitForTimeout(600);
   await page.click('#qa-main button[aria-label^="เพิ่มงาน"]');
@@ -55,9 +51,9 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   console.log('\n[zone = reports only, with its plan tasks]');
   const ch2 = await chHref('ชั้น 2'); await hash(ch2); await page.waitForTimeout(500);
   /* P1-7 (usability review 14 Dec) changed this deliberately: one page per sub-item, its chat at the end of the page */
-  ok(await S(() => !!document.querySelector('#qa-main .zb-chat .qa-send') && !document.querySelector('.zb-old')), 'zone page ends with the sub-item chat (P1-7), no old feed');
-  ok(await until(() => /งานตามแผนในโซนนี้/.test(document.querySelector('#qa-main').innerText) && /ผูกเหล็กพื้นชั้น 2/.test(document.querySelector('.zb-plan').innerText)), 'zone lists its plan task');
-  await page.click('.zb-plan button:has-text("ส่งรายงานงานนี้")'); await page.waitForTimeout(900);
+  ok(await S(() => !!document.querySelector('#qa-main .u2-talk .qa-send')), 'zone page ends with the sub-item chat (P1-7), no old feed');
+  await hash(ch2 + '/all'); ok(await until(() => /งานในแผน[\s\S]*ผูกเหล็กพื้นชั้น 2/.test(document.querySelector('#qa-main').innerText)), 'the sub-item lists its plan task');
+  await page.click('#qa-main .u2-ft [data-mode="start"]'); await page.waitForTimeout(900);
   /* design r3 10.4 / A1: a task whose category has a work form opens that form directly (the picker used to open here) */
   ok(await until(() => !document.querySelector('#qh-sheet') && (document.querySelector('.top h1') || {}).textContent === 'แบบฟอร์มตรวจงานเหล็กเสริม'), 'task with a work form opens it directly (no picker)');
   ok(await until(() => /ผูกกับงาน “ผูกเหล็กพื้นชั้น 2”/.test(document.getElementById('m-task-h').textContent)), 'report linked to the task');
@@ -88,7 +84,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   console.log('\n[zone numbers say what they measure]');
   await page.keyboard.press('Escape'); await S(() => document.querySelectorAll('.qa-sheet,.qa-ov').forEach(x => x.remove()));
   await hash(ch2); await page.waitForTimeout(600);
-  ok(await until(() => /ตรวจผ่าน 6\/6/.test(document.querySelector('.zb-ring').innerText) && /ความคืบหน้าตามแผนงาน/.test(document.querySelector('.zb-hero').innerText)), 'ring = inspection pass rate (x/y), plan progress shown separately');
+  ok(await until(() => /ผ่าน 6/.test(document.querySelector('#qa-main').innerText)), 'the sub-item says 6 checks passed: ' + (await mainText()).slice(0, 300));
 
   console.log('\n[S-curve and ahead/behind use the locked baseline]');
   await hash('#/plan'); await page.waitForTimeout(600);
@@ -140,13 +136,10 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   console.log('\n[install page]');
   await hash('#/install'); const ip = await mainText();
   ok(/ติดตั้งเป็นแอป/.test(ip) && /iPhone \/ iPad/.test(ip) && /Mac/.test(ip) && /Windows/.test(ip) && /คัดลอกลิงก์/.test(ip), 'install page: steps for every platform, this device first');
-  console.log('\n[first steps card]');
-  await hash('#/'); await page.waitForTimeout(500);
-  ok(await S(() => !document.getElementById('qa-start')), 'all steps done (offline: first report + install page) → the card is gone');
   console.log('\n[menus by permission]');
   await S(() => window.__qcApp.previewAs('ผู้รับเหมา', ['ins_view', 'ins_fix', 'ch_post'])); await page.waitForTimeout(400);
   await hash('#/me'); await page.waitForTimeout(300);
-  ok(!/แผนงาน/.test(await S(() => document.querySelector('#qa-main').innerText)), 'no plan in the menu for a contractor');
+  ok(await S(() => !document.querySelector('#qa a[href="#/plan"]')), 'no plan in the menu for a contractor');
   await hash('#/plan'); ok(/บัญชีนี้ไม่ได้ใช้แผนงาน/.test(await mainText()), 'plan page explains instead of showing');
   await S(() => window.__qcHome.picker()); await page.waitForTimeout(300);
   ok(await S(() => !document.querySelector('#qh-build') && !document.querySelector('#qh-sheet button[aria-label^="แก้แบบฟอร์ม"]')), 'no form builder for a contractor');
@@ -155,9 +148,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await hash('#/me'); ok(/แผนงาน/.test(await S(() => document.querySelector('#qa-main').innerText)), 'owner still sees the plan');
   console.log('\n[project template]');
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'bldg');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'Tower T'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(1500);
+  await newProject(page, { tpl: 'bldg', name: 'Tower T', floors: 2 }); await page.waitForTimeout(1500);
   ok(await until(() => window.__qcApp.planTasks().then(l => l.length >= 15), null, 10000), 'starter plan created from the template');
   const tp = await S(() => window.__qcApp.planTasks());
   const pour = tp.find(t => t.name === 'เทคอนกรีตคาน-พื้น' && t.zone === 'เสา-คาน-พื้น ชั้น 2');

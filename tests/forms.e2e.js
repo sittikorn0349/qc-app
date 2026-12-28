@@ -8,7 +8,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });   // these suites drive the classic home
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
   if (ONLINE) { const { FAKE } = require('./online-mode.e2e.js'); await ctx.addInitScript(FAKE); }
   const page = await ctx.newPage();
   const errs = [];
@@ -23,8 +23,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
 
   console.log('\n[home: "สร้างรายงาน" opens the form picker]');
   ok(!(await page.$('#qh-fbtn')), 'old dropdown picker is gone from home');
-  ok(/สร้างรายงาน/.test(await page.textContent('#qh-t-new')), 'primary tile reads "สร้างรายงาน"');
-  await page.click('#qh-t-new');
+  await page.evaluate(() => window.__qcHome.picker());
   const sheet = await page.textContent('#qh-sheet');
   for (const n of ['แบบฟอร์มตรวจงานก่อสร้าง', 'แบบตรวจความปลอดภัย', 'รายงานประจำวัน', 'ใบขออนุญาตเทคอนกรีต', 'บันทึกตรวจรับวัสดุ', 'สร้างแบบฟอร์มเอง'])
     ok(sheet.includes(n), 'picker lists ' + n);
@@ -37,7 +36,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   await S(() => window.__qcHome.go('home')); await page.waitForTimeout(300);
 
   console.log('\n[built-in: pour permit]');
-  await page.click('#qh-t-new');
+  await page.evaluate(() => window.__qcHome.picker());
   await page.click('#qh-sheet [data-form="pour"]'); await page.waitForTimeout(500);
   ok(await page.isVisible('#qcf'), 'form engine view opens');
   ok((await page.textContent('#qcf h1 + h1, #qcf .qf-in > h1')).includes('ใบขออนุญาตเทคอนกรีต'), 'title is the pour permit');
@@ -88,10 +87,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   await page.click('#qcf-back'); await page.waitForTimeout(300);
   ok(!(await page.isVisible('#qcf')), 'back returns home');
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(900);
-  ok(/1 ฉบับ/.test(await page.textContent('#qh-t-forms')), 'home tile counts 1 document');
-  await page.click('#qh-t-forms'); await page.waitForTimeout(400);
-  ok(await page.isVisible('#qh-sheet [data-form="pour"]') && /1 ฉบับ/.test(await page.textContent('#qh-forms-lib')), 'tile opens the ready-made forms first, saved ones one tap away');
-  await page.click('#qh-forms-lib'); await page.waitForTimeout(400);
+  ok(await S(() => window.__qcForms.count()) === 1, 'one document counted');
+  await S(() => window.__qcForms.library()); await page.waitForTimeout(400);
   ok((await page.textContent('#qcf')).includes('ใบขออนุญาตเทคอนกรีต'), 'library lists the pour permit');
   await page.click('#qcf .qrow button:has-text("เปิด")'); await page.waitForTimeout(400);
   ok(await page.locator('#qcf .qck').nth(1).locator('input').inputValue() === 'ลูกปูนขาด 3 จุด', 'values survive a reload');
@@ -99,7 +96,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   await page.click('#qcf-back'); await page.waitForTimeout(300);
 
   console.log('\n[daily report table]');
-  await page.click('#qh-t-new'); await page.click('#qh-sheet [data-form="daily"]'); await page.waitForTimeout(400);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="daily"]'); await page.waitForTimeout(400);
   const labour = page.locator('#qcf [data-type=table]').first();
   ok(await labour.locator('tbody tr').count() === 4, 'labour table starts with 4 trades');
   await labour.locator('tbody tr').nth(0).locator('input').nth(1).fill('6');
@@ -108,7 +105,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   await page.click('#qcf-back'); await page.waitForTimeout(300);
 
   console.log('\n[form builder]');
-  await page.click('#qh-t-new'); await page.click('#qh-build'); await page.waitForTimeout(300);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-build'); await page.waitForTimeout(300);
   ok((await page.textContent('#qcf')).includes('ตัวสร้างแบบฟอร์ม'), 'builder opens');
   await page.fill('#qb-name', 'ตรวจงานกันซึม');
   for (const k of ['fields', 'checklist', 'table', 'photos', 'choice', 'signatures']) await page.click(`#qcf [data-add="${k}"]`);
@@ -132,7 +129,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   ok((await page.textContent('#qcf-preview')).includes('ความหนาตามสเปก'), 'custom form prints to PDF preview');
   await page.click('#qcf-preview button:has-text("ยกเลิก")'); await page.waitForTimeout(300);
   await page.click('#qcf-back'); await page.waitForTimeout(300);
-  await page.click('#qh-t-new');
+  await page.evaluate(() => window.__qcHome.picker());
   ok((await page.textContent('#qh-sheet')).includes('ตรวจงานกันซึม'), 'picker lists the custom form');
   await page.click('#qh-sheet button[aria-label="แก้แบบฟอร์ม ตรวจงานกันซึม"]'); await page.waitForTimeout(300);
   ok(await page.inputValue('#qb-name') === 'ตรวจงานกันซึม', 'custom form opens back in the builder for editing');
@@ -140,13 +137,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
 
   console.log('\n[mobile width]');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.click('#qh-t-new'); await page.click('#qh-sheet [data-form="material"]'); await page.waitForTimeout(400);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="material"]'); await page.waitForTimeout(400);
   const ow = await S(() => document.getElementById('qcf').scrollWidth <= window.innerWidth + 1);
   ok(ow, 'no horizontal overflow at 390px');
 
   console.log('\n[record-only forms hand failed checks to an inspection report]');
   await page.click('#qcf-back').catch(() => {}); await page.waitForTimeout(300);
-  await page.click('#qh-t-new'); await page.click('#qh-sheet [data-form="pour"]'); await page.waitForTimeout(400);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="pour"]'); await page.waitForTimeout(400);
   const ck2 = page.locator('#qcf .qck');
   await ck2.nth(0).locator('button:has-text("ไม่พร้อม")').click();
   await ck2.nth(2).locator('button:has-text("ไม่พร้อม")').click();
@@ -173,7 +170,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
   const its2 = await S(() => [...document.querySelectorAll('.item textarea[aria-label="รายการตรวจ"]')].map(t => t.value));
   ok(its2.length === 1 && its2[0] === t4, 'second report holds only the new failure');
   await S(() => window.__qcHome.go('home')); await page.waitForTimeout(300);
-  await page.click('#qh-t-new'); await page.waitForTimeout(300);
+  await page.evaluate(() => window.__qcHome.picker()); await page.waitForTimeout(300);
   ok(/ข้อที่ไม่ผ่านส่งต่อไป/.test(await page.textContent('#qh-sheet')), 'picker says custom forms record only');
   await page.keyboard.press('Escape');
 

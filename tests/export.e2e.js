@@ -45,10 +45,10 @@ const COLS = ['เลขที่เอกสาร', 'วันที่ตร�
   /* record what the export hands to the workbook writer */
   await S(() => { const o = window.QCU.xlsx; window.__xl = null; window.QCU.xlsx = function (rows, name) { window.__xl = { rows: JSON.parse(JSON.stringify(rows)), name }; return o.apply(this, arguments); }; });
 
-  console.log('\n[ข้อมูลในเครื่อง › ส่งออกจุดตรวจทั้งโครงการ]');
-  await hash('#/data');
-  const btn = page.locator('#qa-main button.qa-row:has-text("ส่งออกจุดตรวจทั้งโครงการ (Excel)")');
-  ok(await btn.count() === 1, 'the data page has the export row');
+  console.log('\n[ตั้งค่าโครงการ › ส่งออกจุดตรวจทั้งโครงการ]');
+  await hash('#/me/project');
+  const btn = page.locator('#qa-main button:has-text("ส่งออกจุดตรวจทั้งโครงการ (Excel)")');
+  ok(await btn.count() === 1, 'project settings have the export row');
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }).catch(() => null), btn.click()]);
   await until(() => !!window.__xl);
   const xl = await S(() => window.__xl);
@@ -106,8 +106,8 @@ const COLS = ['เลขที่เอกสาร', 'วันที่ตร�
   await page.waitForTimeout(800);
   const pid2 = await S(() => window.__qcApp.model().projects.find(p => p.name === 'โครงการว่าง').id);
   await S(id => window.__qcApp.ws().switchProject(id), pid2); await page.waitForTimeout(1000);
-  await S(() => { window.__xl = null; }); await hash('#/data');
-  await page.locator('#qa-main button.qa-row:has-text("ส่งออกจุดตรวจทั้งโครงการ (Excel)")').click(); await page.waitForTimeout(600);
+  await S(() => { window.__xl = null; }); await hash('#/me/project');
+  await page.locator('#qa-main button:has-text("ส่งออกจุดตรวจทั้งโครงการ (Excel)")').click(); await page.waitForTimeout(600);
   ok(await S(() => !window.__xl && /ยังไม่มีจุดตรวจในโครงการนี้/.test(document.body.innerText)), 'no file, says there is nothing to export');
 
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));

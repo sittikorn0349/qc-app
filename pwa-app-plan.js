@@ -77,7 +77,6 @@ window.QAplan=function(A){
   function refName(D){return D.BS?'แผนฐาน':'แผน'}
   /* of any set of tasks of a schedule (a zone's, a category's) */
   function pctOf(ts,S,mode,f){var W=C.weights(ts,S,mode);return W.total?leafTs(ts,S).reduce(function(m,t){return m+W.w[t.id]*f(t)},0)/W.total*100:0}
-  function plannedPct(ts,S,mode,at){return pctOf(ts,S,mode,function(t){return S.frac(t.id,at)})}
   function actualPct(ts,S,mode){return pctOf(ts,S,mode,function(t){return (+t.pct||0)/100})}
   /* % of a summary row, weighted the same way as the total */
   function sumPct(D,t,mode){var blk=blockOf(D.ts,D.ts.indexOf(t)),W=D._w&&D._w.k===mode?D._w.v:(D._w={k:mode,v:C.weights(D.ts,D.S,mode)}).v,w=0,p=0;
@@ -175,23 +174,6 @@ window.QAplan=function(A){
   function voText(D,mode){var v=C.scope(D,mode).vo;return v?'งานเพิ่มหลังล็อกแผนฐาน (VO) '+v.n+' งาน'+(v.mode==='boq'&&v.value?' · '+Math.round(v.value).toLocaleString('th-TH')+' บาท':'')+' · ทำได้ '+v.pct.toFixed(1)+'% (ไม่รวมใน % ข้างบน)':''}
   function gapLine(D,E){var g=E.gap;return el('div',{style:'display:flex;gap:14px;flex-wrap:wrap;font-size:15px'},el('span',null,refName(D)+' ',el('b',null,E.plan.toFixed(1)+'%')),el('span',null,'ทำได้ ',el('b',null,E.act.toFixed(1)+'%')),
     el('span',{style:'color:'+(g<-5?'var(--qa-red)':g<0?'var(--qa-ora)':'var(--qa-grn)')},(g>=0?'เร็วกว่า':'ช้ากว่า')+refName(D)+' '+Math.abs(g).toFixed(1)+'%'))}
-  function progressCard(pad){
-    var box=el('div',{class:'qa-card',style:'padding:12px 14px;display:flex;flex-direction:column;gap:8px'});pad.appendChild(box);
-    box.appendChild(el('b',null,'ความคืบหน้าตามแผน'));
-    planData().then(function(D){var ts=D.ts;
-      if(!ts.length){box.appendChild(el('span',{style:'color:var(--qa-mu)'},'ยังไม่มีแผนงาน · เพิ่มได้ที่ “แผนงาน”'));return}
-      var mode=planMode(),E=C.earned(D,mode),al=PRO.msAlert(D);
-      if(al)box.appendChild(al);
-      if(today()<D.S.start&&E.act===0){   /* not started yet: no "ahead of plan" (review #11) */
-        box.append(el('span',null,'ยังไม่ถึงวันเริ่มงาน · เริ่ม '+fmtDate(D.S.start)+' · คาดว่าเสร็จ '+fmtDate(D.S.finish)+' ('+D.S.days+' วันทำงาน)'),el('a',{href:'#/plan',class:'qa-btn sm'},'เปิดแผนงาน'));return}
-      box.append(gapLine(D,E),
-        el('span',{style:'font-size:13px'},finText(D)),
-        el('span',{style:'font-size:13px;color:var(--qa-mu)'},'คิด % จาก'+(effMode(ts,D.S,mode)!==mode?' (ยังไม่มีมูลค่างาน) ':'')+(effMode(ts,D.S,mode)==='days'?'จำนวนวันทำงาน':'มูลค่าตาม BOQ')+(D.base?' · '+baseName(D.base,D.bases)+' อนุมัติ '+fmtDate(D.base.approved_at):' · ยังไม่มีแผนฐาน')));
-      var vt=voText(D,mode);if(vt)box.appendChild(el('span',{style:'font-size:13px','data-vo':'1'},vt));
-      var sv=scurve(D,mode);if(sv)box.appendChild(sv);
-      if(planOn())box.appendChild(el('a',{href:'#/plan',class:'qa-btn sm'},'เปิดแผนงาน'));
-    }).catch(function(){box.appendChild(el('span',{style:'color:var(--qa-mu)'},'โหลดแผนงานไม่สำเร็จ'))});
-  }
 
   /* --- the Gantt view --- */
   var QP_ZOOM={day:{px:30,label:'รายวัน'},week:{px:12,label:'รายสัปดาห์'},month:{px:4,label:'รายเดือน'},fit:{px:0,label:'ทั้งโครงการ (พอดีจอ)'}};
@@ -750,7 +732,7 @@ window.QAplan=function(A){
         mine.slice(-2).forEach(function(r){pP.appendChild(el('div',{class:'qa-note '+(r.status==='passed'?'ok':'')},'ใบขอตรวจ “'+r.title+'”: '+({requested:'รอผู้ตรวจรับนัด',accepted:'รับนัดแล้ว',passed:'ตรวจผ่าน · งานนี้เริ่มได้',failed:'ตรวจไม่ผ่าน'}[r.status]||r.status)))});
         if((O.canRequest||O.canCreate||function(){return false})()&&!mine.some(function(r){return r.status==='requested'||r.status==='accepted'})){
           var rb=el('button',{type:'button',class:'qa-btn'},ic('lock',16),'ขอตรวจจุดหยุดตรวจก่อนเริ่มงานนี้');
-          rb.addEventListener('click',function(){close();O.requestForm({hold:true,task:t.id,next:t.name})});pP.appendChild(rb)}})();
+          rb.addEventListener('click',function(){close();A.go('#/tasks/'+(A.ui2.role()==='fm'?'ask':'book')+'/'+encodeURIComponent(t.id)+'/hold')});pP.appendChild(rb)}})();
       var acts=el('div',{class:'qa-actions qp-tacts'});
       if(edit||prog){var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึก');sv.addEventListener('click',function(){
           if(!String(d.name||'').trim()){flash('ใส่ชื่องาน');return}
@@ -790,14 +772,6 @@ window.QAplan=function(A){
         if(ok)send('');else PRO.whySheet(t.name,s[1],send)}))});
     return w;
   }
-  function assignSheet(t,wk){
-    sheet('มอบงาน · '+t.name,function(box,close){
-      var s=el('select',{'aria-label':'มอบให้',style:'min-height:48px;border-radius:8px;border:1px solid #C9D2DC'});
-      A.W.projectPeople().then(function(ps){(ps||[]).forEach(function(p){s.appendChild(el('option',{value:p.id},p.name||p.email))})});
-      var b=btn('qa-btn pri big','มอบงาน',function(){if(!s.value)return;b.disabled=true;A.W.assign({task_id:t.id,week:wk,user_id:s.value}).then(function(){close();flash('มอบงานแล้ว · รอรับปาก');render()},function(e){b.disabled=false;flash(e.message)})});
-      box.append(fld('มอบให้',s),b);
-    });
-  }
   function planTasksMine(pad){
     if(!A.ONLINE){pad.appendChild(el('p',{class:'qa-empty'},'งานในแผนที่ถูกมอบให้คุณใช้ได้ในโหมดออนไลน์'));return}
     planData().then(function(D){var ts=D.ts,C={R:D.S.R},wk=monday();
@@ -810,6 +784,14 @@ window.QAplan=function(A){
       })}).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},e.message))});
   }
   /* figures, look-ahead, milestones, baselines, print: pwa-plan-pro.js */
-  var API={actualPct:actualPct,answerRow:answerRow,assignSheet:assignSheet,baseName:baseName,baseNo:baseNo,btn:btn,calConf:calConf,CM_TH:CM_TH,dAdd:dAdd,dDiff:dDiff,detOf:detOf,dIso:dIso,effMode:effMode,extOf:extOf,fld:fld,fullD:fullD,heldBy:heldBy,leafTs:leafTs,linkedReports:linkedReports,monday:monday,pick:pick,planAuto:planAuto,planAutoSoon:planAutoSoon,planData:planData,planMode:planMode,planRow:planRow,planTasksMine:planTasksMine,plannedPct:plannedPct,progressCard:progressCard,qpSave:qpSave,qpState:qpState,refName:refName,refPct:refPct,saveRows:saveRows,scurve:scurve,shortD:shortD,slipOf:slipOf,taskInfo:taskInfo,taskSheet:taskSheet,TH_MON:TH_MON,voText:voText,zoneHead:zoneHead};
+  function assignSheet(t,wk){
+    sheet('มอบงาน · '+t.name,function(box,close){
+      var s=el('select',{'aria-label':'มอบให้',style:'min-height:48px;border-radius:8px;border:1px solid #C9D2DC'});
+      A.W.projectPeople().then(function(ps){(ps||[]).forEach(function(p){s.appendChild(el('option',{value:p.id},p.name||p.email))})});
+      var b=btn('qa-btn pri big','มอบงาน',function(){if(!s.value)return;b.disabled=true;A.W.assign({task_id:t.id,week:wk,user_id:s.value}).then(function(){close();flash('มอบงานแล้ว · รอรับปาก');render()},function(e){b.disabled=false;flash(e.message)})});
+      box.append(fld('มอบให้',s),b);
+    });
+  }
+  var API={actualPct:actualPct,answerRow:answerRow,assignSheet:assignSheet,dDiff:dDiff,dIso:dIso,leafTs:leafTs,monday:monday,qpSave:qpSave,qpState:qpState,scurve:scurve,shortD:shortD,taskSheet:taskSheet,baseName:baseName,baseNo:baseNo,btn:btn,calConf:calConf,CM_TH:CM_TH,dAdd:dAdd,detOf:detOf,effMode:effMode,extOf:extOf,fld:fld,fullD:fullD,heldBy:heldBy,pick:pick,planAuto:planAuto,planAutoSoon:planAutoSoon,planData:planData,planMode:planMode,planRow:planRow,planTasksMine:planTasksMine,refName:refName,refPct:refPct,saveRows:saveRows,slipOf:slipOf,taskInfo:taskInfo,TH_MON:TH_MON,voText:voText,zoneHead:zoneHead};
   var PRO=window.QAplanPro(A,API);return API;
 };

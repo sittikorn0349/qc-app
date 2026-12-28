@@ -11,6 +11,8 @@
   var lsSet=U.lsSet,clone=U.clone,el=U.el;
   window.__PWA=true;window.__ONLINE=true;
   var CFG={url:'https://kcuhizrtegornpqtaijx.supabase.co',key:'sb_publishable_nFtSYV-yofy8A49VPojy3g_TvNUCSgX',bucket:'inspection-photos'};
+  /* developer's own computer only: a test database instead of the live one (docs/TEST-DB.md) */
+  if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))try{var dev=JSON.parse(localStorage.getItem('qc-dev-cfg')||'null');if(dev&&dev.url&&dev.key){CFG.url=dev.url;CFG.key=dev.key;console.info('qc-dev-cfg: '+dev.url)}}catch(e){}
   var MSG_PAGE=300;
   var MAXB=20*1024*1024,PK='qc-online-project',PL='qc-online-projects';
   var HF=['docno','insp_date','site','work','weather','meta','sign','summary','remarks','folder_id','extra','deleted_at'];
@@ -98,6 +100,9 @@
       insertRequest:function(row){return sb.from('inspection_requests').insert(row).then(chk)},
       schema:function(){return sb.rpc('qc_schema').then(function(r){return r.error?0:(+r.data||0)},function(){return null})},
       reqTaskOk:function(){return sb.from('inspection_requests').select('task_id').limit(1).then(function(r){return !r.error},function(){return null})},
+      requestTold:function(id){return sb.rpc('request_told',{p_id:id}).then(chk)},
+      recheckSign:function(id,k,v){return sb.rpc('recheck_sign',{p_item:id,p_key:k,p_sign:v}).then(chk)},
+      itemNote:function(id,kind,to,note){return sb.rpc('item_note',{p_item:id,p_kind:kind,p_to:to||'',p_note:note||''}).then(chk)},
       answerRequest:function(id,action,note,photos,at){return sb.rpc('answer_inspection_request',{p_id:id,p_action:action,p_note:note||'',p_photos:photos||[],p_scheduled:at||null}).then(chk)},
       lineStatus:function(){return sb.rpc('line_status').then(chk)},
       lineLinkStart:function(){return sb.rpc('line_link_start').then(chk)},
@@ -129,9 +134,10 @@
         people:function(){return sb.rpc('company_people').then(chk)},
         projectPeople:function(p){return sb.rpc('project_people',{p:p}).then(chk)},
         /* 015: contractor firms and who belongs to which */
-        firms:function(p){return Promise.all([sb.from('contractors').select('id,name').eq('project_id',p).then(chk),sb.from('project_members').select('user_id,contractor_id').eq('project_id',p).then(chk)])
+        firms:function(p){return Promise.all([sb.from('contractors').select('*').eq('project_id',p).then(chk),sb.from('project_members').select('user_id,contractor_id').eq('project_id',p).then(chk)])
           .then(function(r){var by={};(r[1]||[]).forEach(function(m){if(m.contractor_id)by[m.user_id]=m.contractor_id});return {firms:r[0]||[],member:by}})},
         setFirm:function(p,u,name){return sb.rpc('set_member_contractor',{p:p,u:u,firm:name||''}).then(chk)},
+        saveFirm:function(p,f){return sb.rpc('save_contractor',{p:p,p_id:f.id||null,p_name:f.name,p_contact:f.contact||'',p_phone:f.phone||'',p_line:f.line_id||'',p_trades:f.trades||null}).then(chk)},
         perms:function(p){return sb.rpc('my_permissions',{p:p}).then(chk).then(function(r){return r&&r[0]||{perms:[],roles:[],top:-1}})},
         roles:function(){return sb.from('roles').select('*').order('position',{ascending:false}).then(chk)},
         saveRole:function(row){return sb.from('roles').upsert(row).select('*').then(chk)},
@@ -148,7 +154,8 @@
         messages:function(f){/* the newest page, oldest first; f.before (a created_at) = the page up to that time, that time included (messages can share it) */
           var q=sb.from('messages').select('*').is('deleted_at',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(f.limit||MSG_PAGE);
           if(f.before)q=q.lte('created_at',f.before);
-          if(f.item)q=q.eq('item_id',f.item);else q=q.eq('channel_id',f.channel).is('item_id',null);return q.then(chk).then(function(r){return (r||[]).slice().reverse()})},
+          if(f.item)q=q.eq('item_id',f.item);else if(f.project)q=q.eq('project_id',f.project).not('item_id','is',null);else{q=q.eq('channel_id',f.channel);if(!f.all)q=q.is('item_id',null)}   /* all: with those about one check; project: only those */
+          return q.then(chk).then(function(r){return (r||[]).slice().reverse()})},
         search:function(p,text){return sb.from('messages').select('*').eq('project_id',p).is('deleted_at',null).ilike('body','%'+text+'%').limit(50).then(chk)},
         post:function(row){return sb.from('messages').upsert(row,{onConflict:'client_id',ignoreDuplicates:true}).select('*').then(chk)},
         editMessage:function(id,patch){return sb.from('messages').update(patch).eq('id',id).then(chk)},
@@ -250,6 +257,7 @@
   var SIGNR=['contractor','supervisor','inspector'];
   function signText(g){g=g||{};if(V()<36)return g;var o={};
     Object.keys(g).forEach(function(k){var x=g[k];if(!x||typeof x!=='object'||Array.isArray(x)){o[k]=x;return}
+      if(SIGNR.indexOf(k)<0){o[k]=x;return}   /* the result, the rechecks and the foreman's receipt keep their own times */
       x=Object.assign({},x);['img','srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]});o[k]=x});return o}
   /* put the server's signatures into the boxes; srv = the row, so this box is signed for good */
   function signMerge(g,rows){
@@ -276,6 +284,7 @@
     var x={v:d.v||2,rx:d.rx||null,plan:planToRow(d.plan)};
     if(d.bin&&d.bin.length)x.bin=binMap(d.bin,idToPath);
     if(d.cf&&Object.keys(d.cf).length)x.cf=d.cf;
+    if(d.ntf)x.ntf=d.ntf;   /* fix lists sent to contractors: itemId → {at, by, ct, n} */
     var ms={};(d.items||[]).forEach(function(it){if(it.ms&&(it.ms.v||it.ms.lo||it.ms.hi))ms[it.id]=it.ms});if(Object.keys(ms).length)x.ms=ms;   /* review 11.2: measurements, no schema change */
     /* photo markup layers: shown photo path → {o: original photo path, s: shapes} (018 lets teammates see the originals) */
     var mk={};(d.items||[]).forEach(function(it){if(!it.mk)return;var m={};Object.keys(it.mk).forEach(function(k){var a=idToPath(k),o=it.mk[k]&&idToPath(it.mk[k].o);if(a&&o)m[a]={o:o,s:it.mk[k].s||[]}});if(Object.keys(m).length)mk[it.id]=m});
@@ -299,6 +308,8 @@
         rres:it.rres||'',rdate:it.rdate||'',rnote:it.rnote||'',assignee_id:it.asg||null,due_date:validDate(it.due)};
       if(it.cfrom)out[sid(id,it.id)].carried_from=it.cfrom.indexOf('.')>0?it.cfrom:null;
       if(SCHEMA>=13)out[sid(id,it.id)].severity=it.sev||'';   /* item 12: the column exists from 013 */
+      /* 015: before 032 a trigger replaces the contractor when the same write names an assignee */
+      if(SCHEMA>=32||(SCHEMA>=15&&!it.asg))out[sid(id,it.id)].contractor_id=it.ct||null;
     });
     return out;
   }
@@ -322,14 +333,14 @@
     return {v:ex.v||2,kind:'inspection',meta:Object.assign({},h.meta||{}),sign:signMerge(h.sign,h._sigs),summary:h.summary||'',remarks:h.remarks||'',
       items:its,createdAt:h.created_at||'',updatedAt:h.updated_at||'',rev:0,folder:h.folder_id||'',deletedAt:h.deleted_at||'',
       rx:ex.rx||null,plan:planFromRow(ex.plan),_project:h.project_id,_owner:h.owner_id,
-      bin:ex.bin?binMap(ex.bin,pathToId):undefined,cf:ex.cf||undefined};
+      bin:ex.bin?binMap(ex.bin,pathToId):undefined,cf:ex.cf||undefined,ntf:ex.ntf||undefined};
   }
   function baseOf(h,items){
     var d=rowsToDoc(h,items),b={h:headerOf(d),items:itemsOf(h.id,d)};
     (items||[]).forEach(function(r){if(b.items[r.id])b.items[r.id].rchk_at=r.rchk_at||null});
     return b;
   }
-  function contentKey(d){var o={meta:d.meta,sign:d.sign,summary:d.summary,remarks:d.remarks,items:d.items,folder:d.folder||'',deletedAt:d.deletedAt||''};if(d.plan&&d.plan.sheets&&d.plan.sheets.length)o.plan=d.plan;if(d.bin&&d.bin.length)o.bin=d.bin;if(d.cf&&Object.keys(d.cf).length)o.cf=d.cf;return stable(o)}
+  function contentKey(d){var o={meta:d.meta,sign:d.sign,summary:d.summary,remarks:d.remarks,items:d.items,folder:d.folder||'',deletedAt:d.deletedAt||''};if(d.plan&&d.plan.sheets&&d.plan.sheets.length)o.plan=d.plan;if(d.bin&&d.bin.length)o.bin=d.bin;if(d.cf&&Object.keys(d.cf).length)o.cf=d.cf;if(d.ntf)o.ntf=d.ntf;return stable(o)}
 
   /* ---------- 3-way merge for saves made from an outdated copy ----------
      The form saves its whole document. If a sync updated our copy in the meantime (e.g. someone
@@ -341,8 +352,8 @@
   function remember(id,d){var h=hist.get(id);if(!h){h=new Map();hist.set(id,h)}h.delete(+d.rev||0);h.set(+d.rev||0,d);while(h.size>12)h.delete(h.keys().next().value)}
   function recall(id,rev){var h=hist.get(id);return h&&h.get(rev)}
   function syncRev(after){return (Math.floor((+after||0)/1000)+1)*1000}
-  var DOCF=['meta','sign','summary','remarks','folder','deletedAt','bin','cf'];
-  var ITF=['loc','chk','res','note','cat','ref','rres','rdate','rnote','before','after','asg','due','st','rat','fnote','sev'];
+  var DOCF=['meta','sign','summary','remarks','folder','deletedAt','bin','cf','ntf'];
+  var ITF=['loc','chk','res','note','cat','ref','rres','rdate','rnote','before','after','asg','due','st','rat','fnote','sev','ct'];
   function mergeObj(b,m,t){
     if(!b||typeof m!=='object'||typeof t!=='object'||!m||!t||Array.isArray(m))return eq(m,b)?t:m;
     var o={},keys={};[b,m,t].forEach(function(x){Object.keys(x||{}).forEach(function(k){keys[k]=1})});
@@ -351,14 +362,14 @@
   }
   function merge3(b,m,t){
     var out=Object.assign({},m);
-    DOCF.forEach(function(f){out[f]=(f==='meta'||f==='sign')?mergeObj(b[f]||{},m[f]||{},t[f]||{}):(eq(m[f],b[f])?t[f]:m[f])});
+    DOCF.forEach(function(f){out[f]=(f==='meta'||f==='sign'||f==='ntf')?mergeObj(b[f]||{},m[f]||{},t[f]||{}):(eq(m[f],b[f])?t[f]:m[f])});
     var bi={},ti={},mi={};(b.items||[]).forEach(function(x){bi[x.id]=x});(t.items||[]).forEach(function(x){ti[x.id]=x});(m.items||[]).forEach(function(x){mi[x.id]=x});
     var items=[];
     (m.items||[]).forEach(function(x){
       var bx=bi[x.id],tx2=ti[x.id];
       if(!tx2){if(bx&&ITF.every(function(f){return eq(x[f],bx[f])}))return;items.push(x);return}
       if(!bx){items.push(x);return}
-      var y=Object.assign({},x);ITF.forEach(function(f){y[f]=eq(x[f],bx[f])?tx2[f]:x[f]});items.push(y);
+      var y=Object.assign({},x);ITF.forEach(function(f){y[f]=eq(x[f]||'',bx[f]||'')?tx2[f]:x[f]});items.push(y);
     });
     (t.items||[]).forEach(function(x){if(!bi[x.id]&&!mi[x.id])items.push(x)});
     /* deleted on this side, changed on the other since: never drop the other side's work silently.
@@ -442,7 +453,7 @@
     var ds=list.map(function(x){return {id:x.id,exists:true,data:function(){return clone(x.data)},metadata:{}}});
     return {docs:ds,size:ds.length,empty:!ds.length,metadata:{fromCache:false,hasPendingWrites:false},docChanges:function(){return[]}};
   }
-  function notify(){reqSweep();try{updateTaskBtn()}catch(e){}try{window.dispatchEvent(new Event('qc-change'))}catch(e){}subs.forEach(function(s){setTimeout(function(){try{s.next(snapOf(s.q))}catch(e){}},0)})}
+  function notify(){reqSweep();try{window.dispatchEvent(new Event('qc-change'))}catch(e){}subs.forEach(function(s){setTimeout(function(){try{s.next(snapOf(s.q))}catch(e){}},0)})}
   function announce(){try{bc&&bc.postMessage('chg')}catch(e){}}
 
   function localPut(id,data){
@@ -680,7 +691,7 @@
             return;
           }
           var ref=bi||si,p=/** @type {any} */({});
-          IF.forEach(function(f){if(!eq(li[f],ref[f]))p[f]=li[f]});
+          IF.forEach(function(f){if(!eq(li[f],ref[f])&&!(f==='contractor_id'&&(li[f]===undefined||(ref[f]===undefined&&!li[f]))))p[f]=li[f]});   /* a copy from before the column was known never clears it */
           if(acting[k])ACTF.forEach(function(f){delete p[f]});   /* on its way as an action of its own (act) */
           if('rres' in p&&(li.rres==='ok'||li.rres==='bad')){
             var added=li.after.filter(function(x){return (ref.after||[]).indexOf(x)<0});
@@ -899,52 +910,6 @@
     if(!('Notification' in window))return Promise.resolve('unsupported');
     return Promise.resolve(Notification.permission==='default'?Notification.requestPermission():Notification.permission).then(function(p){if(p==='granted')dueCheck(true);return p});
   }
-  var taskBtn=null;
-  function taskCount(){var L=lists();return L.mine.length+L.recheck.length+reqLists().todo.length}
-  function updateTaskBtn(){if(!taskBtn)return;var n=taskCount();taskBtn.querySelector('b').textContent=n?String(n):'';taskBtn.classList.toggle('qo-has',!!n)}
-  function tasksPanel(start){
-    var v=overlay(),L=lists(),RL=reqLists(),tab=start||(RL.todo.length?'req':L.mine.length?'mine':L.recheck.length?'recheck':L.late.length?'late':'open');
-    v.o.classList.add('qo-tasks');
-    var TABS=[['req','ใบขอตรวจ'],['mine','งานของฉัน'],['recheck','รอตรวจซ้ำ'],['late','เลยกำหนด'],['open','ยังไม่มอบหมาย']];
-    var bar=el('div',{class:'qo-tabs',role:'tablist'}),body=el('div',{class:'qo-list'});
-    function draw(){
-      L=lists();RL=reqLists();L.req=RL.open;bar.textContent='';body.textContent='';
-      TABS.forEach(function(t){
-        bar.appendChild(el('button',{type:'button',role:'tab','aria-selected':tab===t[0]?'true':'false',class:'qo-tab'+(tab===t[0]?' on':''),onclick:function(){tab=t[0];draw()}},t[1]+' ',el('span',{class:'qo-n'},String(L[t[0]].length))));
-      });
-      if(tab==='req'){drawRequests(body,RL,v);return}
-      var list=L[tab];
-      if(!list.length)body.appendChild(el('p',{class:'qo-sm',style:'padding:14px 4px'},{mine:'ไม่มีงานที่มอบหมายให้คุณค้างอยู่',recheck:'ไม่มีรายการที่แจ้งแก้แล้วรอตรวจซ้ำ',late:'ไม่มีรายการเลยกำหนด',open:'ทุกรายการที่ต้องแก้ในเอกสารของคุณมอบหมายแล้ว'}[tab]));
-      list.forEach(function(x){
-        var it=x.it,m=x.d.meta||{},s=stOf(it),late=it.due&&it.due<today()&&s!=='fixed'&&s!=='approved';
-        var sub=[m.docno||m.work||'เอกสาร',x.own?'ของคุณ':'ของ '+nameOf(x.owner)].join(' · ');
-        var chips=el('span',{class:'qo-chips'},el('span',{class:'qo-chip st-'+s},ST_TH[s]||s));
-        if(it.asg)chips.appendChild(el('span',{class:'qo-chip'},'ผู้แก้ '+nameOf(it.asg)));
-        if(it.due)chips.appendChild(el('span',{class:'qo-chip'+(late?' late':'')},(late?'เลยกำหนด ':'กำหนด ')+fmtD(it.due)));
-        if(m.form==='safety')chips.appendChild(el('span',{class:'qo-chip late'},'ความปลอดภัย'));
-        if(it.pend)chips.appendChild(el('span',{class:'qo-chip'},'รอส่ง'));
-        body.appendChild(el('button',{type:'button',class:'qo-task',onclick:function(){v.close();openItem(x.doc,it.id)}},
-          el('span',{class:'qo-tt'},(it.loc?it.loc+' · ':'')+(it.chk||it.note||'(ไม่มีชื่อรายการ)')),
-          el('span',{class:'qo-sm'},sub),chips));
-      });
-    }
-    v.c.append(el('div',{style:'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap'},el('h2',null,'งาน'),
-      el('span',{style:'display:flex;gap:8px;flex-wrap:wrap'},
-        el('button',{class:'btn',type:'button',onclick:function(){v.close();searchPanel()}},'ค้นหา'),
-        canRequest()?el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm()}},'+ ขอตรวจงาน'):null,
-        el('button',{class:'btn',type:'button',onclick:v.close},'ปิด'))),bar,body);
-    draw();
-    var later=false;
-    function busy(){var a=document.activeElement;return a&&v.o.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)}
-    var h=function(){if(!document.body.contains(v.o)){window.removeEventListener('qc-change',h);return}if(busy()){later=true;return}draw()};
-    v.o.addEventListener('focusout',function(){setTimeout(function(){if(later&&!busy()){later=false;draw()}},0)});
-    window.addEventListener('qc-change',h);
-  }
-  function fmtD(s){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?(+m[3])+'/'+(+m[2]):s}
-  function openItem(docId,iid){
-    try{if(window.__qcHome&&window.__qcHome.view&&window.__qcHome.view()!=='form')window.__qcHome.go('form')}catch(e){}
-    if(window.__qcForm&&window.__qcForm.openDoc)window.__qcForm.openDoc(docId,iid);
-  }
 
 
   /* ---------- ใบขอตรวจงาน (inspection requests) ----------
@@ -963,8 +928,10 @@
       if(ob.action==='accept')r.status='accepted';
       else if(ob.action==='pass'||ob.action==='fail'){r.status=ob.action==='pass'?'passed':'failed';r.result_note=ob.note;r.result_by=UID}
       else if(ob.action==='cancel')r.status='cancelled';
-      else if(ob.action==='reschedule'){r.scheduled_at=ob.at;r.status='requested'}
+      else if(ob.action==='reschedule'){r.scheduled_at=ob.at;r.status='requested';r.contractor_told_at=null;if(ob.note)r.note=ob.note}
+      else if(ob.action==='told')r.contractor_told_at=ob.at;
     });
+    if(SCHEMA>=32)out.forEach(function(r){if(r.pend&&r.status==='requested'&&r.inspector_id===r.requested_by)r.status='accepted'});
     out.sort(function(a,b){return a.scheduled_at<b.scheduled_at?-1:1});
     return out;
   }
@@ -976,19 +943,13 @@
       REQS=next;notify();
     });
   }
-  function reqLists(){
-    var all=REQS,open=all.filter(function(r){return r.status==='requested'||r.status==='accepted'});
-    /* A1: a failed request stays in view ("ไม่ผ่าน · รอแก้") until it passes after the recheck — unless a newer request
-       for the same plan task replaced it (the old "ขอตรวจใหม่" path) */
-    var fixing=all.filter(function(r){return r.status==='failed'&&!all.some(function(q){return V()>=37?q.replaces_request_id===r.id&&q.status!=='cancelled':q!==r&&r.task_id&&q.task_id===r.task_id&&q.status!=='cancelled'&&String(q.created_at||'')>String(r.created_at||'')})});
-    var closed=all.filter(function(r){return !(r.status==='requested'||r.status==='accepted')&&fixing.indexOf(r)<0}).sort(function(a,b){return (b.result_at||b.scheduled_at)<(a.result_at||a.scheduled_at)?-1:1}).slice(0,20);
-    return {open:open,fixing:fixing,closed:closed,todo:open.filter(function(r){return r.inspector_id===UID})};
-  }
   function refreshReqs(){REQS=applyReqOps(SRV);notify();announce();schedule(0)}
   function queue(key,ob){ver[key]=(ver[key]||0)+1;outbox.set(key,ob);return persist([['outbox',key,ob]]).then(refreshReqs)}
   function pushReq(key,ob,v){
-    var p=ob.type==='rq'?api.insertRequest(ob.row).then(function(){return 'ok'},function(e){if(e&&(e.code==='23505'||/duplicate/i.test(e.message||'')))return 'ok';throw e})
-      :api.answerRequest(ob.id,ob.action,ob.note,ob.photos,ob.at);
+    /* booked before the app knew what the server can keep: ask now, and send only that */
+    function rowNow(){return Promise.all([ob.row.task_id?reqTask():true,ob.row.contractor_id?schemaNow():32]).then(function(k){var row=Object.assign({},ob.row);if(k[0]===false)delete row.task_id;if(k[1]!==null&&k[1]<32)delete row.contractor_id;return row})}
+    var p=ob.type==='rq'?rowNow().then(api.insertRequest).then(function(){return 'ok'},function(e){if(e&&(e.code==='23505'||/duplicate/i.test(e.message||'')))return 'ok';throw e})
+      :ob.action==='told'?api.requestTold(ob.id):api.answerRequest(ob.id,ob.action,ob.note,ob.photos,ob.at);
     return p.then(function(r){
       if(r==='closed')actMsg('ใบขอตรวจนี้ปิดไปแล้ว ผลของคุณไม่ได้ถูกบันทึก');
       else if(r==='gone')actMsg('ใบขอตรวจนี้ถูกลบไปแล้ว');
@@ -1017,7 +978,7 @@
   function schemaFresh(){if(!api.schema||(SCHEMA!==null&&Date.now()-schemaAt<600000))return Promise.resolve();
     return api.schema().then(function(v){if(v!==null)setSchema(v)}).catch(function(){})}
   /* columns that exist only on newer servers join the item diff once the server says so */
-  function setSchema(v){SCHEMA=v;schemaAt=Date.now();lsSet('qc-schema',String(v));if(v>=13&&IF.indexOf('severity')<0)IF.push('severity')}
+  function setSchema(v){SCHEMA=v;schemaAt=Date.now();lsSet('qc-schema',String(v));if(v>=13&&IF.indexOf('severity')<0)IF.push('severity');if(v>=15&&IF.indexOf('contractor_id')<0)IF.push('contractor_id')}
   var DETK=['cat','resp','unit','qty','note','auto'];
   /* 012 shim: task details live in columns on the server; the app still works with {$d:{...}} inside preds.
      read: columns → $d (a row saved by an old device was already moved by the server trigger)
@@ -1047,7 +1008,8 @@
     var id='req_'+hex(16);
     var row={id:id,project_id:CUR,title:o.title,loc:o.loc||'',cat:o.cat||'',hold:!!o.hold,next_step:o.next||'',note:o.note||'',
       inspection_id:o.doc||null,requested_by:UID,inspector_id:o.inspector,scheduled_at:o.at};
-    if(o.task&&REQTASK)row.task_id=o.task;
+    if(o.task&&REQTASK!==false)row.task_id=o.task;   /* not known yet: pushReq looks again before sending */
+    if(o.ct&&(SCHEMA===null||SCHEMA>=32))row.contractor_id=o.ct;
     if(o.replaces&&V()>=37)row.replaces_request_id=o.replaces;   /* the new request takes over the hold point of the failed one */
     return queue('rq:'+id,{type:'rq',row:row}).then(function(){return id});
   }
@@ -1127,10 +1089,12 @@
   function inviteLink(role,firm,days){if((role==='headman'||firm)&&!featOn('ctr_users'))return Promise.reject(new Error(OFF_MSG));return WS.createInvite(CUR,role,firm,days).then(function(t){return location.origin+location.pathname+'?mode=online&invite='+t})}
   /* item 7: the local report started from this request (meta.req), newest first */
   /* 034: any inspector of the project records the result, never the PM */
+  /* reports change without being saved here too (someone else's recheck arrives in a pull): look again, quietly */
+  var sweepT=null;
+  function reqSweep(){if(!REQS.length)return;clearTimeout(sweepT);sweepT=setTimeout(function(){
+    try{cache.forEach(function(d,p){if(p.indexOf(PFX)===0&&d&&d.meta&&d.meta.req)reqFromReport(d)});
+      shared.forEach(function(x){if(x&&x.data&&x.data.meta&&x.data.meta.req)reqFromReport(x.data)})}catch(e){}},400)}
   function canAns(r){return V()>=34?ROLE==='inspector':r.inspector_id===UID||ROLE==='pm'}
-  function reqReport(rid){var best=null,bt='';
-    cache.forEach(function(d,p){if(p.indexOf(PFX)!==0||!d||d.deletedAt||!d.meta||d.meta.req!==rid)return;var t=d.updatedAt||d.createdAt||'';if(!best||t>bt){best=p.slice(PFX.length);bt=t}});
-    return best}
   /* item 7 contract — closes an open request from its linked report.
    *  in: a saved report document d with d.meta.req; the request must be open, I must be its inspector or the PM.
    *  rule: only when every non-blank item has a result (ok / fix / bad) AND the inspector has signed (results final).
@@ -1172,208 +1136,9 @@
     var key='ra:'+id+':'+action,ob={type:'ra',id:id,action:action,note:note||'',photos:[],at:at||null};
     return queue(key,ob);
   }
-  function fmtAt(iso){var d=new Date(iso);if(isNaN(+d))return '';function p(n){return (n<10?'0':'')+n}return d.getDate()+'/'+(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes())+' น.'}
-  function localInput(d){function p(n){return (n<10?'0':'')+n}return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
-  var reqDraft={};
-  function drawRequests(body,RL,v){
-    function card(r){
-      var meIns=r.inspector_id===UID,ans=canAns(r),meReq=r.requested_by===UID,open=r.status==='requested'||r.status==='accepted';
-      var chips=el('span',{class:'qo-chips'},el('span',{class:'qo-chip rq-'+r.status},RQ_TH[r.status]||r.status));
-      if(r.hold)chips.appendChild(el('span',{class:'qo-chip late',title:'จุดหยุดตรวจ: งานถัดไปต้องรอผลตรวจผ่าน'},'H จุดหยุดตรวจ'));
-      chips.appendChild(el('span',{class:'qo-chip'},'นัด '+fmtAt(r.scheduled_at)));
-      if(r.pend)chips.appendChild(el('span',{class:'qo-chip'},'รอส่ง'));
-      var box=el('div',{class:'qo-task qo-req'},
-        el('span',{class:'qo-tt'},r.title+(r.loc?' · '+r.loc:'')),
-        el('span',{class:'qo-sm'},(meIns?'คุณเป็นผู้ตรวจ':'ผู้ตรวจ '+nameOf(r.inspector_id))+' · '+(meReq?'คุณขอตรวจ':'ขอโดย '+nameOf(r.requested_by))),chips);
-      if(r.next_step)box.appendChild(el('span',{class:'qo-next '+(r.status==='passed'?'ok':r.hold?'lock':'')},
-        r.status==='passed'?'เริ่มงานถัดไปได้: '+r.next_step+(r.task_id?' · ปลดล็อกในแผนงานแล้ว':''):(r.hold?'รอผลก่อนเริ่ม: ':'งานถัดไป: ')+r.next_step+(r.hold&&r.task_id?' · ล็อกในแผนงานไว้':'')));
-      if(r.note)box.appendChild(el('span',{class:'qo-sm'},'หมายเหตุ: '+r.note));
-      if(r.result_note)box.appendChild(el('span',{class:'qo-sm'},'ผลตรวจ: '+r.result_note));
-      var acts=el('span',{class:'qo-acts'});
-      if(r.inspection_id)acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){v.close();openItem(r.inspection_id,'')}},'เปิดเอกสาร'));
-      var rep=reqReport(r.id);
-      if(rep&&rep!==r.inspection_id)acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){v.close();openItem(rep,'')}},'เปิดรายงานตรวจ'));
-      if(open&&(meIns||ROLE==='pm'||ans)){
-        if(r.status==='requested'&&(meIns||ROLE==='pm'))acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){requestAnswer(r.id,'accept')}},'รับนัด'));
-        if(ans&&!rep&&window.__qcApp&&window.__qcApp.reportForRequest)acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-start':r.id,onclick:function(){v.close();window.__qcApp.reportForRequest(r)}},'เริ่มตรวจ (เปิดรายงาน)'));
-      }
-      /* A1: a request whose work has its own form gets its result from the report only (no second result tap here) */
-      var byForm=!!(window.QCWF&&window.__qcApp&&window.__qcApp.reportForRequest&&window.QCWF.get(r.cat,r.title));
-      if(V()>=37&&r.hold)byForm=true;   /* a hold point passes by a signed report only */
-      if(r.status==='failed'&&ans&&rep){
-        box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'รอผู้รับเหมาแก้ แล้วตรวจซ้ำในรายงาน · ตรวจซ้ำผ่านครบแล้วใบขอตรวจนี้ผ่านเองและปลดจุดหยุดตรวจ'));
-        acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-recheck':r.id,onclick:function(){v.close();openItem(rep,'')}},'ตรวจซ้ำ (เปิดรายงาน)'));
-      }else if(open&&ans&&(rep||byForm)){
-        box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'ผลตรวจมาจากรายงาน: ผู้ตรวจลงนามแล้ว ผ่านครบ → ใบขอตรวจผ่านเอง · มีข้อต้องแก้ → ไม่ผ่าน รอแก้ แล้วผ่านเองเมื่อตรวจซ้ำผ่านครบ'));
-      }else if(open&&ans){
-        var ta=el('textarea',{rows:2,placeholder:'ผลตรวจ / สิ่งที่ต้องแก้','aria-label':'บันทึกผลตรวจ '+r.title,class:'qo-note'});
-        ta.value=reqDraft[r.id]||'';ta.addEventListener('input',function(){reqDraft[r.id]=ta.value});
-        box.appendChild(ta);
-        acts.appendChild(el('button',{class:'btn qo-pass',type:'button',onclick:function(){requestAnswer(r.id,'pass',ta.value);delete reqDraft[r.id]}},'ผ่าน'));
-        acts.appendChild(el('button',{class:'btn qo-fail',type:'button',onclick:function(){
-          if(!ta.value.trim()){ta.focus();toast('ระบุสิ่งที่ต้องแก้ก่อนบันทึกว่าไม่ผ่าน');return}
-          requestAnswer(r.id,'fail',ta.value);delete reqDraft[r.id];
-        }},'ไม่ผ่าน'));
-      }
-      if(open&&(meReq||meIns||ROLE==='pm')){
-        var dt=el('input',{type:'datetime-local','aria-label':'เวลานัดใหม่ '+r.title,class:'qo-dt'});dt.value=localInput(new Date(r.scheduled_at));
-        acts.appendChild(el('span',{class:'qo-move'},dt,el('button',{class:'btn',type:'button',onclick:function(){
-          var d=new Date(dt.value);if(isNaN(+d)){dt.focus();return}requestAnswer(r.id,'reschedule','',d.toISOString());
-        }},'เลื่อนนัด')));
-      }
-      if(open&&(meReq||ROLE==='pm'))acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){QCU.ask({title:'ยกเลิกใบขอตรวจ',text:'“'+r.title+'” จะถูกยกเลิก และแจ้งผู้เกี่ยวข้อง',ok:'ยกเลิกใบขอตรวจ',cancel:'ไม่ยกเลิก'}).then(function(y){if(y)requestAnswer(r.id,'cancel')})}},'ยกเลิก'));
-      if(!open&&r.status==='failed'&&meReq&&!ctrOff())acts.appendChild(el('button',{class:'btn primary',type:'button',onclick:function(){v.close();requestForm({title:r.title,loc:r.loc,cat:r.cat,hold:r.hold,task:r.task_id||null,next:r.next_step,inspector:r.inspector_id,doc:r.inspection_id,note:'แก้แล้ว ขอตรวจใหม่',replaces:r.id})}},'ขอตรวจใหม่'));
-      if(acts.childNodes.length)box.appendChild(acts);
-      return box;
-    }
-    if(!RL.open.length)body.appendChild(el('p',{class:'qo-sm',style:'padding:10px 4px'},canRequest()?'ยังไม่มีใบขอตรวจที่เปิดอยู่ กด “+ ขอตรวจงาน” เมื่องานพร้อมให้ตรวจ':'ยังไม่มีใบขอตรวจที่เปิดอยู่'));
-    RL.open.forEach(function(r){body.appendChild(card(r))});
-    if(RL.fixing&&RL.fixing.length){body.appendChild(el('div',{class:'qo-sm',style:'font-weight:700;margin-top:6px'},'ไม่ผ่าน · รอแก้แล้วตรวจซ้ำ'));RL.fixing.forEach(function(r){body.appendChild(card(r))})}
-    if(RL.closed.length){body.appendChild(el('div',{class:'qo-sm',style:'font-weight:700;margin-top:6px'},'ปิดแล้วล่าสุด'));RL.closed.forEach(function(r){body.appendChild(card(r))})}
-  }
-  var REQ_CATS=['เหล็กเสริม','แบบหล่อ / นั่งร้าน','คอนกรีต','งานก่ออิฐ / ฉาบ','งานไฟฟ้า','งานสุขาภิบาล','งานสถาปัตย์ / อื่นๆ','ความปลอดภัย'];
-  function requestForm(pre){
-    pre=pre||{};if(ctrOff()){toast(OFF_MSG);return}
-    var v=overlay(),err=el('div',{class:'qo-err'});
-    var curId=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur(),cd=curId&&cache.get(PFX+curId),canLink=!!(cd&&base.has(curId));
-    var cm=(cd&&cd.meta)||{};
-    function field(label,input){return el('label',{class:'qo-f'},el('span',null,label),input)}
-    var title=el('input',{placeholder:'เช่น ตรวจเหล็กเสริม คาน-พื้น'});title.value=pre.title||cm.work||'';
-    var loc=el('input',{placeholder:'เช่น ชั้น 3 โซน A'});loc.value=pre.loc||'';
-    var cat=el('select',null,el('option',{value:''},'— หมวดงาน —'));REQ_CATS.forEach(function(c){cat.appendChild(el('option',{value:c},c))});
-    if(pre.cat&&REQ_CATS.indexOf(pre.cat)<0)cat.appendChild(el('option',{value:pre.cat},pre.cat));cat.value=pre.cat||'';   /* A1: a work form's category from the sub-item page */
-    var t=new Date(Date.now()+86400000);t.setHours(9,0,0,0);
-    var at=el('input',{type:'datetime-local'});at.value=localInput(t);
-    var ins=el('select',null,el('option',{value:''},'— เลือกผู้ตรวจ —'));
-    MEMBERS.filter(function(m){return m.id!==UID&&(V()>=34?m.role==='inspector':m.role!=='headman')}).forEach(function(m){ins.appendChild(el('option',{value:m.id},m.name+' ('+(ROLE_TH[m.role]||m.role)+')'))});
-    ins.value=pre.inspector||'';
-    var hold=el('input',{type:'checkbox'});hold.checked=pre.hold!==false;
-    var next=el('input',{placeholder:'เช่น เทคอนกรีตพื้นชั้น 3'});next.value=pre.next||'';
-    var tsel=el('select',{'aria-label':'งานในแผนที่รอผลนี้'},el('option',{value:''},'— ไม่ผูกกับแผนงาน —')),tf=el('label',{class:'qo-f',hidden:true},el('span',null,'งานในแผนที่รอผลนี้ (ล็อกไว้จนตรวจผ่าน แล้วปลดให้เอง)'),tsel);
-    reqTask().then(function(ok){if(!ok||!window.__qcWS||!window.__qcWS.plan)return;window.__qcWS.plan().then(function(rows){
-      (rows||[]).filter(function(r){return r.id&&r.id.indexOf('pcal_')!==0}).forEach(function(r){tsel.appendChild(el('option',{value:r.id,'data-n':r.name},(r.wbs?r.wbs+' ':'')+r.name))});
-      if(pre.task)tsel.value=pre.task;tf.hidden=!hold.checked||tsel.options.length<2}).catch(function(){})});
-    tsel.addEventListener('change',function(){var o=tsel.options[tsel.selectedIndex];if(tsel.value&&o&&!next.value.trim())next.value=o.getAttribute('data-n')||''});
-    hold.addEventListener('change',function(){tf.hidden=!hold.checked||tsel.options.length<2});
-    var note=el('textarea',{rows:2,placeholder:'เช่น เตรียมบันไดและไฟส่องสว่างไว้แล้ว'});note.value=pre.note||'';
-    var link=el('input',{type:'checkbox'});link.checked=!!(pre.doc||canLink);
-    var send=el('button',{class:'btn primary qo-gbtn',type:'button'},'ส่งใบขอตรวจ');
-    send.addEventListener('click',function(){
-      err.textContent='';
-      if(!title.value.trim()){title.focus();err.textContent='ระบุงานที่ขอตรวจ';return}
-      if(!ins.value){ins.focus();err.textContent='เลือกผู้ตรวจ';return}
-      var d=new Date(at.value);if(isNaN(+d)){at.focus();err.textContent='ระบุวันเวลานัด';return}
-      send.disabled=true;
-      requestCreate({title:title.value.trim(),loc:loc.value.trim(),cat:cat.value,hold:hold.checked,next:next.value.trim(),note:note.value.trim(),
-        inspector:ins.value,at:d.toISOString(),task:hold.checked&&tsel.value||null,replaces:pre.replaces||null,doc:link.checked?(pre.doc||(canLink?curId:null)):null}).then(function(){
-        v.close();toast(navigator.onLine?'ส่งใบขอตรวจแล้ว · ผู้ตรวจจะได้รับแจ้งทาง LINE':'บันทึกใบขอตรวจแล้ว · จะส่งเมื่อมีสัญญาณ');tasksPanel('req');
-      },function(e){send.disabled=false;err.textContent=e.message||String(e)});
-    });
-    v.c.append(el('h2',null,'ขอตรวจงาน'),
-      el('p',null,'ผู้ตรวจได้รับแจ้งทาง LINE ทันที ผลตรวจจะบอกว่างานถัดไปเริ่มได้หรือยัง'),
-      field('งานที่ขอตรวจ',title),field('ตำแหน่ง',loc),field('หมวดงาน',cat),field('วันเวลานัด',at),field('ผู้ตรวจ',ins),
-      el('label',{class:'qo-chk'},hold,el('span',null,'เป็นจุดหยุดตรวจ (H): งานถัดไปต้องรอผลตรวจผ่าน')),
-      tf,field('งานถัดไปที่รอผลนี้',next),field('หมายเหตุถึงผู้ตรวจ',note),
-      (pre.doc||canLink)?el('label',{class:'qo-chk'},link,el('span',null,'แนบเอกสาร “'+((cm.docno||cm.work||'ที่เปิดอยู่'))+'”')):null,
-      err,send,el('button',{class:'btn',type:'button',onclick:v.close},'ยกเลิก'));
-    if(V()>=34&&MEMBERS.length&&ins.options.length<2)err.textContent='ยังไม่มีผู้ตรวจคนอื่นในโครงการ ให้ PM ตั้งยศ “วิศวกร QC” ให้ผู้ตรวจก่อน';
-    if(!MEMBERS.length)err.textContent='ยังโหลดรายชื่อสมาชิกไม่ได้ ต่ออินเทอร์เน็ตแล้วลองใหม่';
-    title.focus();
-  }
-
-  /* ---------- ค้นหาข้ามทุกเอกสาร ----------
-     Free text such as "เหล็กเสริม ชั้น 3 ไม่ผ่าน เดือนนี้": known words become filters (result, period,
-     category, person, safety), everything left must appear in the item or its document. */
-  var S_RES=[['ไม่ผ่าน','res','bad'],['ต้องแก้ไข','res','fix'],['ต้องแก้','res','fix'],['ตรวจซ้ำผ่าน','st','approved'],['ตรวจซ้ำไม่ผ่าน','st','rejected'],['รอตรวจซ้ำ','st','fixed'],['แจ้งแก้แล้ว','st','fixed'],['ค้างแก้','pend',1],['ค้าง','pend',1],['เลยกำหนด','late',1],['ยังไม่ตรวจ','res',''],['ผ่าน','res','ok']];
-  var S_TIME=[['วันนี้','today'],['เมื่อวาน','yday'],['สัปดาห์นี้','week'],['อาทิตย์นี้','week'],['สัปดาห์ที่แล้ว','lweek'],['เดือนนี้','month'],['เดือนที่แล้ว','lmonth']];
-  var S_CAT=[['เหล็กเสริม','เหล็กเสริม'],['เหล็ก','เหล็กเสริม'],['แบบหล่อ','แบบหล่อ'],['นั่งร้าน','นั่งร้าน'],['คอนกรีต','คอนกรีต'],['ก่ออิฐ','ก่ออิฐ'],['ฉาบ','ฉาบ'],['ไฟฟ้า','ไฟฟ้า'],['สุขาภิบาล','สุขาภิบาล'],['ประปา','สุขาภิบาล'],['สถาปัตย์','สถาปัตย์'],['ราวกันตก','ราวกันตก']];
-  function parseQuery(q){
-    var f={text:[],labels:[]},rest=' '+(q||'').toLowerCase()+' ';
-    function take(word){var i=rest.indexOf(word);if(i<0)return false;rest=rest.slice(0,i)+' '+rest.slice(i+word.length);return true}
-    if(take('ความปลอดภัย')||take('safety')){f.safety=true;f.labels.push('แบบฟอร์ม: ตรวจความปลอดภัย')}
-    S_RES.forEach(function(x){if(f.res===undefined&&f.st===undefined&&!f.pend&&!f.late&&take(x[0])){f[x[1]]=x[2];f.labels.push('ผล: '+x[0])}});
-    S_TIME.forEach(function(x){if(!f.when&&take(x[0])){f.when=x[1];f.labels.push('ช่วง: '+x[0])}});
-    S_CAT.forEach(function(x){if(!f.cat&&take(x[0])){f.cat=x[1];f.labels.push('หมวด: '+x[0])}});
-    if(take('ของฉัน')){f.mine=true;f.labels.push('ผู้แก้: คุณ')}
-    MEMBERS.forEach(function(m){if(f.person)return;var first=(m.name||'').split(/\s+/).filter(function(w){return w.length>1&&!/^(pm|คุณ|ช่าง|เฮดแมน|โฟร์แมน)$/i.test(w)})[0];if(first&&take(first.toLowerCase())){f.person=m.id;f.labels.push('คน: '+m.name)}});
-    f.text=rest.split(/\s+/).filter(Boolean);
-    if(f.text.length)f.labels.push('คำ: '+f.text.join(' '));
-    return f;
-  }
-  function range(w){
-    var n=new Date(),d0=new Date(n.getFullYear(),n.getMonth(),n.getDate());
-    function iso(d){return d.toLocaleDateString('sv-SE')}
-    var dow=(d0.getDay()+6)%7,mon=new Date(d0.getTime()-dow*86400000);
-    if(w==='today')return [iso(d0),iso(d0)];
-    if(w==='yday'){var y=new Date(d0.getTime()-86400000);return [iso(y),iso(y)]}
-    if(w==='week')return [iso(mon),iso(new Date(mon.getTime()+6*86400000))];
-    if(w==='lweek'){var lm=new Date(mon.getTime()-7*86400000);return [iso(lm),iso(new Date(lm.getTime()+6*86400000))]}
-    if(w==='month')return [iso(new Date(n.getFullYear(),n.getMonth(),1)),iso(new Date(n.getFullYear(),n.getMonth()+1,0))];
-    if(w==='lmonth')return [iso(new Date(n.getFullYear(),n.getMonth()-1,1)),iso(new Date(n.getFullYear(),n.getMonth(),0))];
-    return null;
-  }
-  function searchItems(q){
-    var f=parseQuery(q),out=[],t=today(),rg=f.when&&range(f.when);
-    function scan(docId,d,owner,own,proj){
-      if(!d||d.kind==='folder'||d.deletedAt||proj!==CUR)return;
-      var m=d.meta||{},isSafe=m.form==='safety';
-      if(f.safety&&!isSafe)return;
-      if(rg&&!(m.date>=rg[0]&&m.date<=rg[1]))return;
-      var dtext=[m.docno,m.work,m.project,m.site].join(' ').toLowerCase();
-      (d.items||[]).forEach(function(it){
-        var s=stOf(it),fx=it.res==='fix'||it.res==='bad';
-        if(f.res!==undefined&&it.res!==f.res)return;
-        if(f.st&&!(fx&&s===f.st))return;
-        if(f.pend&&!(fx&&it.rres!=='ok'))return;
-        if(f.late&&!(fx&&it.due&&it.due<t&&s!=='approved'&&s!=='fixed'))return;
-        if(f.mine&&it.asg!==UID)return;
-        if(f.person&&it.asg!==f.person)return;
-        var itext=[it.loc,it.chk,it.note,it.cat,it.ref,it.rnote].join(' ').toLowerCase();
-        if(f.cat&&(it.cat||'').toLowerCase().indexOf(f.cat)<0&&itext.indexOf(f.cat)<0)return;
-        var all=itext+' '+dtext;
-        if(!f.text.every(function(w){return all.indexOf(w)>=0}))return;
-        if(!it.loc&&!it.chk&&!it.note&&!it.res)return;
-        out.push({doc:docId,d:d,it:it,owner:owner,own:own,safe:isSafe});
-      });
-    }
-    cache.forEach(function(d,p){if(p.indexOf(PFX)===0)scan(p.slice(PFX.length),d,UID,true,d._project)});
-    shared.forEach(function(x,id){scan(id,x.data,x.owner,false,x.project)});
-    out.sort(function(a,b){var x=(a.d.meta||{}).date||'',y=(b.d.meta||{}).date||'';return x<y?1:x>y?-1:0});
-    return {f:f,items:out};
-  }
-  var RES_TH={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน','':'ยังไม่ตรวจ'};
-  function searchPanel(initial){
-    var v=overlay();v.o.classList.add('qo-tasks');
-    var inp=el('input',{type:'search',placeholder:'เช่น เหล็กเสริม ชั้น 3 ไม่ผ่าน เดือนนี้','aria-label':'ค้นหาทุกเอกสารในโครงการ',class:'qo-search'});
-    inp.value=initial||'';
-    var parsed=el('div',{class:'qo-chips'}),count=el('div',{class:'qo-sm'}),body=el('div',{class:'qo-list'});
-    var QUICK=['ไม่ผ่าน','ต้องแก้','รอตรวจซ้ำ','เลยกำหนด','ของฉัน','สัปดาห์นี้','เดือนนี้','ความปลอดภัย'];
-    var quick=el('div',{class:'qo-chips'});
-    QUICK.forEach(function(w){quick.appendChild(el('button',{type:'button',class:'qo-qchip',onclick:function(){
-      var q=' '+inp.value+' ';inp.value=(q.indexOf(' '+w+' ')>=0?q.replace(' '+w+' ',' '):q+w).trim();run();inp.focus();
-    }},w))});
-    var tm=null;
-    function run(){
-      var r=searchItems(inp.value);parsed.textContent='';body.textContent='';
-      r.f.labels.forEach(function(l){parsed.appendChild(el('span',{class:'qo-chip'},l))});
-      count.textContent=inp.value.trim()?'พบ '+r.items.length+' รายการ'+(r.items.length>200?' (แสดง 200 รายการแรก)':''):'พิมพ์คำค้น หรือแตะตัวกรองด้านบน';
-      if(!inp.value.trim())return;
-      r.items.slice(0,200).forEach(function(x){
-        var it=x.it,m=x.d.meta||{},s=stOf(it),fx=it.res==='fix'||it.res==='bad';
-        var chips=el('span',{class:'qo-chips'},el('span',{class:'qo-chip res-'+(it.res||'none')},RES_TH[it.res||'']));
-        if(fx)chips.appendChild(el('span',{class:'qo-chip st-'+s},ST_TH[s]||s));
-        if(it.cat)chips.appendChild(el('span',{class:'qo-chip'},it.cat));
-        if(x.safe)chips.appendChild(el('span',{class:'qo-chip late'},'ความปลอดภัย'));
-        if(it.asg)chips.appendChild(el('span',{class:'qo-chip'},'ผู้แก้ '+nameOf(it.asg)));
-        body.appendChild(el('button',{type:'button',class:'qo-task',onclick:function(){v.close();openItem(x.doc,it.id)}},
-          el('span',{class:'qo-tt'},(it.loc?it.loc+' · ':'')+(it.chk||it.note||'(ไม่มีชื่อรายการ)')),
-          el('span',{class:'qo-sm'},[m.docno||m.work||'เอกสาร',m.date?fmtD(m.date):'',x.own?'ของคุณ':'ของ '+nameOf(x.owner)].filter(Boolean).join(' · ')),chips));
-      });
-    }
-    inp.addEventListener('input',function(){clearTimeout(tm);tm=setTimeout(run,150)});
-    v.c.append(el('div',{style:'display:flex;justify-content:space-between;align-items:center'},el('h2',null,'ค้นหา'),el('button',{class:'btn',type:'button',onclick:v.close},'ปิด')),
-      inp,quick,parsed,count,body);
-    run();inp.focus();
+  function requestAnswer(id,action,note,at){
+    var key='ra:'+id+':'+action,ob={type:'ra',id:id,action:action,note:note||'',photos:[],at:at||null};
+    return queue(key,ob);
   }
 
   function pull(){
@@ -1425,8 +1190,7 @@
     }).then(pullRequests);
   }
 
-  /* ---------- status (badge + floating pill) ---------- */
-  var pill=null;
+  /* ---------- sync state ---------- */
   var lastOkAt=0;
   function syncState(){
     var n=outbox.size+uploads.size+(FS.ready===true?FS.pending:0);
@@ -1440,13 +1204,6 @@
   function status(){
     var s=syncState();
     try{window.dispatchEvent(new Event('qc-sync'))}catch(e){}
-    if(!pill)return;
-    var p=PROJECTS.filter(function(x){return x.id===CUR})[0];
-    var rt=rtState();
-    var txt=s.state==='offline'?'ออฟไลน์ · รอส่ง '+s.pending:rt==='weak'?'สัญญาณอ่อน · รอส่ง '+s.pending+' · ส่งให้เองเมื่อสัญญาณดีขึ้น':rt==='down'&&s.state!=='auth'?'การอัปเดตสดหลุด · กำลังต่อใหม่':s.state==='auth'?'ต้องเข้าสู่ระบบใหม่ · รอส่ง '+s.pending:s.state==='error'?'ซิงก์ไม่สำเร็จ ชั่วคราว':s.state==='pending'?'กำลังซิงก์…':'ซิงก์แล้ว';
-    pill.querySelector('.qo-t').textContent=(p?p.name:'')+' · '+txt;
-    pill.className='qo-pill qo-'+((rt==='down'||rt==='weak')&&s.state==='ok'?'pending':s.state);pill.setAttribute('data-rt',rt);
-    pill.title=(ME?ME.email+' · ':'')+(ROLE_TH[ROLE]||'')+(s.error?' · '+s.error:'')+(conflicts?' · ผลตรวจซ้ำชนกัน '+conflicts+' รายการ (ใช้ผลที่ถึงระบบก่อน ของคุณเก็บไว้ในประวัติ)':'');
   }
 
   /* ---------- UI: login, project picker, menu, members ---------- */
@@ -1455,35 +1212,14 @@
     var s=el('style',{id:'qo-css'});
     s.textContent=[
       '.qo-ov{position:fixed;inset:0;z-index:2147483000;background:var(--bg,#f4f6f8);color:var(--fg,#1b2430);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}',
-      '.qo-card{width:min(440px,100%);background:var(--surface,#fff);border:1px solid var(--line,#d5dbe1);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 8px 30px rgba(0,0,0,.12)}',
-      '.qo-card h2{margin:0;font-size:1.25rem}.qo-card p{margin:0;color:var(--muted,#5a6672);font-size:.92rem;line-height:1.5}',
-      '.qo-card input,.qo-card select{min-height:42px;padding:8px 10px;border:1px solid var(--line,#ccd);border-radius:8px;font:inherit;background:var(--bg,#fff);color:inherit}',
-      '.qo-list{display:flex;flex-direction:column;gap:8px}.qo-row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--line,#ddd);border-radius:10px}',
+      '.qo-card{width:min(440px,100%);background:var(--surface,#fff);border:1px solid var(--line,#d5dbe1);border-radius:6px;padding:22px;display:flex;flex-direction:column;gap:12px;overflow:hidden}',
+      '.qo-card{padding-top:0!important}.qo-card h2{margin:0 -22px;padding:16px 22px;background:#0B1F3A;color:#fff;font-size:1.25rem;font-weight:600}.qo-card p{margin:0;color:var(--muted,#5a6672);font-size:.92rem;line-height:1.5}',
+      '.qo-card input,.qo-card select{min-height:42px;padding:8px 10px;border:1px solid var(--line,#ccd);border-radius:6px;font:inherit;background:var(--bg,#fff);color:inherit}',
+      '.qo-list{display:flex;flex-direction:column;gap:8px}.qo-row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--line,#ddd);border-radius:6px}',
       '.qo-err{color:#b42318;font-size:.9rem;min-height:1.2em}.qo-sm{font-size:.85rem;color:var(--muted,#5a6672)}',
-      '.qo-pill{position:fixed;left:8px;bottom:8px;z-index:99999;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 16px);padding:6px 12px;border-radius:999px;border:1px solid var(--line,#ccd);background:var(--surface,#fff);color:var(--fg,#222);font-size:.8rem;box-shadow:0 2px 10px rgba(0,0,0,.15);cursor:pointer}',
-      '.qo-pill .qo-d{width:8px;height:8px;border-radius:50%;background:#12b76a;flex:0 0 auto}.qo-pill.qo-pending .qo-d{background:#f79009}.qo-pill.qo-offline .qo-d{background:#98a2b3}.qo-pill.qo-error .qo-d{background:#d92d20}',
-      '.qo-pill .qo-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      /* review 2.3: the floating pill must not cover the last fields of the form (due date, note): room below, and only a dot when all is sent */
-      '.wrap{padding-bottom:72px}.qo-pill.qo-ok .qo-t{display:none}.qo-pill.qo-ok{padding:10px;opacity:.85}',
       '.qo-gbtn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;font-size:1rem}',
-      '.qo-tb{position:fixed;right:8px;bottom:8px;z-index:99999;display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line,#ccd);background:var(--surface,#fff);color:var(--fg,#222);font:inherit;font-size:.85rem;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.15);cursor:pointer}',
-      '.qo-tb b{min-width:1.4em;padding:0 5px;border-radius:999px;background:#f79009;color:#fff;font-size:.78rem;line-height:1.5;text-align:center}.qo-tb b:empty{display:none}',
-      '.qo-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:58px;z-index:2147483001;max-width:min(520px,calc(100vw - 24px));padding:10px 14px;border-radius:10px;background:#1b2430;color:#fff;font-size:.9rem;line-height:1.45;box-shadow:0 6px 24px rgba(0,0,0,.25)}.qo-toast[hidden]{display:none}',
-      '.qo-search{min-height:48px;font-size:1rem}.qo-qchip{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--line,#ccd);background:transparent;color:inherit;font:inherit;font-size:.85rem;cursor:pointer}',
-      '.qo-chip.res-ok{background:#d1fadf;color:#05603a}.qo-chip.res-fix{background:#fef0c7;color:#93370d}.qo-chip.res-bad{background:#fee4e2;color:#b42318}',
-      '.qo-chip.rq-requested{background:#fef0c7;color:#93370d}.qo-chip.rq-accepted{background:#d1e9ff;color:#175cd3}.qo-chip.rq-passed{background:#d1fadf;color:#05603a}.qo-chip.rq-failed{background:#fee4e2;color:#b42318}',
-      '.qo-req{cursor:default}.qo-next{font-size:.85rem;font-weight:600;padding:4px 8px;border-radius:8px;background:rgba(127,127,127,.12)}.qo-next.lock{background:#fee4e2;color:#7a271a}.qo-next.ok{background:#d1fadf;color:#05603a}',
-      '.qo-acts{display:flex;flex-wrap:wrap;gap:6px;width:100%}.qo-acts .btn{min-height:44px}.qo-pass{background:#12b76a!important;border-color:#12b76a!important;color:#fff!important}.qo-fail{background:#d92d20!important;border-color:#d92d20!important;color:#fff!important}',
-      '.qo-note{width:100%;box-sizing:border-box;min-height:56px;padding:8px;border:1px solid var(--line,#ccd);border-radius:8px;font:inherit;background:var(--bg,#fff);color:inherit}',
-      '.qo-move{display:flex;gap:6px;align-items:center}.qo-dt{min-height:44px;padding:0 8px;border:1px solid var(--line,#ccd);border-radius:8px;font:inherit;background:var(--bg,#fff);color:inherit}',
-      '.qo-f{display:flex;flex-direction:column;gap:4px;font-size:.88rem;font-weight:600}.qo-f textarea{min-height:56px;padding:8px 10px;border:1px solid var(--line,#ccd);border-radius:8px;font:inherit;font-weight:400;background:var(--bg,#fff);color:inherit}',
+      '.qo-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:58px;z-index:2147483001;max-width:min(520px,calc(100vw - 24px));padding:10px 14px;border-radius:6px;background:#1b2430;color:#fff;font-size:.9rem;line-height:1.45;box-shadow:0 6px 24px rgba(0,0,0,.25)}.qo-toast[hidden]{display:none}',
       '.qo-chk{display:flex;gap:10px;align-items:flex-start;font-size:.9rem;min-height:44px}.qo-chk input{width:22px;height:22px;margin-top:2px;flex:0 0 auto}',
-      '.qo-tasks{align-items:flex-start}.qo-tasks .qo-card{width:min(640px,100%)}',
-      '.qo-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.qo-tab{flex:0 0 auto;min-height:40px;padding:6px 12px;border-radius:999px;border:1px solid var(--line,#ccd);background:transparent;color:inherit;font:inherit;font-size:.88rem;cursor:pointer}',
-      '.qo-tab.on{background:var(--fg,#1b2430);color:var(--bg,#fff);border-color:transparent}.qo-n{opacity:.7;font-size:.8rem}',
-      '.qo-task{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:12px;border:1px solid var(--line,#ddd);border-radius:12px;background:var(--surface,#fff);color:inherit;font:inherit;cursor:pointer;min-height:56px}',
-      '.qo-tt{font-weight:600;line-height:1.35}.qo-chips{display:flex;flex-wrap:wrap;gap:4px}.qo-chip{font-size:.75rem;padding:1px 8px;border-radius:999px;background:rgba(127,127,127,.14)}',
-      '.qo-chip.st-fixed{background:#fef0c7;color:#93370d}.qo-chip.st-rejected,.qo-chip.late{background:#fee4e2;color:#b42318}.qo-chip.st-approved{background:#d1fadf;color:#05603a}.qo-chip.st-assigned{background:#d1e9ff;color:#175cd3}'
     ].join('');
     document.head.appendChild(s);
   }
@@ -1541,38 +1277,6 @@
       v.c.append(err,el('button',{class:'btn',type:'button',onclick:function(){api.signOut().then(function(){location.reload()})}},'ออกจากระบบ'));
     });
   }
-  function membersPanel(){
-    var v=overlay(),list=el('div',{class:'qo-list'}),err=el('div',{class:'qo-err'});
-    var p=PROJECTS.filter(function(x){return x.id===CUR})[0]||{};
-    var em=el('input',{type:'email',placeholder:'อีเมล Google ของสมาชิก'}),rl=el('select');
-    (V()>=34?['inspector','foreman','headman','viewer','pm']:['foreman','headman','viewer','pm']).filter(function(r){return r!=='headman'||featOn('ctr_users')}).forEach(function(r){rl.appendChild(el('option',{value:r},ROLE_TH[r]))});
-    var add=el('button',{class:'btn primary',type:'button'},'เพิ่มสมาชิก');
-    function render(){
-      list.textContent='กำลังโหลด…';
-      api.members(CUR).then(function(ms){
-        return api.profiles(ms.map(function(m){return m.user_id})).then(function(ps){
-          var by={};ps.forEach(function(x){by[x.id]=x});list.textContent='';
-          ms.forEach(function(m){
-            var pr=by[m.user_id]||{};
-            var rm=el('button',{class:'btn sm',type:'button'},'นำออก');
-            rm.addEventListener('click',function(){if(m.user_id===UID){err.textContent='นำตัวเองออกจากตรงนี้ไม่ได้';return}memberSet(CUR,m.user_id,'').then(render,function(e){err.textContent=e.message})});
-            list.appendChild(el('div',{class:'qo-row'},el('span',null,(pr.display_name||pr.email||m.user_id)+' ',el('span',{class:'qo-sm'},pr.email||'')),el('span',{class:'qo-sm'},ROLE_TH[m.role]||m.role),rm));
-          });
-        });
-      }).catch(function(e){list.textContent='';err.textContent=e.message});
-    }
-    add.addEventListener('click',function(){
-      var e=em.value.trim();if(!e){em.focus();return}
-      err.textContent='';add.disabled=true;
-      api.profileByEmail(e).then(function(pr){
-        if(!pr)throw new Error('ไม่พบบัญชีนี้ ให้เจ้าของอีเมลเปิดแอปโหมดออนไลน์และเข้าสู่ระบบด้วย Google หนึ่งครั้งก่อน');
-        return memberSet(CUR,pr.id,rl.value);
-      }).then(function(){em.value='';render()},function(x){err.textContent=x.message||String(x)}).then(function(){add.disabled=false});
-    });
-    v.c.append(el('h2',null,'สมาชิก · '+(p.name||'')),list,el('p',{class:'qo-sm'},'เพิ่มสมาชิก (เจ้าของอีเมลต้องเข้าสู่ระบบในแอปมาแล้วอย่างน้อยหนึ่งครั้ง)'),em,rl,add,err,
-      el('button',{class:'btn',type:'button',onclick:v.close},'ปิด'));
-    render();
-  }
   function linePanel(){
     var v=overlay(),body=el('div',{class:'qo-list'}),err=el('div',{class:'qo-err'}),poll=null;
     v.c.append(el('h2',null,'แจ้งเตือนทาง LINE'),
@@ -1599,7 +1303,7 @@
               el('p',null,'1. เพิ่มเพื่อน LINE ของบริษัท '+oa),
               el('a',{class:'btn',href:'https://line.me/R/ti/p/'+encodeURIComponent(oa),target:'_blank',rel:'noopener',style:'display:flex;align-items:center;justify-content:center;min-height:46px;text-decoration:none'},'เพิ่มเพื่อน '+oa),
               el('p',null,'2. ส่งรหัสนี้ในแชท (ใช้ได้ 15 นาที)'),
-              el('div',{style:'font-size:2rem;font-weight:700;letter-spacing:.3em;text-align:center;padding:8px;border:1px dashed var(--line,#ccd);border-radius:10px','aria-label':'รหัส '+r.code.split('').join(' ')},r.code),
+              el('div',{style:'font-size:2rem;font-weight:700;letter-spacing:.3em;text-align:center;padding:8px;border:1px dashed var(--line,#ccd);border-radius:6px','aria-label':'รหัส '+r.code.split('').join(' ')},r.code),
               el('a',{class:'btn primary',href:'https://line.me/R/oaMessage/'+encodeURIComponent(oa)+'/?'+encodeURIComponent(r.code),target:'_blank',rel:'noopener',style:'display:flex;align-items:center;justify-content:center;min-height:46px;text-decoration:none'},'เปิด LINE แล้วส่งรหัส'),
               el('p',{class:'qo-sm'},'หน้านี้จะเปลี่ยนเป็น “เชื่อมแล้ว” เองเมื่อ LINE ได้รับรหัส'));
             poll=setInterval(function(){if(!document.body.contains(v.o)){clearInterval(poll);return}api.lineStatus().then(function(x){if(x.linked){clearInterval(poll);linked()}},function(){})},4000);
@@ -1611,39 +1315,9 @@
     v.c.append(el('button',{class:'btn',type:'button',onclick:close},'ปิด'));
     show();
   }
-  function menu(){
-    var v=overlay(),s=syncState(),p=PROJECTS.filter(function(x){return x.id===CUR})[0]||{};
-    v.c.append(el('h2',null,p.name||'โครงการ'),
-      el('p',null,(ME&&ME.email||'')+' · '+(ROLE_TH[ROLE]||ROLE||'')+(ME&&ME.org_role==='admin'?' · แอดมิน':'')),
-      el('p',null,s.state==='offline'?'ออฟไลน์อยู่ · รอส่งขึ้นระบบ '+s.pending+' รายการ (จะส่งเองเมื่อมีสัญญาณ)':s.state==='error'?'ซิงก์ไม่สำเร็จ: '+s.error:s.pending?'กำลังส่งขึ้นระบบ '+s.pending+' รายการ':'ข้อมูลตรงกับระบบแล้ว'),
-      conflicts?el('p',null,'ผลตรวจซ้ำชนกับคนอื่น '+conflicts+' รายการ: ระบบใช้ผลที่ถึงก่อน ผลของคุณเก็บไว้ในประวัติ'):null);
-    if(!canCreate())v.c.appendChild(el('p',null,'บทบาทนี้เปิดดูเอกสารของทีมได้ แต่สร้างเอกสารใหม่ไม่ได้'));
-    if(s.state==='auth')v.c.append(el('p',{class:'qo-err'},'การเข้าสู่ระบบหมดอายุ ข้อมูลที่ทำไว้ยังอยู่ในเครื่องครบ '+s.pending+' รายการ และจะส่งขึ้นระบบหลังเข้าสู่ระบบใหม่'),
-      el('button',{class:'btn primary',type:'button',onclick:function(){v.close();showLogin()}},'เข้าสู่ระบบใหม่'));
-    v.c.append(el('button',{class:'btn',type:'button',onclick:function(){v.close();tasksPanel()}},'งาน · ใบขอตรวจ'));
-    v.c.append(el('button',{class:'btn',type:'button',onclick:function(){v.close();searchPanel()}},'ค้นหาทุกเอกสาร'));
-    v.c.append(el('button',{class:'btn',type:'button',onclick:function(){v.close();linePanel()}},'เชื่อม LINE รับแจ้งเตือน'));
-    if('Notification' in window)v.c.append(el('button',{class:'btn',type:'button',id:'qo-due',onclick:function(){askDue().then(function(p){toast(p==='granted'?'เปิดแจ้งเตือนกำหนดแก้ในเครื่องนี้แล้ว (วันละครั้ง)':p==='denied'?'เครื่องนี้ปิดการแจ้งเตือนไว้ เปิดได้ที่การตั้งค่าเบราว์เซอร์':'ยังไม่ได้เปิดแจ้งเตือน')})}},Notification.permission==='granted'?'แจ้งเตือนกำหนดแก้: เปิดอยู่':'เปิดแจ้งเตือนกำหนดแก้ (ในเครื่อง)'));
-    v.c.append(el('button',{class:'btn',type:'button',onclick:function(){v.close();runSync()}},'ซิงก์ตอนนี้'));
-    if(ROLE==='pm'||(ME&&ME.org_role==='admin'))v.c.append(el('button',{class:'btn',type:'button',onclick:function(){v.close();membersPanel()}},'จัดการสมาชิก'));
-    if(PROJECTS.length>1||(ME&&ME.org_role==='admin'))v.c.append(el('button',{class:'btn',type:'button',onclick:function(){lsSet(PK,'');location.reload()}},'เปลี่ยนโครงการ'));
-    v.c.append(
-      el('button',{class:'btn',type:'button',onclick:function(){
-        confirmLeave().then(function(y){if(y)api.signOut().then(function(){location.reload()})});
-      }},'ออกจากระบบ'),
-      el('button',{class:'btn',type:'button',onclick:function(){confirmLeave().then(function(y){if(y)toOffline()})}},'สลับไปโหมดออฟไลน์'),
-      el('button',{class:'btn primary',type:'button',onclick:v.close},'ปิด'));
-  }
   function confirmLeave(){
     if(!(outbox.size||uploads.size))return Promise.resolve(true);
     return QCU.ask({title:'ยังมีข้อมูลที่ยังไม่ได้ส่งขึ้นระบบ',text:(outbox.size+uploads.size)+' รายการ จะรอส่งในเครื่องนี้จนกว่าจะกลับเข้ามาในบัญชีเดิม ถ้าล้างข้อมูลเครื่องหรือเปลี่ยนเครื่อง ข้อมูลนี้จะหาย',ok:'ออกต่อ',cancel:'อยู่ต่อเพื่อส่งก่อน'});
-  }
-  function showPill(){
-    css();
-    pill=el('button',{class:'qo-pill',type:'button','aria-label':'สถานะออนไลน์และเมนูบัญชี'},el('span',{class:'qo-d'}),el('span',{class:'qo-t'},''));
-    pill.addEventListener('click',menu);document.body.appendChild(pill);
-    taskBtn=el('button',{class:'qo-tb',type:'button','aria-label':'งานของฉันและรายการรอตรวจซ้ำ',onclick:function(){tasksPanel()}},'งาน ',el('b',null,''));
-    document.body.appendChild(taskBtn);status();updateTaskBtn();
   }
 
   /* ---------- boot ---------- */
@@ -1710,7 +1384,7 @@
     try{bc=new BroadcastChannel('qc-online-'+UID);bc.onmessage=function(){loadAll().then(notify)}}catch(e){}
     try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
     loadReqCache();
-    showPill();
+    css();status();
     window.addEventListener('online',function(){schedule(0)});window.addEventListener('offline',status);
     setInterval(function(){if(!document.hidden)schedule(0)},60000);
     document.addEventListener('visibilitychange',function(){if(!document.hidden){schedule(0);setTimeout(dueCheck,3000)}});
@@ -1891,7 +1565,8 @@
     updateCompany:function(p){return WS.updateCompany(p)},
     people:function(){return cached('people',WS?WS.people:null)},
     projectPeople:function(p){p=p||CUR;return cached('pp:'+p,function(){return WS.projectPeople(p)})},
-    firms:function(p){p=p||CUR;if(!(SCHEMA>=15)||!WS.firms)return Promise.resolve(null);return WS.firms(p)},
+    firms:function(p){p=p||CUR;if(!WS||!WS.firms)return Promise.resolve(null);return schemaNow().catch(function(){}).then(function(){return SCHEMA!==null&&!(SCHEMA>=15)?null:cached('firms:'+p,function(){return WS.firms(p)})})},
+    saveFirm:function(f){return WS.saveFirm(CUR,f)},
     schema:function(){return SCHEMA},
     setFirm:function(u,name,p){p=p||CUR;return WS.setFirm(p,u,name)},
     perms:function(p){p=p||CUR;return cached('perm:'+p,function(){return WS.perms(p)})},
@@ -1911,13 +1586,13 @@
     markRead:function(ch){return WS&&!wsNo?WS.markRead(ch).catch(function(){}):Promise.resolve()},
     MSG_PAGE:MSG_PAGE,
     messages:function(f){if(f.before)return WS&&!wsNo?WS.messages(f):Promise.resolve([]);   /* earlier pages are not kept on the device */
-      var k='m:'+(f.item?'i:'+f.item:'c:'+f.channel);
+      var k='m:'+(f.item?'i:'+f.item:f.project?'p':(f.all?'a:':'c:')+f.channel);
       return cached(k,function(){return WS.messages(f)}).then(function(rows){
-        var pend=msgQ().filter(function(m){return f.item?m.item_id===f.item:(m.channel_id===f.channel&&!m.item_id)});
-        return (rows||[]).concat(pend.map(function(m){return {client_id:m.client_id,author:UID,body:m.body,photos:m.files||[],created_at:m.at,pending:true,failed:m.failed||null,item_id:m.item_id||null}}));
+        var pend=msgQ().filter(function(m){return f.item?m.item_id===f.item:f.project?!!m.item_id:(m.channel_id===f.channel&&(f.all||!m.item_id))});
+        return (rows||[]).map(function(m){return (m.photos||[]).length?Object.assign({},m,{photos:m.photos.map(pathToId)}):m}).concat(pend.map(function(m){return {client_id:m.client_id,author:UID,body:m.body,photos:m.files||[],created_at:m.at,pending:true,failed:m.failed||null,item_id:m.item_id||null}}));
       })},
     post:function(m){
-      var row={client_id:'msg_'+QCU.randHex(10),project_id:CUR,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body||'',files:m.files||[],at:new Date().toISOString()};
+      var row={client_id:m.client_id||'msg_'+QCU.randHex(10),project_id:CUR,channel_id:m.channel_id,inspection_id:m.inspection_id||null,item_id:m.item_id||null,body:m.body||'',files:m.files||[],at:new Date().toISOString()};
       setMsgQ(msgQ().concat([row]));sendNow();return row;
     },
     retry:function(cid){setMsgQ(msgQ().map(function(x){if(x.client_id===cid){x=Object.assign({},x);delete x.failed}return x}));sendNow(true)},
@@ -1927,6 +1602,8 @@
     search:function(t){return WS&&!wsNo?WS.search(CUR,t).catch(function(){return []}):Promise.resolve([])},
     replies:function(ch){return cached('rp:'+ch,function(){return WS.replies(ch)}).then(function(rows){var n={};(rows||[]).forEach(function(r){n[r.item_id]=(n[r.item_id]||0)+1});
       msgQ().forEach(function(m){if(m.item_id&&m.channel_id===ch){n[m.item_id]=(n[m.item_id]||0)+1;n['~'+m.item_id]=1}});return n})},
+    recheckSign:function(doc,item,k,v){return api.recheckSign(sid(doc,item),k,v)},
+    itemNote:function(doc,item,kind,to,note){return api.itemNote(sid(doc,item),kind,to,note)},
     itemEvents:function(ids){return cached('ev:'+ids.join(',').slice(0,120),function(){return WS.itemEvents(ids)})},
     /* plan rows: new fields go to their own columns (008) or ride inside preds on an older server */
     plan:function(p){p=p||CUR;if(!p)return Promise.resolve([]);   /* no project chosen yet: nothing to ask (was project_id=eq.null) */
@@ -2014,12 +1691,12 @@
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){if(ctrOff())return Promise.reject(new Error(OFF_MSG));return act('fx',doc,iid,{note:note,after:after})},
     assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},
-    tasks:function(t){tasksPanel(t)},dueSoon:dueSoon,dueCheck:dueCheck,saveZones:saveZones,
+    dueSoon:dueSoon,dueCheck:dueCheck,saveZones:saveZones,
     /* finding 35: the app's own "ฉัน" page signs out here (asks first while anything is still waiting to send) */
     signOut:function(){return confirmLeave().then(function(y){if(!y)return false;return api.signOut().then(function(){location.reload();return true})})},
     /* P1-9: what was only in the old status-pill menu, for the app shell's own pages (the pill is not shown there) */
     line:function(){linePanel()},askDue:function(){return askDue()},dueOn:function(){return 'Notification' in window?Notification.permission:'unsupported'},
-    toOffline:function(){return confirmLeave().then(function(y){if(y)toOffline();return y})},relogin:function(){showLogin()},formSync:function(){return formSync()},lists:lists,search:function(q){searchPanel(q)},requestForm:function(o){requestForm(o)},requests:function(){return REQS.slice()},parseQuery:parseQuery,onMessage:function(f){actListeners.push(f)},docs:docsApi};
+    toOffline:function(){return confirmLeave().then(function(y){if(y)toOffline();return y})},relogin:function(){showLogin()},formSync:function(){return formSync()},requestCreate:requestCreate,requestAnswer:requestAnswer,requests:function(){return REQS.slice()},onMessage:function(f){actListeners.push(f)},docs:docsApi};
 
   var caps={db:db,user:user,assets:assets,downloads:downloads};
   window.claude={use:function(n){return ready.then(function(){return caps[n]||null},function(){return null})}};

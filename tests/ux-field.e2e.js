@@ -9,7 +9,7 @@ const SRFAKE = `window.webkitSpeechRecognition=function(){var r=this;r.start=fun
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });   // these suites drive the classic home
+  const ctx = await browser.newContext({ ...devices['Pixel 7'] }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
   if (ONLINE) { const { FAKE } = require('./online-mode.e2e.js'); await ctx.addInitScript(FAKE); }
   await ctx.addInitScript(SRFAKE);
   const page = await ctx.newPage();
@@ -19,7 +19,7 @@ const SRFAKE = `window.webkitSpeechRecognition=function(){var r=this;r.start=fun
   const S = (f, a) => page.evaluate(f, a);
   await page.goto(BASE + 'index.html' + (ONLINE ? '?mode=online' : ''), { waitUntil: 'networkidle' });
   await page.waitForTimeout(1000);
-  await page.tap('#qh-t-new'); await page.tap('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
+  await page.evaluate(() => window.__qcHome.picker()); await page.tap('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
   await page.fill('#m-project', 'อาคาร A'); await page.fill('#m-docno', 'UX-1');
   /* five items from a template */
   await page.selectOption('#tpl', 'เหล็กเสริม'); await page.waitForTimeout(500);   /* a category without stages loads at once */

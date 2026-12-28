@@ -4,6 +4,7 @@
 // Offline app shell first (A2 + pre-pour), then online with the fake server (A1).
 const { chromium } = require('playwright');
 const { FAKE } = require('./online-mode.e2e.js');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -37,9 +38,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านทดสอบ A1A2'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'house', name: 'บ้านทดสอบ A1A2', floors: 2 }); await page.waitForTimeout(2500);
   const Z1 = 'เสา-คาน-พื้น ชั้น 1';
 
   console.log('\n[3: concrete before the pour — formwork and rebar of the same sub-item, from signed reports]');
@@ -87,9 +86,9 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await S(() => { const b = document.getElementById('wf-cs'); return b && b.querySelectorAll('.wf-cs-age').length === 2 && b.querySelectorAll('[data-age="7"] input[data-cs]').length === 3 && b.querySelectorAll('[data-age="28"] input[data-cs]').length === 3; }), 'signed: 7-day and 28-day results open, 3 samples each (6 on the form)');
   ok(await S(() => /เลยกำหนด/.test(document.querySelector('#wf-cs [data-age="7"] .wf-cs-st').textContent)), 'overdue result says so');
   await hash('#/tasks/cube'); await page.waitForTimeout(400);
-  ok(await S(id => !!document.querySelector('#qa-main .qa-task[data-cube="' + id + '"]') && /ผลกดคอนกรีต 7 วัน/.test(document.querySelector('#qa-main').innerText), cn), '“งานของฉัน” lists the test due');
+  ok(await S(id => !!document.querySelector('#qa-main [data-cube="' + id + '"]') && /ผลกดคอนกรีต 7 วัน/.test(document.querySelector('#qa-main').innerText), cn), '“งานของฉัน” lists the test due');
   await hash('#/noti'); ok(await S(id => !!document.querySelector('#qa-main [data-cube="' + id + '"]'), cn), 'and the notifications page (due date passed)');
-  await hash('#/tasks/cube'); await page.click('#qa-main .qa-task[data-cube="' + cn + '"]');
+  await hash('#/tasks/cube'); await page.click('#qa-main [data-cube="' + cn + '"]');
   await page.waitForTimeout(1200);
   await until(() => window.__qcHome.view() === 'form' && !!document.getElementById('wf-cs'));
   for (const [j, v] of [['7:0', '170'], ['7:1', '180'], ['7:2', '175']]) { await page.fill('[data-cs="' + j + '"]', v); await page.dispatchEvent('[data-cs="' + j + '"]', 'change'); await page.waitForTimeout(150); }
@@ -109,7 +108,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   html = await pdf();
   ok(/id="wft-cs"/.test(html) && /170, 180, 175 · เฉลี่ย 175\.0 \(73%\)/.test(html) && /ไม่ผ่าน · ต่ำกว่าค่าที่สั่ง/.test(html), 'PDF has both results, % and the 28-day verdict');
   await page.waitForTimeout(1200); await page.click('#qa-back-bar button'); await page.waitForTimeout(600); await hash('#/tasks/cube'); await page.waitForTimeout(600);
-  ok(await S(id => !document.querySelector('#qa-main .qa-task[data-cube="' + id + '"]'), cn), 'nothing due any more once both are in');
+  ok(await S(id => !document.querySelector('#qa-main [data-cube="' + id + '"]'), cn), 'nothing due any more once both are in');
   ok(errs.length === 0, 'no page errors offline' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   await ctx.close();
 
@@ -138,27 +137,31 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
       inspector_id: window.__fake.ME, requested_by: window.__fake.OTHER, scheduled_at: new Date(Date.now() + 3600000).toISOString() });
     window.__fake.fire(); window.__qcOnline.sync(); });
   ok(await until(() => window.__qcOnline.requests().some(r => r.id === 'req_rb')), 'request from the contractor pulled (title “' + await S(() => window.QCWF.reqTitle(window.QCWF.get('เหล็กเสริม'), 'pre')) + '”)');
-  await S(() => window.__qcOnline.tasks('req')); await page.waitForTimeout(500);
-  ok(await S(() => { const c = [...document.querySelectorAll('.qo-req')].find(x => /ตรวจงานเหล็กเสริม/.test(x.textContent)); return c && !c.querySelector('.qo-pass') && !c.querySelector('.qo-fail') && !!c.querySelector('.qo-fromrep') && !!c.querySelector('[data-req-start]'); }),
+  await hash('#/tasks/req/req_rb'); await page.click('#qa-main button:has-text("รับนัด")');
+  await page.waitForFunction(() => /^#\/tasks\/booked/.test(location.hash)); await hash('#/tasks/req/req_rb'); await page.waitForSelector('#qa-main button:has-text("เริ่มตรวจ")');
+  ok(await S(() => ![...document.querySelectorAll('#qa-main button')].some(b => /^(ผ่าน|ไม่ผ่าน)$/.test(b.textContent.trim()))),
     'work-form request: no manual ผ่าน / ไม่ผ่าน on the request, only “เริ่มตรวจ”; the result comes from the report');
-  await page.click('[data-req-start="req_rb"]');
+  await page.click('#qa-main button:has-text("เริ่มตรวจ")');
   ok(await until(() => window.__qcHome.view() === 'form' && (document.querySelector('.top h1') || {}).textContent === 'แบบฟอร์มตรวจงานเหล็กเสริม', null, 8000), 'opens แบบฟอร์มตรวจงานเหล็กเสริม directly');
   ok(await S(() => !document.querySelector('#qh-sheet')), 'no form picker in between');
   ok(await until(() => { const e = document.getElementById('m-req'); return e && !e.hidden && /ตรวจงานเหล็กเสริม/.test(e.textContent) && /ไม่ต้องกดผลที่ใบขอตรวจ/.test(e.textContent); }), 'report says it follows the request and how it closes');
   ok(await until(() => /ตรวจเหล็กคาน-พื้น|เทคอนกรีตคาน-พื้น/.test(document.getElementById('m-task-h').textContent)), 'linked to the request\'s plan task');
   ok(await S(() => { const b = document.querySelector('#wf-body [data-wfstage="pre"]'); return b && b.getAttribute('aria-pressed') === 'true'; }), 'stage ก่อนเท (H) chosen from the request');
   ok(await S(() => [...document.querySelectorAll('#items .item textarea[aria-label="ตำแหน่ง"]')].every(t => t.value.startsWith('เสา-คาน-พื้น ชั้น 1'))) && await nItems() === 6, 'rebar checklist (6) in the sub-item');
+  await page.waitForFunction(() => /^#\/tasks\/check\//.test(location.hash)); await page.waitForTimeout(500);
+  ok(await S(() => window.__qcHome.view() === 'home' && /1 .*\n/.test(document.querySelector('#qa-main').innerText)), 'online the checklist page opens; the full form is one step behind it');
+  await S(() => window.__qcHome.go('form')); await page.waitForTimeout(500);
   await page.fill('#m-docno', 'ON-RB-A1');
   await results(['fix'].concat(Array(5).fill('ok'))); await page.waitForTimeout(800);
-  ok(await S(() => window.__fake.S.reqs.req_rb.status === 'requested'), 'results alone do not close it');
+  ok(await S(() => window.__fake.S.reqs.req_rb.status === 'accepted'), 'results alone do not close it');
   await signInspector();
   ok(await until(() => window.__fake.S.reqs.req_rb.status === 'failed', null, 10000), 'signed with a check to fix → the request fails by itself (ไม่ผ่าน · รอแก้)');
   ok(await S(() => /รอแก้ 1 รายการ/.test(window.__fake.S.reqs.req_rb.result_note)), 'its note lists what is left to fix');
   await hash('#/plan'); await page.waitForTimeout(900);
   ok(await until(() => [...document.querySelectorAll('[data-flt="held"]')].some(b => /ตรวจงานเหล็กเสริม/.test(b.title)), null, 6000), 'the plan task is still held');
-  await S(() => window.__qcOnline.tasks('req')); await page.waitForTimeout(500);
-  ok(await S(() => { const c = [...document.querySelectorAll('.qo-req')].find(x => /ตรวจงานเหล็กเสริม/.test(x.textContent)); return c && /ไม่ผ่าน · รอแก้/.test(c.textContent) && !!c.querySelector('[data-req-recheck]'); }), 'request stays in view as “ไม่ผ่าน · รอแก้” with “ตรวจซ้ำ (เปิดรายงาน)”');
-  await page.click('[data-req-recheck="req_rb"]'); await page.waitForTimeout(900);
+  await hash('#/tasks/req/req_rb');
+  ok(await until(() => /ตรวจแล้ว · รอแก้/.test(document.querySelector('#qa-main').innerText)), 'the request says it was checked and waits for the fix');
+  await S(() => window.__qcApp.open(window.__qcDocs().find(d => d.data.meta.docno === 'ON-RB-A1').id)); await page.waitForTimeout(900);
   ok(await until(() => window.__qcHome.view() === 'form' && document.getElementById('m-docno').value === 'ON-RB-A1'), 'recheck opens the report');
   await page.locator('#items .item').nth(0).locator('.re .seg button[data-k="ok"]').click();
   ok(await until(() => window.__fake.S.reqs.req_rb.status === 'passed', null, 12000), 'recheck ok → the same request passes by itself');
@@ -175,11 +178,13 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => window.__qcOnline.requests().some(r => r.id === 'req_old'));
   await S(() => window.__qcApp.reportForRequest(window.__qcOnline.requests().find(r => r.id === 'req_ok'))); await page.waitForTimeout(1500);
   ok(await until(() => (document.querySelector('.top h1') || {}).textContent === 'แบบฟอร์มตรวจงานแบบหล่อ / นั่งร้าน' && document.querySelector('#wf-body [data-wfstage="pre"]').getAttribute('aria-pressed') === 'true'), 'formwork request (no plan task) → formwork form, stage ก่อนเท');
+  await page.waitForTimeout(600); await S(() => window.__qcHome.go('form')); await page.waitForTimeout(300);
   await page.fill('#m-docno', 'ON-FW'); await results(Array(await nItems()).fill('ok')); await signInspector();
   ok(await until(() => window.__fake.S.reqs.req_ok.status === 'passed', null, 10000), 'all passed + signed → passed at once');
   await S(() => window.__qcOnline._schema(26));
   await S(() => window.__qcApp.reportForRequest(window.__qcOnline.requests().find(r => r.id === 'req_old'))); await page.waitForTimeout(1500);
   await until(() => (document.querySelector('.top h1') || {}).textContent === 'แบบฟอร์มตรวจงานเหล็กเสริม');
+  await page.waitForTimeout(600); await S(() => window.__qcHome.go('form')); await page.waitForTimeout(300);
   await page.fill('#m-docno', 'ON-OLD'); await results(['bad'].concat(Array(5).fill('ok'))); await signInspector();
   ok(await until(() => window.__fake.S.reqs.req_old.status === 'failed', null, 10000), 'older server: fails as before · ' + await S(() => [window.__fake.S.reqs.req_old.status, (document.querySelector('.top h1') || {}).textContent, window.__qcForm.cur(), JSON.stringify(window.__qcGetDoc(window.__qcForm.cur()).meta.req)].join(' | ')));
   const np = await S(() => window.__fake.S.calls.filter(c => c === 'answerRequest:pass').length);

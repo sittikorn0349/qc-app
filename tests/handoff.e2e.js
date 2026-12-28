@@ -8,7 +8,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const browser = await chromium.launch();
   let pass = 0, fail = 0;
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });   // these suites drive the classic home
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => errs.push(e.message));
   let nativeDialogs = 0; page.on('dialog', d => { nativeDialogs++; d.dismiss(); });
@@ -129,11 +129,6 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(pz.undoOff, 'nothing was drawn by the two fingers');
   ok(pz.reset, '"พอดีจอ" resets the zoom');
   await page.locator('.an-head button:has-text("ยกเลิก")').click(); await page.waitForTimeout(200);
-
-  console.log('\n[settings: test page link only with ?dev=1]');
-  await S(() => window.__qcHome && window.__qcHome.go('home')); await page.waitForTimeout(300);
-  await page.click('#qh-t-set'); await page.waitForTimeout(400);
-  ok(await S(() => !document.querySelector('a[href="./share-test.html"]')), 'no debug link for normal users');
 
   ok(nativeDialogs === 0, 'no native confirm/alert dialogs were opened (' + nativeDialogs + ')');
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
