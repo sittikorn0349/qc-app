@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<!-- same rule as index.html; only what this page uses: its own scripts, our Supabase project -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://kcuhizrtegornpqtaijx.supabase.co wss://kcuhizrtegornpqtaijx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ตรวจเอกสาร · แอปตรวจงานก่อสร้าง</title>
+<style>
+  :root{--fg:#101828;--mu:#667085;--ln:#d0d5dd;--pri:#2F5D9A}
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Sarabun","Noto Sans Thai",sans-serif;color:var(--fg);background:#f2f4f7}
+  main{max-width:560px;margin:0 auto;padding:16px}
+  .card{background:#fff;border:1px solid #eaecf0;border-radius:6px;padding:16px;margin-bottom:12px}
+  h1{font-size:1.25rem;margin:0 0 4px}.mu{color:var(--mu);font-size:.9rem}
+  .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.kpi div{border:1px solid #eaecf0;border-radius:6px;padding:8px;text-align:center}.kpi b{display:block;font-size:1.3rem}
+  ul{padding-left:18px;margin:6px 0}li{margin:4px 0;font-size:.92rem}
+  label{display:block;font-weight:600;margin:10px 0 4px}input{width:100%;font-size:1rem;padding:10px;border:1px solid var(--ln);border-radius:6px}
+  canvas{width:100%;height:200px;border:1px dashed var(--ln);border-radius:6px;background:#fff;touch-action:none;display:block}
+  .row{display:flex;gap:8px;margin-top:10px}button{font:inherit;font-weight:600;min-height:48px;border-radius:6px;border:1px solid var(--ln);background:#fff;padding:0 16px;cursor:pointer}
+  button.pri{background:var(--pri);border-color:var(--pri);color:#fff;flex:1}button:disabled{opacity:.5}
+  dl{margin:0}dt{color:var(--mu);font-size:.85rem;margin-top:10px}dd{margin:2px 0 0}a.b{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:10px;border:1px solid var(--ln);border-radius:6px;color:var(--pri);font-weight:600;text-decoration:none}ol{padding-left:20px}
+  .warn{background:#fffaeb;border-color:#fedf89}.ok{background:#ecfdf3;border-color:#75e0a7}.bad{background:#fef3f2;border-color:#fecdca}
+</style>
+</head>
+<body>
+<main><div class="card"><h1>ตรวจเอกสาร</h1><div class="mu">แอปตรวจงานก่อสร้าง · หน้านี้เปิดได้โดยไม่ต้องเข้าสู่ระบบ</div>
+<form id="f"><label for="c">รหัสยืนยันเอกสาร</label><input id="c" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="0000-0000-0000" maxlength="20"><div class="row"><button class="pri">ตรวจรหัส</button></div></form></div>
+<div id="out" aria-live="polite"></div>
+<p class="mu">หน้านี้แสดงเฉพาะชื่อโครงการ งาน วันเวลา ผู้ลงนาม และผู้รับทราบ · รูปและรายละเอียดอยู่ในแอปของทีมเท่านั้น</p></main>
+<script src="./libs/supabase.min.js"></script>
+<script>
+/* boards J17-7a/b/c/e: is this code in the system, and is the document still the one to use? (server: verify_seal, 041).
+   It looks at the code only, never at the file: the reader compares what is shown with the paper in hand. */
+(function(){
+  'use strict';
+  var CFG={url:'https://kcuhizrtegornpqtaijx.supabase.co',key:'sb_publishable_nFtSYV-yofy8A49VPojy3g_TvNUCSgX'};
+  var out=document.getElementById('out'),inp=document.getElementById('c'),sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false,autoRefreshToken:false}}),turn=0;
+  function el(tag,attrs){var n=document.createElement(tag);Object.keys(attrs||{}).forEach(function(k){if(attrs[k]!=null)n.setAttribute(k,attrs[k])});
+    [].slice.call(arguments,2).forEach(function(c){if(c==null||c==='')return;n.appendChild(typeof c==='string'?document.createTextNode(c):c)});return n}
+  function dash(c){return String(c||'').replace(/(.{4})(?=.)/g,'$1-')}
+  function day(d){return d?new Date(d+'T12:00:00+07:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Bangkok'}):''}
+  function at(t){return t?new Date(t).toLocaleString('th-TH',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Asia/Bangkok'})+' น.':''}
+  function j(){return [].slice.call(arguments).filter(Boolean).join(' · ')}
+  function other(code,text){return el('a',{class:'b',href:'?c='+code},text)}
+  function show(v){
+    out.textContent='';
+    if(!v){out.appendChild(el('div',{class:'card bad'},el('h1',null,'ไม่พบรหัสนี้ในระบบ'),el('p',null,'อาจพิมพ์รหัสผิด หรือเอกสารนี้ไม่ได้ออกจากแอป'),el('b',null,'ทำอะไรต่อ'),
+      el('ol',null,el('li',null,'ตรวจว่าพิมพ์รหัสครบและถูกทุกตัว'),el('li',null,'สแกน QR บนเอกสารอีกครั้ง'),el('li',null,'ถ้ายังไม่พบ ติดต่อผู้ส่งเอกสาร ผู้ตรวจ หรือ PM ของโครงการ'))));return}
+    var file=v.kind==='file',by=v.by||{},old=(v.parts||[]).filter(function(p){return p.replaced}),S={
+      current:[old.length?'warn':'ok',old.length?'พบรหัสนี้ในระบบ · มีรายงานในแฟ้มถูกแทนแล้ว':'พบรหัสนี้ในระบบ · เป็นฉบับล่าสุด',old.length?'ขอแฟ้มฉบับใหม่จากผู้ส่ง':''],
+      replaced:['warn','พบรหัสนี้ในระบบ · ถูกแทนด้วยฉบับใหม่แล้ว',j(by.docno&&'ฉบับล่าสุดคือ '+by.docno,by.at&&'ถูกแทนเมื่อ '+at(by.at))],
+      withdrawn:['bad','เอกสารนี้ถูกยกเลิกแล้ว','ห้ามใช้อ้างอิง · ติดต่อผู้ส่งเอกสาร'],
+      changed:['bad','ข้อมูลในระบบไม่ตรงกับตอนลงนาม','อย่าใช้เอกสารนี้อ้างอิง จนกว่าผู้ตรวจจะยืนยัน']}[v.state]||['warn','พบรหัสนี้ในระบบ',''];
+    out.appendChild(el('div',{class:'card '+S[0]},el('h1',null,S[1]),S[2]?el('p',null,S[2]):null,el('p',{class:'mu'},'หน้านี้ตรวจเฉพาะรหัส ไม่ได้ตรวจตัวไฟล์ · เทียบข้อมูลด้านล่างกับเอกสารในมือ'),by.code?other(by.code,'ดูฉบับที่แทน'+(by.docno?' '+by.docno:'')):null));
+    var dl=el('dl');
+    [['โครงการ',v.project],['เอกสาร',j(file?'แฟ้มหลักฐาน':'รายงาน '+(v.docno||''),v.work,+v.rev?'ฉบับแก้ไข R'+v.rev:'')],
+     file?null:['ลงนาม',j(v.signer,v.licence_type||v.position,v.licence&&'เลขทะเบียน '+v.licence,v.licence&&(v.licence_ok?'PM ยืนยันใบอนุญาตแล้ว':'ยังไม่ได้ยืนยันใบอนุญาต'),v.licence&&'ไม่ได้ตรวจกับสภาวิศวกร')],
+     ['เวลาที่บันทึก',j(v.date&&'ตรวจ '+day(v.date),v.device_at&&'ลงนาม '+at(v.device_at)+' (เวลาเครื่อง)',at(v.server_at)+' (เวลาระบบ)')],
+     file||v.n==null?null:['ผลตรวจ',j(v.n+' ข้อ','ผ่าน '+(v.ok||0),+v.fix?'ต้องแก้ '+v.fix+' จุด':'')],
+     file?null:['โฟร์แมนรับทราบ',v.ack?j(v.ack.name,at(v.ack.at)+' (เวลาระบบ)'):'ยังไม่รับทราบ'],['รหัส',dash(v.code)]].forEach(function(r){if(r&&r[1])dl.append(el('dt',null,r[0]),el('dd',null,r[1]))});
+    var c=el('div',{class:'card'},dl);
+    (v.parts||[]).forEach(function(p){c.appendChild(other(p.code,'รายงาน '+(p.docno||dash(p.code))+(p.replaced?' · ถูกแทนแล้ว':'')))});
+    out.appendChild(c);
+  }
+  function look(){
+    var c=inp.value.toUpperCase().replace(/[^0-9A-Z]/g,''),me=++turn;if(!c)return;inp.value=dash(c);out.textContent='';out.appendChild(el('div',{class:'card'},'กำลังตรวจ…'));
+    if(!/^[0-9A-F]{12}$/.test(c))return show(null);
+    sb.rpc('verify_seal',{p_code:c}).then(function(r){if(me!==turn)return;if(r.error)throw r.error;show(r.data)}).catch(function(){if(me!==turn)return;out.textContent='';out.appendChild(el('div',{class:'card bad'},el('h1',null,'ตรวจไม่ได้ตอนนี้'),el('p',null,'ต่ออินเทอร์เน็ตแล้วกด “ตรวจรหัส” อีกครั้ง')))});
+  }
+  document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();try{history.replaceState(null,'','?c='+inp.value.replace(/[^0-9A-Za-z]/g,''))}catch(x){}look()});
+  var q=/[?&]c=([0-9A-Za-z-]{1,20})/.exec(location.search);if(q){inp.value=q[1];look()}
+})();
+</script>
+</body></html>

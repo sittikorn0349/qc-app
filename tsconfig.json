@@ -37,7 +37,7 @@
     "pwa-app-field.js",
     "pwa-app-feat.js",
     "pwa-ui2-set.js",
-    "pwa-ui2-reports.js", "pwa-ui2-forms.js", "pwa-ui2-files.js", "pwa-ui2-rep.js",
+    "pwa-ui2-reports.js", "pwa-ui2-forms.js", "pwa-ui2-files.js", "pwa-ui2-live.js", "pwa-ui2-export.js", "pwa-ui2-rep.js",
     "pwa-ui2.js",
     "pwa-ui2-jobs.js",
     "pwa-app.js"

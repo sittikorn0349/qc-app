@@ -74,6 +74,7 @@ for (const f of readdirSync(migDir).filter(f => f.endsWith('.sql')).sort()) {
   await db.exec(readFileSync(join(migDir, f), 'utf8'));
   console.log('applied', f);
 }
+await db.exec(`update company set plan='org', project_quota=null, trial_until=null, join_open=true`);   // no limits here; plans are tested in phase1.test.mjs (046)
 for (const [k, id] of Object.entries(U)) {
   await q(`insert into auth.users(id, email, raw_user_meta_data) values ($1, $2, $3)`, [id, `${k}@example.com`, { full_name: k.toUpperCase() }]);
 }
@@ -268,7 +269,7 @@ const cl = (await q(`select * from claim_notifications(100)`)).rows;
 ok(cl.length >= 6 && cl.filter(r => r.user_id === U.headman).every(r => r.line_user_id === 'Uabc'), 'sender gets the batch with LINE ids');
 ok((await q(`select * from claim_notifications(100)`)).rows.length === 0, 'claimed rows are not handed out twice');
 await q(`select finish_notifications($1::bigint[], null)`, [cl.map(r => r.id)]);
-ok((await q(`select count(*)::int n from notifications where sent_at is null`)).rows[0].n === 0, 'finished rows marked sent');
+ok((await q(`select count(*)::int n from notifications where sent_at is null and failed_at is null`)).rows[0].n === 0, 'finished rows marked sent');
 await as(U.headman, () => q(`select line_unlink()`));
 ok((await one(U.headman, `select line_status() s`)).s.linked === false, 'unlink works');
 
@@ -342,7 +343,7 @@ const NEW = '00000000-0000-0000-0000-0000000000a1';
 ok((await one(NEW, `select joined from company_info()`)).joined === false, 'a new sign-up has not joined the company');
 ok((await one(U.pm, `select company_code() c`)).c === null, 'only admins see the join code');
 const code = (await one(U.admin, `select company_code() c`)).c;
-ok(/^[0-9A-F]{3}-[0-9A-F]{3}$/.test(code), 'admin sees the code ' + code);
+ok(/^([2-9A-HJ-NP-Z]{4}-){2}[2-9A-HJ-NP-Z]{4}$/.test(code), 'admin sees the code ' + code);
 ok((await one(NEW, `select join_company('nope') r`)).r === false, 'wrong code refused');
 ok((await one(NEW, `select join_company($1) r`, [code.toLowerCase()])).r === true && (await one(NEW, `select joined from company_info()`)).joined, 'right code (any case) joins');
 await fails(U.pm, `select rotate_join_code()`, [], 'only admin rotates the code');
@@ -392,7 +393,7 @@ await fails(U.foreman, `insert into messages(client_id, project_id, channel_id, 
 await fails(U.foreman, `insert into messages(client_id, project_id, channel_id, body) values ('f7','p2',$1,'x')`, [zone], 'channel must belong to the project');
 ok((await rows(U.headman, `update messages set body='แก้ไขแล้วครับ', edited_at=now() where item_id='a' returning id`)).length === 1, 'author edits own message');
 ok((await rows(U.foreman, `update messages set body='x' where item_id='a' returning id`)).length === 0, 'others cannot');
-const un0 = (await rows(U.viewer, `select n from unread_counts('p1') where channel_id=$1`, [zone]))[0].n;
+const un0 = (await rows(U.viewer, `select n + threads n from unread_counts('p1') where channel_id=$1`, [zone]))[0].n;
 ok(un0 >= 2, 'unread counts messages from others (' + un0 + ')');
 await as(U.viewer, () => q(`insert into channel_reads(channel_id) values ($1) on conflict (user_id, channel_id) do update set last_read=now()`, [zone]));
 ok((await rows(U.viewer, `select n from unread_counts('p1') where channel_id=$1`, [zone]))[0].n === 0, 'marking read clears it');
@@ -435,7 +436,7 @@ await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, ord
 ok((await item('r1.c')).zone_id === late9, 'a zone added later is found by new items');
 
 await fails(U.headman, `select assign_item('r1.a',$1)`, [U.headman], 'headman cannot assign');
-ok((await one(U.pm, `select assign_item('r1.a',$1,'2026-12-05') r`, [U.headman])).r === 'ok', 'PM assigns an item in the foreman report (ins_assign)');
+ok((await one(U.pm, `select assign_item('r1.a',$1,'2030-12-05') r`, [U.headman])).r === 'ok', 'PM assigns an item in the foreman report (ins_assign)');
 ra = await item('r1.a');
 ok(ra.status === 'assigned' && ra.assignee_id === U.headman, 'assigned through the RPC');
 ok((await rows(U.foreman, `select id from item_events where item_id='r1.a' and kind='assign'`)).length === 1, 'assignment logged once');

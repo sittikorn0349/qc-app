@@ -157,7 +157,7 @@
   /* ---------- weekly reliability ---------- */
   /** PPC = work finished ÷ work promised, per week. Work nobody has answered for yet, or that was turned down, was never
    *  promised, so it does not count. out: [{week, promised, done, ppc|null, open (not answered)}] oldest first */
-  function ppc(cm){var w={};(cm||[]).forEach(function(c){var k=String(c.week).slice(0,10),r=w[k]=w[k]||{week:k,promised:0,done:0,open:0};
+  function ppc(cm){var w={};(cm||[]).forEach(function(c){if(c.self)return;var k=String(c.week).slice(0,10),r=w[k]=w[k]||{week:k,promised:0,done:0,open:0};
       if(c.state==='assigned')r.open++;else if(c.state!=='declined'){r.promised++;if(c.state==='done')r.done++}});
     return Object.keys(w).sort().map(function(k){var r=w[k];r.ppc=r.promised?Math.round(r.done/r.promised*100):null;return r})}
   /* reasons are stored as “หมวด: รายละเอียด” */

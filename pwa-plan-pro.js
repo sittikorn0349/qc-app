@@ -57,7 +57,7 @@ window.QAplanPro=function(A,P){
         tb.appendChild(row('cat',(code?code+' ':'')+c.name,c.key,o,cells(D,c),c));if(!o)return;
         c.floors.forEach(function(f){var k=c.key+'|'+f.zone,o2=isOpen(k,false);tb.appendChild(row('flr',f.name+' ('+f.tasks.length+')',k,o2,cells(D,f),f));if(!o2)return;
           f.tasks.forEach(function(t){var x=D.S.R[t.id],b=D.BS&&D.BS.R[t.id],g={es:x.es,ef:x.ef,bes:b?b.es:'',bef:b?b.ef:'',act:+t.pct||0,plan:100*(b?D.BS:D.S).frac(t.id,D.td),crit:x.crit};
-            var v=cells(D,Object.assign({share:0},g));v[0]='';tb.appendChild(row('tk',(x.ms?'◆ ':'')+t.name+(P.heldBy(t)?' · รอจุดหยุดตรวจ':''),null,false,v,g,function(){P.taskSheet(t,D,redraw)}))})})});
+            var v=cells(D,Object.assign({share:0},g));v[0]='';tb.appendChild(row('tk',(x.ms?'◆ ':'')+t.name+(P.heldBy(t)?' · รอจุดหยุดรอตรวจ':''),null,false,v,g,function(){P.taskSheet(t,D,redraw)}))})})});
       sc.append(el('div',{class:'qx-tools'},btn('กางทั้งหมด',function(){all(true)},'sm'),btn('ยุบทั้งหมด',function(){all(false)},'sm'),el('span',{class:'qp-hint'},'น้ำหนักคิดจาก'+(P.effMode(D.ts,D.S,mode)==='boq'?'มูลค่างาน (BOQ)':'จำนวนวันทำงาน')+(D.BS?' · เส้นบางใต้แท่ง = แผนฐาน':''))),
         el('table',{class:'qx qx-boq','aria-label':'แผนงานตามหมวดงานและชั้น'},el('thead',null,el('tr',null,COLS.map(function(h){return el('th',{class:h[0]==='>'?'n':null},h.replace('>',''))}),el('th',{class:'qx-t'},X.head()))),tb))}
     draw()}
@@ -91,7 +91,7 @@ window.QAplanPro=function(A,P){
   function msTab(pad,D,redraw){var L=milestones(D);
     if(!L.length){pad.appendChild(el('p',{class:'qa-empty'},'ยังไม่มีหมุดหมาย · เพิ่มได้ที่ “แผนหลัก” ปุ่ม “จุดสำคัญ”'));return}
     var pay=L.filter(function(m){return m.x.mst==='pay'}),al=msAlert(D,true),go=function(t){P.taskSheet(t,D,redraw,window.innerWidth<900?{ro:true}:undefined)};if(al)pad.appendChild(al);
-    pad.append(el('div',{class:'qa-card'},msTable(D,L,go)),el('span',{class:'qp-hint'},'วันตามแผน = '+(D.BS?P.baseName(D.base,D.bases)+' (งานที่เพิ่มหลังล็อกใช้วันในแผนปัจจุบัน)':'วันในแผนปัจจุบัน เพราะยังไม่ได้ล็อกแผนฐาน')+' · เสี่ยง = ยังทันอยู่ แต่งานที่กำหนดวันของหมุดหมายช้าหรือรอจุดหยุดตรวจ'));
+    pad.append(el('div',{class:'qa-card'},msTable(D,L,go)),el('span',{class:'qp-hint'},'วันตามแผน = '+(D.BS?P.baseName(D.base,D.bases)+' (งานที่เพิ่มหลังล็อกใช้วันในแผนปัจจุบัน)':'วันในแผนปัจจุบัน เพราะยังไม่ได้ล็อกแผนฐาน')+' · เสี่ยง = ยังทันอยู่ แต่งานที่กำหนดวันของหมุดหมายช้าหรือรอจุดหยุดรอตรวจ'));
     if(pay.length){var tot=function(f){return pay.filter(f).reduce(function(m,x){return m+(+x.x.amt||0)},0)};
       pad.append(el('div',{class:'qa-sec'},el('span',null,'งวดงาน')),el('div',{class:'qa-card qx-card','data-pay':'1'},el('b',null,'ครบแล้ว '+pay.filter(function(m){return m.st==='done'}).length+' จาก '+pay.length+' งวด · '+money(tot(function(m){return m.st==='done'}))+' จาก '+money(tot(function(){return true}))+' บาท'),
         el('span',{class:'qp-hint'},'“ครบ” หมายถึงงานถึงหมุดหมายแล้ว ไม่ได้หมายถึงได้รับเงินแล้ว'),el('div',null,btn('พิมพ์รายงานงวดงาน (A3)',function(){printSheet(D)}))))}}
@@ -102,7 +102,7 @@ window.QAplanPro=function(A,P){
       return m.t.name+' ('+MS_ST[m.st]+' · '+(d<0?'เลยกำหนด '+-d+' วัน':d?'อีก '+d+' วันถึงกำหนด':'ครบกำหนดวันนี้')+(m.diff>0?' · คาดช้า '+m.diff+' วันทำงาน':'')+')'}).join(' · ')+(L.length>3?' และอีก '+(L.length-3):''),plain?null:el('a',{href:'#/plan/ms',class:'qa-sm'},' ดูทั้งหมด'))}
 
   /* ---------- ready to start ---------- */
-  var RDY=[['dw','แบบ'],['mt','วัสดุ'],['hold','จุดหยุดตรวจ'],['pm','ใบอนุญาต'],['mn','คนงาน']];
+  var RDY=[['dw','แบบ'],['mt','วัสดุ'],['hold','จุดหยุดรอตรวจ'],['pm','ใบอนุญาต'],['mn','คนงาน']];
   /* each check: 1 ready · 'na' not needed · else not yet. The hold point is read from inspections, nobody ticks it */
   function ready(t){var r=ext(t).rdy||{},no=[],n=0,of=0;RDY.forEach(function(k){var v=k[0]==='hold'?(P.heldBy(t)?0:1):r[k[0]];if(v==='na')return;of++;if(v)n++;else no.push(k[1])});
     return {n:n,of:of,no:no,text:no.length?'ยังไม่พร้อม: '+no.join(', '):'พร้อมเริ่ม'}}
@@ -158,10 +158,10 @@ window.QAplanPro=function(A,P){
       cand.forEach(function(t){var c=by[t.id],h=P.heldBy(t),x=R[t.id],r=ready(t);
         var card=el('div',{class:'qa-card',style:cd},el('b',null,t.name),el('span',{style:mu},fmtDate(x.es)+' – '+fmtDate(x.ef)+' · '+Math.round(+t.pct||0)+'%'+(c?' · '+A.W.nameOf(c.user_id)+': '+(P.CM_TH[c.state]||c.state):' · ยังไม่มอบ')));
         if(c&&c.blocker)card.appendChild(el('span',{class:'qa-pill qa-p-bad'},'อุปสรรค: '+c.blocker));
-        if(h)card.appendChild(el('span',{class:'qa-pill qa-p-bad'},'รอจุดหยุดตรวจ '+h.label));
+        if(h)card.appendChild(el('span',{class:'qa-pill qa-p-bad'},'รอจุดหยุดรอตรวจ '+h.label));
         else if(!(+t.pct)&&r.no.length)card.appendChild(el('span',{style:mu},r.text));
-        if(A.ONLINE&&!c&&can('pl_assign'))card.appendChild(btn('มอบงานสัปดาห์นี้',function(){P.assignSheet(t,wk)},'sm'));
-        if(A.ONLINE&&c&&c.user_id===A.myId())card.appendChild(P.answerRow(t,c));
+        if(A.ONLINE&&(!c||c.self)&&can('pl_assign'))card.appendChild(btn('มอบงานสัปดาห์นี้',function(){P.assignSheet(t,wk)},'sm'));
+        if(A.ONLINE&&c&&!c.self&&c.user_id===A.myId())card.appendChild(P.answerRow(t,c));
         pad.appendChild(card)});
       if(!cand.length)pad.appendChild(el('p',{class:'qa-empty'},'ไม่มีงานในแผนสัปดาห์นี้'));
     }).catch(function(e){pad.appendChild(el('p',{class:'qa-empty'},e.message))})}

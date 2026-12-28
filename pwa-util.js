@@ -181,6 +181,8 @@
     qrP=qrP||new Promise(function(res,rej){if(window.qrcode)return res(window.qrcode);var s=document.createElement('script');s.src='./libs/qrcode.js';s.onload=function(){res(window.qrcode)};s.onerror=function(){qrP=null;rej(new Error('โหลดตัวสร้าง QR ไม่ได้'))};document.head.appendChild(s)});
     return qrP.then(function(Q){var q=Q(0,'M');q.addData(text);q.make();var img=document.createElement('img');img.src=q.createDataURL(6,8);img.alt='QR code';img.className='qcu-qr';img.width=img.height=q.getModuleCount()*6+16;return img});
   }
+  function code(c){return String(c||'').replace(/(.{4})(?=.)/g,'$1-')}
+  function verifyUrl(c){return location.origin+location.pathname.replace(/[^/]*$/,'')+'verify.html?c='+c}
   /* a sheet-like box with a link: QR + copy + share (used for invites and signature links) */
   function linkBox(url,title){
     var box=document.createElement('div');box.className='qcu-link';
@@ -307,13 +309,33 @@
     [/reason required/,'ยังไม่มีใครแจ้งแก้จุดนี้ ต้องบอกเหตุผลที่ปิด'],
     [/signatures are made with/,'ต้องเซ็นในแอปรุ่นล่าสุด ปิดแล้วเปิดแอปใหม่'],
     [/not an inspector of this project|inspector must be/,'คนที่เลือกไม่ใช่ผู้ตรวจของโครงการ'],
-    [/step before is still held/,'ขั้นก่อนหน้ายังไม่ผ่านจุดหยุดตรวจ'],
-    [/is held/,'จุดหยุดตรวจยังไม่ผ่าน'],
+    [/step before is still held/,'ขั้นก่อนหน้ายังไม่ผ่านจุดหยุดรอตรวจ'],
+    [/is held/,'จุดหยุดรอตรวจยังไม่ผ่าน'],
     [/say why the result/,'ต้องบอกเหตุผลที่กลับผลตรวจ'],
     [/may mark an item critical/,'ยศของคุณตั้งระดับ “วิกฤต” ไม่ได้'],
     [/at least one PM/,'โครงการต้องมี PM อย่างน้อย 1 คน'],
     [/has not joined/,'คนนี้ยังไม่ได้เข้าบริษัท ให้เข้าด้วยรหัสบริษัทก่อน'],
     [/roles below your own/,'จัดการได้เฉพาะยศที่ต่ำกว่ายศของคุณ'],
+    /* 041–048 */
+    [/^plan_limit_projects/,'ใช้โครงการครบโควตาของแผนแล้ว · ดูที่ ตั้งค่าบริษัท › แผนและการชำระ'],
+    [/readonly: the project is closed/,'โครงการนี้ปิดแล้ว ดูและส่งออกได้ แต่แก้ไม่ได้'],
+    [/readonly:/,'แผนของบริษัทหมดอายุ · โครงการเป็นอ่านอย่างเดียวจนกว่าจะต่ออายุ'],
+    [/join_closed/,'บริษัทนี้ปิดการเข้าด้วยรหัส ขอลิงก์เชิญจาก PM'],
+    [/too many tries/,'ลองหลายครั้งเกินไป รอ 1 ชั่วโมงแล้วลองใหม่'],
+    [/legal_hold/,'โครงการนี้ถูกพักการลบไว้ (มีคดีหรือข้อพิพาท)'],
+    [/ask the PM for more time/,'แจ้งวันนี้กับผู้รับเหมาไปแล้ว จะเลื่อนต้องขอ PM'],
+    [/due date has already passed/,'วันครบกำหนดต้องไม่ใช่วันที่ผ่านมาแล้ว'],
+    [/time of the inspection has already passed/,'เวลานัดผ่านไปแล้ว เลือกเวลาใหม่'],
+    [/fix waits for a recheck/,'จุดนี้แจ้งแก้แล้ว ตรวจซ้ำก่อนแล้วค่อยมอบให้คนอื่น'],
+    [/cannot report fixes/,'คนนี้แจ้งแก้ในแอปไม่ได้ ให้เลือกโฟร์แมน'],
+    [/already has a signed revision/,'ฉบับนี้มีฉบับแก้ไขที่ลงนามแล้ว ให้แก้จากฉบับล่าสุด'],
+    [/every report in the file has to be signed/,'ต้องลงนามรายงานให้ครบทุกฉบับก่อนออกแฟ้มหลักฐาน'],
+    [/adds up its own tasks/,'หมวดงานคิด % จากงานข้างในเอง ให้อัปเดตที่งานย่อย'],
+    [/say why/,'บอกสาเหตุก่อน'],
+    [/has to be kept until/,'ยังไม่ครบระยะเก็บข้อมูล ลบไม่ได้'],
+    [/type the name of the project/,'พิมพ์ชื่อโครงการให้ตรงก่อนยืนยัน'],
+    [/account was deleted/,'บัญชีนี้ถูกลบแล้ว'],
+    [/only the person can change their licence/,'เจ้าของบัญชีเท่านั้นที่แก้ใบอนุญาตได้'],
     [/you were removed/,'คุณถูกนำออกจากโครงการนี้แล้ว ขอคำเชิญใหม่จาก PM']];
   function refusal(m){m=String(m||'');for(var i=0;i<REFUSED.length;i++)if(REFUSED[i][0].test(m))return REFUSED[i][1];return ''}
   function errText(e){var m=typeof e==='string'?e:(e&&(e.message||e.error_description||e.hint||e.code))||'';m=String(m);var rf=refusal(m);if(rf)return rf;
@@ -379,9 +401,26 @@
   /* what the inspector changed in a check at the site: meta.adj = {itemId: {add:1} | {was: the words of the list}}. In the
      header on purpose: it is part of what is signed. Checks marked “not applicable” leave the list for
      meta.na = [{i: the item, why, at: its place}] — the server knows no such result, and signs only answered checks. */
+  /* measured values: Thai digits, 1,5 = 1.5 and 1,500 = 1500, a unit behind the number; anything else is no number */
+  var LEN={'มม':1,mm:1,'ซม':10,cm:10,'ม':1000,m:1000};
+  function meas(x){x=String(x==null?'':x).replace(/[๐-๙]/g,function(c){return String(c.charCodeAt(0)-3664)}).trim();
+    var m=/^([+-]?[\d.,]+)\s*([^\d\s±+-][^\d]*)?$/.exec(x);if(!m)return null;var n=m[1];
+    n=/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(n)?n.replace(/,/g,''):n.replace(',','.');return n===''||isNaN(+n)?null:{n:+n,u:(m[2]||'').replace(/\.|\s/g,'').toLowerCase()}}
+  /* v in the unit of the limits (mm, cm and m only); null = cannot be compared */
+  function measIn(x,u){var m=meas(x);if(!m)return null;u=String(u||'').replace(/\.|\s/g,'').toLowerCase();if(!m.u||!u||m.u===u)return m.n;return LEN[m.u]&&LEN[u]?+(m.n*LEN[m.u]/LEN[u]).toFixed(6):null}
+  /* '' | 'ok' | 'bad' against the limits; limits the wrong way round compare with nothing */
+  function measVerdict(m){if(!m)return '';var v=measIn(m.v,m.u),lo=measIn(m.lo,m.u),hi=measIn(m.hi,m.u);if(v==null||(lo==null&&hi==null)||measSwap(m))return '';return (lo==null||v>=lo)&&(hi==null||v<=hi)?'ok':'bad'}
+  function measSwap(m){var lo=m&&measIn(m.lo,m.u),hi=m&&measIn(m.hi,m.u);return lo!=null&&hi!=null&&lo>hi}
+  /* '40±5' or '35-45' typed as one limit → [lo, hi] */
+  function measRange(x){var p=String(x||'').split(/\s*(±|\+\/-|–|-)\s*/),a=p.length===3&&meas(p[0]),b=a&&meas(p[2]);if(!a||!b)return null;
+    return /[–-]$/.test(p[1])&&p[1]!=='+/-'?[a.n,b.n]:[+(a.n-b.n).toFixed(6),+(a.n+b.n).toFixed(6)]}
+  /* a new measured value sets the result, until the inspector has picked one that differs. old = the verdict before */
+  function measRes(res,old,now){var A={ok:'ok',bad:'fix'};return now&&(!res||res===A[old])?A[now]:res}
+  /* the result says something else than the number, and no reason is written */
+  function measWhy(it){var v=it&&it.res?measVerdict(it.ms):'';return !!v&&(v==='ok')!==(it.res==='ok')&&it.res!=='na'&&!String(it.note||'').trim()}
   function adjNote(meta,it){var a=((meta||{}).adj||{})[it.id];return !a?'':a.add?'เพิ่มที่หน้างาน':a.was?'แก้คำที่หน้างาน · ข้อความเดิม: '+a.was:''}
 
-  window.QCU={adjNote:adjNote,saveBlob:saveBlob,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  window.QCU={measVerdict:measVerdict,measSwap:measSwap,measRange:measRange,measRes:measRes,measWhy:measWhy,adjNote:adjNote,saveBlob:saveBlob,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,code:code,verifyUrl:verifyUrl,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 
   /* sample data, one copy: demo mode (?mode=demo, item 29) and the sample project (review P3-16) both use it.
      sampleReports(project, idOf) → [{id, data}] reports dated around today (one item late, one critical, one waiting

@@ -25,6 +25,10 @@ jobs:
         run: |
           set -o pipefail
           cp supabase/tests/phase0.test.mjs tests/ && cd tests && MIG_DIR=../supabase/migrations node phase0.test.mjs | tail -170
+      - name: Phase 1 server rules (041 … 048)
+        run: |
+          set -o pipefail
+          cp supabase/tests/phase1.test.mjs tests/ && cd tests && MIG_DIR=../supabase/migrations node phase1.test.mjs | tail -170
       - name: browser tests
         env:   # tests/guard.e2e.js: the forms behind “+ สร้าง” (the rest of the guard is in guard.yml)
           APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'approved-feature') }}

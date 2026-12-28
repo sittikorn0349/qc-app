@@ -73,7 +73,7 @@ window.QAadmin=function(A){
       if(O&&O.inviteLink&&(mng||myFirm&&A.featOn('ctr_users'))&&(A.W.schema?A.W.schema()>=17:true)){
         var ib=el('button',{type:'button',class:'qa-btn pri',id:'qa-invite'},mng?'เชิญด้วยลิงก์ / QR':'เชิญลูกทีมของบริษัทคุณ');
         ib.addEventListener('click',function(){sheet(mng?'เชิญเข้าโครงการ':'เชิญลูกทีม',function(box){
-          var role=el('select',{'aria-label':'เข้าในฐานะ'},A.featOn('ctr_users')?el('option',{value:'headman'},'หัวหน้าช่าง / ผู้รับเหมา'):null,el('option',{value:'foreman'},A.W.schema&&A.W.schema()>=34?'โฟร์แมน (ผู้ตรวจ: เชิญแล้วให้ PM ตั้งยศ “วิศวกร QC”)':'ทีมควบคุมงาน (โฟร์แมน / QC)'),el('option',{value:'viewer'},'ผู้ดูอย่างเดียว (เจ้าของ / ที่ปรึกษา)'));
+          var role=el('select',{'aria-label':'เข้าในฐานะ'},A.featOn('ctr_users')?el('option',{value:'headman'},'หัวหน้าช่าง / ผู้รับเหมา'):null,el('option',{value:'foreman'},A.W.schema&&A.W.schema()>=34?'โฟร์แมน (ผู้ตรวจ: เชิญแล้วให้ PM ตั้งยศ “ผู้ตรวจ”)':'ทีมควบคุมงาน (โฟร์แมน / QC)'),el('option',{value:'viewer'},'ผู้ดูอย่างเดียว (เจ้าของ / ที่ปรึกษา)'));
           var firm=el('select',{'aria-label':'บริษัทผู้รับเหมา'},el('option',{value:''},'ไม่ระบุบริษัท (เห็นทุกงาน)'));(F&&F.firms||[]).forEach(function(f){firm.appendChild(el('option',{value:f.id},'บริษัท '+f.name+' (เห็นเฉพาะงานบริษัทนี้)'))});
           var out=el('div'),go=el('button',{type:'button',class:'qa-btn pri big'},'สร้างลิงก์เชิญ');
           if(mng)box.append(el('label',{class:'qa-field'},el('span',null,'เข้าในฐานะ'),role),A.featOn('ctr_users')&&F&&F.firms.length?el('label',{class:'qa-field'},el('span',null,'บริษัท'),firm):el('span'));
@@ -97,6 +97,7 @@ window.QAadmin=function(A){
         if(mng&&u.id!==myId()){var e=el('button',{type:'button',class:'qa-btn sm'},'แก้ยศ');e.addEventListener('click',function(){rolePicker(u,roles)});
           var acts=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap'},e);
           if(F&&A.featOn('ctr_users')){var fb=el('button',{type:'button',class:'qa-btn sm','data-firm-edit':u.id},firmName(u.id)?'เปลี่ยนบริษัท':'ระบุบริษัทผู้รับเหมา');fb.addEventListener('click',function(){firmSheet(u,F)});acts.appendChild(fb)}
+          if(u.base==='foreman'&&A.live.v()>=45)acts.appendChild(el('a',{class:'qa-btn sm',href:'#/me/floors/'+u.id},'ชั้นที่ดูแล'));
           line.appendChild(acts)}
         line.setAttribute('data-uid',u.id);
         pad.appendChild(line);
@@ -133,7 +134,7 @@ window.QAadmin=function(A){
     sheet('ยศของ '+(u.name||u.email),function(box,close){
       var sel={};(u.roles||[]).forEach(function(id){sel[id]=1});
       box.appendChild(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'มีได้หลายยศ · สิทธิ์รวมกัน · ให้ได้เฉพาะยศที่ต่ำกว่ายศของคุณ'));
-      roles.filter(function(r){return sel[r.id]||r.base!=='headman'||A.featOn('ctr_users')}).forEach(function(r){var on=!!sel[r.id];var b=el('button',{type:'button',role:'checkbox','aria-checked':on?'true':'false',class:'qa-row qa-card'},el('span',{class:'qa-dotc',style:'background:'+r.color}),el('span',{class:'qa-rt'},el('b',null,r.name),el('span',null,BASE_TH[r.base])),ic(on?'check':'plus',20));
+      roles.filter(function(r){return sel[r.id]||r.id!=='owner_rep'&&(r.base!=='headman'||A.featOn('ctr_users'))}).forEach(function(r){var on=!!sel[r.id];var b=el('button',{type:'button',role:'checkbox','aria-checked':on?'true':'false',class:'qa-row qa-card'},el('span',{class:'qa-dotc',style:'background:'+r.color}),el('span',{class:'qa-rt'},el('b',null,r.name),el('span',null,BASE_TH[r.base])),ic(on?'check':'plus',20));
         b.addEventListener('click',function(){on=!on;if(on)sel[r.id]=1;else delete sel[r.id];b.setAttribute('aria-checked',on?'true':'false');b.lastChild.replaceWith(ic(on?'check':'plus',20))});box.appendChild(b)});
       var sv=el('button',{type:'button',class:'qa-btn pri big'},'บันทึกยศ'),rm=el('button',{type:'button',class:'qa-btn danger'},'นำออกจากโครงการ');
       sv.addEventListener('click',function(){var ids=Object.keys(sel);if(!ids.length){flash('เลือกอย่างน้อย 1 ยศ หรือกด “นำออกจากโครงการ”');return}
@@ -147,7 +148,7 @@ window.QAadmin=function(A){
       var have={};already.forEach(function(u){have[u.id]=1});
       var q=el('input',{type:'search','aria-label':'ค้นหาคนในบริษัท',placeholder:'ชื่อหรืออีเมล',style:'min-height:48px;padding:0 12px;border-radius:8px;border:1px solid #C9D2DC'});
       var role=el('select',{'aria-label':'ยศในโครงการ',style:'min-height:48px;border-radius:8px;border:1px solid #C9D2DC;padding:0 10px'});
-      roles.filter(function(r){return r.base!=='headman'||A.featOn('ctr_users')}).forEach(function(r){role.appendChild(el('option',{value:r.id},r.name))});role.value='qc';
+      roles.filter(function(r){return r.id!=='owner_rep'&&(r.base!=='headman'||A.featOn('ctr_users'))}).forEach(function(r){role.appendChild(el('option',{value:r.id},r.name))});role.value='qc';
       var list=el('div',{class:'qa-card'});box.append(q,el('label',{class:'qa-field'},el('span',null,'ยศที่จะให้'),role),list);
       var picked={};
       A.W.people().then(function(ps){
@@ -292,8 +293,8 @@ window.QAadmin=function(A){
              (its own or another one: "ฉาบ ชั้น 2" waits for "ก่ออิฐ ชั้น 2"); preds are finish-to-start links (3.4)
      Durations and the prop-removal wait are starting values to adjust; the PM edits everything afterwards. */
   var TEMPLATES=[
-    {id:'bldg',name:'อาคาร คสล. หลายชั้น',floors:5,base:true,roof:true,lag:true,note:'งานโครงสร้าง งานสถาปัตย์ งานระบบ แยกข้อย่อยต่อชั้น · ฝ้า / พื้น / สี และตรวจรับก่อนส่งมอบแยกต่อชั้น · แผนงานพร้อมลำดับงานและจุดหยุดตรวจ'},
-    {id:'house',name:'บ้านพักอาศัย',floors:2,base:true,roof:true,lag:true,note:'งานโครงสร้าง งานสถาปัตย์ งานระบบ แยกข้อย่อยต่อชั้น · แผนงานพร้อมลำดับงานและจุดหยุดตรวจ'},
+    {id:'bldg',name:'อาคาร คสล. หลายชั้น',floors:5,base:true,roof:true,lag:true,note:'งานโครงสร้าง งานสถาปัตย์ งานระบบ แยกข้อย่อยต่อชั้น · ฝ้า / พื้น / สี และตรวจรับก่อนส่งมอบแยกต่อชั้น · แผนงานพร้อมลำดับงานและจุดหยุดรอตรวจ'},
+    {id:'house',name:'บ้านพักอาศัย',floors:2,base:true,roof:true,lag:true,note:'งานโครงสร้าง งานสถาปัตย์ งานระบบ แยกข้อย่อยต่อชั้น · แผนงานพร้อมลำดับงานและจุดหยุดรอตรวจ'},
     {id:'shed',name:'โรงงาน / โกดัง ชั้นเดียว',floors:1,base:true,roof:true,note:'ฐานราก · เสาและพื้นโรงงาน · โครงหลังคาเหล็ก · มุงหลังคาและผนัง · ไฟฟ้า-ประปา'},
     {id:'none',name:'ว่าง (สร้างแผนเอง)',floors:null,note:'มีแค่ชั้นและโซน ไม่สร้างแผนงานให้'}];
   var GS='งานโครงสร้าง',GA='งานสถาปัตย์',GM='งานระบบ';
@@ -397,8 +398,8 @@ window.QAadmin=function(A){
       ['เชิญทีม','“ฉัน” › คนและสิทธิ์ › เพิ่มคนด้วยอีเมล แล้วเลือกบทบาท (ผู้ตรวจ โฟร์แมน)'],
       ['ล็อกแผนฐาน','เมื่อแผนพร้อม กด “อนุมัติแผนฐาน” · กราฟ S-curve และ “เร็ว/ช้ากว่าแผน” จะวัดกับแผนที่ล็อกไว้'],
       ['ติดตามทุกเช้า','“ภาพรวมโครงการ” ดูจุดค้าง เลยกำหนด และความคืบหน้าเทียบแผนฐาน · แตะโซนเพื่อดูรายละเอียด'],
-      ['จุดหยุดตรวจ','งานที่ต้องตรวจก่อนทำต่อ ตั้ง “ต้องรอจุดหยุดตรวจ” ในงานของแผน หรือให้ทีมส่งใบขอตรวจแบบ H ผูกกับงาน · ตรวจผ่านแล้วงานปลดล็อกเอง']]},
-    qc:{name:'วิศวกร QC / ผู้ตรวจ',steps:[
+      ['จุดหยุดรอตรวจ','งานที่ต้องตรวจก่อนทำต่อ ตั้ง “ต้องรอจุดหยุดรอตรวจ” ในงานของแผน หรือให้ทีมส่งใบขอตรวจแบบ H ผูกกับงาน · ตรวจผ่านแล้วแอปอนุญาตให้ทำต่อเอง']]},
+    qc:{name:'ผู้ตรวจ',steps:[
       ['ส่งรายงานตรวจ','กด “+ ตรวจงาน” แล้วเลือกงานจากแผนงาน · หมวดและโซนใส่ให้เอง'],
       ['บันทึกผล','แตะ ผ่าน / ต้องแก้ / ไม่ผ่าน · ใส่ค่าที่วัดและเกณฑ์ ระบบตัดสินผลให้ · ถ่ายรูปก่อนแก้'],
       ['มอบงานแก้','รายการที่ไม่ผ่าน มอบให้ผู้รับเหมาพร้อมกำหนดวัน · คุยกันในจุดตรวจนั้นได้เลย'],
@@ -407,7 +408,7 @@ window.QAadmin=function(A){
     ct:{name:'ผู้รับเหมา / หัวหน้างาน',steps:[
       ['ดูงานที่ต้องแก้','“งานของฉัน” → ฉันต้องแก้ · แตะรายการเพื่อดูรูป ตำแหน่ง และกำหนดวัน'],
       ['แก้แล้วส่งตรวจ','ถ่ายรูปหลังแก้ แล้วกด “แจ้งแก้แล้ว” · ผู้ตรวจจะได้รับแจ้งให้ตรวจซ้ำ'],
-      ['ขอตรวจก่อนทำต่อ','งานที่เป็นจุดหยุดตรวจ ส่ง “ใบขอตรวจ” นัดวันเวลา · ผ่านแล้วเริ่มงานถัดไปได้'],
+      ['ขอตรวจก่อนทำต่อ','งานที่เป็นจุดหยุดรอตรวจ ส่ง “ใบขอตรวจ” นัดวันเวลา · ผ่านแล้วเริ่มงานถัดไปได้'],
       ['อัปเดตความคืบหน้า','ถ้ามีสิทธิ์ แตะงานในแผนเพื่อใส่ % เสร็จและวันจริงได้จากมือถือ'],
       ['ไม่มีสัญญาณ','บันทึกได้ตามปกติ แอปส่งให้เองเมื่อมีสัญญาณ · ดูสถานะที่แถบบนสุด']]}};
   HELP.fm=Object.assign({},HELP.ct,{name:'โฟร์แมน'});   /* 034: a foreman reports fixes, asks for inspections and updates progress */

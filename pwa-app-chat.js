@@ -149,8 +149,10 @@ window.QAchat=function(A){
   /* the chat tab: the room used last, else the project room */
   VIEWS.chat=function(){var rooms=chatRooms(),last=lsJ('qa-lastroom:'+A.M.project,''),r=rooms.filter(function(c){return c.id===last})[0]||rooms.filter(function(c){return c.kind==='topic'})[0]||rooms[0];
     if(r){location.replace('#/c/'+encodeURIComponent(r.id));return}
-    var p=A.u.page({title:'แชท',back:['วันนี้','#/today']});p.add(A.u.mu('ยังไม่มีห้องแชท'),can('ch_manage')?A.u.link('+ สร้างห้องแชท','#/me/newroom','pri'):null)};
-  function chatRooms(){return A.M.channels.filter(function(c){return c.kind==='topic'||c.kind==='announce'})}
+    var p=A.u.page({title:'แชท',back:['วันนี้','#/today']});p.add(A.u.mu('ยังไม่มีห้องแชท'),)};
+  /* one room for the project in this version; rooms a team already made stay, the announcement room only when something was said there */
+  function chatRooms(){return A.M.channels.filter(function(c){if(c.kind==='topic')return true;if(c.kind!=='announce')return false;
+    var k='qa-ann:'+c.id;if(A.M.unread[c.id])A.lsSJ(k,1);return !!A.lsJ(k,0)})}
   function sidOf(docId,itemId){return docId+'.'+itemId}
   function sheet(title,build,shut){
     var back=el('div',{class:'qa-sheet',role:'dialog','aria-modal':'true','aria-label':title}),box=el('div',{class:'qa-sb'});

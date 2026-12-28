@@ -119,7 +119,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgo=';
     let rt = await reqPage(qc); ok(/ตรวจเหล็กพื้น/.test(rt) && !/ผ่าน(?!ก่อน)/.test(rt.replace(/ต้องตรวจผ่านก่อน/, '')), 'no “ผ่าน” button for a hold point: the result comes from the report');
     rt = await reqPage(pm); ok(/ตรวจเหล็กพื้น/.test(rt) && !/เริ่มตรวจ|รับนัด/.test(rt), 'the PM sees the request without result buttons (8-2)');
     const held = await pm.evaluate(() => window.__qcWS.savePlanTask({ id: 't1', name: 'เทพื้นชั้น 1', dur: 1, pct: 50, preds: [] }).then(() => 'saved', e => QCU.humanize(e.message)));
-    ok(/จุดหยุดตรวจยังไม่ผ่าน/.test(held), 'progress is refused while it is held, in Thai: ' + held);
+    ok(/จุดหยุดรอตรวจยังไม่ผ่าน/.test(held), 'progress is refused while it is held, in Thai: ' + held);
     const d3 = await report(qc, 'QC-3', [{ res: 'ok' }], { meta: { req: rid } }); await sign(qc, d3);
     ok(await until(async () => await one(`select status from inspection_requests where id=$1`, [rid]) === 'passed', 20000) && await one(`select status from task_hold_points where task_id='t1'`) === 'released', 'signed with every check passed → the request passes and the task is released');
 

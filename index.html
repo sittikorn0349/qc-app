@@ -8,7 +8,7 @@
      pwa-shell-online.js ever changes (and the same tag in sign.html).
      connect-src data:/blob: = the app reads its own embedded pictures with fetch() (pwa-matlib.js open). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co wss://kcuhizrtegornpqtaijx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="qc-ver" content="qc-v69">
+<meta name="qc-ver" content="qc-v71">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0B1F3A"><link rel="icon" href="icons/favicon-32.png" sizes="32x32"><link rel="icon" href="icons/icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -90,7 +90,8 @@ button{font:inherit;cursor:pointer}
 .sheet td.rc .rr.ok{background:#d4efdf;color:#0a5a2e;border-color:#2e9e5f}
 .sheet td.rc .rr.bad{background:#fbd9d6;color:#9c1c14;border-color:#d64541}
 .sheet .runhead{display:flex;justify-content:space-between;gap:12px;font-size:11px;color:#475467;border-bottom:1.5px solid #0f4c5c;padding-bottom:4px;margin-bottom:8px}
-.sheet .pn{position:absolute;left:36px;right:36px;bottom:22px;display:flex;justify-content:space-between;font-size:11px;color:#475467}
+.sheet .pn{position:absolute;left:36px;right:36px;bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;font-size:11px;line-height:1.4;color:#475467}.sheet .pn>span:nth-last-child(2){flex:1;text-align:center}.sheet .pn img{width:54px;height:54px}
+.sheet .wm{position:absolute;left:0;right:0;top:500px;text-align:center;font-size:56px;font-weight:700;color:rgba(180,35,24,.16);transform:rotate(-24deg)}
 .sheet .pn .pn-brand{font-size:9.5px;color:#98a2b3}
 .sheet .signwrap{margin-top:14px}
 .sheet .signwrap>div{margin-bottom:6px;white-space:pre-wrap}
@@ -375,7 +376,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     if(n)try{window.dispatchEvent(new Event('qc-matlib'))}catch(e){}
     return n;
   }
-  window.QC=Object.assign(window.QC||{},{matlibAll:matlibAll,restoreMatlib:restoreMatlib,zonesAll:zonesAll,restoreZones:restoreZones,restoreForms:restoreForms,h32:h32,explode:explode,implode:implode,makeZip:makeZip,readZip:readZip,buildBackup:buildBackup,dataURLBlob:dataURLBlob,projectId:projectId,partyId:partyId});
+  window.QC=Object.assign(window.QC||{},{zip:makeZip,matlibAll:matlibAll,restoreMatlib:restoreMatlib,zonesAll:zonesAll,restoreZones:restoreZones,restoreForms:restoreForms,h32:h32,explode:explode,implode:implode,makeZip:makeZip,readZip:readZip,buildBackup:buildBackup,dataURLBlob:dataURLBlob,projectId:projectId,partyId:partyId});
 })();
 </script>
 <script src="./libs/jspdf.umd.min.js"></script>
@@ -386,7 +387,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   var KEY='construction-inspection-form-v1';      /* old single-draft key, now only the offline fallback + one-time import */
   var LAST='cif-last-open-v2', SKIP='cif-legacy-skip';
 
-  var RLAB={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน'};
+  var RLAB={ok:'ผ่าน',fix:'ต้องแก้',bad:'ไม่ผ่าน'};
   var CLIENT='c'+Math.random().toString(36).slice(2,10);
   function $(s){return document.querySelector(s)}
   function uid(){return Math.random().toString(36).slice(2,9)}
@@ -424,12 +425,11 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   }
   /* review 11.2: optional measurement per item {v value, u unit, lo/hi spec}; verdict is computed, never stored */
   function normMs(m){if(!m||typeof m!=='object')return null;var o={v:String(m.v==null?'':m.v),u:String(m.u||''),lo:String(m.lo==null?'':m.lo),hi:String(m.hi==null?'':m.hi)};if(m.s)o.s=String(m.s);return (o.v||o.lo||o.hi||o.u)?o:null}
-  function num(x){x=String(x==null?'':x).replace(/,/g,'').trim();return x===''||isNaN(+x)?null:+x}
   /** Measured value vs spec → result.
    *  in:  m = {v, u, lo, hi} (strings as typed; commas allowed; lo and/or hi may be empty) or null
    *  out: 'ok' (v within lo..hi, bounds inclusive) | 'bad' (outside) | '' (no value, or no bound to compare with)
    *  pure; the caller sets it.res from 'ok'/'bad' (the inspector can still override by hand) */
-  function msVerdict(m){if(!m)return '';var v=num(m.v),lo=num(m.lo),hi=num(m.hi);if(v==null||(lo==null&&hi==null))return '';return ((lo==null||v>=lo)&&(hi==null||v<=hi))?'ok':'bad'}
+  function msVerdict(m){return QCU.measVerdict(m)}
   function msText(m){if(!m||!m.v)return '';var lo=m.lo,hi=m.hi,u=m.u?' '+m.u:'';
     return 'วัดได้ '+m.v+u+((lo||hi)?' (เกณฑ์ '+(lo&&hi?lo+'–'+hi:(lo?'≥ '+lo:'≤ '+hi))+u+(m.s?' · '+m.s:'')+')':'')}
   function normItem(r){
@@ -759,7 +759,8 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   var SIGNK=['inspector','supervisor','contractor'];
 
   /* the server keeps signatures and locks the report (migration 036) */
-  function v36(){var O=window.__ONLINE&&window.__qcOnline;return !!(O&&O.v&&O.v()>=36)}
+  function srvV(){var O=window.__ONLINE&&window.__qcOnline;return O&&O.v?+O.v()||0:0}
+  function v36(){return srvV()>=36}
   /* contractors no longer sign (owner, 27 Dec 2026): their box is there only on a report they had signed */
   function ctrBox(s){return !!((s.sign||{}).contractor||{}).img}
 
@@ -934,7 +935,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   function pickStage(cat,hint,cb){var st=TPL_STAGE[cat],all=TPL[cat]||[];
     if(!st){cb(all.slice(),'');return}
     var k0=stageIndex(cat,hint);if(k0!=null){cb(stageItems(cat,k0),st[k0][0]);return}
-    ask('รายการตรวจ “'+cat+'” · ขั้นตอนไหน','จุดหยุดตรวจปิดได้ด้วยรายการของขั้นตอนนั้น ไม่ต้องรอรายการที่ทำได้ทีหลัง (เช่น การบ่ม)',
+    ask('รายการตรวจ “'+cat+'” · ขั้นตอนไหน','จุดหยุดรอตรวจปิดได้ด้วยรายการของขั้นตอนนั้น ไม่ต้องรอรายการที่ทำได้ทีหลัง (เช่น การบ่ม)',
       st.map(function(x,k){return [String(k),x[0]+' · '+stageItems(cat,k).length+' ข้อ']}).concat([['all','ทั้งหมด · '+all.length+' ข้อ']]),
       function(k){if(k==='all')cb(all.slice(),'');else cb(stageItems(cat,+k),st[+k][0])})}
   /* one question with a few answers, drawn by the app (pwa-app.js); start() below waits for the answer. Closed without one: nothing changes */
@@ -1359,7 +1360,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     return drain().then(function(ok){
       if(ok===false){setStatus('บันทึกฉบับที่เปิดอยู่ไม่สำเร็จ ยังไม่สร้างฉบับใหม่');return false}
       var pend=state.items.filter(isPend);
-      if(!pend.length){setStatus('ฉบับนี้ไม่มีรายการค้าง (ต้องแก้ไข/ไม่ผ่าน ที่ยังตรวจซ้ำไม่ผ่าน)');return false}
+      if(!pend.length){setStatus('ฉบับนี้ไม่มีรายการค้าง (ต้องแก้/ไม่ผ่าน ที่ยังตรวจซ้ำไม่ผ่าน)');return false}
       var prev=titleOf(state),work=state.meta.work;
       var s=freshState(carryOf(state));
       s.meta.work=work;s.folder=state.folder||'';if(isSafety(state))s.meta.form='safety';
@@ -1480,6 +1481,9 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     file:function(kind,d,id){d=copyD(d,id);if(kind==='xlsx')return Promise.resolve(QCU.xlsx(sheetRows([d]),'รายการตรวจ'));
       return makePdf(kind,[d])},
     files:function(l){return makePdf('full',l.map(function(x){return copyD(x.data,x.id)}))},
+    /* the evidence file: a cover with every round, then the reports; one code on every page */
+    proofFile:function(o,l){var c=norm({meta:Object.assign({},o.meta),items:[]},'cover'),P={code:o.code||'',file:true,wm:o.wm||''};c.cover={rounds:o.rounds};c.notice={title:o.title,rows:o.rows};c.proof=P;
+      return makePdf('full',[c].concat(l.map(function(x){var d=copyD(x.data,x.id);d.proof=P;return d})))},
     crewSheet:function(d,id){return printPlan(false,copyD(d,id))},
     openXlsx:function(ds){return QCU.xlsx(sheetRows(ds.map(function(x){return copyD(x.data,x.id)}),isPend),'รายการค้างแก้')},
     /* checks to add: the checklists by kind of work, with stages where the work has them */
@@ -1609,11 +1613,13 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
       var oid=state.id,n=(+state.meta.revNo||0)+1;
       var copy=norm(ser(true),newId());
       copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
-      var m=copy.meta,ids={};copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid()});reAdj(m,ids);
+      var m=copy.meta,ids={},v41=srvV()>=41;
+      /* 041: an open point goes on in the revision as the same defect; the original counts as replaced once the revision is signed */
+      copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid();it.cto='';if(v41&&(it.res==='fix'||it.res==='bad'))it.cfrom=oid+'.'+o});reAdj(m,ids);
       var base=revBase(m);
       m.docno=(base?base+'-':'')+'R'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.revWhat;delete m.revWhy;delete m.req;
       SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date='';['srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]})}});delete copy.sign.done;delete copy.sign.rx;delete copy.sign.ack;
-      state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true;
+      if(!v41){state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true}
       return flush().then(function(){
         state=copy;touched=true;save();
         setStatus('ออกฉบับแก้ไข Rev.'+n+' แล้ว · แก้เนื้อหาแล้วลงนามใหม่ ฉบับเดิมเก็บไว้เป็นหลักฐาน');return true;
@@ -1663,7 +1669,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
 
   /* ---------- PDF export: A4 sheets laid out like the form ---------- */
   var dlP=use('downloads');
-  var PAGE_H=1037;
+  var PAGE_H=1012,PDF_RX={};
   var pdfBusy=false,RC=false;
 
   function fmtDate(iso){
@@ -1687,9 +1693,9 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     });
     t.appendChild(tb);return t;
   }
-  function fragments(){
+  function fragments(d){
     var out=[];
-    state.items.forEach(function(it,i){
+    d.items.forEach(function(it,i){
       var n=Math.max(1,Math.ceil(it.before.length/3),Math.ceil(it.after.length/3));
       for(var k=0;k<n;k++)out.push({no:i+1,cont:k>0,it:it,before:it.before.slice(k*3,k*3+3),after:it.after.slice(k*3,k*3+3)});
     });
@@ -1787,7 +1793,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
         else if(it.rdate)rc.appendChild(el('div',null,'วันที่ตรวจซ้ำ '+fmtDate(it.rdate)));
         if(it.rnote)rc.appendChild(el('div',null,it.rnote));
         /* the signed rechecks of this check (new front end) */
-        Object.keys(state.sign.rx||{}).sort().forEach(function(k){var x=state.sign.rx[k];if(x.item!==it.id)return;var g=x.ins||{};
+        Object.keys(PDF_RX).sort().forEach(function(k){var x=PDF_RX[k];if(x.item!==it.id)return;var g=x.ins||{};
           rc.appendChild(el('div',{class:'siglic'},'ลงนามตรวจซ้ำ: '+(RLAB[x.res]||'')+(x.ms?' วัดได้ '+x.ms:'')+' · '+[g.name,g.lt&&g.lt+(g.fld?' สาขา'+g.fld:''),g.lic].filter(Boolean).join(' ')+' · '+signAt(x.at)+(x.ack?' · โฟร์แมนรับทราบ: '+x.ack.name+' '+signAt(x.ack.at)+' (เวลาระบบ)':''),
             g.img?el('img',{src:g.img,alt:'ลายมือชื่อผู้ตรวจ',style:'display:block;height:30px'}):null))});
       }
@@ -1822,12 +1828,12 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     d=d||state;
     var pend=kind==='pend',root=$('#pdfroot'),sheets=[],cur;
     PDF_PLAN=(!d.batch&&d.plan&&d.plan.sheets&&d.plan.sheets.length)?d.plan:null;
-    PDF_META=d.batch?null:d.meta;
+    PDF_META=d.batch?null:d.meta;PDF_RX=d.sign&&d.sign.rx||{};
     RC=!pend&&d.items.some(hasRecheck);
     var heads=pend?['ลำดับ','ตำแหน่ง / อ้างอิง','รายการตรวจ','ผลตรวจ','สิ่งที่ต้องแก้ไข','กำหนดแก้เสร็จ','ผู้รับเหมารับทราบ']
       :['ลำดับ','รูปที่พบ','ตำแหน่ง','รายการตรวจ','ผลตรวจ','หมายเหตุ'].concat(RC?['ตรวจซ้ำหลังแก้ไข']:[]);
     var widths=pend?['7%','20%','20%','12%','20%','11%','10%']:(RC?['7%','17%','14%','16%','11%','13%','22%']:['7%','26%','17%','20%','12%','18%']);
-    var nt=d.notice,ttl=nt?nt.title:pend?'สรุปรายการที่ต้องแก้ไข':formName(d);
+    var nt=d.notice,ttl=nt?nt.title:pend?'สรุปรายการที่ต้องแก้':formName(d);
     root.textContent='';
     function newSheet(first){
       var s=el('div',{class:'sheet'}),sb=el('div',{class:'sb'});
@@ -1844,10 +1850,14 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
       cur.tbody=el('tbody');
       cur.sb.appendChild(el('table',{class:'itab'},colgroup(widths),el('thead',null,tr),cur.tbody));
     }
-    newSheet(true);addTable();
+    newSheet(true);
+    if(d.cover){d.cover.rounds.forEach(function(x){var b=el('div',{class:'cv'},el('h2',{class:'pl-pdf-h'},x.t),el('table',{class:'metat'},el('tbody',null,x.rows.map(function(r){return el('tr',null,el('td',{class:'k'},r[0]),el('td',null,r[1]))}))));
+        cur.sb.appendChild(b);if(cur.sb.offsetHeight>PAGE_H){b.remove();newSheet(false);cur.sb.appendChild(b)}});
+      feet(sheets,d);return sheets}
+    addTable();
     var rows=pend?d.items.reduce(function(a,it,i){if(isPend(it)){a.push(pendRow(it,i+1,nt));
         if(nt&&it.before.length)a.push(el('tr',null,el('td',{class:'c'},'รูป '+(i+1)),el('td',{colspan:'6'},it.before.slice(0,3).map(function(q){return el('span',{style:'display:inline-block;width:31%;margin-right:1%;vertical-align:top'},pimg(q))}))))}return a},[])
-      :fragments().map(pdfRow);
+      :fragments(d).map(pdfRow);
     rows.forEach(function(tr){
       cur.tbody.appendChild(tr);
       if(cur.sb.offsetHeight>PAGE_H&&cur.tbody.children.length>1){
@@ -1870,14 +1880,31 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     }
     planPages(kind,d,newSheet,function(){return cur});
     try{window.__qcLastPlanPages=root.innerHTML}catch(e){}
+    feet(sheets,d);
+    return sheets;
+  }
+  /* the foot of every page: which document this is, when the file was made, the code to check it with, and across the page
+     what is wrong with using it (a draft, not on the server yet, replaced) */
+  function feet(sheets,d){
+    var P=d.proof||{},m=d.meta,no=(d.batch?'วันที่ออก ':'วันที่ตรวจ ')+(fmtDate(m.date)||'-');
     sheets.forEach(function(s,i){
-      s.appendChild(el('div',{class:'pn'},
-        el('span',null,(d.batch?'วันที่ออก ':'วันที่ตรวจ ')+(fmtDate(d.meta.date)||'-')),
+      if(P.wm)s.appendChild(el('div',{class:'wm','aria-hidden':'true'},P.wm));
+      s.appendChild(el('div',{class:'pn'},P.qr?el('img',{src:P.qr,alt:'QR'}):null,
+        el('span',null,P.code?el('b',null,(P.file?'รหัสแฟ้ม ':'รหัสยืนยันเอกสาร ')+QCU.code(P.code)):no,P.code?el('br'):null,P.code?'สแกนเพื่อดูว่าเป็นฉบับล่าสุดหรือไม่':null),
         /* item 30: one small line, outside the report body — never over its content */
-        el('span',{class:'pn-brand'},window.__QC_DEMO?'ตัวอย่าง · ข้อมูลสมมติ ไม่ใช่เอกสารจริง':'จัดทำด้วย QC App · แอปตรวจงานก่อสร้าง'),
+        el('span',{class:'pn-brand'},window.__QC_DEMO?'ตัวอย่าง · ข้อมูลสมมติ ไม่ใช่เอกสารจริง':[!d.batch&&m.docno,m.revNo&&m.docno&&!/R\d+$/.test(m.docno)&&'R'+m.revNo,P.code&&!d.cover&&no,'ออกไฟล์ '+signAt(new Date()).replace(/:\d\d$/,'')].filter(Boolean).join(' · '),el('br'),'จัดทำด้วย QC App · แอปตรวจงานก่อสร้าง'),
         el('span',null,'หน้า '+(i+1)+' / '+sheets.length)));
     });
-    return sheets;
+  }
+  /* what the foot of a report says: its code (kept on this device once it was read) and whether it can be relied on */
+  function proof(d,kind){
+    if(d.proof)return Promise.resolve(d.proof.code?d.proof:null).then(function(p){return p&&!p.qr?QCU.qr(QCU.verifyUrl(p.code)).then(function(i){p.qr=i.src},function(){}):null});
+    var O=window.__ONLINE&&window.__qcOnline,m=d.meta||{},P=d.proof={};if(d.batch||d.notice||kind==='pend')return Promise.resolve();
+    if(!signedOff(d)){P.wm='ร่าง · ยังไม่ลงนาม';return Promise.resolve()}
+    if(m.revBy)P.wm='ถูกแทนด้วยฉบับ R'+(m.revByNo||'');
+    if(!(srvV()>=41&&O&&O.seal))return Promise.resolve();
+    return O.seal(d.id).catch(function(){return ''}).then(function(c){if(!c){if(!P.wm)P.wm='รอส่งเข้าระบบ';return}
+      P.code=c;return QCU.qr(QCU.verifyUrl(c)).then(function(i){P.qr=i.src},function(){})});
   }
   /* make sure every stored photo is available as pixels before the sheets are drawn */
   function prepPhotos(d){
@@ -1897,7 +1924,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
       if(!window.jspdf||!window.html2canvas)throw new Error('สร้าง PDF ไม่ได้ · ต่ออินเทอร์เน็ตแล้วเปิดแอปใหม่');
       return document.fonts&&document.fonts.ready}).then(function(){
       pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
-      return docs.reduce(function(c,D){return c.then(function(){return kind==='pend'&&!D.notice?null:prepPhotos(D)}).then(function(){return prepPlan(D)}).then(function(){
+      return docs.reduce(function(c,D){return c.then(function(){return kind==='pend'&&!D.notice?null:prepPhotos(D)}).then(function(){return prepPlan(D)}).then(function(){return proof(D,kind)}).then(function(){
         return buildSheets(kind,D).reduce(function(p,sh){return p.then(function(){
           return window.html2canvas(sh,{scale:2,backgroundColor:'#ffffff',logging:false,scrollX:0,scrollY:0,windowWidth:900,windowHeight:1200,
             onclone:function(doc){var r=doc.getElementById('pdfroot');if(r){r.style.position='absolute';r.style.left='0';r.style.top='0'}}
@@ -1948,6 +1975,8 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
 <script src="./pwa-ui2-reports.js"></script>
 <script src="./pwa-ui2-forms.js"></script>
 <script src="./pwa-ui2-files.js"></script>
+<script src="./pwa-ui2-live.js"></script>
+<script src="./pwa-ui2-export.js"></script>
 <script src="./pwa-ui2-rep.js"></script>
 <script src="./pwa-app.js"></script>
 <script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){

@@ -8,7 +8,7 @@ window.QAnotify=function(A){
   var NONE={fix:'ไม่มีงานแก้ที่มอบให้คุณ',re:'ไม่มีจุดรอตรวจซ้ำ',mine:'ยังไม่ได้มอบงานแก้ให้ใคร',late:'ไม่มีงานเลยกำหนด',none:'ทุกจุดที่ต้องแก้มีผู้รับผิดชอบแล้ว',crit:'ไม่มีจุดวิกฤตที่ค้าง',all:'ไม่มีจุดค้างในโครงการนี้',req:'ไม่มีนัดหรือคำขอที่ค้าง',cube:'ไม่มีผลกดคอนกรีตที่รอ'};
   VIEWS.tasks=function(tab){
     var U=A.u,t=tasks();tab=tab||(t.fix.length?'fix':t.re.length?'re':t.req.length?'req':t.mine.length||!t.none.length?'mine':'none');
-    var TABS=[['fix','ต้องแก้',t.fix],['re','รอตรวจซ้ำ',t.re],['req','นัดและคำขอ',t.req],['late','เลยกำหนด',t.late],['mine','ที่มอบไว้',t.mine],['none','ยังไม่มอบหมาย',t.none],['crit','วิกฤต',t.crit],['plan','งานในแผน',null],['cube','ผลกดคอนกรีต',t.cube||[]],['all','จุดค้างทั้งหมด',t.all]]
+    var TABS=[['fix','ต้องแก้',t.fix],['re','รอตรวจซ้ำ',t.re],['req','นัดและคำขอ',t.req],['late','เลยกำหนด',t.late],['mine','ที่มอบไว้',t.mine],['none','ยังไม่ระบุผู้แก้',t.none],['crit','วิกฤต',t.crit],['plan','งานในแผน',null],['cube','ผลกดคอนกรีต',t.cube||[]],['all','จุดค้างทั้งหมด',t.all]]
       .filter(function(x){return x[0]===tab||x[0]==='all'||(x[0]==='plan'?A.planOn():x[2].length)}),cur=TABS.filter(function(x){return x[0]===tab})[0]||TABS[0];
     var p=U.page({title:'งานของฉัน',sub:U.dot((A.M.me||{}).name,A.ui2.roleName()),back:['ฉัน','#/me']}),tl=el('div',{class:'u2-tabs',role:'tablist','aria-label':'ประเภทงาน'});
     TABS.forEach(function(x){tl.appendChild(el('a',{role:'tab',href:'#/tasks/'+x[0],'aria-selected':String(x===cur)},x[1]+(x[2]?' '+x[2].length:'')))});p.add(tl);
@@ -53,7 +53,7 @@ window.QAnotify=function(A){
     var firms={};A.M.items.forEach(function(x){if(x.it.ct)firms[x.it.ct]=1});
     var fl=el('div',{class:'qa-sfilters'},
       sel('st','สถานะ',[['open','ค้างแก้'],['late','เลยกำหนด'],['re','รอตรวจซ้ำ'],['closed','ปิดงานแล้ว'],['ok','ผ่าน']]),
-      sel('sev','ความรุนแรง',[['critical','วิกฤต'],['major','สำคัญ'],['minor','เล็กน้อย']]),
+      sel('sev','ความรุนแรง',[['critical','วิกฤต'],['major','สำคัญ'],['minor','ทั่วไป']]),
       zones.length?sel('zone','โซน',zones):null,
       Object.keys(firms).length?sel('firm','บริษัท',Object.keys(firms).map(function(f){return [f,(A.firmName&&A.firmName(f))||f]})):null);
     var from=el('input',{type:'date','aria-label':'ตั้งแต่วันที่ตรวจ','data-f':'from',value:F.from||''}),to=el('input',{type:'date','aria-label':'ถึงวันที่ตรวจ','data-f':'to',value:F.to||''});
@@ -99,7 +99,7 @@ window.QAnotify=function(A){
     function exportSel(){
       var keys=Object.keys(picked),list=keys.length?shown.filter(function(x){return picked[x.doc.id+'|'+x.it.id]}):shown;
       var rows=[['เลขที่เอกสาร','วันที่ตรวจ','โซน','ตำแหน่ง','รายการตรวจ','ผล','สถานะ','ความรุนแรง','กำหนดแก้','ผู้แก้','หมายเหตุ']].concat(list.map(function(x){var m=x.doc.data.meta||{};
-        return [m.docno||'',m.date||'',x.zone||'',x.it.loc||'',x.it.chk||'',{ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'}[x.it.res]||'',x.st.label,{minor:'เล็กน้อย',major:'สำคัญ',critical:'วิกฤต'}[x.it.sev]||'',x.it.due||'',x.it.asg?A.W.nameOf(x.it.asg):'',x.it.note||'']}));
+        return [m.docno||'',m.date||'',x.zone||'',x.it.loc||'',x.it.chk||'',{ok:'ผ่าน',fix:'ต้องแก้',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'}[x.it.res]||'',x.st.label,{minor:'ทั่วไป',major:'สำคัญ',critical:'วิกฤต'}[x.it.sev]||'',x.it.due||'',x.it.asg?A.W.nameOf(x.it.asg):'',x.it.note||'']}));
       var blob=window.QCU.xlsx(rows,'ผลค้นหา'),fn='ผลค้นหา_'+A.today()+'.xlsx';
       window.QCU.saveBlob(blob,fn);
       A.flash('ส่งออก '+list.length+' รายการแล้ว');

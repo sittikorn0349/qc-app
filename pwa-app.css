@@ -736,3 +736,6 @@ button.qp-k-note{background:none;border:0;padding:0;text-align:left;cursor:point
 .u2-ck.row b{display:block}.u2-ck.row{flex-direction:row;align-items:flex-start}.u2-ch.col .u2-mu{display:block}#qa .u2-ch.col [aria-checked=true] .u2-mu{color:#fff}.u2-in.col{width:100%}
 /* a photo opened large; a 360° photo is turned by dragging */
 #qa .u2-big{cursor:zoom-in}#qa .u2-view{display:block;max-width:100%;max-height:68vh;margin:0 auto;object-fit:contain;border-radius:6px}#qa .u2-360{height:min(56vh,420px);background-repeat:repeat-x;background-size:auto 100%;border-radius:6px;cursor:grab;touch-action:none}
+/* the terms, asked for before anything else (J13-4) */
+.u2-gate{position:fixed;inset:0;z-index:75;overflow:auto;background:var(--qa-bg);color:var(--qa-tx)}.u2-gate>.u2-pg{max-width:560px;margin:0 auto;padding-bottom:32px}.u2-gate h2{margin:12px 0 0;font-size:22px}
+.u2-ul{margin:0;padding-left:20px;font-size:15px;line-height:1.6}

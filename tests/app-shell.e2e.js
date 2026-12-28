@@ -97,7 +97,7 @@ const ONLINE = MODE !== 'offline';
 
   console.log('\n[my tasks, overview, data]');
   await hash('#/tasks/none');
-  if (!ONLINE) ok((await mainText()).includes('เสา C-3'), 'unassigned item listed under ยังไม่มอบหมาย');
+  if (!ONLINE) ok((await mainText()).includes('เสา C-3'), 'unassigned item listed under ยังไม่ระบุผู้แก้');
   await hash('#/overview'); ok(/จุดค้าง/.test(await S(() => document.querySelector('.u2-kpi').innerText)), 'overview KPIs');
   await hash('#/data'); ok(/ข้อมูลของคุณเก็บไว้ที่ไหน/.test(await mainText()), 'data & sync page');
 
@@ -113,10 +113,10 @@ const ONLINE = MODE !== 'offline';
     await hash('#/plan');
     await page.click('#qa-main button[aria-label^="เพิ่มงาน"]');
     await sf('.qa-sheet input[aria-label="ชื่องาน"]', 'เทพื้นชั้น 3');
-    await so('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"]', { index: 1 });
+    await so('.qa-sheet select[aria-label="ต้องรอจุดหยุดรอตรวจผ่านก่อน"]', { index: 1 });
     await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(700);
     ok((await mainText()).includes('เทพื้นชั้น 3'), 'task in the master plan');
-    ok((await heldText()).includes('รอจุดหยุดตรวจ ชั้น 2'), 'task held by the open hold point (chip “รอจุดหยุดตรวจ”)');
+    ok((await heldText()).includes('รอจุดหยุดรอตรวจ ชั้น 2'), 'task held by the open hold point (chip “รอจุดหยุดรอตรวจ”)');
     await page.click('#qa-main summary:has-text("จัดการแผน")'); await page.click('#qa-main button:has-text("ล็อกแผนไว้เทียบ")'); await page.fill('.qa-sheet input[aria-label="เหตุผลที่ล็อกแผน"]', 'แผนตามสัญญา'); await page.click('.qa-sheet [data-lock]'); await page.waitForTimeout(700);
     ok(await S(() => /ตามแผนถึงวันนี้ \(แผนฐาน\)/.test(document.querySelector('[data-k="plan"]').textContent) && !document.querySelector('[data-k="finish"] small')), 'baseline approved (cards compare with it, on schedule)');
     /* MS Project-style scheduling */
@@ -157,9 +157,9 @@ const ONLINE = MODE !== 'offline';
     ok(/ช้ากว่า/.test(await mainText()), 'variance against the baseline shown');
     // a hold point on the summary task holds the task under it
     await page.dblclick('.qp-body .qp-row.sum'); await page.waitForTimeout(400);
-    const holdOpt = await S(() => [...document.querySelectorAll('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"] option')].map(o => o.value).filter(Boolean)[0]);
+    const holdOpt = await S(() => [...document.querySelectorAll('.qa-sheet select[aria-label="ต้องรอจุดหยุดรอตรวจผ่านก่อน"] option')].map(o => o.value).filter(Boolean)[0]);
     if (holdOpt) {
-      await so('.qa-sheet select[aria-label="ต้องรอจุดหยุดตรวจผ่านก่อน"]', holdOpt);
+      await so('.qa-sheet select[aria-label="ต้องรอจุดหยุดรอตรวจผ่านก่อน"]', holdOpt);
       await page.click('.qa-sheet button:has-text("บันทึก")'); await page.waitForTimeout(700);
       ok(/ตามงานหลัก/.test(await heldText()), 'sub-task held by the summary task\'s hold point');
     } else ok(false, 'no hold zone to pick');
@@ -204,14 +204,14 @@ const ONLINE = MODE !== 'offline';
     await hash('#/plan'); await page.waitForTimeout(900);
     await page.locator('.qp .qp-row:not(.qp-h)', { hasText: 'เทพื้นชั้น 5' }).first().dblclick(); await page.waitForTimeout(500);
     await S(() => { sessionStorage.setItem('fk-schema', '32'); window.__qcOnline._schema(32); });   /* from 032 an inspector may book themselves */
-    const rb = page.locator('.qa-sheet button:has-text("ขอตรวจจุดหยุดตรวจก่อนเริ่มงานนี้")');
+    const rb = page.locator('.qa-sheet button:has-text("ขอตรวจจุดหยุดรอตรวจก่อนเริ่มงานนี้")');
     ok(await rb.count() === 1, 'plan task offers a hold-point request');
     await rb.click(); await page.waitForTimeout(700);
     ok(await S(() => /^#\/tasks\/(book|ask)\/tk1\/hold$/.test(location.hash) && /เทพื้นชั้น 5/.test(document.querySelector('#qa-main h2').textContent)), 'the booking page has the task chosen');
     await until(() => document.querySelectorAll('#qa-main select option').length > 0); await page.waitForTimeout(500); await page.click('#qa-main button:has-text("บันทึกนัด")'); await page.waitForTimeout(500); await S(() => sessionStorage.removeItem('fk-schema'));
     ok(await until(() => Object.values(window.__fake.S.reqs || {}).some(r => r.task_id === 'tk1' && r.hold), null, 8000), 'request reached the server linked to the task');
     await hash('#/'); await hash('#/plan'); await page.waitForTimeout(800);
-    ok(/รอจุดหยุดตรวจ ใบขอตรวจ “เทพื้นชั้น 5”/.test(await heldText()), 'the task is locked by the request');
+    ok(/รอจุดหยุดรอตรวจ ใบขอตรวจ “เทพื้นชั้น 5”/.test(await heldText()), 'the task is locked by the request');
     console.log('\n[offline-mode reports copied into the project (item 6)]');
     const PH = 'a' + 'b'.repeat(24);
     await S(PH => new Promise(res => { const r = indexedDB.open('qc-offline', 1); r.onupgradeneeded = () => { r.result.createObjectStore('docs', { keyPath: 'path' }); r.result.createObjectStore('blobs'); };
@@ -381,7 +381,7 @@ const ONLINE = MODE !== 'offline';
     ok(kAll === lAll, 'จุดค้างแก้ทั้งหมด ' + kAll + ' = items listed under it ' + lAll + ' (finding 36)');
     await hash('#/tasks/none'); await page.waitForTimeout(400);
     const lNone = await S(() => document.querySelectorAll('#qa-main .qa-task').length);
-    ok(kNone === lNone, 'ยังไม่มอบหมาย on the overview ' + kNone + ' = its list ' + lNone);
+    ok(kNone === lNone, 'ยังไม่ระบุผู้แก้ on the overview ' + kNone + ' = its list ' + lNone);
     await hash('#/'); await page.waitForTimeout(300);
     console.log('\n[online: message sync, announce permission, unread, assigned fix]');
     ok(await until(() => window.__fake.S.w && window.__fake.S.w.msgs.some(m => m.body === 'ต่อทาบเหล็กไม่พอ 40d' && m.item_id), null, 12000), 'thread message reached the server with its item id');

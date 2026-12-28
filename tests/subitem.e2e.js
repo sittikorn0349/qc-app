@@ -57,7 +57,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await S(() => { return /ค้าง 1/.test(document.querySelector('#qa-main .qa-sub').textContent) && /ค้าง 1/.test(document.querySelector('[data-step="เหล็กเสริม|pre"]').textContent); }), 'the open check is counted in the title and on its step');
   ok(await S(() => /SI-RB/.test(document.querySelector('#qa-main').innerText)), 'latest reports on the page');
   c = await cta(); ok(c && c.mode === 'start' && /^เริ่มตรวจ: .*คอนกรีต/.test(c.t), 'primary moves on to the next step: ' + (c && c.t));
-  ok(await S(() => /ต้องแก้/.test(document.querySelector('[data-step="เหล็กเสริม|pre"]').textContent)), 'step row says ต้องแก้');
+  ok(await S(() => /มีจุดค้าง/.test(document.querySelector('[data-step="เหล็กเสริม|pre"]').textContent)), 'step row says มีจุดค้าง');
   /* chat of the sub-item */
   await hash(zh.replace('/all', ''));
   ok(await S(() => { const ch = document.querySelector('.u2-ft .u2-talk'); return ch && !!ch.querySelector('textarea') && !!ch.querySelector('.qa-send'); }), 'sub-item page: chat with a composer at the end of the page');

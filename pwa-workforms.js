@@ -125,7 +125,7 @@
       docs:[]}
   ];
   var GROUPS=[['S','งานโครงสร้าง'],['A','งานสถาปัตย์'],['M','งานระบบ'],['X','ส่งมอบ']];
-  var PT={H:'จุดหยุดตรวจ (H)',W:'จุดร่วมตรวจ (W)',R:'ตรวจทาน (R)'};
+  var PT={H:'จุดหยุดรอตรวจ (H)',W:'จุดร่วมตรวจ (W)',R:'ตรวจทาน (R)'};
   var by={};FORMS.forEach(function(f){by[f.id]=f;f.cats.forEach(function(c){if(!by[c])by[c]=f})});
   function sp(s){return String(s||'').replace(/\s+/g,'')}
   /** category (or form id) → form; a "งานก่ออิฐ / ฉาบ" task or request about plastering only gets the plastering form.

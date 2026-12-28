@@ -29,6 +29,7 @@ async function open() {
   const { PGlite } = await import('@electric-sql/pglite');
   const db = new PGlite(); await db.exec(STUBS);
   for (const f of readdirSync(MIG).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(MIG, f), 'utf8'));
+  await db.exec(`update company set plan='org', project_quota=null, trial_until=null, join_open=true`);   // a paying customer
   const blobs = {}, log = [];
   function where(fs, args) {
     return fs.length ? ' where ' + fs.map(([op, c, v]) => {
@@ -114,10 +115,10 @@ const CLIENT = `window.supabase={createClient:function(){
       remove:function(ps){return send({kind:'remove',bucket:b,paths:ps})}}}},
     channel:function(){var c={on:function(){return c},subscribe:function(f){setTimeout(function(){f('SUBSCRIBED')},0);return c},state:'joined'};return c},removeChannel:function(){}}}};`;
 /* a signed-in browser of one person: page.evaluate, clicks … as in the other suites */
-async function person(browser, srv, uid, mail, project, base) {
+async function person(browser, srv, uid, mail, project, base, opt) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
   await ctx.exposeFunction('__pg', r => srv.call(uid, r));
-  await ctx.addInitScript(([u, m, p]) => { window.__uid = u; window.__mail = m; if (p) try { localStorage.setItem('qc-online-project', p); } catch (e) {} }, [uid, mail, project]);
+  await ctx.addInitScript(([u, m, p, ok]) => { window.__uid = u; window.__mail = m; try { if (p) localStorage.setItem('qc-online-project', p); if (ok) localStorage.setItem('qc-consent:' + u, '"2/2"'); } catch (e) {} }, [uid, mail, project, !opt || opt.consent !== false]);
   await ctx.route('**/libs/supabase.min.js*', r => r.fulfill({ contentType: 'application/javascript', body: CLIENT }));
   const page = await ctx.newPage(); page.errs = [];
   page.on('pageerror', e => page.errs.push(e.stack.split('\n').slice(0,3).join(' ')));

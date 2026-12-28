@@ -38,11 +38,16 @@ async function validSignature(body: string, sig: string): Promise<boolean> {
   return diff === 0;
 }
 
-async function line(path: string, payload: unknown): Promise<string | null> {
+async function line(path: string, payload: unknown, retryKey?: string): Promise<string | null> {
   if (!TOKEN) return 'no_token';
-  const r = await fetch('https://api.line.me/v2/bot/message/' + path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify(payload),
-  });
+  let r: Response;
+  try {
+    r = await fetch('https://api.line.me/v2/bot/message/' + path, {
+      method: 'POST', body: JSON.stringify(payload), signal: AbortSignal.timeout(15000),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN, ...(retryKey ? { 'X-Line-Retry-Key': retryKey } : {}) },
+    });
+  } catch (e) { return `line_net: ${String(e).slice(0, 200)}`; }
+  if (r.status === 409 && retryKey) return null;   // LINE already took this very message on an earlier try
   return r.ok ? null : `line_${r.status}: ${(await r.text()).slice(0, 300)}`;
 }
 const reply = (token: string, text: string) => line('reply', { replyToken: token, messages: [{ type: 'text', text }] });
@@ -69,7 +74,26 @@ async function handleWebhook(body: string) {
   }
 }
 
+const MAX = 4900, PER_PUSH = 5;   // LINE: 5000 characters a message, 5 messages a push
+/* the rows of one person as messages; every message knows which rows it carries, so only what went out counts as sent */
+function pack(list: any[], link: string): { text: string; ids: number[] }[] {
+  const out: { text: string; ids: number[] }[] = [];
+  for (const r of list) {
+    let part = `🔔 ${r.title}\n${r.body ?? ''}`.trim();
+    if (part.length > MAX) part = part.slice(0, MAX - 20) + '\n…(ดูต่อในแอป)';
+    const last = out[out.length - 1];
+    if (last && last.text.length + part.length + 11 <= MAX) { last.text += '\n\n— — —\n\n' + part; last.ids.push(r.id); }
+    else out.push({ text: part, ids: [r.id] });
+  }
+  if (link && out.length) {
+    const m = out[Math.min(out.length, PER_PUSH) - 1], tail = `\n\nเปิดแอป: ${link}`;
+    if (m.text.length + tail.length <= 5000) m.text += tail;
+  }
+  return out;
+}
+
 async function flush() {
+  if (!TOKEN) return { sent: 0, error: 'no_token' };   // nothing is claimed, so nothing is lost while LINE is not set up
   const { data: rows, error } = await db.rpc('claim_notifications', { p_limit: 200 });
   if (error) return { error: error.message };
   if (!rows?.length) return { sent: 0 };
@@ -82,13 +106,14 @@ async function flush() {
   if (noLine.length) await db.rpc('finish_notifications', { p_ids: noLine, p_error: 'no_line' });
   let sent = 0;
   for (const [to, list] of byLine) {
-    const parts = list.map((r) => `🔔 ${r.title}\n${r.body}`);
-    let text = parts.join('\n\n— — —\n\n');
-    if (link) text += `\n\nเปิดแอป: ${link}`;
-    if (text.length > 4900) text = text.slice(0, 4850) + '\n…(ดูต่อในแอป)';
-    const err = await line('push', { to, messages: [{ type: 'text', text }] });
-    await db.rpc('finish_notifications', { p_ids: list.map((r) => r.id), p_error: err });
-    if (!err) sent += list.length;
+    const msgs = pack(list, link), key = new Map(list.map((r) => [r.id, r.retry_key]));
+    for (let i = 0; i < msgs.length; i += PER_PUSH) {
+      const some = msgs.slice(i, i + PER_PUSH), ids = some.flatMap((m) => m.ids);
+      // one row that is retried alone keeps its key, so LINE drops the double; a different bundle is a different message
+      const err = await line('push', { to, messages: some.map((m) => ({ type: 'text', text: m.text })) }, ids.length === 1 ? key.get(ids[0]) : undefined);
+      await db.rpc('finish_notifications', { p_ids: ids, p_error: err });
+      if (!err) sent += ids.length;
+    }
   }
   return { sent, skipped_no_line: noLine.length };
 }
