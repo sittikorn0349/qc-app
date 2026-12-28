@@ -99,7 +99,7 @@ window.QAui2reports=function(A){
       x.forEach(function(i){var f=A.findItem(d.id,i.id),ph=(i.before||[]).concat(i.after||[]).slice(0,4),t=[A.locRest(i.loc,f&&f.zone),i.chk].filter(Boolean).join(' '),n=r==='bad'||r==='fix'||r==='ok'&&ph.length?U.line('#/t/'+encodeURIComponent(d.id)+'/'+encodeURIComponent(i.id),t,r==='ok'?null:f&&f.st.open?U.state(f):['grn',f?f.st.label:'ปิดแล้ว'],i.note||''):null;
         if(n)p.add(n);else p.add(el('div',{class:'u2-card'},el('b',null,t),i.note?U.mu(i.note):null));
         var fx=QCU.adjNote(m,i);if(fx)p.add(U.mu(fx));
-        if(ph.length)p.add(el('div',{class:'u2-ph'},ph.map(function(a){return A.photoImg(a.a||a,'รูป '+t)})))})});
+        if(ph.length)p.add(el('div',{class:'u2-ph'},ph.map(function(a){return A.photoBig(a.a||a,'รูป '+t,((i.mk||{})[a.a||a]||{}).o)})))})});
     if(off.length)p.add(el('h3',{class:'u2-h'},'ไม่เกี่ยวข้อง ('+off.length+')'));
     off.forEach(function(x){p.add(el('div',{class:'u2-card'},el('b',null,x.i.chk),x.why?U.mu('เหตุผล: '+x.why):null))});
     p.add(U.link('ดูทั้งรายงาน (ข้อมูลรายงาน รายละเอียดข้อ เอกสาร)','#/reports/all/'+encodeURIComponent(id)));

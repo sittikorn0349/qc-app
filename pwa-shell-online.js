@@ -1079,7 +1079,7 @@
           var nd=JSON.parse(JSON.stringify(d));nd.sign[r.signer_role]=Object.assign({},cur,{img:r.sig_img,name:r.signer_name||cur.name||'',date:String(r.signed_at||'').slice(0,10),remote:true});
           nd.updatedAt=new Date().toISOString();
           var F=window.__qcForm,sg=nd.sign[r.signer_role];
-          if(F&&F.currentId&&F.currentId()===r.doc_id&&F.applySign(r.signer_role,sg))return WS.markApplied(r.token).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')});   /* the report is open: hand it over */
+          if(F&&F.cur()===r.doc_id)return F.patchDoc(r.doc_id,function(s){s.sign[r.signer_role]=sg}).then(function(){return WS.markApplied(r.token).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')})});   /* the report is open: hand it over */
           return localPut(r.doc_id,nd).then(function(){return WS.markApplied(r.token)}).then(function(){toast('ได้รับลายเซ็น '+(r.signer_name||'')+' ทางลิงก์แล้ว')})})});
       return ch}).catch(function(){});
   }

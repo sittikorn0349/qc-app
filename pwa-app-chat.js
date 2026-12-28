@@ -6,13 +6,35 @@ window.QAchat=function(A){
   var VIEWS=A.VIEWS,can=A.can,chById=A.chById,colorOf=A.colorOf,docTitle=A.docTitle,el=A.el,flash=A.flash,fmtDate=A.fmtDate,fmtTime=A.fmtTime,header=A.header,ic=A.ic,ini=A.ini,itemTitle=A.itemTitle,lsJ=A.lsJ,myId=A.myId,refresh=A.refresh,txt=A.txt,zoneBoard=A.zoneBoard;
   /* ---------- view: channel feed (M2 / desktop Main) ---------- */
   function photoImg(id,alt){var u=A.W.photoUrl?A.W.photoUrl(id):'';var i=el('img',{src:u||'',alt:alt||'รูป',loading:'lazy'});return i}
+  /* a photo that opens large when pressed; orig = the photo as taken, when this one has drawing on it */
+  function photoBig(id,alt,orig){var i=photoImg(id,alt);i.className='u2-big';i.tabIndex=0;i.setAttribute('role','button');
+    function open(e){e.preventDefault();e.stopPropagation();viewPhoto(id,alt,orig,i)}
+    i.addEventListener('click',open);i.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' ')open(e)});return i}
+  /* the photo at full width. A 2:1 photo (as 360° cameras save them) is turned around by dragging sideways. */
+  function viewPhoto(id,alt,orig,from){
+    sheet(alt||'รูป',function(box,close){
+      var stage=el('div',{class:'u2-list'}),src=function(a){return A.W.photoUrl?A.W.photoUrl(a):''};
+      function show(a){var im=el('img',{class:'u2-view',src:src(a),alt:alt||'รูป'});stage.textContent='';stage.appendChild(im);
+        im.addEventListener('load',function(){var r=im.naturalWidth/im.naturalHeight;if(!(r>=1.9&&r<=2.1)||!im.isConnected)return;
+          var x=0,at=null,v=el('div',{class:'u2-360',role:'img','aria-label':'ภาพ 360 องศา',tabindex:'0'}),put=function(d){x+=d;v.style.backgroundPosition=x+'px 50%'};v.style.backgroundImage='url("'+im.src+'")';
+          v.addEventListener('pointerdown',function(e){at=e.clientX;try{v.setPointerCapture(e.pointerId)}catch(z){}});v.addEventListener('pointermove',function(e){if(at!==null){put(e.clientX-at);at=e.clientX}});
+          ['pointerup','pointercancel'].forEach(function(t){v.addEventListener(t,function(){at=null})});v.addEventListener('keydown',function(e){if(e.key==='ArrowLeft'||e.key==='ArrowRight')put(e.key==='ArrowLeft'?40:-40)});
+          stage.textContent='';stage.append(v,el('p',{class:'u2-mu'},'ภาพ 360 องศา · ลากเพื่อหมุนดู'))})}
+      function btn(t,f){var b=el('button',{type:'button',class:'qa-btn'},t);b.addEventListener('click',f);return b}
+      box.appendChild(stage);show(id);
+      if(orig&&orig!==id){var on=false,b=btn('ดูรูปต้นฉบับ',function(){on=!on;show(on?orig:id);b.textContent=on?'ดูรูปที่วาดแล้ว':'ดูรูปต้นฉบับ'});box.appendChild(b)}
+      var g=from&&from.closest('.u2-ph,.qa-photos'),l=/** @type {HTMLElement[]} */(g?[].slice.call(g.querySelectorAll('.u2-big')):[]),k=l.indexOf(from);
+      if(l.length>1)box.appendChild(btn('รูปถัดไป ('+(k+1)+' จาก '+l.length+')',function(){close();l[(k+1)%l.length].click()}));
+      box.appendChild(btn('ปิด',close));
+    });
+  }
   function avatar(uidv,name){return el('span',{class:'qa-av',style:'background:'+colorOf(uidv),'aria-hidden':'true'},ini(name))}
   function msgView(m){
     var me=m.author===myId()||m.author==='me',who=me?'คุณ':A.W.nameOf(m.author);
     var box=el('div',{class:'qa-msg'+(me?' me':''),'data-mid':m.id!=null?String(m.id):null});
     var b=el('div',{class:'qa-bub'},el('div',{class:'who'},el('b',null,who),txt(' · '+fmtTime(m.created_at))));
     if(m.body)b.appendChild(el('div',{class:'txt'},m.body));
-    if((m.photos||[]).length){var ph=el('div',{class:'qa-photos'});m.photos.forEach(function(p){ph.appendChild(photoImg(p,'รูปในข้อความ'))});b.appendChild(ph)}
+    if((m.photos||[]).length){var ph=el('div',{class:'qa-photos'});m.photos.forEach(function(p){ph.appendChild(photoBig(p,'รูปในข้อความ'))});b.appendChild(ph)}
     if(m.pending||m.failed||m.local){
       var st=el('div',{class:'st'+(m.failed?' fail':'')},m.failed?'ส่งไม่สำเร็จ: '+m.failed:m.local?'บันทึกในเครื่องนี้':'รอส่ง · จะส่งเองเมื่อมีสัญญาณ');
       if(m.failed){var r=el('button',{type:'button',class:'qa-btn sm'},'ลองใหม่');r.addEventListener('click',function(){A.W.retry(m.client_id);refresh()});st.appendChild(r)}
@@ -150,5 +172,5 @@ window.QAchat=function(A){
     });
   }
 
-  return {assignSheet_:assignSheet_,avatar:avatar,canPost:canPost,ackBars:ackBars,chatRooms:chatRooms,composer:composer,msgView:msgView,photoImg:photoImg,shareSheet:shareSheet,sheet:sheet,shrink:shrink,sidOf:sidOf};
+  return {assignSheet_:assignSheet_,avatar:avatar,canPost:canPost,ackBars:ackBars,chatRooms:chatRooms,composer:composer,msgView:msgView,photoBig:photoBig,photoImg:photoImg,viewPhoto:viewPhoto,shareSheet:shareSheet,sheet:sheet,shrink:shrink,sidOf:sidOf};
 };

@@ -117,7 +117,7 @@
   function autoVal(a,form,docs){
     if(a==='date')return today();
     if(a==='inspector')return ls('qc-sender-name')||'';
-    if(a==='project'){var m=$('#m-project');return ls('qcf-last-project')||(m&&m.value)||''}
+    if(a==='project')return ls('qcf-last-project')||''
     if(a==='docno'){
       var code=(ls('qc-code')||'').trim(),n=docs.filter(function(d){return d.formId===form.id}).length+1;
       return (code?code+'-':'')+(form.short||'F')+'-'+String(n).padStart(3,'0');

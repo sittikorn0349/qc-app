@@ -84,7 +84,7 @@ window.QAui2set=function(A){
     var U=A.u,M=A.M,s=A.ONLINE&&window.__qcSync?window.__qcSync():null,q=A.W.pendingMessages?A.W.pendingMessages():0,pend=s?s.pending||0:0,mine=M.docs.filter(A.isMine),ph=0,bin=0;
     mine.forEach(function(d){(d.data.items||[]).forEach(function(i){ph+=(i.before||[]).length+(i.after||[]).length});bin+=(d.data.bin||[]).length});
     var p=U.page({title:'ข้อมูลในเครื่อง',sub:A.ONLINE?'ใช้ได้ตอนไม่มีอินเทอร์เน็ต · ส่งเองเมื่อมีสัญญาณ':'เก็บในเครื่องนี้เท่านั้น · สำรองเป็นไฟล์อย่างสม่ำเสมอ',back:['ฉัน','#/me']}),use=el('dd',null,'กำลังตรวจ…');
-    ((window.__qcHome||{}).notes||[]).forEach(function(n){if(n.id==='qc-bar')p.add(n)});
+    if(window.__qcBackupBar)p.add(window.__qcBackupBar);
     var dl=U.rows([A.ONLINE?['รอส่ง',(pend+q)+' รายการ'+(pend+q?'':' · ส่งครบแล้ว')]:null,['รายงานของคุณ',mine.length+' ฉบับ · รูป '+ph+' รูป'],A.ONLINE&&s&&s.forms?['รายงานแบบอื่น',s.forms.ready?'ส่งให้ทีมได้':'ยังอยู่ในเครื่องนี้']:null,['ที่ถูกลบ (กู้คืนได้ 30 วัน)',bin+' รายการ']]);
     dl.appendChild(el('div',null,el('dt',null,'ใช้ที่เก็บในเครื่อง'),use));
     p.add(U.set('สถานะ',[el('b',{id:'qa-data-sync'},A.syncLine()),dl]));

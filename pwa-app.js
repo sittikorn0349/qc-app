@@ -538,7 +538,7 @@
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
      forwarders, so the order the modules start in does not matter. */
   var MODX={};function fw(n){return function(){return MODX[n].apply(this,arguments)}}
-["ackBars", "actualPct", "assignSheet_", "avatar", "calConf", "canPost", "chatRooms", "composer", "dAdd", "detOf", "heldBy", "msgView", "myHelpRole", "photoImg", "planAuto", "planAutoSoon", "planData", "planMode", "planTasksMine", "refName", "refPct", "repStats", "saveRows", "shareSheet", "sheet", "shrink", "sidOf", "taskCard", "taskInfo", "tplPending", "timelineOf", "zoneBoard", "zonePanel", "landing", "menuOn", "sampleBar", "sampleButton", "floorStore", "sortBanner", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal", "featConf", "featOn", "docOn", "featKnown", "featLoad", "featReady", "featNew", "docLine", "seeDoc", "openCube", "featPage", "helpText", "myScoreBadge", "docTypes"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
+["ackBars", "actualPct", "assignSheet_", "avatar", "calConf", "canPost", "chatRooms", "composer", "dAdd", "detOf", "heldBy", "msgView", "myHelpRole", "photoBig", "photoImg", "planAuto", "planAutoSoon", "planData", "planMode", "planTasksMine", "refName", "refPct", "repStats", "saveRows", "shareSheet", "sheet", "shrink", "sidOf", "taskCard", "taskInfo", "tplPending", "timelineOf", "zoneBoard", "zonePanel", "landing", "menuOn", "sampleBar", "sampleButton", "floorStore", "sortBanner", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal", "featConf", "featOn", "docOn", "featKnown", "featLoad", "featReady", "featNew", "docLine", "seeDoc", "openCube", "featPage", "helpText", "myScoreBadge", "docTypes", "viewPhoto"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
   MODS.forEach(function(m){var x=window[m](A);Object.keys(x).forEach(function(k){MODX[k]=x[k]})});
   UI2=window.QAui2(A);window.QAui2forms(A);window.QAui2files(A);A.rep=window.QAui2rep(A);
   var avatar=MODX.avatar,chatRooms=MODX.chatRooms,composer=MODX.composer,photoImg=MODX.photoImg,planAuto=MODX.planAuto,planAutoSoon=MODX.planAutoSoon,planData=MODX.planData,progressCard=MODX.progressCard,sheet=MODX.sheet,taskInfo=MODX.taskInfo,tplPending=MODX.tplPending;
@@ -625,7 +625,7 @@
 
   /* ---------- boot ---------- */
   function boot(){
-    if(!window.__qcHome||!window.__qcActions||!document.body){setTimeout(boot,60);return}
+    if(!window.__qcRep||!document.body){setTimeout(boot,60);return}
     if(ONLINE&&!window.__qcWS){setTimeout(boot,60);return}
     W=(ONLINE&&window.__qcWS)?window.__qcWS:LocalWS();
     root=el('div',{id:'qa'});

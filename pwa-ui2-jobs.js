@@ -393,7 +393,7 @@ window.QAui2jobs=function(A,U){
     var fi=el('input',{type:'file',accept:'image/*',capture:lib?null:'environment',multiple:true,hidden:true}),b=el('label',{class:'u2-b '+cls},label,fi);
     fi.addEventListener('change',function(){var fs=[].slice.call(fi.files||[]);fi.value='';if(!fs.length)return;window.claude.use('assets').then(function(a){return Promise.all(fs.map(function(f){return A.shrink(f).then(function(b){return a.upload(b)}).then(function(x){return {a:x.id}})}))})
       .then(fn).catch(function(e){A.flash('เพิ่มรูปไม่สำเร็จ: '+e.message)})});return b}
-  function pics(l,t){return (l||[]).length?el('div',{class:'u2-ph'},l.map(function(q){return A.photoImg(q.a||q,t)})):null}
+  function pics(l,t){return (l||[]).length?el('div',{class:'u2-ph'},l.map(function(q){return A.photoBig(q.a||q,t)})):null}
   PAGES['tasks/check']=function(id){
     var d=anyDoc(id);if(d&&signed(d))return PAGES['tasks/done'](id);
     var p=page({title:'ตรวจ: '+(d?d.meta.reqTitle||d.meta.taskName||d.meta.work||'':''),sub:' ',back:['วันนี้','#/today'],edit:1});
@@ -434,7 +434,7 @@ window.QAui2jobs=function(A,U){
       var box=el('div',{class:'u2-pos','data-item':it.id}),more=el('div',{class:'u2-in'}),ph=el('div',{class:'u2-ph'}),lo=el('input',{type:'text','aria-label':'ตำแหน่ง',placeholder:'ตำแหน่ง เช่น B2-1',value:spot(it)});
       typed(lo,function(v){var z=zone(it)||(c&&c.name)||'';keep(it,function(t){t.loc=z?z+' · '+v:v;t.zid=''})});
       var r=choice('ผล '+it.chk+' '+spot(it),[['ok','ผ่าน'],['fix','ต้องแก้'],['bad','ไม่ผ่าน']],it.res,function(v){keep(it,function(t){t.res=v});draw()});r.classList.add('u2-r3');
-      function pics(){ph.textContent='';(it.before||[]).forEach(function(q){if(q.a||typeof q==='string')ph.appendChild(A.photoImg(q.a||q,'รูปที่พบ'))})}
+      function pics(){ph.textContent='';(it.before||[]).forEach(function(q){if(q.a||typeof q==='string')ph.appendChild(A.photoBig(q.a||q,'รูปที่พบ'))})}
       var cam=camera('+ รูป','',function(l){return keep(it,function(t){t.before=(t.before||[]).concat(l)}).then(pics)});
       var mv=el('input',{type:'text',inputmode:it.ms&&(it.ms.lo||it.ms.hi)?'decimal':null,placeholder:'ค่าที่วัดได้','aria-label':'ค่าที่วัดได้',value:it.ms&&it.ms.v||''});
       typed(mv,function(v){keep(it,function(t){t.ms=Object.assign({u:'',lo:'',hi:''},t.ms||{},{v:v})})});

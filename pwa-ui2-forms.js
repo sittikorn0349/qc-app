@@ -151,10 +151,13 @@ window.QAui2forms=function(A){
       var g=el('div',{class:'u2-ph1'},el('img',{src:x.d,alt:x.c||'รูปที่ '+(i+1)}),el('div',{class:'u2-list'},
         w.caption===false?null:el('div',{class:'u2-f'},inp('text',x.c,function(t){x.c=t;touch()},{'aria-label':'คำบรรยายรูปที่ '+(i+1),placeholder:'คำบรรยาย'})),
         /* x.o = the original, x.d = what is shown, x.s = the marks */
-        el('div',{class:'u2-2b'},U.btn(x.o?'แก้ที่วาด':'วาดบนรูป','',function(){window.__qcAnnotate(x.o||x.d,{shapes:x.s||[]}).then(function(r){if(!r)return;
-          if(!r.shapes.length){if(x.o)x.d=x.o;delete x.o;delete x.s}else{if(!x.o)x.o=x.d;x.d=r.dataURL;x.s=r.shapes}touch();draw()})}),
+        el('div',{class:'u2-2b'},U.btn(x.o?'แก้ที่วาด':'วาดบนรูป','',function(){mark(x)}),
           U.btn('ลบรูป','red',function(){v.splice(i,1);touch();draw()}))));
       box.appendChild(g)})}
+    function mark(x){A.sheet('วาดบนรูป',function(b,close){
+      var D=A.rep.pad(x.o||x.d,x.s||[],null),ok=U.btn('ใช้รูปนี้','pri',function(){U.busy(ok,D.out()).then(function(r){
+        if(!r.shapes.length){if(x.o)x.d=x.o;delete x.o;delete x.s}else{if(!x.o)x.o=x.d;x.d=r.dataURL;x.s=r.shapes}touch();draw();close()},function(){})});
+      ok.disabled=true;b.append(D.node,ok,U.btn('ยกเลิก','',close));D.ready.then(function(){ok.disabled=false},function(e){close();A.flash(e.message)})})}
     f.addEventListener('change',function(){var fs=[].slice.call(f.files||[]);f.value='';
       fs.reduce(function(c,x){return c.then(function(){return F().readPhoto(x).then(function(u){v.push({d:u,c:''});touch()})})},Promise.resolve()).then(draw,function(){draw();A.flash('อ่านรูปไม่ได้')})});
     draw();sec.append(box,U.btn('+ เพิ่มรูป','dash',function(){if(d)f.click()}),f);

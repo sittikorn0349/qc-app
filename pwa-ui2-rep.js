@@ -130,11 +130,11 @@ window.QAui2rep=function(A){
     if(!R.edit){
       if(R.st==='signed')add(U.mu('ลงนามแล้ว · แก้ไม่ได้'));
       add(U.card(el('div',null,U.pill(RES[it.res||'']),' ',it.sev?U.pill([it.sev==='critical'?'red2':'ora',SEV.filter(function(s){return s[0]===it.sev})[0][1]]):null),spec(it)?U.mu(spec(it)):null),
-        U.rows([['ตำแหน่ง',it.loc||'–'],it.ref&&['อ้างอิงแบบ',it.ref],it.cat&&['หมวด',it.cat],it.note&&['หมายเหตุ',it.note]]),shots(it.before,R,'รูปที่พบ'));
+        U.rows([['ตำแหน่ง',it.loc||'–'],it.ref&&['อ้างอิงแบบ',it.ref],it.cat&&['หมวด',it.cat],it.note&&['หมายเหตุ',it.note]]),shots(it.before,R,'รูปที่พบ',it.mk));
       if(pins(R,it.id).length)add(U.link('หมุดบนแบบ',url('pin',id,it.id)));
       if(it.res==='fix'||it.res==='bad'){
         var f=U.firm(it.ct),t=((R.d.ntf||{})[it.id]||{});
-        add(el('h3',{class:'u2-h'},'การแก้และตรวจซ้ำ'),U.rows([['ผู้แก้',f?U.dot(f.name,f.contact):it.asg?A.W.nameOf(it.asg):'ยังไม่ระบุ'],it.due&&['ครบกำหนด',A.fmtDate(it.due)],['สถานะ',it.rres==='ok'?'ตรวจซ้ำผ่าน'+(it.rdate?' '+A.fmtDate(it.rdate):''):x?U.dot(x.st.label,t.at&&'แจ้งแล้ว '+A.fmtDate(t.at)+' '+A.fmtTime(t.at)):''],it.rnote&&['หมายเหตุตรวจซ้ำ',it.rnote]]),shots(it.after,R,'รูปหลังแก้'));
+        add(el('h3',{class:'u2-h'},'การแก้และตรวจซ้ำ'),U.rows([['ผู้แก้',f?U.dot(f.name,f.contact):it.asg?A.W.nameOf(it.asg):'ยังไม่ระบุ'],it.due&&['ครบกำหนด',A.fmtDate(it.due)],['สถานะ',it.rres==='ok'?'ตรวจซ้ำผ่าน'+(it.rdate?' '+A.fmtDate(it.rdate):''):x?U.dot(x.st.label,t.at&&'แจ้งแล้ว '+A.fmtDate(t.at)+' '+A.fmtTime(t.at)):''],it.rnote&&['หมายเหตุตรวจซ้ำ',it.rnote]]),shots(it.after,R,'รูปหลังแก้',it.mk));
         var go=x&&x.st.open&&A.ui2.role()==='qc'&&A.can('ins_recheck')&&it.asg!==A.myId()?U.link('ไปตรวจซ้ำจุดนี้','#/tasks/recheck/'+enc(id)+'/'+enc(it.id),'pri'):U.link('ดูการติดตามจุดนี้','#/t/'+enc(id)+'/'+enc(it.id),'pri');
         if(p)p.foot(go);else add(go)}
       else if(p)p.foot(U.link('กลับไปรายงาน',url('all',id),'pri'));
@@ -176,7 +176,7 @@ window.QAui2rep=function(A){
   }
   function pins(R,iid){var P=R.d.plan;return P&&(P.pins[iid]||[]).filter(function(q){return P.sheets[q.s]})||[]}
   function pinTx(R,iid){var q=pins(R,iid)[0];return R.d.plan.sheets[q.s].name||'แผ่น '+(q.s+1)}
-  function shots(l,R,t){return (l||[]).length?el('div',{class:'u2-in'},U.mu(t),el('div',{class:'u2-ph'},l.map(function(q){var c=(R.m.cap||{})[aid(q)];return el('figure',{class:'u2-fg'},A.photoImg(aid(q),c||t),c?el('figcaption',null,c):null)}))):null}
+  function shots(l,R,t,mk){return (l||[]).length?el('div',{class:'u2-in'},U.mu(t),el('div',{class:'u2-ph'},l.map(function(q){var c=(R.m.cap||{})[aid(q)];return el('figure',{class:'u2-fg'},A.photoBig(aid(q),c||t,((mk||{})[aid(q)]||{}).o),c?el('figcaption',null,c):null)}))):null}
   function photos(box,R,it,keep){
     var id=R.id,K=id+'/'+it.id,cap=R.m.cap=Object.assign({},R.m.cap);
     function draw(){
@@ -187,7 +187,7 @@ window.QAui2rep=function(A){
       if(k>=0)one(k);
       box.appendChild(el('div',{class:'u2-2b'},U.camera('+ ถ่ายรูป','',more),U.camera('+ เลือกจากเครื่อง','',more,true)));
       if(!navigator.onLine)box.appendChild(U.mu('ไปข้ออื่นต่อได้ รูปส่งเองจนครบเมื่อมีสัญญาณ'));
-      if((it.after||[]).length)box.appendChild(shots(it.after,R,'รูปหลังแก้'));
+      if((it.after||[]).length)box.appendChild(shots(it.after,R,'รูปหลังแก้',it.mk));
     }
     function more(n){return keep(function(t){t.before=t.before.concat(n.map(function(q){return {a:q.a}}))}).then(function(){if(n.length===1)PH[K]=it.before.length-1;draw()})}
     function swap(k,a){return keep(function(t){t.before[k]={a:a}})}
@@ -196,7 +196,7 @@ window.QAui2rep=function(A){
       U.typed(c,function(v){if(v)cap[a]=v;else delete cap[a];save(id,function(S){S.meta.cap=Object.assign({},S.meta.cap);if(v)S.meta.cap[a]=v;else delete S.meta.cap[a]}).catch(function(){})});
       var tn=U.btn('หมุน 90°','',function(){var l=(it.mk||{})[a];U.busy(tn,E().photo.turn(a).then(function(n){return swap(k,n).then(function(){return moveCap(a,n)})})).then(draw,function(){})});
       function moveCap(from,to){var v=cap[from];if(!v)return;cap[to]=v;return save(id,function(S){S.meta.cap=Object.assign({},S.meta.cap);S.meta.cap[to]=v})}
-      box.appendChild(el('div',{class:'u2-in u2-sub'},el('b',null,'รูปที่ '+(k+1)),U.field('คำบรรยาย',c),U.link('วาดบนรูป (ลูกศร วงกลม ข้อความ)',url('draw',id,it.id,a)),
+      box.appendChild(el('div',{class:'u2-in u2-sub'},el('b',null,'รูปที่ '+(k+1)),U.field('คำบรรยาย',c),U.btn('ดูรูปใหญ่','',function(){A.viewPhoto(a,cap[a]||'รูปที่ '+(k+1),((it.mk||{})[a]||{}).o)}),U.link('วาดบนรูป (ลูกศร วงกลม ข้อความ)',url('draw',id,it.id,a)),
         it.before.length>1?U.btn('ย้ายไปลำดับหลัง','',function(){var j=(k+1)%it.before.length;keep(function(t){var x=t.before.splice(k,1)[0];t.before.splice(j,0,x)}).then(function(){PH[K]=j;A.flash('รูปนี้เป็นรูปที่ '+(j+1)+' แล้ว');draw()})}):null,
         el('div',{class:'u2-2b'},U.camera('เปลี่ยนรูป','',function(n){return bin(k).then(function(){return keep(function(t){t.before.splice(k,0,{a:n[0].a})})}).then(draw)},true),tn),
         U.btn('ลบรูปนี้','red',function(){var at=new Date().toISOString();bin(k,at).then(function(){PH[K]=-1;draw();var u=U.btn('ลบแล้ว · แตะเพื่อเอากลับมา','',function(){save(id,function(S){unBin(S,S.bin.map(function(e){return e.at}).indexOf(at))}).then(function(){it.before.splice(k,0,q);draw()},function(){})});box.insertBefore(u,box.children[1]||null)})})));

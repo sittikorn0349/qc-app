@@ -18,7 +18,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
     await p.goto(BASE + 'index.html', { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.__qcApp);
     return Object.assign(p, { go: h => p.evaluate(x => { location.hash = x; }, h).then(() => p.waitForTimeout(400)), S: (f, a) => p.evaluate(f, a),
       text: () => p.$eval('#qa-main', e => e.innerText.replace(/\s+/g, ' ')), btn: t => p.locator('#qa-main').locator('button, a').filter({ hasText: t }).first(),
-      wide: () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth), old: () => p.evaluate(() => !!document.querySelector('#qcf, #qc-modal, #qh-sheet') || !document.getElementById('docdlg').hidden),
+      wide: () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth), old: () => p.evaluate(() => !!document.querySelector('#qcf, #qc-modal, #qh-sheet, #docdlg, .wrap, #qc-formbar')),
       shot: async n => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/' + n + '.png' }); } });
   }
   try {
@@ -43,6 +43,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQklEQVR
     await ck.nth(2).getByRole('radio', { name: 'พร้อม', exact: true }).click(); await ck.nth(2).getByRole('radio', { name: 'พร้อม', exact: true }).click();
     ok(/ตรวจแล้ว 2\/9/.test(await a.text()), 'pressing the chosen answer again clears it');
     await a.setInputFiles('#qa-main [data-type=photos] input[type=file]', { name: 'a.png', mimeType: 'image/png', buffer: PNG }); await a.waitForSelector('.u2-ph1 img');
+    await a.btn('วาดบนรูป').click(); await a.waitForFunction(() => { const c = document.querySelector('.qa-sheet canvas'); return c && c.width > 0 && !document.querySelector('.qa-sheet .u2-b.pri').disabled; }); { const bx = await a.locator('.qa-sheet canvas').boundingBox(); await a.mouse.move(bx.x + 10, bx.y + 10); await a.mouse.down(); await a.mouse.move(bx.x + bx.width * 0.7, bx.y + bx.height * 0.7, { steps: 4 }); await a.mouse.up(); }
+    await a.locator('.qa-sheet button', { hasText: 'ใช้รูปนี้' }).click(); await a.waitForSelector('.qa-sheet', { state: 'detached' }); ok(await a.btn('แก้ที่วาด').count() === 1, 'drawn on a photo of a record form');
+
     await a.locator('#qa-main [data-type=signatures] input[type=text]').first().fill('สมชาย ผู้รับเหมา'); await a.waitForTimeout(700);
     ok(/บันทึกแล้ว/.test(await a.text()), 'kept by itself while filling in'); await a.shot('fill');
     ok(await a.wide() <= 0, 'fits a phone'); const url = await a.S(() => location.hash);
