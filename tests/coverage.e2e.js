@@ -19,7 +19,7 @@ const ONLINE = process.argv[3] === 'online';
     return { ctx, page, errs, S: (f, a) => page.evaluate(f, a) };
   }
   async function until(page, fn, arg, ms = 8000) { const t = Date.now(); while (Date.now() - t < ms) { if (await page.evaluate(fn, arg)) return true; await page.waitForTimeout(200); } return false; }
-  const mkDaily = (S, title) => S(async (t) => { const d = await window.__qcForms.newDoc('daily'); window.__qcForms.close(); d.updatedAt = new Date().toISOString(); d.values = d.values || {}; d.values.__t = t; await window.__qcForms.putDocs([d]); return d.id; }, title);
+  const mkDaily = (S, title) => S(async (t) => { const d = await window.__qcForms.newDoc('daily'); d.updatedAt = new Date().toISOString(); d.values = d.values || {}; d.values.__t = t; await window.__qcForms.putDocs([d]); return d.id; }, title);
 
   if (!ONLINE) {
     console.log('\n[offline: zones travel in the backup]');
@@ -63,7 +63,7 @@ const ONLINE = process.argv[3] === 'online';
     await B.ctx.close();
 
     console.log('\n[online, server WITH migration 005]');
-    const C = await mk('window.__qcNoApp = 1');
+    const C = await mk();
     const id = await mkDaily(C.S, 'c1');
     await C.S(() => window.__qcOnline.formSync()); await C.page.waitForTimeout(300);
     ok(await C.S((i) => !!(window.__fake.S.fdocs || {})[i], id), 'form document pushed to the server');
@@ -88,11 +88,8 @@ const ONLINE = process.argv[3] === 'online';
     await C.S(() => window.__qcOnline.formSync());
     ok(await C.S(() => !!(window.__fake.S.ftpl || {}).cT), 'my custom form is shared as a team template');
     /* zones */
-    await C.S(() => window.__qcHome.picker()); await C.page.click('#qh-sheet [data-form="qc-inspection"]'); await C.page.waitForTimeout(500);
-    await C.page.fill('#m-project', 'Tower A');
-    await C.page.locator('.item .zadd').click(); await C.page.fill('#phsheet-b textarea', 'ชั้น 1\nชั้น 2'); await C.page.locator('#phsheet-b .btn.primary').click();
+    await C.S(() => window.__qcOnline.saveZones('Tower A', ['ชั้น 1', 'ชั้น 2']));
     ok(await until(C.page, () => JSON.stringify(window.__fake.S.zones) === '["ชั้น 1","ชั้น 2"]'), 'zones saved for the whole project on the server');
-    ok(/ทุกคนในโครงการ/.test(await C.page.textContent('#status')), 'status says it is for everyone in the project');
     ok(!C.errs.length, 'no page errors' + (C.errs.length ? ': ' + C.errs.join(' | ') : ''));
     await C.ctx.close();
   }

@@ -38,6 +38,7 @@ const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
 
   /* a project with four floors; open items on ชั้น 1 and ชั้น 2; pins on one drawing. The first item names หลังคา,
      so the sub-items are not made in floor order */
+  await S(() => { window.__take = async f => { const r = await window.__qcSend.read(f); if (!r.ok) return r.errors.join(); const x = await r.run(() => {}); return 'นำเข้าแล้ว ' + (x.added + x.replaced) + ' ฉบับ · ' + x.note; }; });
   const PJ = 'อาคารทดสอบชั้น';
   await S(async (a) => {
     const db = await window.claude.use('db'), now = new Date().toISOString(), col = db.collection('data/users/local');
@@ -98,7 +99,7 @@ const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
     const db = await window.claude.use('db'); await db.collection('data/users/local').doc('g2').delete();
   }, B);
   ok(await S(async b => !(await window.__qcBlob(b.f1)) && !(await window.__qcBlob(b.f2)), B), 'wiped: no files, no library, no report');
-  const msg = await S(async () => { let last = ''; await window.__qcImport(new File([window.__bk], 'qc-backup-test.zip', { type: 'application/zip' }), t => { last = t }); return last; });
+  const msg = await S(() => window.__take(new File([window.__bk], 'qc-backup-test.zip', { type: 'application/zip' })));
   ok(/นำเข้าแล้ว/.test(msg) && /ไฟล์แนบใหม่ 2/.test(msg) && /คลังเอกสารวัสดุ 1/.test(msg), 'import says what came back: ' + msg);
   const R = await S(async b => {
     const x1 = await window.__qcBlob(b.f1), x2 = await window.__qcBlob(b.f2), key = QCLIB.keyFor('อาคารทดสอบชั้น'), l = await QCLIB.list(key), g2 = window.__qcGetDoc('g2');
@@ -106,7 +107,7 @@ const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
   }, B);
   ok(R.t1 === 'application/pdf' && R.h1 === '%PDF' && R.t2 === 'application/pdf', 'both PDFs back in the file store as PDFs (the photo check did not reject them)');
   ok(R.lib && R.wf && R.used === 1, 'library entry back, the report points at it and its own PDF (ใช้ในรายงาน 1)');
-  const again = await S(async () => { let last = ''; await window.__qcImport(new File([window.__bk], 'b.zip'), t => { last = t }); return { last, n: (JSON.parse(Object.keys(localStorage).filter(k => k.indexOf('qc-matlib:n:') === 0).map(k => localStorage.getItem(k))[0]) || []).length }; });
+  const again = await S(async () => { const last = await window.__take(new File([window.__bk], 'b.zip')); return { last, n: (JSON.parse(Object.keys(localStorage).filter(k => k.indexOf('qc-matlib:n:') === 0).map(k => localStorage.getItem(k))[0]) || []).length }; });
   ok(again.n === 1, 'importing the same backup again adds nothing to the library (union by id)');
   /* a backup from before (no files, no matlib) still imports */
   const old = await S(async () => {
@@ -114,7 +115,7 @@ const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
       inspections: [{ id: 'old1', projectId: 'P1', docno: 'OLD-1', date: '2026-11-01', updatedAt: '2026-11-01T00:00:00Z', createdAt: '2026-11-01T00:00:00Z' }],
       items: [{ id: 'o1', inspectionId: 'old1', order: 0, loc: 'ชั้น 1', chk: 'ตรวจ', res: 'ok', note: '', cat: '', ref: '', before: [], after: [] }], photos: [] };
     const zip = await QC.makeZip([{ name: 'data.json', blob: new Blob([JSON.stringify(data)], { type: 'application/json' }) }]);
-    let last = ''; await window.__qcImport(new File([zip], 'old.zip'), t => { last = t }); return { last, doc: !!window.__qcGetDoc('old1') };
+    const last = await window.__take(new File([zip], 'old.zip')); return { last, doc: !!window.__qcGetDoc('old1') };
   });
   ok(old.doc && /นำเข้าแล้ว 1 ฉบับ/.test(old.last), 'an older backup (no data.files / data.matlib) still imports: ' + old.last);
 

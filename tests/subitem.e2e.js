@@ -18,14 +18,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const hash = h => S(x => { location.hash = x }, h).then(() => page.waitForTimeout(600));
   async function until(fn, arg, ms = 8000) { const t = Date.now(); while (Date.now() - t < ms) { if (await page.evaluate(fn, arg)) return true; await page.waitForTimeout(150); } return false; }
   const chHref = name => S(n => { const a = [...document.querySelectorAll('.qa-side .u2-zone')].find(x => x.querySelector('b').textContent.trim().startsWith(n)); return a && a.getAttribute('href') + '/all' }, name);
-  const nItems = () => S(() => document.querySelectorAll('#items .item').length);
-  async function results(list) { for (let k = 0; k < list.length; k++) { await page.locator('#items .item').nth(k).locator('.irow .seg button[data-k="' + list[k] + '"]').click(); await page.waitForTimeout(100); } }
-  async function signInspector() {
-    await page.locator('.sign .box').first().locator('.line button').first().click(); await page.waitForTimeout(200);
-    const cv = await page.locator('.sp-card canvas').boundingBox();
-    await page.mouse.move(cv.x + 30, cv.y + 100); await page.mouse.down(); for (let k = 0; k < 6; k++) await page.mouse.move(cv.x + 40 + k * 30, cv.y + 100 + (k % 2 ? -30 : 30)); await page.mouse.up();
-    await page.locator('.sp-card button:has-text("บันทึกลายเซ็น")').click(); await page.waitForTimeout(700);
-  }
+  const T = require('./rep.js')(page);
   const steps = () => S(() => [...document.querySelectorAll('#qa-main [data-step]')].map(b => b.getAttribute('data-step') + '=' + b.getAttribute('data-st')));
   const cta = () => S(() => { const b = document.querySelector('.u2-ft [data-mode]'); return b ? { mode: b.getAttribute('data-mode'), t: b.textContent.trim() } : null; });
 
@@ -37,18 +30,13 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
   console.log('\n[P1-8: one “+ สร้าง”, two groups]');
   ok(await S(() => { const f = document.querySelector('.u2-rail, .qa-rail'), g = document.querySelector('#qa'); return !document.querySelector('.qa-fab') && /ตรวจงาน|สร้าง/.test(f.textContent); }), 'no floating create button any more');
-  await S(() => window.__qcHome.picker()); await page.waitForTimeout(400);
-  const pk = await S(() => { const sh = document.querySelector('#qh-sheet'), all = [...sh.querySelectorAll('.qh-grp, .qh-lbl, button[data-form], #qh-build')];
-    const ix = n => all.indexOf(n); const g = k => sh.querySelector('.qh-grp[data-grp="' + k + '"]');
-    return { title: sh.querySelector('h2').textContent, ins: !!g('inspect') && /มีคนตามแก้/.test(g('inspect').textContent), rec: !!g('record') && /เก็บเป็นหลักฐาน/.test(g('record').textContent),
-      wfIn: ix(sh.querySelector('[data-form="wf:คอนกรีต"]')) > ix(g('inspect')) && ix(sh.querySelector('[data-form="wf:คอนกรีต"]')) < ix(g('record')),
-      genIn: ix(sh.querySelector('[data-form="qc-inspection"]')) < ix(g('record')) && ix(sh.querySelector('[data-form="safety"]')) < ix(g('record')),
-      recIn: ix(sh.querySelector('[data-form="daily"]')) > ix(g('record')),
-      custom: [...sh.querySelectorAll('.qh-lbl')].some(l => /แบบฟอร์มที่สร้างเอง/.test(l.textContent) && ix(l) > ix(g('record'))) && ix(sh.querySelector('#qh-build')) > ix(g('record')) }; });
-  ok(/^สร้าง/.test(pk.title) && pk.ins && pk.rec, 'picker “' + pk.title + '”: ตรวจงาน · มีคนตามแก้ / บันทึก · เก็บเป็นหลักฐาน');
+  await hash('#/tasks/forms');
+  const pk = await S(() => { const m = document.querySelector('#qa-main'), at = q => { const n = typeof q === 'string' ? m.querySelector(q) : q; return n ? [...m.querySelectorAll('*')].indexOf(n) : -1; }, inf = [...m.querySelectorAll('.u2-ok.inf')];
+    const rec = at(inf[1]), f = id => at('[data-form="' + id + '"]');
+    return { ins: /ตรวจงาน[^]*ส่งไปแก้/.test(inf[0].textContent), rec: /บันทึกเป็นหลักฐาน/.test(inf[1].textContent), wfIn: f('wf:คอนกรีต') > at(inf[0]) && f('wf:คอนกรีต') < rec, genIn: f('qc-inspection') < rec && f('safety') < rec && f('safety') > 0, recIn: f('daily') > rec, custom: !!m.querySelector('a[href="#/me/form"]') }; });
+  ok(pk.ins && pk.rec, 'one page, two groups: ตรวจงาน / บันทึกเป็นหลักฐาน');
   ok(pk.wfIn && pk.genIn, 'work forms and the general / safety forms are under ตรวจงาน');
   ok(pk.recIn && pk.custom, 'ready-made forms and custom forms (+ builder) are under บันทึก');
-  await S(() => document.querySelector('#qh-sheet .qh-card > button.btn:last-child').click()); await page.waitForTimeout(300);
 
   console.log('\n[P1-7 offline: the sub-item page]');
   const zh = await chHref('เสา-คาน-พื้น ชั้น 1'); await hash(zh); await page.waitForTimeout(800);
@@ -59,10 +47,11 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await S(() => [...document.querySelectorAll('#qa-main button')].some(b => b.textContent === 'ตรวจด้วยแบบฟอร์มอื่น')), '“ตรวจด้วยแบบฟอร์มอื่น” stays one tap away');
   ok(await S(() => !document.querySelector('[aria-label="นัดและคำขอตรวจ"]').children.length), 'no request list offline');
   await page.click('.u2-ft [data-mode]'); await page.waitForTimeout(1200);
-  ok(await until(() => window.__qcHome.view() === 'form' && (document.querySelector('.top h1') || {}).textContent === 'แบบฟอร์มตรวจงานเหล็กเสริม'), 'one tap → the rebar form');
-  ok(await S(() => !document.querySelector('#qh-sheet') && /ตรวจเหล็ก|เหล็ก/.test(document.getElementById('m-task-h').textContent) && document.getElementById('m-zone').value === 'เสา-คาน-พื้น ชั้น 1'), 'no picker; linked to the plan task and the sub-item');
-  await page.fill('#m-docno', 'SI-RB'); await results(['fix'].concat(Array((await nItems()) - 1).fill('ok'))); await signInspector();
-  await page.click('#qa-back-bar button'); await page.waitForTimeout(900);
+  const r1 = await T.opened(); let d1 = await T.doc(r1);
+  ok(/^#\/tasks\/check\//.test(await S(() => location.hash)) && d1.meta.wf === 'เหล็กเสริม', 'one tap → the checks of the rebar form');
+  ok(!!d1.meta.task && /เหล็ก/.test(d1.meta.taskName) && d1.meta.zone === 'เสา-คาน-พื้น ชั้น 1', 'no picker; linked to the plan task and the sub-item');
+  await T.meta(r1, { docno: 'SI-RB' }); await T.items(r1, d1.items.map((x, k) => Object.assign(x, { res: k ? 'ok' : 'fix' }))); await T.sign(r1);
+  await hash(zh); await S(() => window.__qcApp.reload()); await page.waitForTimeout(900);
   await until(() => document.querySelectorAll('#qa-main [data-step]').length >= 6);
   st = await steps(); ok(st.includes('เหล็กเสริม|pre=fix'), 'signed with a check to fix → step “ต้องแก้”');
   ok(await S(() => { return /ค้าง 1/.test(document.querySelector('#qa-main .qa-sub').textContent) && /ค้าง 1/.test(document.querySelector('[data-step="เหล็กเสริม|pre"]').textContent); }), 'the open check is counted in the title and on its step');
@@ -77,8 +66,9 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await hash(zh);
   /* the concrete step opens the concrete form at that stage */
   await page.click('[data-step="คอนกรีต|during"]'); await page.waitForTimeout(1200);
-  ok(await until(() => (document.querySelector('.top h1') || {}).textContent === 'แบบฟอร์มตรวจงานคอนกรีต' && document.querySelector('#wf-body [data-wfstage="during"]').getAttribute('aria-pressed') === 'true'), 'a step row starts its form at its stage (คอนกรีต · ระหว่างเท)');
-  await page.click('#qa-back-bar button'); await page.waitForTimeout(800);
+  const r2 = await T.opened(), d2 = await T.doc(r2);
+  ok(d2.meta.wf === 'คอนกรีต' && d2.meta.stage === 'during', 'a step row starts its form at its stage (คอนกรีต · ระหว่างเท)');
+  await hash(zh); await S(() => window.__qcApp.reload()); await page.waitForTimeout(800);
   st = await steps(); ok(st.includes('คอนกรีต|during=doing'), 'unsigned report → “กำลังตรวจ”');
 
   console.log('\n[phone 390]');
@@ -126,7 +116,8 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await until(() => { const b = document.querySelector('.u2-ft [data-mode]'); return b && b.getAttribute('data-mode') === 'request'; }, null, 8000), 'inspector: primary “' + ((await cta()) || {}).t + '”');
   await page.click('.u2-ft [data-mode]'); await page.waitForTimeout(500);
   await page.click('.u2-ft button:has-text("รับนัด"), #qa-main button:has-text("รับนัด")'); await page.waitForFunction(() => /^#\/tasks\/booked/.test(location.hash)); await hash('#/tasks/req/req_me'); await page.click('#qa-main button:has-text("เริ่มตรวจ")');
-  ok(await until(() => /^#\/tasks\/check\//.test(location.hash) && (document.querySelector('.top h1') || {}).textContent === 'แบบฟอร์มตรวจงานเหล็กเสริม' && !document.getElementById('m-req').hidden, null, 8000), 'opens the checklist of that work form, linked to the request');
+  const T2 = require('./rep.js')(page), r3 = await T2.opened(), d3 = await T2.doc(r3);
+  ok(/^#\/tasks\/check\//.test(await S(() => location.hash)) && d3.meta.wf === 'เหล็กเสริม' && d3.meta.req === 'req_me', 'opens the checklist of that work form, linked to the request');
   /* someone else's report in this sub-item: its fixed item waits for my recheck */
   await S(() => { window.__fake.addShared('ish1', 'PM-9', window.__fake.HM); const it = window.__fake.S.items['ish1.x1']; it.loc = 'เสา-คาน-พื้น ชั้น 1 · คาน B1';
     window.__fake.fixedBy('ish1.x1', 'แก้แล้ว'); window.__fake.fire(); window.__qcOnline.sync(); });
@@ -139,7 +130,6 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await S(() => !document.querySelector('.qo-pill') && !document.querySelector('.qo-tb')), 'no status pill or task button');
   await S(() => window.__qcApp.open(Object.keys(window.__fake.S.insp)[0] || 'ish1')); await page.waitForTimeout(1000);
   ok(await S(() => !document.querySelector('.qo-pill')), 'not on the form page either');
-  await page.click('#qa-back-bar button'); await page.waitForTimeout(500);
   await hash('#/me'); ok(/ออกจากระบบ/.test(await S(() => document.querySelector('#qa-main').innerText)), '“ฉัน”: sign out');
   await hash('#/me/set'); const me = await S(() => document.querySelector('#qa-main').innerText);
   ok(/LINE/.test(me) && /แจ้งเตือน/.test(me) && /สลับไปโหมดออฟไลน์/.test(me), 'settings: LINE, reminders, switch to offline');

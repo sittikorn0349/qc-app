@@ -20,8 +20,8 @@ const server = http.createServer((q, r) => {
 (async () => {
   await new Promise(r => server.listen(0, r)); const BASE = `http://localhost:${server.address().port}/`, b = await chromium.launch();
   const open = async (o) => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, ...o }); await c.route(/fonts\.|supabase\.co/, r => r.abort()); const p = await c.newPage(); p.setDefaultTimeout(20000); return { c, p }; };
-  // every drawn frame: is any part of the report form visible, and what is on screen
-  const watch = p => p.addInitScript(() => { window.__seen = []; const look = () => { const w = document.querySelector('.wrap'); if (w && !document.body.classList.contains('qa-on')) window.__seen.push(getComputedStyle(w).visibility); requestAnimationFrame(look); }; requestAnimationFrame(look); });
+  // every drawn frame: is anything on screen that is not the start-up screen, a page of the app or the sign-in window
+  const watch = p => p.addInitScript(() => { window.__seen = []; const look = () => { if (document.body) window.__seen.push([...document.body.children].filter(n => !/^(SCRIPT|STYLE|TEMPLATE|LINK)$/.test(n.tagName) && !n.matches('#qc-boot, #qa, .qo-ov') && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden' && n.innerText.trim()).map(n => n.id || n.className).join()); requestAnimationFrame(look); }; requestAnimationFrame(look); });
 
   console.log('[start-up on a slow connection]');
   for (const [n, q, first] of [['on this device', '', '#qa-main'], ['online', '?mode=online', '.qo-ov']]) {
@@ -29,7 +29,7 @@ const server = http.createServer((q, r) => {
     p.goto(BASE + 'index.html' + q).catch(() => {}); await p.waitForSelector('#qc-boot');
     ok(/กำลังเปิดแอป/.test(await p.innerText('#qc-boot')), n + ': the start-up screen comes first');
     await p.waitForSelector(first, { state: 'visible' }); await p.waitForTimeout(300); const seen = await p.evaluate(() => window.__seen);
-    ok(seen.length > 0 && seen.every(v => v === 'hidden'), n + ': the report form never shows on the way', [seen.length, seen.filter(v => v !== 'hidden').length]);
+    ok(seen.length > 5 && seen.every(v => !v) && !(await p.$('.wrap, #items, #m-docno')), n + ': nothing of the old look shows on the way', [seen.length, [...new Set(seen)]]);
     if (!q) ok(!(await p.isVisible('#qc-boot')), 'the start-up screen is gone when the first page is there');
     else { const t = await p.innerText('.qo-ov'); ok(/เข้าสู่ระบบ/.test(t) && /เข้าด้วย Google/.test(t) && /ใช้แบบออฟไลน์/.test(t), 'sign-in in the new look', t);
       ok(await p.$eval('.qo-ov h2', e => getComputedStyle(e).backgroundColor === 'rgb(11, 31, 58)' && e.getBoundingClientRect().width === innerWidth && e.getBoundingClientRect().top === 0), 'its header is navy and as wide as the phone');

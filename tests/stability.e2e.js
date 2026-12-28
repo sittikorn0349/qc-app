@@ -64,9 +64,8 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await until(() => !!window.__qcApp && (window.__qcApp.sig(), window.__qcApp.model().items.length) > 1000, null, 10000), 'offline reload: app and all reports open');
   await hash('#/matrix'); await page.waitForTimeout(600);
   ok(await S(() => document.querySelectorAll('.qa-mx-c').length > 20), 'offline: QC matrix still works');
-  await hash('#/new'); await page.waitForTimeout(1500);
-  if (await S(() => !!document.querySelector('#qh-sheet button[data-form]'))) { await page.click('#qh-sheet button[data-form="qc-inspection"]'); await page.waitForTimeout(1000); }
-  ok(await until(() => window.__qcHome.view() === 'form'), 'offline: a new report opens');
+  await hash('#/tasks/forms'); await S(() => { const b = document.querySelector('#qa-main [data-form="qc-inspection"]'); b.closest('details') && (b.closest('details').open = true); b.click(); });
+  ok(await until(() => /^#\/reports\/info\//.test(location.hash) && !!document.querySelector('#rep-zone')), 'offline: a new report opens');
   await ctx.setOffline(false);
 
   ok(!errs.length, 'no page errors ' + errs.slice(0, 3).join(' | '));

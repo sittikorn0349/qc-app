@@ -165,5 +165,5 @@ window.QAui2=function(A){
   function frame(){topBar();rail();side();nav();J.start()}
   /* the pages inside the frame (pwa-ui2-jobs.js) */
   var J=window.QAui2jobs(A,{head:head,top:function(){topEl.hidden=false;return topEl},role:role,projectName:function(){var p=project();return p?p.name:''}});
-  return {role:role,roleName:roleName,canMake:canMake,project:project,projectSheet:projectSheet,head:head,empty:empty,frame:frame,side:side,todayHead:todayHead,count:J.count,draw:J.draw,today:J.today,checkNew:J.checkNew,editing:J.editing,firmsOn:J.firmsOn};
+  return {role:role,roleName:roleName,canMake:canMake,project:project,projectSheet:projectSheet,head:head,empty:empty,frame:frame,side:side,todayHead:todayHead,count:J.count,draw:J.draw,today:J.today,editing:J.editing,firmsOn:J.firmsOn};
 };
