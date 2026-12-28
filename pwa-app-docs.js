@@ -262,7 +262,7 @@ window.QAdocs=function(A){
     fields:[{k:'location',l:'ตำแหน่ง',t:'text',req:1,ph:'เช่น พื้นชั้น 3 โซน A'},{k:'element',l:'ส่วนของโครงสร้าง',t:'sel',opts:opts(ELEM),def:'slab'},{k:'planned_at',l:'วันเวลาที่จะเท',t:'dt',req:1},
       {k:'volume_m3',l:'ปริมาณ (ลบ.ม.)',t:'num'},{k:'fc',l:"กำลังอัดที่ต้องการ (fc')",t:'num',req:1,def:280},{k:'fc_unit',l:'หน่วย',t:'sel',opts:[['ksc','กก./ตร.ซม. (ksc)'],['MPa','MPa']],def:'ksc'},
       {k:'specimen',l:'แบบตัวอย่าง',t:'sel',opts:[['cylinder','ทรงกระบอก'],['cube','ลูกบาศก์']],def:'cylinder'},{k:'supplier',l:'ผู้ผลิตคอนกรีต',t:'text'},{k:'mix_code',l:'รหัสส่วนผสม',t:'text'},{k:'slump_mm',l:'ค่ายุบตัว (มม.)',t:'num'},
-      {k:'request_id',l:'ใบขอตรวจก่อนเท (จุดหยุดตรวจ)',t:'req'},{k:'task_id',l:'งานในแผน',t:'task'},{k:'note',l:'หมายเหตุ',t:'area'},{k:'attachments',l:'ไฟล์แนบ',t:'files'}],
+      {k:'request_id',l:'ใบขอตรวจก่อนเท (จุดหยุดรอตรวจ)',t:'req'},{k:'task_id',l:'งานในแผน',t:'task'},{k:'note',l:'หมายเหตุ',t:'area'},{k:'attachments',l:'ไฟล์แนบ',t:'files'}],
     saves:[[null,'ส่งขออนุญาตเท','pri']],
     show:[['ตำแหน่ง',function(r){return (ELEM[r.element]||'')+' · '+r.location}],['วันเวลาที่จะเท',function(r){return fDT(r.planned_at)}],['ปริมาณ',function(r){return r.volume_m3?r.volume_m3+' ลบ.ม.'+(r.actual_volume_m3?' · เทจริง '+r.actual_volume_m3+' ลบ.ม.':''):''}],
       ["fc'",function(r){return (+r.fc)+' '+r.fc_unit+' · '+(r.specimen==='cube'?'ลูกบาศก์':'ทรงกระบอก')}],['ผู้ผลิต / ส่วนผสม',function(r){return [r.supplier,r.mix_code,r.slump_mm?'ยุบตัว '+r.slump_mm+' มม.':''].filter(Boolean).join(' · ')}],

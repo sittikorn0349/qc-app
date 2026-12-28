@@ -139,7 +139,7 @@
         setFirm:function(p,u,name){return sb.rpc('set_member_contractor',{p:p,u:u,firm:name||''}).then(chk)},
         saveFirm:function(p,f){return sb.rpc('save_contractor',{p:p,p_id:f.id||null,p_name:f.name,p_contact:f.contact||'',p_phone:f.phone||'',p_line:f.line_id||'',p_trades:f.trades||null}).then(chk)},
         perms:function(p){return sb.rpc('my_permissions',{p:p}).then(chk).then(function(r){return r&&r[0]||{perms:[],roles:[],top:-1}})},
-        roles:function(){return sb.from('roles').select('*').order('position',{ascending:false}).then(chk)},
+        roles:function(){return sb.from('roles').select('*').order('position',{ascending:false}).then(chk).then(function(l){return l.map(function(r){return r.name==='วิศวกร QC'?Object.assign({},r,{name:'ผู้ตรวจ'}):r})})},
         saveRole:function(row){return sb.from('roles').upsert(row).select('*').then(chk)},
         deleteRole:function(id){return sb.from('roles').delete().eq('id',id).then(chk)},
         setMemberRoles:function(p,u,ids){return sb.rpc('set_member_roles',{p:p,u:u,role_ids:ids}).then(chk)},
@@ -877,7 +877,7 @@
   function nameOf(u){if(u===UID)return 'คุณ';var m=MEMBERS.filter(function(x){return x.id===u})[0];return m?m.name:'สมาชิก'}
 
   /* ---------- smart lists: my tasks / waiting for recheck / overdue ---------- */
-  var ST_TH={open:'ยังไม่มอบหมาย',assigned:'มอบหมายแล้ว',fixed:'แจ้งแก้แล้ว รอตรวจซ้ำ',approved:'ตรวจซ้ำผ่าน',rejected:'ตรวจซ้ำไม่ผ่าน'};
+  var ST_TH={open:'ยังไม่ระบุผู้แก้',assigned:'มอบหมายแล้ว',fixed:'แจ้งแก้แล้ว รอตรวจซ้ำ',approved:'ตรวจซ้ำผ่าน',rejected:'ตรวจซ้ำไม่ผ่าน'};
   function allItems(){
     var out=[];
     function add(docId,d,owner,own,proj){

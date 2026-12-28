@@ -101,7 +101,6 @@ window.QAui2=function(A){
         var ch=el('section',{class:'u2-chat','aria-label':'แชททีม'},el('div',{class:'u2-h'},'แชททีม')),rooms=A.chatRooms();
         rooms.forEach(function(c){var n=A.unreadOf(c.id),on=r.name==='c'&&r.args[0]===c.id;
           ch.appendChild(el('a',{class:'u2-room'+(on?' on':''),href:'#/c/'+encodeURIComponent(c.id),'aria-current':on?'page':null},el('span',null,c.name),n?el('span',{class:'u2-pill blu','data-unread':String(n)},'ใหม่ '+num(n)):null))});
-        if(can('ch_manage'))ch.appendChild(el('a',{class:'u2-room',href:'#/me/newroom'},'+ สร้างห้องแชท'));
         if(!rooms.length)ch.appendChild(el('p',{class:'u2-mu'},'ยังไม่มีห้องแชท'));
         pad.appendChild(ch);
       }

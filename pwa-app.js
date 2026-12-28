@@ -132,8 +132,8 @@
    *  pure (reads TODAY for 'late') */
   /* item 26: what each status means and what happens next, the same words everywhere (pill tooltips + help page) */
   var STATUS_HELP={late:['เลยกำหนด','เลยวันครบกำหนดแก้แล้ว · ผู้แก้ควรแก้และกด “แจ้งแก้แล้ว” · PM ได้รับแจ้งเมื่อเลยเกิน 3 วัน'],
-    asg:['ค้างแก้','มอบให้ผู้แก้แล้ว · รอแก้และถ่ายรูปหลังแก้'],fix:['ต้องแก้ไข','ยังไม่ได้มอบหมาย · PM / ผู้ตรวจ มอบให้ผู้แก้และตั้งวันครบกำหนด'],
-    bad:['ไม่ผ่าน','ผิดมาตรฐาน · ต้องมอบหมายแก้เหมือน “ต้องแก้ไข”'],re:['รอตรวจซ้ำ','ผู้แก้แจ้งว่าแก้แล้ว · ผู้ตรวจต้องตรวจซ้ำ (ผู้แก้ปิดงานเองไม่ได้)'],
+    asg:['ค้างแก้','มอบให้ผู้แก้แล้ว · รอแก้และถ่ายรูปหลังแก้'],fix:['ต้องแก้','ยังไม่ได้มอบหมาย · PM / ผู้ตรวจ มอบให้ผู้แก้และตั้งวันครบกำหนด'],
+    bad:['ไม่ผ่าน','ผิดมาตรฐาน · ต้องมอบหมายแก้เหมือน “ต้องแก้”'],re:['รอตรวจซ้ำ','ผู้แก้แจ้งว่าแก้แล้ว · ผู้ตรวจต้องตรวจซ้ำ (ผู้แก้ปิดงานเองไม่ได้)'],
     again:['ตรวจซ้ำไม่ผ่าน','ตรวจซ้ำแล้วยังไม่ผ่าน · กลับไปแก้อีกรอบ'],closed:['ปิดงาน','ตรวจซ้ำผ่านแล้ว · จบ'],ok:['ผ่าน','ผ่านตั้งแต่ตรวจครั้งแรก'],
     none:['ยังไม่ลงผล','ยังไม่ได้เลือก ผ่าน / ต้องแก้ / ไม่ผ่าน'],carried:['ตามต่อในฉบับใหม่','ย้ายไปติดตามในรายงานฉบับใหม่แล้ว']};
   window.__qcStatusHelp=STATUS_HELP;
@@ -150,7 +150,7 @@
     if(it.rres==='bad')return {k:'again',label:'ตรวจซ้ำไม่ผ่าน',cls:'qa-p-bad',open:true,late:late};
     if(late)return {k:'late',label:'เลยกำหนด',cls:'qa-p-bad',open:true,late:true};
     if(it.asg)return {k:'asg',label:'ค้างแก้',cls:'qa-p-fix',open:true};
-    return {k:res,label:res==='bad'?'ไม่ผ่าน':'ต้องแก้ไข',cls:res==='bad'?'qa-p-bad':'qa-p-fix',open:true,unassigned:true};
+    return {k:res,label:res==='bad'?'ไม่ผ่าน':'ต้องแก้',cls:res==='bad'?'qa-p-bad':'qa-p-fix',open:true,unassigned:true};
   }
   function zoneOf(loc,zones){
     loc=String(loc||'').trim();var best='';
@@ -213,7 +213,7 @@
    *  item_visible() for a scoped member: items stamped with the firm, or assigned to one of its people. */
   function inFirm(it,d){var f=M.preview&&M.preview.firm;if(!f)return true;return it.ct===f.id||f.users.indexOf(it.asg)>=0}
   function tasks(){
-    /* finding 36: the counts on the overview and these lists come from the same items. "ยังไม่มอบหมาย" holds every
+    /* finding 36: the counts on the overview and these lists come from the same items. "ยังไม่ระบุผู้แก้" holds every
        unassigned open item for someone who may assign (not only items in their own reports); "all" = every open item */
     var me=myId(),asgAll=can('ins_assign'),o={req:[],mine:[],re:[],late:[],none:[],fix:[],all:[],crit:[]};
     M.items.forEach(function(x){
@@ -273,7 +273,6 @@
   function addSub(v,grp){
     if(zoneTaken(v))return Promise.reject(new Error('มีงานย่อยชื่อ “'+v+'” ในโครงการแล้ว · ตั้งชื่อให้ต่างกัน เช่น ระบุชั้นหรือขอบเขต'));
     return Promise.resolve(saveCh({name:v,category:QCU.ZCAT.stored(grp),kind:'zone',position:endPos()})).then(function(r){syncZones(v);return madeCh(r,v,'zone')})}
-  function addRoom(v){return Promise.resolve(W.saveChannel({name:v,category:'แชท',kind:'topic',position:100+chatRooms().length})).then(function(r){return madeCh(r,v,'topic')})}
   function madeCh(r,v,kind){return reloadChannels().then(function(){return r&&r[0]&&r[0].id&&chById(r[0].id)||M.channels.filter(function(x){return x.name===v&&x.kind===kind})[0]||null})}
   /* channel names are the project's zones: keep the location picker of the form in step */
   /* the report form picks locations from 'qc-zones:<project>': keep it in step with the zone channels
@@ -402,7 +401,7 @@
    *  can always take away. Items carried to a newer report are left out (their newer copy is listed). ผู้รับเหมา =
    *  the firm (015) of the item or of its assignee, else the assignee's name — the same rule as the contractor scores. */
   function exportProjectItems(){
-    var RES={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'},SEV={minor:'เล็กน้อย',major:'สำคัญ',critical:'วิกฤต'};
+    var RES={ok:'ผ่าน',fix:'ต้องแก้',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'},SEV={minor:'ทั่วไป',major:'สำคัญ',critical:'วิกฤต'};
     var list=M.items.filter(function(x){return x.st.k!=='carried'&&x.st.k!=='none'});
     if(!list.length){flash('ยังไม่มีจุดตรวจในโครงการนี้');return}
     var first={};M.items.forEach(function(x){var d=(x.doc.data.meta||{}).date||'',k=x.it.did;if(k&&d&&(!first[k]||d<first[k]))first[k]=d});
@@ -442,7 +441,7 @@
     pad.appendChild(el('h3',{style:'margin:0 4px;font-size:15px;color:var(--qa-mu)'},new Date(sel).toLocaleDateString('th-TH',{weekday:'long',day:'numeric',month:'short'})+' · '+list.length+' รายการ'));
     list.forEach(function(e){pad.appendChild(A.u.line(e.href,e.time+' · '+e.title,['blu',e.state],e.sub))});
     if(!list.length)pad.appendChild(el('p',{class:'qa-empty'},'ไม่มีนัดตรวจหรือกำหนดส่งงานวันนี้'));
-    pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'H = จุดหยุดตรวจ ขั้นต่อไปเริ่มไม่ได้จนกว่าจะผ่าน · W = จุดเชิญตรวจ ไม่มาตามนัดทำต่อได้'));
+    pad.appendChild(el('p',{style:'font-size:13px;color:var(--qa-mu)'},'H = จุดหยุดรอตรวจ ขั้นต่อไปเริ่มไม่ได้จนกว่าจะผ่าน · W = จุดเชิญตรวจ ไม่มาตามนัดทำต่อได้'));
   };
 
   /* ---------- view: drawings (M13 / D-Drawings) ---------- */
@@ -540,7 +539,7 @@
     function who(){head(by,'จุดค้างแยกตามผู้รับเหมา ('+open.length+')');var g={};
       open.forEach(function(x){var f=x.it.ct&&U.firm(x.it.ct),k=f?f.name:x.it.asg?W.nameOf(x.it.asg):'';(g[k]=g[k]||[]).push(x)});
       Object.keys(g).sort(function(a,b){return !a?1:!b?-1:g[b].length-g[a].length}).forEach(function(k){var l=g[k],lt=l.filter(U.over),no=l.filter(function(x){return U.state(x)[1]==='ยังไม่แจ้งผู้รับเหมา'});
-        by.appendChild(U.line(!k?'#/tasks/none':UI2.firmsOn()&&l[0].it.ct?'#/me/contractors/'+l[0].it.ct:'#/tasks/all',k||'ยังไม่มอบหมาย',lt.length?['red2','เลยกำหนด']:no.length?['ora','ยังไม่แจ้งผู้รับเหมา']:null,U.dot(l.length+' จุด',lt.length&&'เลยกำหนด '+lt.length+' ('+lt.slice(0,3).map(U.name).join(', ')+')')))});
+        by.appendChild(U.line(!k?'#/tasks/none':UI2.firmsOn()&&l[0].it.ct?'#/me/contractors/'+l[0].it.ct:'#/tasks/all',k||'ยังไม่ระบุผู้แก้',lt.length?['red2','เลยกำหนด']:no.length?['ora','ยังไม่แจ้งผู้รับเหมา']:null,U.dot(l.length+' จุด',lt.length&&'เลยกำหนด '+lt.length+' ('+lt.slice(0,3).map(U.name).join(', ')+')')))});
       if(!open.length)by.appendChild(U.mu('ไม่มีจุดค้าง'))}
     who();U.firms().then(function(){if(by.isConnected)who()});
     function stop(l){head(held,'งานที่ยังห้ามทำต่อ');l.forEach(function(x){held.appendChild(x)});if(!l.length)held.appendChild(U.mu('ไม่มีงานที่หยุดรอตรวจ'))}
@@ -567,7 +566,7 @@
   /* Plan module: table + Gantt like Microsoft Project, task details, plan ↔ zone ↔ report automation, S-curve: in pwa-app-plan.js */
   /* context handed to the feature modules (pwa-app-*.js): helpers by reference, shared state through getters */
   var MODS=['QAfeat','QAchat','QAzones','QAnotify','QAplan','QAadmin','QAdocs','QAtoday','QAfield','QAui2set','QAui2reports'];
-  var A={drawsetCount:drawsetCount,drawsetAll:drawsetAll,drawsetView:drawsetView,drawsetFiles:drawsetFiles,drawsetPages:drawsetPages,buildOn:buildOn,startForm:startForm,applyPrefs:applyPrefs,exportItems:exportProjectItems,addSub:addSub,addRoom:addRoom,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,chByZoneName:chByZoneName,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()},chatOn:chatOn,syncLine:syncLine,unreadOf:unreadOf,libOpen:function(){go('#/reports')},wide:wide};
+  var A={drawsetCount:drawsetCount,drawsetAll:drawsetAll,drawsetView:drawsetView,drawsetFiles:drawsetFiles,drawsetPages:drawsetPages,buildOn:buildOn,startForm:startForm,applyPrefs:applyPrefs,exportItems:exportProjectItems,addSub:addSub,el:el,today:today,flash:flash,fmtDate:fmtDate,can:can,ic:ic,reloadAll:reloadAll,planOn:planOn,myId:myId,lsSJ:lsSJ,lsJ:lsJ,chById:chById,chByZoneName:chByZoneName,statusOf:statusOf,scroller:scroller,render:render,openDoc:openDoc,newReportFor:newReportFor,itemsIn:itemsIn,header:header,blankRow:blankRow,VIEWS:VIEWS,BUILTIN:BUILTIN,fmtDay:fmtDay,fmtTime:fmtTime,go:go,group:group,reloadChannels:reloadChannels,row:row,saveCh:saveCh,startKey:startKey,syncZones:syncZones,txt:txt,uid:uid,colorOf:colorOf,docTitle:docTitle,feedKey:feedKey,findItem:findItem,ini:ini,isMine:isMine,itemTitle:itemTitle,locRest:locRest,newReport:newReport,refresh:refresh,roleLine:roleLine,tasks:tasks,zoneOf:zoneOf,heldZones:heldZones,reportForRequest:reportForRequest,switchTo:function(id){W.switchProject(id)},renderSide:function(){renderSide()},chatOn:chatOn,syncLine:syncLine,unreadOf:unreadOf,libOpen:function(){go('#/reports')},wide:wide};
   Object.defineProperties(A,{ui2:{get:function(){return UI2}},railEl:{get:function(){return railEl}},sideEl:{get:function(){return sideEl}},navEl:{get:function(){return navEl}},W:{get:function(){return W}},M:{get:function(){return M}},mainEl:{get:function(){return mainEl}},asideEl:{get:function(){return asideEl}},ONLINE:{get:function(){return ONLINE}},route:{get:function(){return route}},root:{get:function(){return root}},sticky:{get:function(){return sticky}},liveFeed:{get:function(){return liveFeed},set:function(v){liveFeed=v}}});
   if(MODS.some(function(m){return !window[m]})){try{console.error('app modules missing: '+MODS.filter(function(m){return !window[m]}).join(', '))}catch(e){}return}
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through

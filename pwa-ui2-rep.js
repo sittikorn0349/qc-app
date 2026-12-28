@@ -3,7 +3,7 @@
    Everything is kept as it is typed. What the report itself does: window.__qcRep and __qcForm in index.html. */
 window.QAui2rep=function(A){
   'use strict';
-  var el=A.el,U=A.u,P=U.pages,M=A.M,RES={ok:['grn','ผ่าน'],fix:['ora','ต้องแก้'],bad:['red','ไม่ผ่าน'],na:['gry','ไม่เกี่ยวข้อง'],'':['blu','ยังไม่ตรวจ']},SEV=[['minor','เล็กน้อย'],['major','สำคัญ'],['critical','วิกฤต']],SEVD={minor:7,major:3,critical:1},FLT={};
+  var el=A.el,U=A.u,P=U.pages,M=A.M,RES={ok:['grn','ผ่าน'],fix:['ora','ต้องแก้'],bad:['red','ไม่ผ่าน'],na:['gry','ไม่เกี่ยวข้อง'],'':['blu','ยังไม่ตรวจ']},SEV=[['minor','ทั่วไป'],['major','สำคัญ'],['critical','วิกฤต']],SEVD={minor:7,major:3,critical:1},FLT={};
   var E=function(){return window.__qcRep},enc=encodeURIComponent;
   function url(){return '#/reports/'+[].slice.call(arguments).map(enc).join('/')}
   function say(e){A.flash(QCU.humanize?QCU.humanize(e):e.message)}
@@ -146,20 +146,21 @@ window.QAui2rep=function(A){
       return;
     }
     function keep(f){f(it);return save(id,function(S){var t=itemOf(S,it.id);if(t)f(t)}).catch(function(){})}
-    function text(lab,k,at,area){var i=el(area?'textarea':'input',Object.assign(area?{rows:'3'}:{type:'text'},at||{}));i.value=it[k]||'';U.typed(i,function(v){keep(function(t){t[k]=v;if(k==='loc')t.zid=''})});return U.field(lab,i)}
+    function text(lab,k,at,area){var i=el(area?'textarea':'input',Object.assign(area?{rows:'3'}:{type:'text'},at||{}));i.value=it[k]||'';U.typed(i,function(v){keep(function(t){t[k]=v;if(k==='loc')t.zid=''});if(k==='note')show()});return U.field(lab,i)}
     /* result and how serious; how serious sets the day it is due, when there is none */
-    var sv=el('div',{class:'u2-in'}),rb=el('div');
-    function result(){rb.textContent='';rb.appendChild(U.choice('ผลตรวจ',[['ok','ผ่าน'],['fix','ต้องแก้'],['bad','ไม่ผ่าน']],it.res,function(v){keep(function(t){t.res=v});sever()}));rb.firstChild.classList.add('u2-r3');sever()}
+    var sv=el('div',{class:'u2-in'}),rb=el('div'),why=el('div',{class:'u2-warn'},'ผลไม่ตรงกับค่าที่วัด · เขียนเหตุผลในช่องหมายเหตุ');
+    function result(){show();rb.textContent='';rb.appendChild(U.choice('ผลตรวจ',[['ok','ผ่าน'],['fix','ต้องแก้'],['bad','ไม่ผ่าน']],it.res,function(v){keep(function(t){t.res=v});show();sever()}));rb.firstChild.classList.add('u2-r3');sever()}
     function sever(){sv.textContent='';if(it.res!=='fix'&&it.res!=='bad')return;var crit=E().mayCritical();
       sv.append(U.mu('ต้องแก้ = แก้แล้วตรวจซ้ำ · ไม่ผ่าน = รื้อทำใหม่'),el('b',null,'ความรุนแรง'),U.choice('ความรุนแรง',SEV.map(function(s){return [s[0],s[1],s[0]==='critical'&&!crit&&it.sev!=='critical']}),it.sev,function(v){var due=it.due;if(!due){var q=new Date(A.today()+'T12:00:00');q.setDate(q.getDate()+SEVD[v]);due=q.toLocaleDateString('sv-SE')}keep(function(t){t.sev=v;t.due=due})}));
       if(!crit)sv.appendChild(U.mu('“วิกฤต” เลือกได้เฉพาะ PM'))}
     /* the measured value decides the result when there is something to compare it with */
-    var ms=Object.assign({v:'',u:'',lo:'',hi:'',s:''},it.ms||{}),crit=el('p',{class:'u2-mu'});
+    var ms=Object.assign({v:'',u:'',lo:'',hi:'',s:''},it.ms||{}),crit=el('p',{class:'u2-mu'}),inp={};
     function meas(k,lab,at){var i=el('input',Object.assign({type:'text',inputmode:k==='u'||k==='s'?null:'decimal'},at||{}));i.value=ms[k]||'';
-      U.typed(i,function(v){ms[k]=v;var o=ms.v||ms.lo||ms.hi||ms.u?Object.assign({},ms):null,r=E().verdict(o);keep(function(t){t.ms=o&&Object.assign({},o);if(r)t.res=r});if(k!=='v')E().itpKeep(it);show();if(r)result()});return U.field(lab,i)}
-    function show(){var r=E().verdict(it.ms);crit.textContent=U.dot(U.spec(it.ms).replace('ตามแบบ','แบบกำหนด')||(it.ref?'ตามแบบ '+it.ref:''),r==='ok'?'อยู่ในเกณฑ์':r==='bad'?'นอกเกณฑ์':'')}
-    result();show();
-    add(U.card(el('b',null,'ผลตรวจ'),rb,sv,meas('v','ค่าที่วัดได้'+(ms.u?' ('+ms.u+')':'')),crit,
+      inp[k]=i;U.typed(i,function(v){var was=E().verdict(it.ms),r=(k==='lo'||k==='hi')&&QCU.measRange(v);if(r){ms.lo=inp.lo.value=String(r[0]);ms.hi=inp.hi.value=String(r[1])}else ms[k]=v;
+        var o=ms.v||ms.lo||ms.hi||ms.u?Object.assign({},ms):null,res=k==='v'?QCU.measRes(it.res,was,E().verdict(o)):it.res;keep(function(t){t.ms=o&&Object.assign({},o);t.res=res});if(k!=='v')E().itpKeep(it);result()});return U.field(lab,i)}
+    function show(){var r=E().verdict(it.ms);crit.textContent=U.dot(U.spec(it.ms).replace('ตามแบบ','แบบกำหนด')||(it.ref?'ตามแบบ '+it.ref:''),r==='ok'?'อยู่ในเกณฑ์':r==='bad'?'นอกเกณฑ์':'',QCU.measSwap(it.ms)&&'เกณฑ์สลับกัน: ค่าต่ำสุดมากกว่าค่าสูงสุด');why.hidden=!QCU.measWhy(it)}
+    result();
+    add(U.card(el('b',null,'ผลตรวจ'),rb,sv,meas('v','ค่าที่วัดได้'+(ms.u?' ('+ms.u+')':'')),crit,why,
       el('details',{class:'u2-more'},el('summary',null,'แก้เกณฑ์และหน่วย'),el('div',{class:'u2-in'},el('div',{class:'u2-2b'},meas('lo','ไม่น้อยกว่า'),meas('hi','ไม่เกิน')),el('div',{class:'u2-2b'},meas('u','หน่วย',{placeholder:'เช่น มม.'}),meas('s','อ้างอิงเกณฑ์',{placeholder:'เช่น ตามแบบ'}))))));
     /* photos */
     var ph=el('div',{class:'u2-card','data-photos':'1'});add(ph);photos(ph,R,it,keep);

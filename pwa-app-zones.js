@@ -17,7 +17,7 @@ window.QAzones=function(A){
        req ขอตรวจแล้ว (an open request for that step) · todo ยังไม่ตรวจ.
      The big button: ตรวจซ้ำ (a fixed item waits for my recheck) › เริ่มตรวจ (a request for me / the next step) ›
      ขอตรวจ (I request inspections, I do not inspect). Nothing here writes anything by itself. */
-  var ST_L={ok:['grn','ผ่าน'],re:['pur','รอตรวจซ้ำ'],fix:['ora','ต้องแก้'],doing:['blu','กำลังตรวจ'],req:['blu','ขอตรวจแล้ว'],todo:['gry','ยังไม่ตรวจ']},PT_L={H:'หยุดรอตรวจ',W:'ตรวจร่วม',R:'ตรวจทั่วไป'};
+  var ST_L={ok:['grn','ผ่าน'],re:['pur','รอตรวจซ้ำ'],fix:['ora','มีจุดค้าง'],doing:['blu','กำลังทำ'],req:['blu','กำลังทำ'],todo:['gry','ยังไม่เริ่ม']},PT_L={H:'หยุดรอตรวจ',W:'ตรวจร่วม',R:'ตรวจทั่วไป'};
   function zoneBoard(c,chId){
     var U=A.u,W=window.QCWF,O=A.ONLINE&&window.__qcOnline,me=myId(),D=null,ask=A.ui2.role()==='fm',mayNew=can('ins_create')&&!c.virtual&&!ask;
     var docs=(A.M.byChannel[chId]||[]).slice().sort(function(a,b){return String(b.data.updatedAt||'').localeCompare(String(a.data.updatedAt||''))}),Z=zoneStats(chId);
@@ -38,7 +38,9 @@ window.QAzones=function(A){
       out.forEach(function(o){var rs=docs.filter(function(d){var m=d.data.meta||{};return m.wf&&W.get(m.wf)===o.f&&(m.stage===o.s.k||(!m.stage&&o.f.st.length===1))})
           .sort(function(a,b){var x=(a.data.meta.date||'')+(a.data.updatedAt||''),y=(b.data.meta.date||'')+(b.data.updatedAt||'');return x<y?1:x>y?-1:0});
         o.doc=rs[0]||null;o.req=openReq.filter(function(r){return reqStep(r)===o.k})[0]||null;o.failed=failReq.filter(function(r){return reqStep(r)===o.k})[0]||null;
-        if(o.doc){var R=repStats(o.doc,null),sg=W.signed(o.doc.data,'inspector');o.st=!sg?'doing':R.re?'re':R.open?'fix':'ok';o.R=R}
+        /* the worst of every report of the step: something open, waiting for a recheck, not signed yet, passed */
+        if(o.doc){var R={open:0,re:0},dr=null;rs.forEach(function(d){if(!W.signed(d.data,'inspector')){dr=dr||d;return}var s=repStats(d,null);R.open+=s.open;R.re+=s.re});
+          if(dr)o.doc=dr;o.draft=!!dr;o.st=R.open>R.re?'fix':R.re?'re':dr?'doing':'ok';o.R=R}
         else o.st=o.req?'req':'todo';
         o.cube=o.doc&&W.cubes(o.doc.data,today())});
       return out}
@@ -50,11 +52,11 @@ window.QAzones=function(A){
       var ft=A.mainEl.querySelector('.u2-ft');ft.textContent='';
       function b(label,mode,fn,at){var n=U.btn(label,'pri',fn);n.setAttribute('data-mode',mode);if(at)n.setAttribute('data-quick',at);p.foot(n)}
       var re=itemsIn(chId).filter(function(x){return x.st.open&&x.st.k==='re'&&(!A.ONLINE||isMine(x.doc)||can('ins_recheck'))}),mineReq=openReq.filter(function(r){return r.inspector_id===me})[0];
-      var cur=ST.filter(function(o){return o.st==='todo'||o.st==='req'||o.st==='doing'})[0]||null;
+      var cur=ST.filter(function(o){return o.st==='todo'||o.st==='req'||o.draft})[0]||null;
       if(re.length&&!ask&&(can('ins_recheck')||can('ins_create')))b('ตรวจซ้ำ ('+re.length+' จุด)','recheck',function(){go(re.length>1?'#/tasks/re':'#/t/'+encodeURIComponent(re[0].doc.id)+'/'+encodeURIComponent(re[0].it.id))});
       else if(mineReq)b('ไปที่นัด '+mineReq.title,'request',function(){toReq(mineReq)});
       else if(ask&&can('req_create'))b('ขอตรวจ'+(cur&&cur.st==='todo'?': '+stepName(cur):''),'ask',function(){askStep(cur)});
-      else if(mayNew&&cur)b((cur.st==='doing'?'ตรวจต่อ: ':'เริ่มตรวจ: ')+stepName(cur),'start',function(){if(cur.st==='doing')see(cur.doc);else startStep(cur)});
+      else if(mayNew&&cur)b((cur.draft?'ตรวจต่อ: ':'เริ่มตรวจ: ')+stepName(cur),'start',function(){if(cur.draft)see(cur.doc);else startStep(cur)});
       else if(mayNew){var lf=window.__qcHome&&window.__qcHome.lastForm&&window.__qcHome.lastForm();
         /* item 25: no step to follow — one tap starts the last form used in this zone */
         b(lf?'เริ่มตรวจ: '+lf.name.replace(/^แบบ(ฟอร์ม)?/,''):'เริ่มตรวจในงานย่อยนี้','quick',function(){newReport(chId,!!lf)},lf&&lf.id)}}
@@ -67,7 +69,7 @@ window.QAzones=function(A){
           U.dot(PT_L[o.s.pt],o.doc&&o.doc.data.meta.docno,o.doc&&fmtDate(o.doc.data.meta.date||''),o.R&&o.R.open&&'ค้าง '+o.R.open,o.req&&'นัด '+fmtDate(o.req.scheduled_at),o.failed&&o.st!=='ok'&&'ตรวจไม่ผ่าน รอแก้',o.cube&&o.cube.open&&o.cube.next&&'รอผลกด '+o.cube.next.age+' วัน ('+fmtDate(o.cube.next.due)+')'));
         n.setAttribute('data-step',o.k);n.setAttribute('data-st',o.st);n.setAttribute('data-pt',o.s.pt);stepBox.appendChild(n)});
       /* the drawings of this sub-item, suggested by its work and floor (only when the project has a drawing set) */
-      if(!c.virtual&&A.drawsetCount()){var cur=ST.filter(function(o){return o.st==='todo'||o.st==='req'||o.st==='doing'})[0],dw=U.btn('ดูแบบ','',function(){
+      if(!c.virtual&&A.drawsetCount()){var cur=ST.filter(function(o){return o.st==='todo'||o.st==='req'||o.draft})[0],dw=U.btn('ดูแบบ','',function(){
           A.drawsetView({work:(cur?[cur]:ST).map(function(o){return o.f.id}),level:QCU.FLOOR.of(c),title:'แบบของ '+c.name})});dw.classList.add('zb-draw');stepBox.appendChild(dw)}
       primary(ST)}
     openReq.concat(failReq).forEach(function(r,i){if(!i)reqBox.appendChild(h('นัดและคำขอตรวจ'));var bad=r.status==='failed',n=U.line('#/tasks/req/'+r.id,r.title,bad?['red','ไม่ผ่าน']:r.status==='accepted'?['blu','รับนัดแล้ว']:['ora','รอรับนัด'],U.dot('นัด '+fmtDate(r.scheduled_at),r.inspector_id===me?'คุณเป็นผู้ตรวจ':'ผู้ตรวจ '+A.W.nameOf(r.inspector_id)));n.setAttribute('data-req',r.id);reqBox.appendChild(n)});
@@ -138,7 +140,7 @@ window.QAzones=function(A){
     var th=el('div',{class:'qa-th'});var ph=(it.before||[])[0]||(it.after||[])[0];
     if(ph){var im=photoImg(ph,'');im.alt='';th.appendChild(im)}else th.appendChild(ic('camera',22));
     a.appendChild(th);
-    var who=it.asg?A.W.nameOf(it.asg):(x.st.open?'ยังไม่มอบหมาย':(isMine(x.doc)?'คุณ':A.W.nameOf(x.doc.owner||x.doc.data._owner)));
+    var who=it.asg?A.W.nameOf(it.asg):(x.st.open?'ยังไม่ระบุผู้แก้':(isMine(x.doc)?'คุณ':A.W.nameOf(x.doc.owner||x.doc.data._owner)));
     var due=it.due&&x.st.open?(x.st.late?'เลย '+fmtDate(it.due):'ครบ '+fmtDate(it.due)):'';
     var body=el('div',{class:'qa-pb'},
       el('div',{class:'l1'},el('span',{class:'qa-pill qa-p-'+stKey(x.st)},x.st.label),el('span',{class:'mu'},[it.cat||'',rest].filter(Boolean).join(' · ')||(x.doc.data.meta&&x.doc.data.meta.docno)||'')),

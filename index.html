@@ -8,7 +8,7 @@
      pwa-shell-online.js ever changes (and the same tag in sign.html).
      connect-src data:/blob: = the app reads its own embedded pictures with fetch() (pwa-matlib.js open). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co wss://kcuhizrtegornpqtaijx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="qc-ver" content="qc-v69">
+<meta name="qc-ver" content="qc-v70">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0B1F3A"><link rel="icon" href="icons/favicon-32.png" sizes="32x32"><link rel="icon" href="icons/icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -387,7 +387,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   var KEY='construction-inspection-form-v1';      /* old single-draft key, now only the offline fallback + one-time import */
   var LAST='cif-last-open-v2', SKIP='cif-legacy-skip';
 
-  var RLAB={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน'};
+  var RLAB={ok:'ผ่าน',fix:'ต้องแก้',bad:'ไม่ผ่าน'};
   var CLIENT='c'+Math.random().toString(36).slice(2,10);
   function $(s){return document.querySelector(s)}
   function uid(){return Math.random().toString(36).slice(2,9)}
@@ -425,12 +425,11 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   }
   /* review 11.2: optional measurement per item {v value, u unit, lo/hi spec}; verdict is computed, never stored */
   function normMs(m){if(!m||typeof m!=='object')return null;var o={v:String(m.v==null?'':m.v),u:String(m.u||''),lo:String(m.lo==null?'':m.lo),hi:String(m.hi==null?'':m.hi)};if(m.s)o.s=String(m.s);return (o.v||o.lo||o.hi||o.u)?o:null}
-  function num(x){x=String(x==null?'':x).replace(/,/g,'').trim();return x===''||isNaN(+x)?null:+x}
   /** Measured value vs spec → result.
    *  in:  m = {v, u, lo, hi} (strings as typed; commas allowed; lo and/or hi may be empty) or null
    *  out: 'ok' (v within lo..hi, bounds inclusive) | 'bad' (outside) | '' (no value, or no bound to compare with)
    *  pure; the caller sets it.res from 'ok'/'bad' (the inspector can still override by hand) */
-  function msVerdict(m){if(!m)return '';var v=num(m.v),lo=num(m.lo),hi=num(m.hi);if(v==null||(lo==null&&hi==null))return '';return ((lo==null||v>=lo)&&(hi==null||v<=hi))?'ok':'bad'}
+  function msVerdict(m){return QCU.measVerdict(m)}
   function msText(m){if(!m||!m.v)return '';var lo=m.lo,hi=m.hi,u=m.u?' '+m.u:'';
     return 'วัดได้ '+m.v+u+((lo||hi)?' (เกณฑ์ '+(lo&&hi?lo+'–'+hi:(lo?'≥ '+lo:'≤ '+hi))+u+(m.s?' · '+m.s:'')+')':'')}
   function normItem(r){
@@ -936,7 +935,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   function pickStage(cat,hint,cb){var st=TPL_STAGE[cat],all=TPL[cat]||[];
     if(!st){cb(all.slice(),'');return}
     var k0=stageIndex(cat,hint);if(k0!=null){cb(stageItems(cat,k0),st[k0][0]);return}
-    ask('รายการตรวจ “'+cat+'” · ขั้นตอนไหน','จุดหยุดตรวจปิดได้ด้วยรายการของขั้นตอนนั้น ไม่ต้องรอรายการที่ทำได้ทีหลัง (เช่น การบ่ม)',
+    ask('รายการตรวจ “'+cat+'” · ขั้นตอนไหน','จุดหยุดรอตรวจปิดได้ด้วยรายการของขั้นตอนนั้น ไม่ต้องรอรายการที่ทำได้ทีหลัง (เช่น การบ่ม)',
       st.map(function(x,k){return [String(k),x[0]+' · '+stageItems(cat,k).length+' ข้อ']}).concat([['all','ทั้งหมด · '+all.length+' ข้อ']]),
       function(k){if(k==='all')cb(all.slice(),'');else cb(stageItems(cat,+k),st[+k][0])})}
   /* one question with a few answers, drawn by the app (pwa-app.js); start() below waits for the answer. Closed without one: nothing changes */
@@ -1361,7 +1360,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     return drain().then(function(ok){
       if(ok===false){setStatus('บันทึกฉบับที่เปิดอยู่ไม่สำเร็จ ยังไม่สร้างฉบับใหม่');return false}
       var pend=state.items.filter(isPend);
-      if(!pend.length){setStatus('ฉบับนี้ไม่มีรายการค้าง (ต้องแก้ไข/ไม่ผ่าน ที่ยังตรวจซ้ำไม่ผ่าน)');return false}
+      if(!pend.length){setStatus('ฉบับนี้ไม่มีรายการค้าง (ต้องแก้/ไม่ผ่าน ที่ยังตรวจซ้ำไม่ผ่าน)');return false}
       var prev=titleOf(state),work=state.meta.work;
       var s=freshState(carryOf(state));
       s.meta.work=work;s.folder=state.folder||'';if(isSafety(state))s.meta.form='safety';
@@ -1834,7 +1833,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     var heads=pend?['ลำดับ','ตำแหน่ง / อ้างอิง','รายการตรวจ','ผลตรวจ','สิ่งที่ต้องแก้ไข','กำหนดแก้เสร็จ','ผู้รับเหมารับทราบ']
       :['ลำดับ','รูปที่พบ','ตำแหน่ง','รายการตรวจ','ผลตรวจ','หมายเหตุ'].concat(RC?['ตรวจซ้ำหลังแก้ไข']:[]);
     var widths=pend?['7%','20%','20%','12%','20%','11%','10%']:(RC?['7%','17%','14%','16%','11%','13%','22%']:['7%','26%','17%','20%','12%','18%']);
-    var nt=d.notice,ttl=nt?nt.title:pend?'สรุปรายการที่ต้องแก้ไข':formName(d);
+    var nt=d.notice,ttl=nt?nt.title:pend?'สรุปรายการที่ต้องแก้':formName(d);
     root.textContent='';
     function newSheet(first){
       var s=el('div',{class:'sheet'}),sb=el('div',{class:'sb'});

@@ -1,0 +1,27 @@
+/* measured values against their limits (work order P1-12): node tests/measure.unit.js */
+const fs = require('fs'), path = require('path');
+const s = fs.readFileSync(path.join(__dirname, '..', 'pwa-util.js'), 'utf8');
+const q = new Function(s.slice(s.indexOf('  var LEN={'), s.indexOf('  function adjNote(')) + ';return {measIn,measVerdict,measSwap,measRange,measRes,measWhy}')();
+let pass = 0, fail = 0;
+const t = (x, y, m) => { if (JSON.stringify(x) === JSON.stringify(y)) pass++; else { fail++; console.log('  ✗', m, JSON.stringify(x), '≠', JSON.stringify(y)); } };
+t(q.measIn('1,5',''),1.5, "case 1");
+t(q.measIn('1,500',''),1500, "case 2");
+t(q.measIn('๓๒ มม.','มม.'),32, "case 3");
+t(q.measIn('3.2 ซม.','มม.'),32, "case 4");
+t(q.measIn('ok',''),null, "case 5");
+t(q.measIn('-3',''),-3, "case 6");
+t(q.measIn('40±5',''),null, "case 7");
+t(q.measIn('240 กก./ตร.ซม.','ksc'),null, "case 8");
+t(q.measRange('40±5'),[35,45], "case 9");
+t(q.measRange('๓๕-๔๕'),[35,45], "case 10");
+t(q.measRange('40+/-5'),[35,45], "case 11");
+t(q.measRange('-3'),null, "case 12");
+t(q.measVerdict({v:'32',lo:'35',hi:'45'}),'bad', "case 13");
+t(q.measVerdict({v:'40',lo:'45',hi:'35'}),'', "case 14");
+t(q.measRes('','','bad'),'fix', "case 15");
+t(q.measRes('ok','','bad'),'ok', "case 16");
+t(q.measRes('ok','ok','bad'),'fix', "case 17");
+t(q.measRes('bad','bad','ok'),'bad', "case 18");
+t(q.measWhy({res:'ok',note:'',ms:{v:'32',lo:'35'}}),true, "case 19");
+t(q.measWhy({res:'ok',note:'ก',ms:{v:'32',lo:'35'}}),false, "case 20");
+console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

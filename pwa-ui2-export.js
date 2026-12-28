@@ -25,7 +25,7 @@ window.QAui2export=function(A){
           J.add((signed.indexOf(d)>=0?'รายงาน/':'รายงาน/ร่าง/')+safe(m.docno||d.id,40)+' '+safe(m.work||'',50)+'.pdf',b);s.i++;J.show()})},s.i)}},
       {t:'จุดตรวจ · นัดตรวจ · แผนงาน · คน (Excel)',n:4,run:function(s){return tables().then(function(D){
           var C={};D.contractors.forEach(function(c){C[c.id]=c.name});var P={};D.inspections.forEach(function(d){P[d.id]=d});
-          var RES={ok:'ผ่าน',fix:'ต้องแก้ไข',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'},ST={open:'ยังไม่มอบหมาย',assigned:'รอแก้',fixed:'รอตรวจซ้ำ',approved:'ปิดแล้ว',rejected:'ตรวจซ้ำยังไม่ผ่าน',carried:'ตามต่อในฉบับใหม่'},first={};
+          var RES={ok:'ผ่าน',fix:'ต้องแก้',bad:'ไม่ผ่าน',na:'ไม่เกี่ยวข้อง'},ST={open:'ยังไม่ระบุผู้แก้',assigned:'รอแก้',fixed:'รอตรวจซ้ำ',approved:'ปิดแล้ว',rejected:'ตรวจซ้ำยังไม่ผ่าน',carried:'ตามต่อในฉบับใหม่'},first={};
           D.inspection_items.forEach(function(i){var k=i.defect_id||i.id,d=(P[i.inspection_id]||{}).insp_date||'';if(d&&(!first[k]||d<first[k]))first[k]=d});
           xl('จุดตรวจ',[['รหัสจุด','รอบ','เลขที่เอกสาร','วันที่ตรวจ','พบครั้งแรก','งาน','ตำแหน่ง','รายการตรวจ','ผล','สถานะ','ความรุนแรง','ผู้รับเหมา','ผู้แก้ในแอป','ครบกำหนด','ครบกำหนดเดิม','ผลตรวจซ้ำ','วันที่ตรวจซ้ำ','หมายเหตุ']].concat(D.inspection_items.filter(function(i){return i.res}).map(function(i){var d=P[i.inspection_id]||{};
             return [i.defect_id||i.id,i.round||1,d.docno||'',d.insp_date||'',first[i.defect_id||i.id]||'',d.work||'',i.loc||'',i.chk||'',RES[i.res]||'',ST[i.status]||i.status||'',i.severity||'',C[i.contractor_id]||'',i.assignee_id?A.W.nameOf(i.assignee_id):'',i.due_date||'',i.original_due||'',RES[i.rres]||'',i.rdate||'',i.note||'']})));s.i++;

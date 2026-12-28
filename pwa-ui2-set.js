@@ -172,10 +172,5 @@ window.QAui2set=function(A){
     var b=U.btn('เพิ่มงานย่อย','pri',function(){var g=s.value==='+'?own.value.trim():s.value,n=nm.value.trim();if(!g||!n){A.flash('ใส่หมวดงานและชื่อก่อน');(g?nm:own).focus();return}
       U.busy(b,A.addSub(n,g)).then(function(c){p.pad.textContent='';A.go('#/c/'+encodeURIComponent(c.id))},function(){})});p.foot(b);
   };
-  SUB.newroom=function(){
-    var U=A.u,p=U.page({title:'สร้างห้องแชท',sub:pjName(),back:['แชท','#/chat'],edit:true}),nm=el('input',{type:'text',id:'nr-name',placeholder:'เช่น งานระบบ'});if(!can('ch_manage')){p.add(U.mu('ต้องมีสิทธิ์จัดการห้องแชท'));return}
-    p.add(U.field('ชื่อห้อง',nm),U.mu('ทุกคนในโครงการเห็นห้องนี้'));
-    var b=U.btn('สร้างห้อง','pri',function(){var n=nm.value.trim();if(!n){A.flash('ใส่ชื่อห้องก่อน');nm.focus();return}U.busy(b,A.addRoom(n)).then(function(c){p.pad.textContent='';A.go('#/c/'+encodeURIComponent(c.id))},function(){})});p.foot(b);
-  };
   return {};
 };

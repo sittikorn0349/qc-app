@@ -56,7 +56,7 @@ const COLS = ['เลขที่เอกสาร', 'วันที่ตร�
   ok(xl && xl.rows.length - 1 === expected && expected === 5, 'one row per checked item (not-applicable and the carried copy left out) (' + (xl ? xl.rows.length - 1 : '-') + ' rows, expected ' + expected + ')');
   ok(xl && xl.rows.filter(r => r[4] === 'ชั้น 2 · คาน B4').length === 1 && xl.rows.some(r => r[0] === 'EX-2' && r[4] === 'ชั้น 2 · คาน B4'), 'the carried item appears once, from the newer report');
   const r2 = xl && xl.rows.find(r => r[4] === 'ชั้น 2 · คาน B2');
-  ok(r2 && r2[0] === 'EX-1' && r2[2] === 'เหล็กคาน-พื้น ชั้น 2' && r2[6] === 'ต้องแก้ไข' && r2[8] === 'วิกฤต' && r2[9] === 'ช่างเหล็ก สมศักดิ์' && r2[13] === 'วิศวกร สมชาย' && r2[14] === 'เพิ่มลูกปูน', 'Thai text intact: work, result, severity, who fixes it, inspector, note');
+  ok(r2 && r2[0] === 'EX-1' && r2[2] === 'เหล็กคาน-พื้น ชั้น 2' && r2[6] === 'ต้องแก้' && r2[8] === 'วิกฤต' && r2[9] === 'ช่างเหล็ก สมศักดิ์' && r2[13] === 'วิศวกร สมชาย' && r2[14] === 'เพิ่มลูกปูน', 'Thai text intact: work, result, severity, who fixes it, inspector, note');
   const r4 = xl && xl.rows.find(r => r[4] === 'ชั้น 2 · คาน B3');
   ok(r4 && r4[11] === 'ผ่าน' && r4[12] === await S(() => { const x = new Date(); x.setDate(x.getDate() - 1); return x.toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }); }), 'recheck result and date');
   ok(xl && xl.name === 'จุดตรวจ', 'sheet named จุดตรวจ');
