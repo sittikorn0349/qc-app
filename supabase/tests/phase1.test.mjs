@@ -214,6 +214,63 @@ const notes = async (u, k) => (await q(`select * from notifications where user_i
   await val(U.qc, `select answer_inspection_request('qh','fail','เหล็กขยับ')`); ok((await notes(U.fm, 'hold_back')).length === 1, 'and when it is held again');
 }
 
+console.log('\n[044 plan]');
+{
+  const T = async id => (await q(`select *, astart::text a, afinish::text f from plan_tasks where id=$1`, [id])).rows[0], today = day(0);
+  await q(`delete from plan_tasks where project_id='p1'`);
+  const rows = [{ id: 'k0', name: 'โครงสร้าง', lvl: 0, position: 10, weight: 900 }, { id: 'k1', name: 'เหล็ก', lvl: 1, position: 20, dur: 6 }, { id: 'k2', name: 'เท', lvl: 1, position: 30, dur: 3, cons: { type: 'SNET', date: '2030-01-01' } },
+    { id: 'k3', name: 'ก่อ', lvl: 0, position: 40, dur: 4, weight: 100 }];
+  ok(await val(U.pm, `select plan_apply('p1',$1)`, [JSON.stringify(rows)]) === 4, 'a whole plan is saved in one step, without a start date');
+  const pc = async () => +(await q(`select pct from project_actual_pct('p1')`)).rows[0].pct;
+  await as(U.pm, `select plan_apply('p1',$1)`, [JSON.stringify([{ id: 'k1', pct: 50 }])]);
+  let t = await T('k1'); ok(+t.pct === 50 && t.name === 'เหล็ก' && t.dur === 6 && (await T('k2')).cons.date === '2030-01-01', 'a row that gives one column changes only that');
+  ok(await pc() === 30, 'the value of a category is spread over its tasks by days', await pc());
+  ok(+(await q(`select pct from plan_progress_daily where project_id='p1'`)).rows[0].pct === 30, 'and the day is recorded once, at the end');
+  await no(U.pm, `select plan_apply('p1',$1)`, [JSON.stringify([{ id: 'k3', name: 'ใหม่' }, { id: 'zz', name: 'x', pct: 900 }])], /pct_check/, 'one bad row');
+  ok((await T('k3')).name === 'ก่อ', 'and nothing is saved');
+  await no(U.fm, `select plan_apply('p1','[]')`, [], /no permission/, 'only who may edit the plan');
+  await q(`insert into projects(id, name) values ('p9','อื่น')`); await q(`insert into plan_tasks(id, project_id, name) values ('o1','p9','o')`);
+  await no(U.pm, `select plan_apply('p1',$1)`, [JSON.stringify([{ id: 'o1', name: 'แย่ง' }])], /violates|another project|duplicate/, 'not a task of another project');
+  await q(`update projects set weighting='days' where id='p1'`); ok(await pc() === 23.08, 'weighted by days: 3 of 13', await pc()); await q(`update projects set weighting='boq' where id='p1'`);
+  ok(await val(U.pm, `select plan_apply('p1','[]','{k3}')`) === 1 && !await T('k3'), 'deleting goes the same way');
+
+  const link = async (id, task, items) => { await as(U.qc, `insert into inspections(id, project_id, docno, insp_date, meta) values ($1,'p1',$1,$2,$3)`, [id, day(-2), JSON.stringify({ task })]);
+    for (const [k, res] of items) await as(U.qc, `insert into inspection_items(id, inspection_id, chk, res, sev, "asg") values ($1,$2,'x',$3,$4,$5)`.replace(', sev, "asg"', '').replace(',$4,$5', ''), [id + '.' + k, id, res]); };
+  await as(U.pm, `select plan_apply('p1',$1)`, [JSON.stringify([{ id: 'k1', pct: 0, astart: null, auto_mode: 'insp' }, { id: 'k2', auto_mode: 'off' }])]);
+  await link('g1', 'k1', [['a', 'ok'], ['c', 'fix']]);
+  t = await T('k1'); ok(!t.a, 'a draft moves nothing');
+  await sign(U.qc, 'g1'); t = await T('k1');
+  ok(t.a === day(-2) && +t.pct === 0, 'a signed report: the task has started, and is not finished while a point is open', [t.a, t.pct]);
+  await q(`update inspection_items set rres='ok', status='approved', rdate=$1 where id='g1.c'`, [day(-1)]); t = await T('k1');
+  ok(+t.pct === 100 && t.f === day(-1), 'the last recheck passed: finished on that day', [t.pct, t.f]);
+  await link('g2', 'k2', [['a', 'ok']]); await sign(U.qc, 'g2'); t = await T('k2'); ok(+t.pct === 0 && t.a === day(-2), 'switched off: only the start');
+
+  ok(await val(U.fm, `select site_progress('k2',50)`) === 'ok', 'the foreman says how far it is, without being given the task');
+  t = await T('k2'); ok(+t.pct === 50 && t.progress_by === U.fm && t.progress_at, 'who and when is kept');
+  await no(U.vw, `select site_progress('k2',60)`, [], /not allowed/, 'a viewer does not');
+  await no(U.fm, `select site_progress('k0',60)`, [], /adds up/, 'not for a category');
+  await no(U.fm, `select site_progress('k2',50,'blocked','')`, [], /say why/, 'a problem needs words');
+  await q(`delete from notifications`); await as(U.fm, `select site_progress('k2',50,'blocked','รอเหล็ก')`);
+  ok((await notes(U.pm, 'plan_blocked')).length === 1 && (await notes(U.qc, 'plan_blocked')).length === 1, 'the PM and the inspector hear of it');
+  let c = (await q(`select state, blocker, self, extract(isodow from week)::int d from plan_commitments where task_id='k2'`)).rows; ok(c.length === 1 && c[0].state === 'blocked' && c[0].self && c[0].d === 1, 'one line for the week, from Monday');
+  await as(U.pm, `insert into plan_commitments(task_id, week, user_id) values ('k2', date_trunc('week', now() at time zone 'Asia/Bangkok')::date, $1)`, [U.fm]);
+  c = (await q(`select self from plan_commitments where task_id='k2'`)).rows; ok(c.length === 1 && !c[0].self, 'the PM can still give the task');
+  await no(U.pm, `insert into plan_commitments(task_id, week, user_id) values ('k2', '2030-01-01', $1)`, [U.fm], /monday/, 'a week is a Monday');
+  await as(U.fm, `insert into inspection_requests(id, project_id, title, hold, task_id, requested_by, inspector_id, scheduled_at) values ('qk','p1','ก่อนเท',true,'k2',$1,$2,now())`, [U.fm, U.qc]);
+  ok(await val(U.fm, `select site_progress('k2',75)`) === 'held' && await val(U.fm, `select site_progress('k2',50,'blocked','รอตรวจ')`) === 'ok', 'held: no further, but a problem can be told');
+
+  await q(`update projects set progress_every='day' where id='p1'`); await q(`update plan_tasks set progress_at = now() - interval '2 days' where id='k2'`); await q(`delete from notifications`);
+  const n = +(await q(`select queue_progress_due() n`)).rows[0].n, sunday = new Date(day(0)).getUTCDay() === 0;
+  ok(sunday ? n === 0 : (await notes(U.fm, 'progress_due')).length === 1 && !(await notes(U.pm)).length, 'reminded on the day it is due');
+  await q(`update projects set progress_every='off' where id='p1'`); ok(+(await q(`select queue_progress_due() n`)).rows[0].n === 0, 'unless it is switched off');
+
+  await no(U.pm, `select approve_baseline('p1','','{}')`, [], /say why/, 'a new baseline needs a reason');
+  await as(U.pm, `select approve_baseline('p1')`); await as(U.pm, `select approve_baseline('p1','เพิ่มงาน','{"R":{}}')`);
+  ok(JSON.stringify((await q(`select no, reason from plan_baselines where project_id='p1' order by no`)).rows.map(x => [x.no, x.reason]).slice(-2)).includes('เพิ่มงาน'), 'baselines are numbered');
+  await no(U.pm, `insert into public_holidays(day, name) values ('2029-01-01','x')`, [], DENIED, 'holidays belong to the company admin');
+  await as(U.admin, `insert into public_holidays(day, name) values ('2029-01-01','ปีใหม่')`); ok((await as(U.fm, `select * from public_holidays`)).length === 1, 'and everybody uses them');
+}
+
 //NEXT
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
