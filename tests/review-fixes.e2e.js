@@ -7,7 +7,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });   // these suites drive the classic home
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
   if (ONLINE) { const { FAKE } = require('./online-mode.e2e.js'); await ctx.addInitScript(FAKE); }
   const page = await ctx.newPage();
   const errs = [];
@@ -27,7 +27,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const evs = [];
   await page.exposeFunction('__rec', t => evs.push(t));
   await S(() => document.addEventListener('qc-action', e => window.__rec(e.detail.type)));
-  await page.click('#qh-t-new'); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(800);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(800);
   ok(evs.includes('new'), 'starting a new report fires qc-action {type:"new"}');
   ok(await S(() => window.__qcHome.view()) === 'form', 'home moved to the form on that event');
 

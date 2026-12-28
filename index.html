@@ -8,7 +8,7 @@
      pwa-shell-online.js ever changes (and the same tag in sign.html).
      connect-src data:/blob: = the app reads its own embedded pictures with fetch() (pwa-matlib.js open). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co wss://kcuhizrtegornpqtaijx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="qc-ver" content="qc-v61">
+<meta name="qc-ver" content="qc-v66">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0B1F3A"><link rel="icon" href="icons/favicon-32.png" sizes="32x32"><link rel="icon" href="icons/icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -18,30 +18,16 @@
 /* Layout: saved-inspection bar, project fields, an inspection table that collapses to cards on phones (each row has a re-inspection panel), then sign-off. */
 :root{
   /* I13: the same colours as the app shell (pwa-app.css --qa-*): navy/blue, not the old teal */
-  --bg:#F7F8FA; --surface:#ffffff; --fg:#101828; --muted:#475467; --line:#D0D5DD;
-  --accent:#1F5FA8; --accent-fg:#ffffff;
+  --bg:#F2F4F6; --surface:#ffffff; --fg:#0B1220; --muted:#5B6B7F; --line:#D5DAE1;
+  --accent:#1F4F8A; --accent-fg:#ffffff;
   --ok:#1b7545; --ok-bg:#dff1e5; --warn:#8f5600; --warn-bg:#faeac8; --bad:#b0261f; --bad-bg:#f8dcd9;
   --font:'IBM Plex Sans Thai',system-ui,-apple-system,'Segoe UI',sans-serif;
   --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
 }
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#151B23; --surface:#1B222C; --fg:#E8EDF3; --muted:#9AA7B6; --line:#3A475A;
-    --accent:#9CCBFF; --accent-fg:#0B1F3A;
-    --ok:#5fc78b; --ok-bg:#1a3a29; --warn:#e6b658; --warn-bg:#3b3115; --bad:#f08b83; --bad-bg:#432220;
-    color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#151B23; --surface:#1B222C; --fg:#E8EDF3; --muted:#9AA7B6; --line:#3A475A;
-  --accent:#9CCBFF; --accent-fg:#0B1F3A;
-  --ok:#5fc78b; --ok-bg:#1a3a29; --warn:#e6b658; --warn-bg:#3b3115; --bad:#f08b83; --bad-bg:#432220;
-  color-scheme:dark;
-}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{
-  background:var(--bg); color:var(--fg); font-family:var(--font); font-size:15px; line-height:1.55;
+  background:var(--bg); color:var(--fg); font-family:var(--font); font-size:16px; line-height:1.5;
   padding-block:20px 28px;
   padding-left:max(16px,env(safe-area-inset-left,0px));
   padding-right:max(16px,env(safe-area-inset-right,0px));
@@ -51,12 +37,12 @@ body{
 h1{font-size:1.65rem;line-height:1.25;margin:0;font-weight:600;text-wrap:balance}
 .status{font-size:.8rem;color:var(--muted);margin-top:4px}
 h2{font-size:1rem;font-weight:600;margin:0 0 12px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0;box-shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
 .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .lbl,.fl{display:block;font-size:.82rem;color:var(--muted);margin-bottom:4px}
 input[type=text],input[type=date],input[type=search],textarea,select{
   width:100%;font:inherit;color:var(--fg);background:var(--bg);
-  border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;transition:border-color .15s,box-shadow .15s;
+  border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:44px;transition:border-color .15s,box-shadow .15s;
 }
 input[type=text]:focus,input[type=date]:focus,input[type=search]:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent);outline:none}
 textarea{resize:vertical;field-sizing:content;min-height:3.4rem}
@@ -64,22 +50,22 @@ textarea{resize:vertical;field-sizing:content;min-height:3.4rem}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button{font:inherit;cursor:pointer}
 /* buttons: one calm, consistent look (Dec 2026 polish) */
-.btn{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;min-height:44px;padding:0 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:6px;min-height:44px;padding:0 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px;
   box-shadow:0 1px 2px rgba(16,24,40,.06);transition:background .15s,border-color .15s,box-shadow .15s,transform .08s}
 .btn:hover{border-color:var(--accent);box-shadow:0 2px 6px rgba(16,24,40,.10)}
 .btn:active{transform:translateY(1px)}
 .btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none;transform:none}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:700;box-shadow:0 1px 2px rgba(16,24,40,.15),inset 0 1px 0 rgba(255,255,255,.15)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:700}
 .btn.primary:hover{filter:brightness(1.06)}
 .btn.armed{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
-.btn.sm{min-height:38px;padding:0 12px;font-size:.88rem;border-radius:8px}
+.btn.sm{min-height:38px;padding:0 12px;font-size:.88rem;border-radius:6px}
 
 /* Saved inspections bar */
 .rb{display:flex;flex-direction:column;gap:12px}
 .rb-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .rb-cur{min-width:0;flex:1 1 16rem}
 .rb-cur strong{display:block;font-size:1.05rem;line-height:1.35;overflow-wrap:anywhere}
-.badge{display:inline-block;font-size:.82rem;padding:1px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin-left:6px;vertical-align:middle;font-weight:500}
+.badge{display:inline-block;font-size:.82rem;padding:1px 9px;border-radius:4px;border:1px solid var(--line);color:var(--muted);margin-left:6px;vertical-align:middle;font-weight:500}
 .badge.stored{background:var(--ok-bg);color:var(--ok);border-color:transparent}
 .rb-actions{display:flex;gap:8px;flex-wrap:wrap}
 .badge.sub{background:var(--ok-bg);color:var(--ok);border-color:transparent}
@@ -87,51 +73,51 @@ button{font:inherit;cursor:pointer}
 .ro .wrap .card:not(.rb) :is(.plink,.sp-btn,.mic,.zsel,.tb,.addphoto,.addbar,.del,.re-toggle,.rb-actions):not(.act *){display:none!important}
 .ro .wrap .card:not(.rb) :is(input,textarea,select,button):not(.act *){pointer-events:none}
 /* item 9: signed-off content looks read-only, not merely faded — tinted, no box, a lock line on the left */
-.sev{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}.sev button{min-height:36px;padding:0 10px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:.82rem;font-weight:600;cursor:pointer}
+.sev{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}.sev button{min-height:36px;padding:0 10px;border-radius:4px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:.82rem;font-weight:600;cursor:pointer}
 .sev button[disabled]{opacity:.45;cursor:not-allowed}.sev .sev-minor.on{background:#f2f4f7;border-color:#667085}.sev .sev-major.on{background:#fffaeb;border-color:#dc6803;color:#93370d}.sev .sev-critical.on{background:#b42318;border-color:#b42318;color:#fff}
-.pl-tab.old{border-color:#f04438;color:#b42318}.pl-old{margin-left:6px;font-size:.82rem;background:#fee4e2;color:#b42318;border-radius:99px;padding:0 6px}
-.pl-oldnote{background:#fef3f2;border:1px solid #fecdca;color:#912018;border-radius:10px;padding:8px 10px;margin:6px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem}
+.pl-tab.old{border-color:#f04438;color:#b42318}.pl-old{margin-left:6px;font-size:.82rem;background:#fee4e2;color:#b42318;border-radius:4px;padding:0 6px}
+.pl-oldnote{background:#fef3f2;border:1px solid #fecdca;color:#912018;border-radius:6px;padding:8px 10px;margin:6px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.9rem}
 .lb-pano{position:absolute;inset:8% 0;background-repeat:repeat-x;background-size:auto 100%;cursor:grab;touch-action:none}.lb-pano[hidden],.lb-360[hidden]{display:none}
-.lb-360{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;border-radius:99px;padding:4px 12px;font-size:.85rem}
+.lb-360{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;border-radius:4px;padding:4px 12px;font-size:.85rem}
 .th-360{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.65);color:#fff;font-size:.68rem;font-weight:700;border-radius:6px;padding:1px 5px;pointer-events:none}
-.lb-orig{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);min-height:44px;border-radius:99px;border:0;padding:0 16px;background:rgba(255,255,255,.92);color:#111;font-weight:600}.lb-orig[hidden]{display:none}
+.lb-orig{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);min-height:44px;border-radius:4px;border:0;padding:0 16px;background:rgba(255,255,255,.92);color:#111;font-weight:600}.lb-orig[hidden]{display:none}
 .th-mk{position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;font-size:.7rem;border-radius:6px;padding:0 4px;pointer-events:none}
 .qc-cele{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(.8);z-index:90;background:rgba(6,118,71,.95);color:#fff;border-radius:20px;padding:18px 26px;text-align:center;font-weight:700;animation:qcPop .35s ease-out forwards;transition:opacity .4s}
 .qc-cele-ic{font-size:44px;line-height:1}.qc-cele.out{opacity:0}@keyframes qcPop{to{transform:translate(-50%,-50%) scale(1)}}
 @media (prefers-reduced-motion:reduce){.qc-cele{animation:none;transform:translate(-50%,-50%)}}
-.qc-saved{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:85;background:rgba(16,24,40,.88);color:#fff;border-radius:99px;padding:8px 16px;font-size:.88rem;transition:opacity .5s;pointer-events:none}.qc-saved.out{opacity:0}
-.qc-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.qc-chips[hidden]{display:none}.qc-chip{min-height:36px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:99px;padding:0 12px;font-size:.85rem}
-.irow .rep{min-height:40px;border:1px dashed var(--line);background:transparent;color:var(--muted);border-radius:10px;padding:0 10px;font-size:.85rem}
-.signlock{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#f4f3ff;border:1px solid #d9d6fe;color:#3e1c96;font-size:.9rem}
+.qc-saved{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:85;background:rgba(16,24,40,.88);color:#fff;border-radius:4px;padding:8px 16px;font-size:.88rem;transition:opacity .5s;pointer-events:none}.qc-saved.out{opacity:0}
+.qc-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.qc-chips[hidden]{display:none}.qc-chip{min-height:36px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:4px;padding:0 12px;font-size:.85rem}
+.irow .rep{min-height:40px;border:1px dashed var(--line);background:transparent;color:var(--muted);border-radius:6px;padding:0 10px;font-size:.85rem}
+.signlock{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:6px;background:#f4f3ff;border:1px solid #d9d6fe;color:#3e1c96;font-size:.9rem}
 .signlock[hidden]{display:none}.signlock .sl-ic{font-size:1.1rem}.signlock>span:nth-child(2){flex:1 1 14rem}
 .signed .wrap .card:not(.rb) :is(input,textarea,select):not(.act *){background:#f4f3ff!important;border-color:transparent!important;box-shadow:inset 3px 0 0 #9e77ed;color:var(--fg);opacity:1}
 .signed .wrap .card:not(.rb) .seg button:not(.act *):not([aria-pressed="true"]):not(.on){opacity:.35}
 .ro .wrap .sign canvas,.ro .wrap .sign .sp-btn{pointer-events:none}
 /* online: status, assignment and actions on items */
 .wf{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.carried{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;padding:8px 10px;border-radius:8px;background:#eef4fb;border:1px solid #c9d6e6;font-size:.9rem}.carried .btn{min-height:40px}
-.wf-chip{font-size:.82rem;padding:2px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line)}
+.carried{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;padding:8px 10px;border-radius:6px;background:#eef4fb;border:1px solid #c9d6e6;font-size:.9rem}.carried .btn{min-height:40px}
+.wf-chip{font-size:.82rem;padding:2px 10px;border-radius:4px;background:var(--bg);border:1px solid var(--line)}
 .wf-chip.s-fixed{background:#fef0c7;color:#93370d;border-color:transparent}.wf-chip.s-rejected,.wf-chip.late{background:#fee4e2;color:#b42318;border-color:transparent}
 .wf-chip.s-approved{background:#d1fadf;color:#05603a;border-color:transparent}.wf-chip.s-assigned{background:#d1e9ff;color:#175cd3;border-color:transparent}
 .item.flash{box-shadow:0 0 0 3px var(--accent);transition:box-shadow .3s}
 .act-box .hint,.re .hint{font-size:.85rem;color:var(--muted)}
 .asg{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px}
-.act-box{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.act-box{border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
 .act-box .big{min-height:56px;font-size:1.05rem;width:100%}
 .act-ph{display:flex;gap:6px;flex-wrap:wrap}.act-ph img{width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:zoom-in}
 @media (max-width:560px){.asg{grid-template-columns:1fr}}
-.notice{border:1px solid var(--line);background:var(--warn-bg);border-radius:8px;padding:10px 12px;display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.notice{border:1px solid var(--line);background:var(--warn-bg);border-radius:6px;padding:10px 12px;display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .notice span{min-width:0;flex:1 1 16rem}
 .lp{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
 .lp-list{display:flex;flex-direction:column;gap:8px;max-height:26rem;overflow:auto}
-.rec{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 8px 6px 12px;background:var(--bg)}
+.rec{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 8px 6px 12px;background:var(--bg)}
 .rec.cur{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
 .rec-open{all:unset;box-sizing:border-box;cursor:pointer;min-width:0;padding:4px 0;display:flex;flex-direction:column;gap:2px}
 .rec-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 .rec-t{font-weight:600;overflow-wrap:anywhere}
 .rec-s{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
 .rec-chips{display:flex;gap:6px;flex-wrap:wrap;font-size:.82rem;margin-top:2px}
-.rec-chips span{padding:0 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.rec-chips span{padding:0 8px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
 .rec-chips .c-safe{background:#fee4e2;color:#b42318;border-color:transparent;font-weight:600}
 .form-safety .top h1{color:#b42318}
 .rec-chips .c-fix{background:var(--warn-bg);color:var(--warn);border-color:transparent}
@@ -139,8 +125,9 @@ button{font:inherit;cursor:pointer}
 
 /* Document library (modal) */
 .dlg-back{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px))}
-.dlg{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:12px;width:min(980px,100%);height:min(720px,100%);display:flex;flex-direction:column;overflow:hidden}
-.dlg-h{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.dlg{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:6px;width:min(980px,100%);height:min(720px,100%);display:flex;flex-direction:column;overflow:hidden}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;background:#0B1F3A;color:#fff}
+.dlg-h .btn{background:transparent;border-color:#5E7594;color:#fff}
 .dlg-h h2{margin:0;font-size:1.1rem}
 .dlg-body{display:grid;grid-template-columns:240px minmax(0,1fr);flex:1;min-height:0}
 .dlg-side{border-right:1px solid var(--line);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:4px}
@@ -152,10 +139,10 @@ button{font:inherit;cursor:pointer}
 .dlg-msg.err{color:var(--bad)}
 .grip{cursor:grab;color:var(--muted);padding:6px 4px;user-select:none;font-size:1rem;line-height:1}
 .dlg-main .lp-list{flex:1;max-height:none;min-height:0}
-.fd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;align-items:center;border-radius:8px;border:1px solid transparent;padding-right:4px}
+.fd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;align-items:center;border-radius:6px;border:1px solid transparent;padding-right:4px}
 .fd.on{background:var(--bg);border-color:var(--accent)}
 .fd.over{background:var(--bg);border-color:var(--accent);border-style:dashed}
-.fd-open{all:unset;box-sizing:border-box;cursor:pointer;padding:8px 10px;display:flex;justify-content:space-between;gap:8px;min-width:0;border-radius:8px}
+.fd-open{all:unset;box-sizing:border-box;cursor:pointer;padding:8px 10px;display:flex;justify-content:space-between;gap:8px;min-width:0;border-radius:6px}
 .fd-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .fd-open span:first-child{overflow-wrap:anywhere}
 .fd-n{color:var(--muted);font-size:.82rem;font-variant-numeric:tabular-nums}
@@ -166,7 +153,7 @@ button{font:inherit;cursor:pointer}
 .rec.m3{grid-template-columns:auto minmax(0,1fr) auto auto}
 .rec .rec-cb{width:24px;height:24px;margin:10px;accent-color:var(--accent);cursor:pointer}.rec.picked{border-color:var(--accent);background:var(--accent-bg,#eaf2fb)}
 #sel-mode[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
-.sel-bar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;margin-top:8px;border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);box-shadow:0 -4px 14px rgba(0,0,0,.08)}.sel-bar select{min-height:40px;max-width:220px}.sel-bar #sel-n{font-weight:600;margin-right:auto}
+.sel-bar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;margin-top:8px;border:1px solid var(--line);border-radius:6px;background:var(--card,#fff);box-shadow:0 -4px 14px rgba(0,0,0,.08)}.sel-bar select{min-height:40px;max-width:220px}.sel-bar #sel-n{font-weight:600;margin-right:auto}
 .rec.m2{grid-template-columns:minmax(0,1fr) auto auto}
 .dlg-opts{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;font-size:.85rem}
 .dlg-opts select{width:auto;min-height:34px;font-size:.85rem;padding:4px 8px}
@@ -175,7 +162,7 @@ button{font:inherit;cursor:pointer}
 .dlg-opts .sp{flex:1}
 .dlg-trashbar{display:flex;gap:8px 12px;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:.85rem;color:var(--muted);padding:2px 2px 6px}
 .fd-r{display:flex;gap:6px;align-items:center;flex:0 0 auto}
-.fd-p{font-size:.7rem;padding:0 7px;border-radius:99px;background:var(--warn-bg);color:var(--warn)}
+.fd-p{font-size:.7rem;padding:0 7px;border-radius:4px;background:var(--warn-bg);color:var(--warn)}
 .fd-trash{margin-top:10px;border-top:1px solid var(--line);border-radius:0 0 8px 8px;padding-top:6px}
 .addbar{flex-wrap:wrap}
 .addsel{width:auto!important;min-width:10rem;max-width:18rem}
@@ -202,7 +189,7 @@ button{font:inherit;cursor:pointer}
 .table-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--line)}
 .table-head h2{margin:0}
 .counts{display:flex;flex-wrap:wrap;gap:6px;font-size:.8rem}
-.counts span{padding:2px 10px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
+.counts span{padding:2px 10px;border-radius:4px;border:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
 .counts .c-ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
 .counts .c-fix{background:var(--warn-bg);color:var(--warn);border-color:transparent}
 .counts .c-bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
@@ -230,7 +217,7 @@ button{font:inherit;cursor:pointer}
 .thumb .tb::after{content:'';position:absolute;inset:-8px;border-radius:50%}   /* hit area >= 44px without a bigger icon (P3-2) */
 .thumb .tb.more{display:none;top:4px;right:4px;width:44px;height:44px;font-size:22px}
 @media (pointer:coarse){.thumb .tb{display:none}.thumb .tb.more{display:flex}}
-.ph-sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:520px;background:var(--surface,#fff);color:var(--fg);border-radius:16px 16px 0 0;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 -6px 24px rgba(0,0,0,.3)}
+.ph-sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:520px;background:var(--surface,#fff);color:var(--fg);border-radius:6px 16px 0 0;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 -6px 24px rgba(0,0,0,.3)}
 .ph-sheet h2{margin:0;font-size:1.1rem}
 .ph-sheet-b{display:grid;gap:8px}
 .ph-sheet-b .btn{min-height:56px;font-size:1.05rem;justify-content:flex-start}
@@ -243,9 +230,9 @@ button{font:inherit;cursor:pointer}
 .pl-back{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.6);display:flex;align-items:stretch;justify-content:center}
 .pl-card{position:relative;width:100%;max-width:1200px;background:var(--surface,#fff);color:var(--fg);display:flex;flex-direction:column;gap:8px;padding:10px 12px max(10px,env(safe-area-inset-bottom))}
 .pl-head{display:flex;align-items:center;gap:8px}.pl-head h2{flex:1;margin:0;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pl-tabs{display:flex;gap:6px;overflow-x:auto;flex:0 0 auto}.pl-tab{flex:0 0 auto;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--fg);font:inherit;font-size:.9rem;display:inline-flex;align-items:center;cursor:pointer;white-space:nowrap}
+.pl-tabs{display:flex;gap:6px;overflow-x:auto;flex:0 0 auto}.pl-tab{flex:0 0 auto;min-height:44px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:none;color:var(--fg);font:inherit;font-size:.9rem;display:inline-flex;align-items:center;cursor:pointer;white-space:nowrap}
 .pl-tab[aria-selected="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}.pl-tab.add{border-style:dashed;color:var(--accent)}
-.pl-view{position:relative;flex:1;min-height:0;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:#e9e9e6;touch-action:none;cursor:crosshair}
+.pl-view{position:relative;flex:1;min-height:0;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#e9e9e6;touch-action:none;cursor:crosshair}
 .pl-view.empty{overflow:auto;touch-action:auto;cursor:default}
 .pl-stage{position:absolute;left:0;top:0;transform-origin:0 0;--inv:1}.pl-view.empty .pl-stage{position:static}
 .pl-stage img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none;background:#fff}
@@ -257,19 +244,19 @@ button{font:inherit;cursor:pointer}
 .pl-miss{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;background:#f4f4f2;color:#555;font-size:calc(16px * var(--inv))}
 .pl-empty{padding:24px;max-width:560px}.pl-empty .btn{margin:4px 6px 0 0}
 .pl-hint{font-size:.85rem;color:var(--muted);min-height:1.2em}
-.pl-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:#fff6e0;border:1px solid #e6c46a;color:#3b2c00}.pl-bar span{flex:1 1 180px;font-size:.85rem}.pl-bar[hidden]{display:none}
+.pl-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;background:#fff6e0;border:1px solid #e6c46a;color:#3b2c00}.pl-bar span{flex:1 1 180px;font-size:.85rem}.pl-bar[hidden]{display:none}
 .pl-bar .btn{min-height:48px}
 .pl-foot{display:flex;gap:6px;align-items:center}.pl-foot .btn{min-height:44px;min-width:44px}
 .pl-mid{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
 .pl-prog{font-size:.85rem;font-weight:600}
 .pl-leg{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:.82rem;color:var(--muted)}.pl-leg span{display:inline-flex;align-items:center;gap:4px}
 .pl-leg i,.pl-st:before{width:10px;height:10px;border-radius:5px;display:inline-block}.pl-leg i.st-bad{background:#c0261d}.pl-leg i.st-re{background:#1f5fa8}.pl-leg i.st-ok{background:#1e7a46}
-.pl-menu{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;max-width:520px;margin:0 auto;background:var(--surface,#fff);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.pl-menu{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;max-width:520px;margin:0 auto;background:var(--surface,#fff);color:var(--fg);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 30px rgba(0,0,0,.3);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .pl-menu b{font-size:1rem}.pl-st{font-size:.85rem;color:var(--muted)}
 .pl-acts{display:flex;gap:6px;flex-wrap:wrap}.pl-acts .btn{min-height:44px;flex:1 1 auto}.pl-acts .btn.danger{color:#c0261d;border-color:#c0261d}
-.pl-lbl{display:flex;flex-direction:column;gap:4px;font-size:.85rem}.pl-lbl input{min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);font:inherit;background:var(--surface,#fff);color:var(--fg)}
+.pl-lbl{display:flex;flex-direction:column;gap:4px;font-size:.85rem}.pl-lbl input{min-height:44px;padding:0 10px;border-radius:6px;border:1px solid var(--line);font:inherit;background:var(--surface,#fff);color:var(--fg)}
 .zsel{width:100%;min-height:40px;margin-bottom:6px}
-.zadd{border:1px dashed var(--line);border-radius:8px;background:none;color:var(--accent);font:inherit;font-size:.85rem;text-align:left;padding:0 10px;cursor:pointer}
+.zadd{border:1px dashed var(--line);border-radius:6px;background:none;color:var(--accent);font:inherit;font-size:.85rem;text-align:left;padding:0 10px;cursor:pointer}
 .mic{position:absolute;right:6px;bottom:6px;min-width:44px;min-height:44px;padding:0 8px;border-radius:22px;border:1px solid var(--line);background:var(--surface,#fff);color:var(--accent);font:inherit;font-size:.85rem;cursor:pointer}
 .mic[aria-pressed="true"]{background:var(--bad);color:#fff;border-color:var(--bad)}
 .mic.armed{outline:2px solid var(--accent)}
@@ -277,11 +264,11 @@ button{font:inherit;cursor:pointer}
 .f.note textarea{padding-right:60px}
 .qfast .btn[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 .qc-next{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:40;min-height:52px;padding:0 18px;border-radius:26px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:1rem;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.28)}
-.meta-sum{display:block;width:100%;min-height:44px;margin:0;padding:8px 10px;border:1px dashed var(--line,#ccd);border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.meta-sum{display:block;width:100%;min-height:44px;margin:0;padding:8px 10px;border:1px dashed var(--line,#ccd);border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 /* I1: while typing the floating “next item” button hides (at the top it covered ส่งเอกสาร and ⋯) */
 body.typing .qc-next{display:none}
 .f-chips{display:flex;flex-wrap:wrap;gap:6px}
-.fchip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:20px;cursor:pointer;font-size:14px;background:var(--bg)}
+.fchip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:14px;background:var(--bg)}
 .fchip input{width:18px;height:18px;margin:0}
 .fchip.on{background:var(--accent);color:var(--accent-fg);border-color:transparent}
 .f-dates{display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center;font-size:14px;max-width:100%}
@@ -290,7 +277,7 @@ body.typing .qc-next{display:none}
 .f-dates input{min-height:40px}
 .rec-chips .c-type{font-weight:600}
 .rec-chips .c-late{background:#FDECEA;color:#B3261E}
-.qc-next b{display:inline-block;min-width:1.6em;margin-left:6px;padding:0 6px;border-radius:99px;background:rgba(255,255,255,.25)}
+.qc-next b{display:inline-block;min-width:1.6em;margin-left:6px;padding:0 6px;border-radius:4px;background:rgba(255,255,255,.25)}
 .qc-home-on .qc-next{display:none}
 .xpand{display:none;justify-self:start;min-height:40px;padding:0 4px;border:0;background:none;color:var(--accent);font:inherit;font-size:.9rem;cursor:pointer}
 .compact-on .xpand{display:block}
@@ -303,14 +290,14 @@ body.typing .qc-next{display:none}
 .an-stage{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px;overflow:hidden}
 .an-stage canvas{max-width:100%;max-height:100%;touch-action:none;border-radius:4px;background:#222;transform-origin:center center}
 .an-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;padding:8px;background:#161b1e;border-top:1px solid #2a3236}
-.an-bar button{min-width:48px;min-height:48px;border-radius:10px;border:1px solid #3a4448;background:#20272a;color:#fff;font:inherit;font-size:.9rem;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.an-bar button{min-width:48px;min-height:48px;border-radius:6px;border:1px solid #3a4448;background:#20272a;color:#fff;font:inherit;font-size:.9rem;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .an-bar button.on{background:#fff;color:#111;border-color:#fff}
 .an-bar .sw{width:48px;padding:0}.an-bar .sw i{display:block;width:24px;height:24px;border-radius:50%;border:2px solid #fff}
 .an-bar .sep{width:1px;height:32px;background:#3a4448;margin:0 2px}
 .an-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;background:#161b1e;border-bottom:1px solid #2a3236}
-.an-head button{min-height:48px;min-width:72px;border-radius:10px;border:1px solid #3a4448;background:#20272a;color:#fff;font:inherit;padding:0 14px}
+.an-head button{min-height:48px;min-width:72px;border-radius:6px;border:1px solid #3a4448;background:#20272a;color:#fff;font:inherit;padding:0 14px}
 .an-head .done{background:#1F5FA8;border-color:#1F5FA8;font-weight:600}
-.an-txt{display:flex;gap:6px;padding:8px;background:#161b1e}.an-txt input{flex:1;min-height:48px;font-size:1rem;color:#111;background:#fff;border-radius:8px;border:0;padding:0 12px}
+.an-txt{display:flex;gap:6px;padding:8px;background:#161b1e}.an-txt input{flex:1;min-height:48px;font-size:1rem;color:#111;background:#fff;border-radius:6px;border:0;padding:0 12px}
 .an-txt[hidden]{display:none}
 .an-hint{font-size:.8rem;color:#9aa6ac;text-align:center;padding:4px 8px 0}
 .thumb.busy img{opacity:.45}
@@ -322,7 +309,7 @@ body.typing .qc-next{display:none}
 .addphoto:hover,.addphoto:focus-within{border-color:var(--accent);color:var(--accent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .seg{display:grid;gap:4px}
-.seg button{min-height:48px;font-size:.95rem;font-weight:500;touch-action:manipulation;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:10px;font-weight:600;transition:background .12s,border-color .12s,transform .08s}
+.seg button{min-height:48px;font-size:.95rem;font-weight:500;touch-action:manipulation;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;font-weight:600;transition:background .12s,border-color .12s,transform .08s}
 .seg button:active{transform:scale(.98)}
 .seg button.on[data-k="ok"]{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:600}
 .seg button.on[data-k="fix"]{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);font-weight:600}
@@ -342,7 +329,7 @@ body.typing .qc-next{display:none}
 .flt{width:auto;max-width:100%;min-height:34px;font-size:.85rem}
 .re-toggle{display:block;margin:0 16px 10px calc(16px + 2.6rem + 10px);padding:4px 0;min-height:32px;background:none;border:0;color:var(--accent);font-size:.82rem;text-align:left}
 .re-toggle:hover{text-decoration:underline}
-.re{margin:0 16px 14px calc(16px + 2.6rem + 10px);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;grid-template-columns:8.5rem 9.5rem 9.5rem minmax(0,1fr);gap:10px;align-items:start}
+.re{margin:0 16px 14px calc(16px + 2.6rem + 10px);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px;display:grid;grid-template-columns:8.5rem 9.5rem 9.5rem minmax(0,1fr);gap:10px;align-items:start}
 .re-h{grid-column:1/-1;font-size:.8rem;font-weight:600;color:var(--muted)}
 .table .re .lbl{display:block}
 .re .seg{grid-template-columns:1fr}
@@ -350,14 +337,14 @@ body.typing .qc-next{display:none}
 /* Sign-off */
 .sum-row{display:grid;grid-template-columns:minmax(0,16rem) minmax(0,1fr);gap:12px;margin-bottom:16px}
 .sign{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
-.sign .box{border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.sign .box{border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .sign .role{font-weight:600;font-size:.9rem}
 .sign .line img{max-height:64px;max-width:100%;display:block}
 .sign .line.has{height:auto;min-height:44px;flex-wrap:wrap;gap:6px}
-.sp-btn{min-height:44px;padding:0 12px;border-radius:8px;border:1px dashed var(--line);background:none;color:var(--accent);font:inherit;font-size:.9rem;cursor:pointer}
+.sp-btn{min-height:44px;padding:0 12px;border-radius:6px;border:1px dashed var(--line);background:none;color:var(--accent);font:inherit;font-size:.9rem;cursor:pointer}
 .sp-back{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
-.sp-card{width:100%;max-width:640px;background:var(--surface,#fff);color:var(--fg);border-radius:16px 16px 0 0;padding:14px;display:flex;flex-direction:column;gap:10px}
-.sp-card canvas{width:100%;height:240px;background:#fff;border:1px solid var(--line);border-radius:8px;touch-action:none}
+.sp-card{width:100%;max-width:640px;background:var(--surface,#fff);color:var(--fg);border-radius:6px 16px 0 0;padding:14px;display:flex;flex-direction:column;gap:10px}
+.sp-card canvas{width:100%;height:240px;background:#fff;border:1px solid var(--line);border-radius:6px;touch-action:none}
 .sp-card .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .sp-card .row .btn{min-height:48px}
 .sheet .sigline img{max-height:46px;display:block;margin:0 auto}
@@ -414,12 +401,12 @@ body.typing .qc-next{display:none}
 .meas input{width:76px;min-height:38px;padding:4px 8px}.meas .meas-u{width:58px}
 .meas-l{color:var(--muted,#667085);font-size:13px}
 .meas-vd{font-size:13px;font-weight:600;color:var(--muted,#667085)}.meas-vd.ok{color:var(--ok)}.meas-vd.bad{color:var(--bad)}
-.meas-add{background:none;border:1px dashed var(--line);border-radius:8px;padding:4px 10px;min-height:34px;color:var(--muted,#667085);font:inherit;font-size:13px}
+.meas-add{background:none;border:1px dashed var(--line);border-radius:6px;padding:4px 10px;min-height:34px;color:var(--muted,#667085);font:inherit;font-size:13px}
 .item.compact .meas{display:none}
 .sheet .msr{font-size:10px;color:#344054;margin-top:2px}.sheet .msr.bad{color:#b42318}
 .m-link{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding-top:6px;border-top:1px dashed var(--line)}
 .m-link .fhelp{display:block;font-size:13px;color:var(--muted);margin-top:2px}
-.m-link .m-req{grid-column:1/-1;color:#1849a9;background:#eff8ff;border:1px solid #b2ddff;border-radius:8px;padding:6px 8px;font-weight:600}
+.m-link .m-req{grid-column:1/-1;color:#1849a9;background:#eff8ff;border:1px solid #b2ddff;border-radius:6px;padding:6px 8px;font-weight:600}
 .m-link .m-req[hidden]{display:none}
 /* work-specific forms (design r3 §10): the "ข้อมูลเฉพาะงาน" box */
 .m-wf .fhelp{display:block;font-size:13px;color:var(--muted);margin-top:2px}
@@ -444,17 +431,17 @@ body.form-safety .m-wf{display:none}
 .wf-doc img{width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
 .wf-doc .wf-ph{position:relative;display:inline-flex}
 .wf-doc .wf-file{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:100%;min-width:0}.wf-doc .wf-file .act{display:inline-flex;max-width:100%;min-width:0}.wf-doc .wf-file .btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;justify-content:flex-start;font-size:14px;height:auto;padding-block:6px}
-.wf-warn{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:.9rem;font-weight:600}
+.wf-warn{margin-top:8px;padding:8px 10px;border-radius:6px;background:var(--warn-bg);color:var(--warn);font-size:.9rem;font-weight:600}
 .wf-note{margin-top:8px;font-size:.88rem;color:var(--muted)}
-.wf-a3{margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);font-size:.9rem;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wf-a3{margin-top:10px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);font-size:.9rem;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .wf-a3 label{display:flex;align-items:center;gap:8px;min-height:44px}
 .wf-pp,.wf-cs{margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
 .wf-pp h3,.wf-cs h3{margin:0 0 6px;font-size:.95rem}
 .wf-pp-row{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px}
 .wf-pp-row.ok{color:var(--ok)}.wf-pp-row.bad{color:var(--bad);font-weight:600}
-.wf-cs-age{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.wf-cs-age{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin-top:8px;display:flex;flex-direction:column;gap:6px}
 .wf-cs-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}.wf-cs-h span{color:var(--muted);font-size:13px}
-.wf-cs-h .wf-cs-st{margin-left:auto;font-weight:700;font-size:13px;padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
+.wf-cs-h .wf-cs-st{margin-left:auto;font-weight:700;font-size:13px;padding:2px 8px;border-radius:4px;background:var(--warn-bg);color:var(--warn)}
 .wf-cs-h .wf-cs-st.ok{background:var(--ok-bg);color:var(--ok)}.wf-cs-h .wf-cs-st.bad{background:var(--bad-bg);color:var(--bad)}
 .wf-cs-v{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.wf-cs-v input{width:96px;min-height:44px}.wf-cs-u{color:var(--muted);font-size:13px}
 .wf-cs .btn,.wf-cs select{min-height:44px}.wf-cs .btn.sm{align-self:flex-start}
@@ -463,7 +450,7 @@ body.form-safety .m-wf{display:none}
 .wft-h{font-weight:700;margin:6px 0 2px;font-size:13px}.wft-miss{color:#b0261f;font-weight:600;font-size:13px;margin:2px 0 6px}
 .tp-list{display:flex;flex-direction:column;gap:4px;max-height:55vh;overflow:auto;margin-top:8px}
 .tp-g{font-weight:700;font-size:13px;color:var(--muted);margin:8px 0 2px}
-.tp-row{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font:inherit;min-height:48px;cursor:pointer}
+.tp-row{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font:inherit;min-height:48px;cursor:pointer}
 .tp-row span{font-size:13px;color:var(--muted)}.tp-row.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
 .tp-only{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .sheet .siglic{font-size:10px;color:#344054}
@@ -473,18 +460,18 @@ body.form-safety .m-wf{display:none}
 #lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
 /* soft delete: bin sheet + conflict note */
 .bin-back{position:fixed;inset:0;z-index:85;background:rgba(15,20,25,.5);display:flex;align-items:flex-end;justify-content:center}
-.bin-b{background:var(--card,#fff);width:100%;max-width:620px;max-height:85vh;overflow:auto;border-radius:14px 14px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom))}
-@media (min-width:700px){.bin-back{align-items:center}.bin-b{border-radius:12px}}
+.bin-b{background:var(--card,#fff);width:100%;max-width:620px;max-height:85vh;overflow:auto;border-radius:6px 14px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom))}
+@media (min-width:700px){.bin-back{align-items:center}.bin-b{border-radius:6px}}
 .bin-b h2{margin:0 0 4px;font-size:1.1rem}.bin-list{display:grid;gap:8px;margin:10px 0}
-.bin-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:8px}
+.bin-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:6px}
 .bin-row img{width:52px;height:52px;object-fit:cover;border-radius:6px}.bin-ic{width:52px;height:52px;border-radius:6px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--muted)}
 .bin-tx{display:flex;flex-direction:column;min-width:0}.bin-tx b{overflow-wrap:anywhere}.bin-tx span{font-size:.85rem;color:var(--muted)}
 .bin-row .btn{min-height:44px}.bin-acts{display:flex;justify-content:flex-end}
-.cf-note{margin:0 0 8px;padding:10px 12px;border:1px solid var(--bad);border-radius:8px;background:var(--bad-bg);display:flex;flex-direction:column;gap:4px}
+.cf-note{margin:0 0 8px;padding:10px 12px;border:1px solid var(--bad);border-radius:6px;background:var(--bad-bg);display:flex;flex-direction:column;gap:4px}
 .cf-note .cf-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}.cf-note .btn{min-height:44px}
 #lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:4px;touch-action:pan-y;user-select:none;-webkit-user-drag:none}
-#lb .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:64px;border:0;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font-size:34px;line-height:1;cursor:pointer}#lb .lb-prev{left:8px}#lb .lb-next{right:8px}#lb .lb-nav:disabled{opacity:.3;cursor:default}
-#lb .lb-count{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;font-size:14px}
+#lb .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:64px;border:0;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;font-size:34px;line-height:1;cursor:pointer}#lb .lb-prev{left:8px}#lb .lb-next{right:8px}#lb .lb-nav:disabled{opacity:.3;cursor:default}
+#lb .lb-count{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);padding:4px 12px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;font-size:14px}
 
 @media screen and (max-width:1000px){   /* items as cards up to tablet width: the 7-column table squeezed notes to one letter per line at ~800px (live test) */
   h1{font-size:1.4rem}
@@ -677,10 +664,6 @@ body.form-safety .m-wf{display:none}
     <div class="dlg-body">
       <nav class="dlg-side" id="foldlist" aria-label="โฟลเดอร์"></nav>
       <div class="dlg-main">
-        <div class="notice" id="lib-tip" hidden>
-          <span>เคล็ดลับ: กดป้ายกรอง เช่น “มีรายการค้าง” หรือ “เลยกำหนด” เพื่อดูเฉพาะฉบับที่ยังมีงาน · เลือกได้หลายป้ายพร้อมกัน · ค้นหาได้ทั้งปัญหาที่พบและหมายเหตุ</span>
-          <span class="rb-actions" style="flex:0 0 auto"><button class="btn sm" id="lib-tip-ok" type="button">เข้าใจแล้ว</button></span>
-        </div>
         <div class="dlg-tools">
           <input type="search" id="q" placeholder="ค้นหา เลขที่ / งาน / ตำแหน่ง / ปัญหาที่พบ / หมายเหตุ" aria-label="ค้นหาเอกสาร (รวมรายการตรวจและหมายเหตุ)">
           <button class="btn primary sm" id="dlg-new" type="button">+ ฉบับใหม่</button>
@@ -1015,13 +998,14 @@ body.form-safety .m-wf{display:none}
       before:normPh(r.before||r.photos),after:normPh(r.after),rres:r.rres||'',rdate:r.rdate||'',rnote:r.rnote||'',
       asg:r.asg||'',due:r.due||'',st:r.st||'',rat:r.rat||'',pend:r.pend||'',fnote:r.fnote||'',
       /* defect identity (007): kept across follow-up reports */
-      mk:r.mk&&typeof r.mk==='object'?r.mk:null,sev:['minor','major','critical'].indexOf(r.sev)>=0?r.sev:'',did:r.did||'',rnd:+r.rnd||1,cfrom:r.cfrom||'',cto:r.cto||'',zid:r.zid||'',ms:normMs(r.ms)};
+      mk:r.mk&&typeof r.mk==='object'?r.mk:null,sev:['minor','major','critical'].indexOf(r.sev)>=0?r.sev:'',did:r.did||'',rnd:+r.rnd||1,cfrom:r.cfrom||'',cto:r.cto||'',zid:r.zid||'',ct:r.ct||'',ms:normMs(r.ms)};
   }
   function norm(raw,id){
     raw=raw||{};
     var meta=Object.assign({project:'',docno:'',site:'',date:today(),work:'',inspector:'',contractor:'',weather:''},raw.meta||{});
     var sign={};
     ['inspector','supervisor','contractor'].forEach(function(k){sign[k]=Object.assign({name:'',date:''},(raw.sign||{})[k])});
+    ['done','rx','ack'].forEach(function(k){if((raw.sign||{})[k])sign[k]=raw.sign[k]});   /* the result signed in the new front end; the signed rechecks */
     return {
       id:id||raw.id||newId(),meta:meta,sign:sign,summary:raw.summary||'',remarks:raw.remarks||'',
       items:Array.isArray(raw.items)?raw.items.map(normItem):[blankItem(),blankItem(),blankItem()],
@@ -1029,7 +1013,7 @@ body.form-safety .m-wf{display:none}
       sub:(raw.sub&&raw.sub.at)?{rev:+raw.sub.rev||0,at:raw.sub.at}:null,
       rx:(raw.rx&&raw.rx.hash)?raw.rx:null,
       plan:normPlan(raw.plan),
-      bin:normBin(raw.bin),cf:(raw.cf&&typeof raw.cf==='object'&&!Array.isArray(raw.cf))?Object.assign({},raw.cf):{}
+      bin:normBin(raw.bin),cf:(raw.cf&&typeof raw.cf==='object'&&!Array.isArray(raw.cf))?Object.assign({},raw.cf):{},ntf:raw.ntf||null
     };
   }
   /* deleted items and photos of this document (soft delete): kept here, out of the live lists, for BIN_DAYS.
@@ -1149,7 +1133,7 @@ body.form-safety .m-wf{display:none}
       if(it.sev)o.sev=it.sev;
       /* markup layers: only for photos still shown (shown asset id → {o: original asset id, s: shapes}) */
       if(inStore&&it.mk){var mk={},ids=it.before.concat(it.after).map(function(p){return p.a}).filter(Boolean);Object.keys(it.mk).forEach(function(k){if(ids.indexOf(k)>=0&&it.mk[k]&&it.mk[k].o)mk[k]=it.mk[k]});if(Object.keys(mk).length)o.mk=mk}
-      if(it.ms&&normMs(it.ms))o.ms=normMs(it.ms);if(it.did)o.did=it.did;if(+it.rnd>1)o.rnd=+it.rnd;if(it.cfrom)o.cfrom=it.cfrom;if(it.cto)o.cto=it.cto;if(it.zid)o.zid=it.zid;
+      if(it.ms&&normMs(it.ms))o.ms=normMs(it.ms);if(it.did)o.did=it.did;if(+it.rnd>1)o.rnd=+it.rnd;if(it.cfrom)o.cfrom=it.cfrom;if(it.cto)o.cto=it.cto;if(it.zid)o.zid=it.zid;if(it.ct)o.ct=it.ct;   /* ct: the contractor who fixes it (contractors.id, 015) */
       return o;
     }
     var o={
@@ -1166,6 +1150,7 @@ body.form-safety .m-wf{display:none}
     }).filter(Boolean);
     if(bin.length)o.bin=bin;
     if(state.cf&&Object.keys(state.cf).length)o.cf=Object.assign({},state.cf);
+    if(state.ntf)o.ntf=state.ntf;   /* fix lists sent to contractors: itemId → {at, by, ct, n} */
     return o;
   }
   function planOut(){
@@ -1680,16 +1665,22 @@ body.form-safety .m-wf{display:none}
     document.querySelectorAll('.sign .box').forEach(function(box,i){
       var k=SIGNK[i],line=box.querySelector('.line');if(!k||!line)return;
       var g=(state.sign&&state.sign[k])||{};line.textContent='';line.classList.toggle('has',!!g.img);
-      if(g.img){
+      if(k==='contractor'){box.style.display=ctrBox(state)?'':'none';if(!g.img)return}
+      if(v36()&&g.srv){   /* 036: the server has it; it cannot be taken off or drawn again */
+        if(g.img)line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
+        line.appendChild(el('span',{class:'hint','data-signed':k},(g.mode==='link'?'ลงนามทางลิงก์':g.mode==='legacy'?'ลายเซ็นเดิม (ก่อนระบบบันทึกเวลา)':'ลงนาม')+(g.at&&g.mode!=='legacy'?' '+fmtShort(g.at):'')+(k==='inspector'&&g.mode!=='legacy'&&!g.licOk?' · ใบอนุญาตยังไม่ได้ยืนยันโดย PM':'')));
+      }else if(g.img){
         line.appendChild(el('img',{src:g.img,alt:'ลายมือชื่อ '+SIGNL[k]}));
+        if(k==='contractor')return;
         line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){signPad(k)}},'เซ็นใหม่'));
-        line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){delete state.sign[k].img;save();renderSignPads()}},'ลบลายเซ็น'));
+        line.appendChild(el('button',{type:'button',class:'sp-btn',onclick:function(){delete state.sign[k].img;save();renderSignPads();renderLock()}},'ลบลายเซ็น'));
+        if(v36())line.appendChild(el('span',{class:'hint'},'รอส่งขึ้นระบบ'));
       }else if(k==='supervisor'&&!viewing&&a3Missing().length){var ms=a3Missing();
         line.appendChild(el('button',{type:'button',class:'sp-btn','data-a3':'1',disabled:true,'aria-label':'ลงนามผู้ควบคุมงานไม่ได้ ยังไม่กรอก'+ms.join(' และ ')},'ยังลงนามไม่ได้ · กรอก'+ms.join(' และ ')+'ก่อน'));
-      }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&!signedLock())line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
+      }else{if(k!=='inspector'&&!viewing&&window.__ONLINE&&window.__qcOnline&&window.__qcOnline.askSign&&featOn('remote_sign')&&(v36()||!signedLock()))line.appendChild(el('button',{type:'button',class:'sp-btn','data-remote-sign':k,onclick:function(){remoteSign(k)}},'ขอลายเซ็นทางลิงก์'));line.appendChild(el('button',{type:'button',class:'sp-btn','aria-label':'เซ็นชื่อด้วยนิ้ว '+SIGNL[k],onclick:function(){signPad(k)}},'เซ็นชื่อด้วยนิ้ว'))}
     });
   }
-  /* item 22: ask the supervisor / contractor to sign through a one-time link (no account needed). They see a summary of
+  /* item 22: ask the supervisor to sign through a one-time link (no account needed). They see a summary of
      this report only; their signature comes back into this box by itself when it syncs. */
   function remoteSign(k){
     if(k==='supervisor'){var ms=a3Missing();if(ms.length){setStatus('ขอลายเซ็นผู้ควบคุมงานไม่ได้: ยังไม่กรอก'+ms.join(' และ ')+' (จุดหยุดตรวจงานโครงสร้าง)');return}}
@@ -1706,7 +1697,20 @@ body.form-safety .m-wf{display:none}
       back.appendChild(box);document.body.appendChild(back);setStatus('สร้างลิงก์ลงนามแล้ว');
     },function(e){setStatus('สร้างลิงก์ไม่ได้: '+((e&&e.message)||'')+' (ต้องออนไลน์ และรายงานต้องส่งขึ้นเซิร์ฟเวอร์แล้ว)')});
   }
+  /* the server keeps signatures and locks the report (migration 036) */
+  function v36(){var O=window.__ONLINE&&window.__qcOnline;return !!(O&&O.v&&O.v()>=36)}
+  /* contractors no longer sign (owner, 27 Dec 2026): their box is there only on a report they had signed */
+  function ctrBox(s){return !!((s.sign||{}).contractor||{}).img}
+  /* why this box cannot be signed yet (the server refuses the same things) */
+  function signWhyNot(k){
+    if(!v36())return '';
+    if(k!=='inspector')return ((state.sign[k]||{}).name||'').trim()?'':'กรอกชื่อ'+SIGNL[k]+'ก่อนเซ็น';
+    if(!window.__qcOnline.canCreate())return 'ช่องผู้ตรวจลงนามได้เฉพาะผู้ตรวจของโครงการ';
+    var its=state.items.filter(function(it){return !isBlankItem(it)});
+    return !its.length||its.some(function(it){return !it.res})?'ลงผลให้ครบทุกข้อก่อนลงนาม':'';
+  }
   function signPad(k){
+    var why=signWhyNot(k);if(why){setStatus(why);if(window.__qcApp&&window.__qcApp.flash)window.__qcApp.flash(why);return}
     if(k==='supervisor'&&!(state.sign[k]&&state.sign[k].img)){var ms=a3Missing();if(ms.length){setStatus('ลงนามผู้ควบคุมงานไม่ได้: ยังไม่กรอก'+ms.join(' และ ')+' (จุดหยุดตรวจงานโครงสร้าง)');renderSignPads();return}}
     var cv=el('canvas',{width:'600',height:'240','aria-label':'ช่องเซ็นชื่อ ลากนิ้วเพื่อเซ็น'}),cx=cv.getContext('2d'),drawn=false,down=false,last=null;
     cx.lineWidth=3;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#111';
@@ -1722,8 +1726,9 @@ body.form-safety .m-wf{display:none}
     ok.addEventListener('click',function(){
       if(!drawn){msg.textContent='ยังไม่ได้เซ็น';return}
       state.sign[k]=Object.assign({},state.sign[k]||{name:'',date:''},{img:cv.toDataURL('image/png')});
+      if(v36()){var sg=state.sign[k];delete sg.srv;delete sg.mode;sg.at=nowIso();sg.date=today();sg.ck=window.__qcOnline.signKey(state.id,ser(true));bindValues()}
       if(!state.sign[k].date){var t=new Date();state.sign[k].date=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');bindValues()}
-      save();close();renderSignPads();renderLock();if(wfOf(state))renderWF();setStatus('บันทึกลายเซ็น'+SIGNL[k]+'แล้ว');
+      save();close();renderSignPads();renderLock();if(wfOf(state))renderWF();setStatus('บันทึกลายเซ็น'+SIGNL[k]+'แล้ว'+(v36()&&k==='inspector'?' · ส่งขึ้นระบบแล้วเนื้อหาจะล็อก':''));
     });
     back.appendChild(el('div',{class:'sp-card'},el('h2',{style:'margin:0;font-size:1.1rem'},'เซ็นชื่อ '+SIGNL[k]+(nm?' · '+nm:'')),cv,msg,
       el('div',{class:'row'},el('button',{type:'button',class:'btn',onclick:function(){cx.clearRect(0,0,cv.width,cv.height);drawn=false}},'ล้าง'),el('button',{type:'button',class:'btn',onclick:close},'ยกเลิก'),ok)));
@@ -2201,10 +2206,13 @@ body.form-safety .m-wf{display:none}
   function canRecheck(it){
     if(!window.__ONLINE||!onl())return true;
     var me=onl().uid&&onl().uid();if(me&&it.asg===me)return false;
+    if(onl().v&&onl().v()>=34)return onl().canCreate();   /* 034: inspectors only, in one's own report too */
     if(!viewing)return true;
     var A=window.__qcApp&&window.__qcApp.model&&window.__qcApp.model(),P=A&&A.perms;
     return !P||!P.length||P.indexOf('*')>=0||P.indexOf('ins_recheck')>=0;
   }
+  /* 035: fixing, rechecking and closing are steps the server records one by one, also in one's own report */
+  function stepsOnly(){return !!(window.__ONLINE&&onl()&&onl().v&&onl().v()>=35)}
   function carriedNote(it){
     var box=el('div',{class:'carried'},el('b',null,'ตามต่อในฉบับใหม่'),el('span',null,' · จุดนี้ปิดในฉบับนี้ ติดตามต่อในรายงานรอบถัดไป (รอบ '+((+it.rnd||1)+1)+')'));
     var to=String(it.cto||''),did=to.slice(0,to.indexOf('.'));
@@ -2214,6 +2222,7 @@ body.form-safety .m-wf{display:none}
   function recheck(it,i){
     if(isCarried(it))return carriedNote(it);
     if(window.__ONLINE&&window.__qcOnline&&viewing)return actPanel(it,i);
+    if(stepsOnly()){var own=actPanel(it,i);if(it.res==='fix'||it.res==='bad')own.insertBefore(assignRow(it,i),own.firstChild);return own}
     var open=isOpen(it),frag=document.createDocumentFragment(),bits=[];
     if(!window.__ONLINE&&(+it.rnd||1)>1)frag.appendChild(el('div',{class:'wf'},el('span',{class:'wf-chip'},'รอบที่ '+it.rnd)));
     if(it.after.length)bits.push('รูปหลังแก้ '+it.after.length);
@@ -2247,7 +2256,7 @@ body.form-safety .m-wf{display:none}
 
   /* ---------- online: workflow status, assignment, actions on someone else's document ---------- */
   var WF_TH={open:'ยังไม่มอบหมาย',assigned:'มอบหมายแล้ว',fixed:'แจ้งแก้แล้ว รอตรวจซ้ำ',approved:'ตรวจซ้ำผ่าน',rejected:'ตรวจซ้ำไม่ผ่าน'};
-  var ROLE_SHORT={pm:'PM',foreman:'โฟร์แมน',headman:'เฮดแมน',viewer:'ผู้ดู'};
+  var ROLE_SHORT={pm:'PM',inspector:'ผู้ตรวจ',foreman:'โฟร์แมน',headman:'เฮดแมน',viewer:'ผู้ดู'};
   function wfState(it){
     if(it.rres==='ok')return 'approved';if(it.rres==='bad'&&it.st!=='fixed')return 'rejected';
     if(it.st==='fixed')return 'fixed';return it.asg?'assigned':'open';
@@ -2267,7 +2276,7 @@ body.form-safety .m-wf{display:none}
     if(it.st==='fixed'&&it.fnote)wrap.appendChild(el('div',{class:'hint'},'ผู้แก้แจ้งว่า: '+it.fnote));
     var sel=el('select',{'aria-label':'มอบหมายรายการที่ '+(i+1)+' ให้'},el('option',{value:''},'— ยังไม่มอบหมาย —'));
     var ms=onl().members().filter(function(m){return m.role!=='viewer'});
-    ms.sort(function(a,b){var o={headman:0,foreman:1,pm:2};return (o[a.role]-o[b.role])||a.name.localeCompare(b.name,'th')});
+    ms.sort(function(a,b){var o={headman:0,foreman:1,inspector:2,pm:3};return (o[a.role]-o[b.role])||a.name.localeCompare(b.name,'th')});
     ms.forEach(function(m){sel.appendChild(el('option',{value:m.id},m.name+' ('+(ROLE_SHORT[m.role]||m.role)+')'))});
     if(it.asg&&!ms.some(function(m){return m.id===it.asg}))sel.appendChild(el('option',{value:it.asg},onl().name(it.asg)));
     sel.value=it.asg||'';
@@ -2305,7 +2314,7 @@ body.form-safety .m-wf{display:none}
       fx.addEventListener('click',function(){
         if(!ready())return;
         var go=function(){fx.disabled=true;
-        onl().reportFixed(state.id,it.id,it._n,after()).then(function(){sent('แจ้งแก้แล้ว · ส่งให้ผู้ตรวจตรวจซ้ำ')},function(e){fx.disabled=false;flash(e.message||'แจ้งไม่สำเร็จ')})};
+        Promise.resolve(viewing?null:drain()).then(function(){return onl().reportFixed(state.id,it.id,it._n,after())}).then(function(){sent('แจ้งแก้แล้ว · ส่งให้ผู้ตรวจตรวจซ้ำ')},function(e){fx.disabled=false;flash(e.message||'แจ้งไม่สำเร็จ')})};
         if(it._na.length||it.after.length){go();return}
         QCU.ask({title:'ยังไม่มีรูปหลังแก้',text:'ผู้ตรวจจะไม่มีรูปไว้เทียบ ต้องการแจ้งแก้แล้วโดยไม่มีรูปใช่ไหม',ok:'แจ้งโดยไม่มีรูป',cancel:'กลับไปถ่ายรูป'}).then(function(y){if(y)go()});
       });
@@ -2321,9 +2330,10 @@ body.form-safety .m-wf{display:none}
     var rx=el('button',{type:'button',class:'btn'+(mine?'':' primary big')},'บันทึกผลตรวจซ้ำ');
     rx.addEventListener('click',function(){
       if(!it._rr){flash('เลือก “ผ่าน” หรือ “ยังไม่ผ่าน” ก่อน');return}
+      if(stepsOnly()&&it._rr==='ok'&&s!=='fixed'&&!it._n.trim()){flash('ยังไม่มีใครแจ้งแก้จุดนี้ บอกเหตุผลที่ปิดในช่องหมายเหตุ');ta.focus();return}   /* decision 8-10 */
       if(!ready())return;
       rx.disabled=true;
-      onl().recheck(state.id,it.id,it._rr,it._n,after()).then(function(){sent('บันทึกผลตรวจซ้ำแล้ว'+(navigator.onLine?'':' · จะส่งขึ้นระบบเมื่อมีสัญญาณ'))},function(e){rx.disabled=false;flash(e.message||'บันทึกไม่สำเร็จ')});
+      Promise.resolve(viewing?null:drain()).then(function(){return onl().recheck(state.id,it.id,it._rr,it._n,after())}).then(function(){sent('บันทึกผลตรวจซ้ำแล้ว'+(navigator.onLine?'':' · จะส่งขึ้นระบบเมื่อมีสัญญาณ'))},function(e){rx.disabled=false;flash(e.message||'บันทึกไม่สำเร็จ')});
     });
     p.appendChild(rx);
     box.appendChild(p);
@@ -2516,7 +2526,7 @@ body.form-safety .m-wf{display:none}
     if(old)old.replaceWith(n);else list.appendChild(n);
     n.querySelectorAll('textarea').forEach(autosize);
     updateCounts();
-    if(viewing||signedLock())lockForm(true);
+    if(viewing||signedLock()||notInspector())lockForm(true);
     return n;
   }
   function renderItems(){
@@ -2697,7 +2707,15 @@ body.form-safety .m-wf{display:none}
   /* ---------- static fields ---------- */
   function getP(p){return p.split('.').reduce(function(o,k){return o&&o[k]},state)}
   function setP(p,v){var ks=p.split('.'),last=ks.pop();ks.reduce(function(o,k){return o[k]},state)[last]=v}
+  /* W2: optional features are switches of the project (pwa-app-feat.js); without the app shell everything is there */
+  function featOn(k){var X=window.__qcApp;return !X||!X.feat||X.feat(k,state.meta&&state.meta.project)}
+  var COND='ผ่านโดยมีเงื่อนไข';
+  /* the choice is there when the project uses it, or when this report already has that result */
+  function syncCond(){var s=$('#sum');if(!s)return;var o=[].filter.call(s.options,function(x){return x.value===COND})[0],on=featOn('conditional')||(state.summary||'')===COND;
+    if(on&&!o)s.insertBefore(el('option',{value:COND},COND),s.lastElementChild);else if(!on&&o)o.remove()}
+  window.addEventListener('qc-feat',function(){try{syncCond();renderSignPads()}catch(e){}});
   function bindValues(){
+    syncCond();
     document.querySelectorAll('[data-path]').forEach(function(n){var v=getP(n.dataset.path);n.value=v==null?'':v});
   }
   function bindStatic(){
@@ -2746,11 +2764,6 @@ body.form-safety .m-wf{display:none}
   function openList(){
     dlg.hidden=false;listBtn.setAttribute('aria-expanded','true');document.body.style.overflow='hidden';
     renderList();$('#q').focus();
-    var tip=$('#lib-tip');
-    if(tip&&!lsGet('qc-seen-library-tips')){
-      tip.hidden=false;
-      $('#lib-tip-ok').addEventListener('click',function(){tip.hidden=true;lsSet('qc-seen-library-tips','1')},{once:true});
-    }
   }
   function closeList(){
     if(dlg.hidden)return;
@@ -3215,7 +3228,7 @@ body.form-safety .m-wf{display:none}
     window.__qcWS.calendar(p).then(function(c){var off=!!(c&&c.a3==='off');if(off===(lsGet(a3Key())==='off'))return;
       if(off)lsSet(a3Key(),'off');else lsDel(a3Key());if(wfOf(state)){renderWF();renderSignPads()}}).catch(function(){})}
   function a3Push(off){var p=a3Proj();if(!p)return;var W=window.__qcWS;
-    W.calendar(p).then(function(c){c=Object.assign({},c||{});if(off)c.a3='off';else delete c.a3;return W.setCalendar(c,p)})
+    W.updateCalendar(function(c){if(off)c.a3='off';else delete c.a3;return c},p)
       .catch(function(e){setStatus('บันทึกการตั้งค่าให้ทีมไม่สำเร็จ: '+((e&&e.message)||''))})}
   function a3Need(){var f=wfOf(state);return !!(f&&WF.needsEngineer(f,state.meta.stage))}
   function a3Missing(){if(!a3Need()||!a3On())return [];var g=(state.sign&&state.sign.supervisor)||{},out=[];
@@ -3232,7 +3245,7 @@ body.form-safety .m-wf{display:none}
     var f=wfOf(state);if(!f||viewing||anySigned())return;state.meta.stage=sk;
     var add=wfItems(f,sk),lab=wfStageLabel(f,sk);
     if(reportEmpty()){state.items=add.length?add:[blankItem()];if(flt!=='all'){flt='all';$('#flt').value='all'}renderItems();save();setStatus('ขั้นตอน “'+lab+'” · โหลดรายการตรวจ '+add.length+' รายการ')}
-    else{var have={};state.items.forEach(function(it){have[String(it.chk||'').trim()]=1});add=add.filter(function(it){return !have[it.chk]});
+    else{var have={};(state.meta.na||[]).forEach(function(x){have[x.i.chk.trim()]=1});state.items.forEach(function(it){have[String(it.chk||'').trim()]=1});add=add.filter(function(it){return !have[it.chk]});
       if(add.length)appendItems(add,'ขั้นตอน “'+lab+'” · เพิ่มรายการตรวจของขั้นตอนนี้ '+add.length+' รายการ');else{save();setStatus('ขั้นตอน “'+lab+'”')}}
     wfRefresh();
   }
@@ -3345,7 +3358,7 @@ body.form-safety .m-wf{display:none}
         a3.appendChild(el('label',null,t,'ตั้งค่าโครงการ: บังคับเลขทะเบียนวิศวกร'))}
       body.appendChild(a3);
     }
-    if(viewing||signedLock())lockForm(true);
+    if(viewing||signedLock()||notInspector())lockForm(true);
   }
   /* every report of this project this device knows: mine and (in the app shell, online) the team's */
   function projDocs(){var out=[],seen={};
@@ -3543,16 +3556,33 @@ body.form-safety .m-wf{display:none}
       qcAction('new');return true;
     });
   }
+  /* meta.adj is kept by item id: follow the new ids of a copy or a revision */
+  function reAdj(m,ids){if(!m.adj)return;var a={};Object.keys(m.adj).forEach(function(o){if(ids[o])a[ids[o]]=m.adj[o]});m.adj=a}
+  function freshCopy(){
+    var copy=norm(ser(true),newId());
+    copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
+    var m=copy.meta;
+    /* P0-07: a copy is a new inspection — nobody has signed it, it answers no request, it is no revision, and its open points
+       are not the same defects as in the original */
+    copy.sign=norm({sign:carryOf(state).sign}).sign;
+    ['req','reqTitle','revOf','revNo','revBy','revByNo','quick','t0','t1'].forEach(function(k){delete m[k]});copy.ntf=null;
+    if(m.docno)m.docno=String(m.docno).replace(/\s*Rev\.\d+$/,'');
+    var ids={},pins=copy.plan&&copy.plan.pins;
+    /* “not applicable” was said of the other job: those checks come back, unanswered. Changed words keep their mark */
+    (m.na||[]).slice().reverse().forEach(function(x){copy.items.splice(Math.min(x.at,copy.items.length),0,Object.assign({},x.i,{res:'',before:[],after:[]}))});delete m.na;
+    copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid();
+      ['cto','cfrom','did','st','rat','pend','fnote','rres','rdate','rnote','asg','due'].forEach(function(k){it[k]=''});it.rnd=1;it.after=[]});
+    reAdj(m,ids);
+    if(pins){var np={};Object.keys(pins).forEach(function(o){if(ids[o])np[ids[o]]=pins[o]});copy.plan.pins=np}
+    if(m.docno)m.docno+=' (สำเนา)';else if(m.work)m.work+=' (สำเนา)';else m.project+=' (สำเนา)';
+    return copy;
+  }
   function dupRecord(){
     return drain().then(function(ok){
       if(ok===false){setStatus('บันทึกฉบับที่เปิดอยู่ไม่สำเร็จ ยังไม่ทำสำเนา');return false}
-      var copy=norm(ser(true),newId());
-      copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
-      var m=copy.meta;
-      if(m.docno)m.docno+=' (สำเนา)';else if(m.work)m.work+=' (สำเนา)';else m.project+=' (สำเนา)';
-      state=copy;touched=true;
+      state=freshCopy();touched=true;
       renderAll();save();closeList();window.scrollTo({top:0});
-      setStatus('ทำสำเนาแล้ว (รูปใช้ร่วมกับฉบับเดิม)');qcAction('dup');return true;
+      setStatus('ทำสำเนาแล้ว · ยังไม่มีใครลงนาม และไม่ผูกกับใบขอตรวจเดิม (รูปใช้ร่วมกับฉบับเดิม)');qcAction('dup');return true;
     });
   }
   function followUp(){
@@ -3588,6 +3618,8 @@ body.form-safety .m-wf{display:none}
   }
   function deleteRecord(id){
     var isCur=id===state.id;
+    if(v36()){var sr=isCur&&!viewing?state:(records.filter(function(x){return x.id===id})[0]||{}).data;
+      if(sr&&signedOff(sr)){setStatus('รายงานที่ลงนามแล้วย้ายไปถังขยะไม่ได้ ให้ออกฉบับแก้ไข (Rev.) แทน');return Promise.resolve()}}   /* decision 8-13 */
     var pr=isCur?drain():Promise.resolve(true);
     return pr.then(function(){
       var rec=records.filter(function(x){return x.id===id})[0];
@@ -3635,7 +3667,10 @@ body.form-safety .m-wf{display:none}
     /* direct calls (no timed synthetic clicks from other modules) */
     openTrash:function(){if(dlg.hidden)openList();activeF='trash';renamingF=null;addingF=false;var mm=$('#dlg-msg');if(mm)mm.textContent='';renderList()},
     exportBackup:function(){if(dlg.hidden)openList();var b=$('#bk-export');if(b&&!b.disabled)b.click()},
-    pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})}
+    pdfBlob:function(kind){return new Promise(function(ok,fail){exportPdf(kind||'full',null,{ok:ok,fail:fail})})},
+    /* the fix notice for one contractor: these checks of this report, with photos. o = {doc, id, ids, plan, rows: [[label, value]], due: "" , title} */
+    noticePdf:function(o){var d=norm(JSON.parse(JSON.stringify(o.doc)),o.id);d.items=d.items.filter(function(i){return o.ids.indexOf(i.id)>=0});d.notice=o;if(!o.plan)d.plan=null;
+      return new Promise(function(ok,fail){exportPdf('pend',{d:d},{ok:ok,fail:fail})})}
   };
 
   /* ---------- changes from the app shell without opening the form (P2-12 quick capture, P2-13 swipe) ----------
@@ -3676,13 +3711,17 @@ body.form-safety .m-wf{display:none}
     });
   })}
   /* P2-13: change one check item of an own report (recheck passed, assignee and due date) */
-  function patchItem(docId,itemId,patch){return bgRun(function(){
-    return drain().then(function(){bgReady();
+  function patchItem(docId,itemId,patch){
       var KEYS=['rres','rdate','rnote','asg','due'],p={};Object.keys(patch||{}).forEach(function(k){if(KEYS.indexOf(k)>=0)p[k]=patch[k]});
       var apply=function(s){var it=s.items.filter(function(x){return x.id===itemId})[0];if(!it)throw new Error('ไม่พบรายการนี้');
         if(isCarried(it))throw new Error('จุดนี้ตามต่อในรายงานฉบับใหม่แล้ว ทำต่อในฉบับใหม่');
         if(p.rres&&!canRecheck(it))throw new Error('คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ');
         Object.assign(it,p);return it};
+      if(p.rres&&stepsOnly())return bgRun(function(){return drain().then(function(){bgReady();return onl().recheck(docId,itemId,p.rres,p.rnote||'',[])}).then(function(){return true})});
+      return patchDoc(docId,apply)}
+  /* the same for a whole own report: fn changes the document (the new front end's pages, pwa-ui2-*.js) */
+  function patchDoc(docId,apply){return bgRun(function(){
+    return drain().then(function(){bgReady();
       if(docId===state.id&&!viewing){apply(state);save();renderAll();return drain().then(function(){return true})}
       var r=bgRec(docId);if(!r)throw new Error('ไม่พบรายงานนี้ในเครื่อง');
       var s=norm(r.data,docId);apply(s);return bgWrite(s).then(function(){return true});
@@ -3690,7 +3729,9 @@ body.form-safety .m-wf{display:none}
   })}
   window.__qcForm={currentId:function(){return state&&state.id},
     /* the report restored at start-up is drawn before the project's zones are loaded: redraw its zone lists when it is opened */
-    refreshZones:function(){if(!viewing){renderItems();renderLink()}return true},quickAdd:quickAdd,patchItem:patchItem,applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
+    refreshZones:function(){if(!viewing){renderItems();renderLink()}return true},quickAdd:quickAdd,patchItem:patchItem,patchDoc:patchDoc,
+    /* a copy of one of my reports as it is now, saved or not */
+    doc:function(id){var r=state.id===id&&!viewing?{data:ser(mode==='store')}:bgRec(id);return r?norm(JSON.parse(JSON.stringify(r.data)),id):null},applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
     /* P1-7: a new report from a step of the sub-item page — that work form, at that stage, in that zone */
     setForm:function(id,sk,zone){if(viewing||anySigned()||!WF)return false;var f=WF.get(id);if(!f)return false;if(!wfOf(state)||wfOf(state).id!==f.id)wfChange(f.id);
       if(sk&&WF.stage(f,sk)&&(state.meta.stage!==sk||reportEmpty()))wfSetStage(sk);if(zone){var zs=$('#m-zone');if(zs)zs.value=zone;applyZone(zone)}return true},cur:function(){return state.id},drain:function(){return drain()},viewing:function(){return !!viewing},
@@ -3749,7 +3790,7 @@ body.form-safety .m-wf{display:none}
   function contentKey(d){var m=d.meta||{},o=[];Object.keys(m).sort().forEach(function(k){if(m[k]!==''&&m[k]!=null)o.push(k+'='+(typeof m[k]==='object'?JSON.stringify(m[k]):m[k]))});   /* objects (meta.wfx, meta.wfdocs) by value */
     return JSON.stringify([o,(d.items||[]).map(function(it){return [it.id,it.loc||'',it.chk||'',it.res||'',it.note||'',it.rres||'',it.rnote||'',it.rdate||'',it.asg||'',it.due||'',it.cat||'',it.ref||'',it.cto||'',JSON.stringify(normMs(it.ms)),
       (it.before||[]).map(function(p){return p&&(p.a||p.id||p)}).join(','),(it.after||[]).map(function(p){return p&&(p.a||p.id||p)}).join(',')]}),d.remarks||'',d.summary||'',d.status||'',signKey(d.sign)])}
-  function signKey(g){g=g||{};return ['inspector','supervisor','contractor'].map(function(k){var x=g[k]||{};return [x.name||'',x.date||'',x.lic||'',x.lt||'',(x.img||'').length].join('|')}).join('#')}
+  function signKey(g){g=g||{};return ['inspector','supervisor','contractor'].map(function(k){var x=g[k]||{};return [x.name||'',x.date||'',x.lic||'',x.lt||'',(x.img||'').length,x.srv||''].join('|')}).join('#')}
   function sameContent(a,b){try{return contentKey(a)===contentKey(b)}catch(e){return false}}
   function inField(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest('.wrap'))}
   function applyRemote(){
@@ -3810,21 +3851,28 @@ body.form-safety .m-wf{display:none}
       renderList();renderSubUi();
     }).catch(function(){need.forEach(function(u){NAMES[u]='เพื่อนร่วมทีม'})});
   }
-  /* item 9 contract — a report signed by all three (inspector, supervisor, contractor) is evidence: the inspection itself
+  /* item 9 contract — a report signed by the inspector and the supervisor is evidence: the inspection itself
    *  (header, items, results, notes, photos before, signatures) becomes read-only. Rechecks, fixes and assignments
    *  (.act-re) stay open because they are later events, not edits of what was signed. To change the signed content,
    *  issue a revision (Rev.N): a new copy with signatures cleared; the signed original stays as it is and points to it. */
-  function signedOff(s){var g=(s||state).sign||{};return SIGNK.every(function(k){return g[k]&&g[k].img})}
+  function signedOff(s){var g=(s||state).sign||{};if(v36())return !!(g.inspector&&g.inspector.img);   /* 036: the inspector's signature closes the content */
+    return !!g.done||['inspector','supervisor'].every(function(k){return g[k]&&g[k].img})}
   function signedLock(){return !viewing&&signedOff()}
+  /* 034: only an inspector writes a report; what a PM or a foreman still has from before is read-only */
+  function notInspector(){var O=window.__ONLINE&&window.__qcOnline;return !viewing&&!!(O&&O.v&&O.v()>=34&&O.role()&&!O.canCreate())}
+  /* boxes that are still to be signed stay usable after the inspector signed */
+  function openSign(n){var b=v36()&&!viewing&&!notInspector()&&n.closest('.sign .box');if(!b)return false;
+    if(n.classList.contains('sp-btn'))return true;var g=(state.sign||{})[SIGNK[[].indexOf.call(document.querySelectorAll('.sign .box'),b)]];return !(g&&g.img)}
   function renderLock(){
     var on=signedLock(),bar=$('#signlock');
     document.body.classList.toggle('signed',on);
-    if(viewing||on)lockForm(true);else lockForm(false);
-    if(!bar)return;bar.hidden=!on&&!state.meta.revOf;bar.textContent='';
+    if(viewing||on||notInspector())lockForm(true);else lockForm(false);
+    if(!bar)return;bar.hidden=!on&&!state.meta.revOf&&!notInspector();bar.textContent='';
+    if(notInspector()){bar.appendChild(el('span',null,el('b',null,'ดูอย่างเดียว'),' · ผลตรวจบันทึกและลงนามได้เฉพาะผู้ตรวจของโครงการ'));return}
     if(on){
       var n=(+state.meta.revNo||0)+1;
       bar.appendChild(el('span',{class:'sl-ic','aria-hidden':'true'},QCU.ic('lock',18)));
-      bar.appendChild(el('span',null,el('b',null,'ลงนามครบแล้ว · ล็อกเนื้อหา'),' ผลตรวจที่ลงนามแก้ไม่ได้ (ตรวจซ้ำ/แจ้งแก้ยังบันทึกได้)'+(state.meta.revBy?' · มีฉบับแก้ไข Rev.'+state.meta.revByNo+' แล้ว':'')));
+      bar.appendChild(el('span',null,el('b',null,v36()?'ผู้ตรวจลงนามแล้ว · ล็อกเนื้อหา':'ลงนามครบแล้ว · ล็อกเนื้อหา'),' ผลตรวจที่ลงนามแก้ไม่ได้ (ตรวจซ้ำ/แจ้งแก้ยังบันทึกได้)'+(state.meta.revBy?' · มีฉบับแก้ไข Rev.'+state.meta.revByNo+' แล้ว':'')));
       if(state.meta.revBy)bar.appendChild(el('button',{type:'button',class:'btn',onclick:function(){if(window.__qcActions)window.__qcActions.openRecord(state.meta.revBy)}},'เปิด Rev.'+state.meta.revByNo));
       else if(mode==='store'){var b=el('button',{type:'button',class:'btn',id:'btn-rev'},'ออกฉบับแก้ไข (Rev.'+n+')');bar.appendChild(b);armBtn(b,'กดอีกครั้งเพื่อออก Rev.'+n,issueRev)}
     }else if(state.meta.revOf){
@@ -3838,10 +3886,10 @@ body.form-safety .m-wf{display:none}
       var oid=state.id,n=(+state.meta.revNo||0)+1;
       var copy=norm(ser(true),newId());
       copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
-      copy.items.forEach(function(it){it.id=uid()});
-      var m=copy.meta,base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
+      var m=copy.meta,ids={};copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid()});reAdj(m,ids);
+      var base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
       m.docno=(base?base+' ':'')+'Rev.'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.req;
-      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date=''}});
+      SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date='';['srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]})}});delete copy.sign.done;delete copy.sign.rx;delete copy.sign.ack;
       state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true;
       return flush().then(function(){
         state=copy;touched=true;renderAll();save();closeList();window.scrollTo({top:0});
@@ -3849,11 +3897,13 @@ body.form-safety .m-wf{display:none}
       });
     });
   }
+  /* the role and the server's version may come after the form was drawn */
+  var niLast=null;window.addEventListener('qc-sync',function(){var n=notInspector()+'|'+v36();if(n===niLast)return;niLast=n;renderSignPads();renderLock()});
   function lockForm(on){
     document.body.classList.toggle('ro',!!on);
     var q='.wrap .card:not(.rb) input,.wrap .card:not(.rb) textarea,.wrap .card:not(.rb) select,.wrap .card:not(.rb) button';
     [].forEach.call(document.querySelectorAll(q),function(n){
-      if(on){if(!n.disabled&&n.id!=='flt'&&!n.closest('.act')){n.disabled=true;n.setAttribute('data-ro','1')}}
+      if(on){if(!n.disabled&&n.id!=='flt'&&(!n.closest('.act')||notInspector())&&!openSign(n)){n.disabled=true;n.setAttribute('data-ro','1')}}
       else if(n.getAttribute('data-ro')){n.disabled=false;n.removeAttribute('data-ro')}
     });
   }
@@ -3920,10 +3970,8 @@ body.form-safety .m-wf{display:none}
   }
   $('#view-back').addEventListener('click',exitView);
   $('#view-copy').addEventListener('click',function(){
-    var copy=norm(ser(true),newId());
-    copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.folder='';
-    var m=copy.meta;
-    if(m.docno)m.docno+=' (สำเนา)';else if(m.work)m.work+=' (สำเนา)';else m.project+=' (สำเนา)';
+    var O=window.__ONLINE&&window.__qcOnline;if(O&&O.v&&O.v()>=34&&!O.canCreate()){setStatus('ทำสำเนาได้เฉพาะผู้ตรวจของโครงการ');return}
+    var copy=freshCopy();copy.folder='';
     viewing=null;lockForm(false);
     state=copy;touched=true;dirty=false;
     renderAll();save();window.scrollTo({top:0});
@@ -4050,6 +4098,7 @@ body.form-safety .m-wf{display:none}
       td.appendChild(d);
     }
     td.appendChild(document.createTextNode(it.chk||''));
+    var fx=PDF_META&&QCU.adjNote(PDF_META,it);if(fx)td.appendChild(el('div',{class:'pn-plan'},fx));
     var mt=msText(it.ms);if(mt){var mv=msVerdict(it.ms);td.appendChild(el('div',{class:'msr '+(mv||'')},mt+(mv==='ok'?' · อยู่ในเกณฑ์':(mv==='bad'?' · นอกเกณฑ์':''))))}
     return td;
   }
@@ -4059,7 +4108,7 @@ body.form-safety .m-wf{display:none}
     return td;
   }
   /* ---- plan pages in the report PDF (docs/PLAN-MARKING.md §6) ---- */
-  var PDF_PLAN=null;
+  var PDF_PLAN=null,PDF_META=null;
   function roundNote(it){
     if(isCarried(it))return el('div',{class:'pn-plan'},'ตามต่อในฉบับใหม่ (รอบ '+((+it.rnd||1)+1)+')');
     return (+it.rnd||1)>1?el('div',{class:'pn-plan'},'ตรวจรอบที่ '+it.rnd):null;
@@ -4104,14 +4153,14 @@ body.form-safety .m-wf{display:none}
     if(any&&loose.length){var cur=getCur(),nt=el('p',{class:'pl-pdf-loose'},'ไม่ได้ระบุบนแบบ: ลำดับ '+loose.map(function(r){return r.n}).join(', ')+' · ดูตำแหน่งตามข้อความในตาราง');
       cur.sb.appendChild(nt);if(cur.sb.offsetHeight>PAGE_H){cur.sb.removeChild(nt);newSheet(false);getCur().sb.appendChild(nt)}}
   }
-  function pendRow(it,no){
+  function pendRow(it,no,due){
     var tr=el('tr');
     tr.appendChild(el('td',{class:'c'},String(no)));
     tr.appendChild(el('td',null,locText(it),roundNote(it),planNote(it)));
     tr.appendChild(chkCell(it));
     tr.appendChild(resCell(it,false));
     tr.appendChild(el('td',null,(it.rres==='bad'?'ตรวจซ้ำยังไม่ผ่าน'+(it.rnote?': '+it.rnote:'')+'\n':'')+it.note));
-    tr.appendChild(el('td',null,''));tr.appendChild(el('td',null,''));
+    tr.appendChild(el('td',null,due&&it.due?fmtDate(it.due):''));tr.appendChild(el('td',null,''));
     return tr;
   }
   function pdfRow(fr){
@@ -4129,23 +4178,33 @@ body.form-safety .m-wf{display:none}
         if(it.rres)rc.appendChild(el('div',{class:'rr '+it.rres},'ตรวจซ้ำ: '+(it.rres==='ok'?'ผ่าน':'ยังไม่ผ่าน')+(it.rdate?' ('+fmtDate(it.rdate)+')':'')));
         else if(it.rdate)rc.appendChild(el('div',null,'วันที่ตรวจซ้ำ '+fmtDate(it.rdate)));
         if(it.rnote)rc.appendChild(el('div',null,it.rnote));
+        /* the signed rechecks of this check (new front end) */
+        Object.keys(state.sign.rx||{}).sort().forEach(function(k){var x=state.sign.rx[k];if(x.item!==it.id)return;var g=x.ins||{};
+          rc.appendChild(el('div',{class:'siglic'},'ลงนามตรวจซ้ำ: '+(RLAB[x.res]||'')+(x.ms?' วัดได้ '+x.ms:'')+' · '+[g.name,g.lt&&g.lt+(g.fld?' สาขา'+g.fld:''),g.lic].filter(Boolean).join(' ')+' · '+signAt(x.at)+(x.ack?' · โฟร์แมนรับทราบ: '+x.ack.name+' '+signAt(x.ack.at)+' (เวลาระบบ)':''),
+            g.img?el('img',{src:g.img,alt:'ลายมือชื่อผู้ตรวจ',style:'display:block;height:30px'}):null))});
       }
       fr.after.forEach(function(p){rc.appendChild(pimg(p))});
       tr.appendChild(rc);
     }
     return tr;
   }
+  var SIGN_RES={ok:'ผ่าน',fix:'ต้องแก้ · ยังห้ามทำต่อ',bad:'ไม่ผ่าน · ยังห้ามทำต่อ'};
+  function signAt(iso){var t=new Date(iso);return isNaN(+t)?'':t.toLocaleString('th-TH',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}
   function signBlock(d){
     var s=d||state,box=el('div',{class:'signwrap'}),t=el('table',{class:'signt'}),tr=el('tr');
     box.appendChild(el('div',null,el('b',null,'สรุปผลการตรวจ: '),s.summary||'-'));
     box.appendChild(el('div',null,el('b',null,'ข้อสังเกตเพิ่มเติม: '),s.remarks||'-'));
-    [['ผู้ตรวจ','inspector'],['ผู้ควบคุมงาน','supervisor'],['ผู้รับเหมา','contractor']].forEach(function(r){
-      var d=s.sign[r[1]]||{};
+    var dn=s.sign.done;
+    if(dn)box.appendChild(el('div',null,el('b',null,'ผลที่ลงนาม: '),SIGN_RES[dn.res]||'',' · ลงนาม '+signAt(dn.at)+' (เวลาเครื่อง) · ',dn.cert||''));
+    if(s.sign.ack)box.appendChild(el('div',null,el('b',null,'โฟร์แมนรับทราบผล: '),s.sign.ack.name,' · '+signAt(s.sign.ack.at)+' (เวลาระบบ) · การรับทราบไม่ใช่การรับรองงาน'));
+    [['ผู้ตรวจ','inspector'],['ผู้ควบคุมงาน','supervisor']].concat(ctrBox(s)?[['ผู้รับเหมา','contractor']]:[]).forEach(function(r){
+      var d=s.sign[r[1]]||{};if(r[1]==='contractor'&&dn&&!d.img)return;   /* signed in the new screens: the inspector signs alone, the foreman acknowledges */
       tr.appendChild(el('td',null,
         el('div',{class:'role0'},r[0]),
         el('div',{class:'sigline'},d.img?el('img',{src:d.img,alt:'ลายมือชื่อ '+r[0]}):'ลายมือชื่อ'),
         el('div',null,'('+(d.name||'..............................')+')'),
-        d.lic||d.lt?el('div',{class:'siglic'},(d.lt||'ใบอนุญาต')+(d.lic?' เลขทะเบียน '+d.lic:'')):null,
+        d.lic||d.lt?el('div',{class:'siglic'},(d.lt||'ใบอนุญาต')+(d.fld?' สาขา'+d.fld:'')+(d.lic?' เลขทะเบียน '+d.lic:'')+(d.exp?' หมดอายุ '+fmtDate(d.exp):'')):null,
+        d.pos?el('div',{class:'siglic'},d.pos):null,
         el('div',null,'วันที่ '+(fmtDate(d.date)||'....../....../......'))));
     });
     t.appendChild(el('tbody',null,tr));box.appendChild(t);
@@ -4155,15 +4214,18 @@ body.form-safety .m-wf{display:none}
     d=d||state;
     var pend=kind==='pend',root=$('#pdfroot'),sheets=[],cur;
     PDF_PLAN=(!d.batch&&d.plan&&d.plan.sheets&&d.plan.sheets.length)?d.plan:null;
+    PDF_META=d.batch?null:d.meta;
     RC=!pend&&d.items.some(hasRecheck);
     var heads=pend?['ลำดับ','ตำแหน่ง / อ้างอิง','รายการตรวจ','ผลตรวจ','สิ่งที่ต้องแก้ไข','กำหนดแก้เสร็จ','ผู้รับเหมารับทราบ']
       :['ลำดับ','รูปที่พบ','ตำแหน่ง','รายการตรวจ','ผลตรวจ','หมายเหตุ'].concat(RC?['ตรวจซ้ำหลังแก้ไข']:[]);
     var widths=pend?['7%','20%','20%','12%','20%','11%','10%']:(RC?['7%','17%','14%','16%','11%','13%','22%']:['7%','26%','17%','20%','12%','18%']);
-    var ttl=pend?'สรุปรายการที่ต้องแก้ไข':formName(d);
+    var nt=d.notice,ttl=nt?nt.title:pend?'สรุปรายการที่ต้องแก้ไข':formName(d);
     root.textContent='';
     function newSheet(first){
       var s=el('div',{class:'sheet'}),sb=el('div',{class:'sb'});
-      if(first){sb.appendChild(el('h1',null,ttl));sb.appendChild(metaTable(d));var wt=wfTable(d);if(wt)sb.appendChild(wt)}
+      if(first){sb.appendChild(el('h1',null,ttl));sb.appendChild(metaTable(d));
+        if(nt)sb.appendChild(el('table',{class:'metat'},el('tbody',null,nt.rows.map(function(r){return el('tr',null,el('td',{class:'k'},r[0]),el('td',null,r[1]))}))));
+        var wt=nt?null:wfTable(d);if(wt)sb.appendChild(wt)}
       else sb.appendChild(el('div',{class:'runhead'},el('span',null,d.meta.project||ttl),el('span',null,(d.batch?'รวม ':'เลขที่ ')+(d.meta.docno||'-'))));
       s.appendChild(sb);root.appendChild(s);sheets.push(s);
       cur={s:s,sb:sb,tbody:null};
@@ -4175,7 +4237,8 @@ body.form-safety .m-wf{display:none}
       cur.sb.appendChild(el('table',{class:'itab'},colgroup(widths),el('thead',null,tr),cur.tbody));
     }
     newSheet(true);addTable();
-    var rows=pend?d.items.map(function(it,i){return isPend(it)?pendRow(it,i+1):null}).filter(Boolean)
+    var rows=pend?d.items.reduce(function(a,it,i){if(isPend(it)){a.push(pendRow(it,i+1,nt));
+        if(nt&&it.before.length)a.push(el('tr',null,el('td',{class:'c'},'รูป '+(i+1)),el('td',{colspan:'6'},it.before.slice(0,3).map(function(q){return el('span',{style:'display:inline-block;width:31%;margin-right:1%;vertical-align:top'},pimg(q))}))))}return a},[])
       :fragments().map(pdfRow);
     rows.forEach(function(tr){
       cur.tbody.appendChild(tr);
@@ -4183,6 +4246,13 @@ body.form-safety .m-wf{display:none}
         cur.tbody.removeChild(tr);
         newSheet(false);addTable();cur.tbody.appendChild(tr);
       }
+    });
+    /* checks put aside at the site as “not applicable” (meta.na), with the reason: part of what is signed */
+    var tb=null;(pend||d.batch?[]:d.meta.na||[]).forEach(function(x,i){
+      var tr=el('tr',null,el('td',{class:'c'},String(i+1)),el('td',null,x.i.chk),el('td',null,x.i.loc||'-'),el('td',null,x.why));
+      function table(more){tb=el('tbody');var b=el('div',{class:'na-t'},el('h2',{class:'pl-pdf-h'},'รายการที่ไม่เกี่ยวข้องกับงานนี้'+(more?' (ต่อ)':'')),el('table',{class:'itab'},colgroup(['8%','42%','22%','28%']),el('thead',null,el('tr',null,el('th',null,'ลำดับ'),el('th',null,'รายการตรวจ'),el('th',null,'ตำแหน่ง'),el('th',null,'เหตุผล'))),tb));cur.sb.appendChild(b);tb.appendChild(tr);return b}
+      var b=null;if(tb)tb.appendChild(tr);else b=table();
+      if(cur.sb.offsetHeight>PAGE_H){if(b)b.remove();else tr.remove();newSheet(false);table(i>0)}
     });
     var sign=signBlock(d);
     cur.sb.appendChild(sign);
@@ -4202,9 +4272,9 @@ body.form-safety .m-wf{display:none}
     return sheets;
   }
   /* make sure every stored photo is available as pixels before the sheets are drawn */
-  function prepPhotos(){
+  function prepPhotos(d){
     var need=[];
-    state.items.forEach(function(it){it.before.concat(it.after).forEach(function(p){if(p.a&&!PH[p.a])need.push(p)})});
+    d.items.forEach(function(it){it.before.concat(it.after).forEach(function(p){if(p.a&&!PH[p.a])need.push(p)})});
     var chain=Promise.resolve(),n=0;
     need.forEach(function(p){chain=chain.then(function(){setStatus('กำลังเตรียมรูป '+(++n)+' / '+need.length);return getDataURL(p).then(function(d){return ensureDim(p,d)})})});
     return chain;
@@ -4282,7 +4352,7 @@ body.form-safety .m-wf{display:none}
       if(!dl&&!sink)throw {code:'unavailable'};
       if(!window.jspdf||!window.html2canvas)throw {code:'lib'};
       var ready=(document.fonts&&document.fonts.ready)?document.fonts.ready:Promise.resolve();
-      return ready.then(kind==='pend'?function(){}:prepPhotos).then(function(){return prepPlan(D)}).then(function(){
+      return ready.then(kind==='pend'&&!D.notice?function(){}:function(){return prepPhotos(D)}).then(function(){return prepPlan(D)}).then(function(){
         sheets=buildSheets(kind,D);
         pdfButtons(true,'กำลังสร้าง PDF…');
         return sink?true:previewSheets(sheets);   /* share link: the person already chose to send it */
@@ -4400,17 +4470,22 @@ body.form-safety .m-wf{display:none}
 <script src="./pwa-forms.js"></script>
 <link rel="stylesheet" href="./pwa-app.css">
 <script src="./pwa-plan.js"></script>
+<script src="./pwa-plan-calc.js"></script>
 <script src="./pwa-plan-import.js"></script>
 <script src="./pwa-app-chat.js"></script>
 <script src="./pwa-app-zones.js"></script>
 <script src="./pwa-app-notify.js"></script>
+<script src="./pwa-plan-pro.js"></script>
 <script src="./pwa-app-plan.js"></script>
 <script src="./pwa-app-admin.js"></script>
 <script src="./pwa-app-docs.js"></script>
+<script src="./pwa-app-feat.js"></script>
 <script src="./pwa-app-today.js"></script>
-<script src="./pwa-swipe.js"></script>
-<script src="./pwa-quick.js"></script>
 <script src="./pwa-app-field.js"></script>
+<script src="./pwa-ui2.js"></script>
+<script src="./pwa-ui2-jobs.js"></script>
+<script src="./pwa-ui2-set.js"></script>
+<script src="./pwa-ui2-reports.js"></script>
 <script src="./pwa-app.js"></script>
 <script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){
   var had=!!navigator.serviceWorker.controller,shown=false;

@@ -75,8 +75,8 @@
     o=o||{};
     if(!askCss){askCss=true;document.head.appendChild(el('style',null,
       '.qc-ask{position:fixed;inset:0;z-index:90;background:rgba(15,20,25,.5);display:flex;align-items:flex-end;justify-content:center}'+
-      '.qc-ask-b{background:var(--card,#fff);color:var(--ink,#111);width:100%;max-width:520px;border-radius:14px 14px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -4px 24px rgba(0,0,0,.2)}'+
-      '@media (min-width:700px){.qc-ask{align-items:center}.qc-ask-b{border-radius:12px}}'+
+      '.qc-ask-b{background:var(--card,#fff);color:var(--ink,#111);width:100%;max-width:520px;border-radius:6px 14px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -4px 24px rgba(0,0,0,.2)}'+
+      '@media (min-width:700px){.qc-ask{align-items:center}.qc-ask-b{border-radius:6px}}'+
       '.qc-ask h2{margin:0 0 6px;font-size:1.05rem}.qc-ask p{margin:0 0 14px;line-height:1.5}'+
       '.qc-ask-a{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.qc-ask-a button{min-height:48px;min-width:96px}'+
       '.qc-ask .btn.danger{background:var(--bad,#b42318);border-color:var(--bad,#b42318);color:#fff}'));}
@@ -112,8 +112,8 @@
   var toastEl=null,toastT=null,toastCss=false;
   QC.showUndoToast=function(message,onUndo,timeoutMs){
     if(!toastCss){toastCss=true;document.head.appendChild(el('style',null,
-      '.qc-toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:8px 8px 8px 16px;border-radius:10px;background:#1f2328;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:.95rem}'+
-      '.qc-toast button{min-height:44px;min-width:88px;border:0;border-radius:8px;background:transparent;color:#8cc8ff;font:inherit;font-weight:700;cursor:pointer}.qc-toast button:focus-visible{outline:2px solid #8cc8ff}'));}
+      '.qc-toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:8px 8px 8px 16px;border-radius:6px;background:#1f2328;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:.95rem}'+
+      '.qc-toast button{min-height:44px;min-width:88px;border:0;border-radius:6px;background:transparent;color:#8cc8ff;font:inherit;font-weight:700;cursor:pointer}.qc-toast button:focus-visible{outline:2px solid #8cc8ff}'));}
     if(toastEl){toastEl.remove();clearTimeout(toastT)}
     var used=false,b=el('button',{type:'button',class:'qc-toast-undo'},'ย้อนกลับ');
     var t=el('div',{class:'qc-toast',role:'status','aria-live':'polite'},el('span',null,message),b);
@@ -292,7 +292,31 @@
     [/too large|payload|413/i,'ไฟล์ใหญ่เกินไป · ลองรูปที่เล็กลง'],
     [/a (comment|reason) is required|required/i,'ต้องกรอกเหตุผล / หมายเหตุก่อน'],
     [/self|own (document|request)|cannot approve/i,'อนุมัติเอกสารของตัวเองไม่ได้ · ให้ผู้มีสิทธิ์คนอื่นอนุมัติ']];
-  function errText(e){var m=typeof e==='string'?e:(e&&(e.message||e.error_description||e.hint||e.code))||'';m=String(m);
+  /* refusals of the server functions 034–038, in the words people use */
+  /** @type {Array<[RegExp,string]>} */
+  var REFUSED=[
+    [/only an inspector records results|only the inspector records/,'บันทึกผลตรวจได้เฉพาะผู้ตรวจของโครงการ'],
+    [/only an inspector signs/,'ช่องผู้ตรวจลงนามได้เฉพาะผู้ตรวจของโครงการ'],
+    [/only the owner of the report collects/,'เจ้าของรายงานเท่านั้นที่เก็บลายเซ็นได้'],
+    [/licence expired/,'ใบอนุญาตของคุณหมดอายุแล้ว แก้วันหมดอายุในหน้าตั้งค่าก่อนลงนาม'],
+    [/every check needs a result/,'ลงผลให้ครบทุกข้อก่อนลงนาม'],
+    [/name required/,'กรอกชื่อผู้ลงนามก่อน'],
+    [/contractors do not sign/,'ระบบไม่เก็บลายเซ็นผู้รับเหมาแล้ว'],
+    [/issue a revision/,'ลงนามแล้ว แก้เนื้อหาไม่ได้ ให้ออกฉบับแก้ไข (Rev.)'],
+    [/has been handed over/,'จุดนี้มีคนรับไปแก้แล้ว ให้ตรวจซ้ำแทนการเปลี่ยนผล'],
+    [/reason required/,'ยังไม่มีใครแจ้งแก้จุดนี้ ต้องบอกเหตุผลที่ปิด'],
+    [/signatures are made with/,'ต้องเซ็นในแอปรุ่นล่าสุด ปิดแล้วเปิดแอปใหม่'],
+    [/not an inspector of this project|inspector must be/,'คนที่เลือกไม่ใช่ผู้ตรวจของโครงการ'],
+    [/step before is still held/,'ขั้นก่อนหน้ายังไม่ผ่านจุดหยุดตรวจ'],
+    [/is held/,'จุดหยุดตรวจยังไม่ผ่าน'],
+    [/say why the result/,'ต้องบอกเหตุผลที่กลับผลตรวจ'],
+    [/may mark an item critical/,'ยศของคุณตั้งระดับ “วิกฤต” ไม่ได้'],
+    [/at least one PM/,'โครงการต้องมี PM อย่างน้อย 1 คน'],
+    [/has not joined/,'คนนี้ยังไม่ได้เข้าบริษัท ให้เข้าด้วยรหัสบริษัทก่อน'],
+    [/roles below your own/,'จัดการได้เฉพาะยศที่ต่ำกว่ายศของคุณ'],
+    [/you were removed/,'คุณถูกนำออกจากโครงการนี้แล้ว ขอคำเชิญใหม่จาก PM']];
+  function refusal(m){m=String(m||'');for(var i=0;i<REFUSED.length;i++)if(REFUSED[i][0].test(m))return REFUSED[i][1];return ''}
+  function errText(e){var m=typeof e==='string'?e:(e&&(e.message||e.error_description||e.hint||e.code))||'';m=String(m);var rf=refusal(m);if(rf)return rf;
     for(var i=0;i<ERR_TH.length;i++)if(ERR_TH[i][0].test(m))return ERR_TH[i][1];
     return 'ทำไม่สำเร็จ · ข้อมูลในเครื่องยังอยู่ ลองอีกครั้ง'}
   /* a message for the screen: Thai parts stay; a technical (Latin-letter) tail after ":" or the whole text is replaced */
@@ -342,7 +366,7 @@
     return {ROOF:ROOF,parse:parse,readable:readable,label:label,of:of,cmp:cmp,choices:choices};
   })();
   /* a snackbar at the bottom: a message and one action (e.g. "เลิกทำ"), gone after ms. One at a time: a new one closes
-     the earlier one (its onClose runs). Returns {close}. Used by quick capture (pwa-quick.js) and swipe (P2-13). */
+     the earlier one (its onClose runs). Returns {close}. */
   /* save a file the user asked for: the shell's downloads.save when there is one (it also records a backup), else a
      link that is put in the page before the click (some browsers ignore a click on a link that is not in the page)
      and taken out after; the object URL is freed a minute later, once the download has started. */
@@ -362,7 +386,12 @@
     host.appendChild(box);t=setTimeout(close,o.ms||5000);
     var api={close:close,el:box};snackCur=api;return api}
 
-  window.QCU={saveBlob:saveBlob,snack:snack,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  /* what the inspector changed in a check at the site: meta.adj = {itemId: {add:1} | {was: the words of the list}}. In the
+     header on purpose: it is part of what is signed. Checks marked “not applicable” leave the list for
+     meta.na = [{i: the item, why, at: its place}] — the server knows no such result, and signs only answered checks. */
+  function adjNote(meta,it){var a=((meta||{}).adj||{})[it.id];return !a?'':a.add?'เพิ่มที่หน้างาน':a.was?'แก้คำที่หน้างาน · ข้อความเดิม: '+a.was:''}
+
+  window.QCU={adjNote:adjNote,saveBlob:saveBlob,snack:snack,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 
   /* sample data, one copy: demo mode (?mode=demo, item 29) and the sample project (review P3-16) both use it.
      sampleReports(project, idOf) → [{id, data}] reports dated around today (one item late, one critical, one waiting

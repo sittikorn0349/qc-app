@@ -12,26 +12,6 @@ window.QAfield=function(A){
   /* the floor can be stored: offline (channel meta on this device) or a server with channels.level (029) */
   function floorStore(){if(A.M.legacy)return false;if(!A.ONLINE)return true;var O=window.__qcOnline;return !!(O&&O.schema&&O.schema()>=29)}
   function zonesLive(){return A.M.channels.filter(function(c){return c.kind==='zone'&&!c.archived_at&&!c.virtual})}
-  /* side menu by floor: lower floors first, whole building last; inside a floor in work-group order, then position.
-     A sub-item whose floor cannot be read from its name (and is not set) is marked, so the PM can set it. */
-  function floorNav(zch){
-    var box=el('div',{class:'qa-flnav'}),by={},keys=[];
-    (zch||zonesLive()).forEach(function(c){var l=FL.of(c),k=l===null?'w':String(l);if(!by[k]){by[k]={l:l,zs:[]};keys.push(k)}by[k].zs.push(c)});
-    keys.sort(function(a,b){return FL.cmp(by[a].l,by[b].l)});
-    if(!keys.length){box.appendChild(el('p',{class:'qa-empty',style:'margin:0;padding:4px 12px;text-align:left'},'ยังไม่มีข้อย่อย'));return box}
-    keys.forEach(function(k){var g=by[k],open=0;
-      g.zs.sort(function(a,b){return Z.cmp(Z.norm(a.category),Z.norm(b.category))||(+a.position||0)-(+b.position||0)});
-      g.zs.forEach(function(c){open+=A.itemsIn(c.id).filter(function(x){return x.st.open}).length});
-      var sec=el('div',{class:'qa-flg','data-floor':g.l===null?'':String(g.l)});
-      sec.appendChild(el('div',{class:'qa-sec qa-flg-h'},el('span',null,FL.label(g.l)),el('span',{class:'qa-grp-c'},String(g.zs.length)),open?el('span',{class:'qa-pill qa-p-mu',title:'จุดค้าง'},String(open)):null));
-      g.zs.forEach(function(c){var row=A.chRow(c),gn=Z.norm(c.category);
-        row.querySelector('span[title]').appendChild(el('span',{class:'qa-flg-g'},' · '+(gn===Z.none?'ยังไม่จัดหมวด':gn)));
-        if(c.level===undefined&&!FL.readable(c.name)&&g.l===null){row.classList.add('qa-flg-warn');row.appendChild(el('span',{class:'qa-flg-wi',title:'อ่านชั้นจากชื่อไม่ได้ · ตั้งชั้นได้ที่หน้าตั้งค่าข้อย่อย','aria-label':'อ่านชั้นจากชื่อไม่ได้'},ic('warn',16)))}
-        sec.appendChild(row)});
-      box.appendChild(sec)});
-    return box}
-
-  /* ---------- A4: sort an old project into work groups ---------- */
   /** @type {Array<[RegExp,string]>} */
   var KW=[[/เสา|คาน|พื้น|ฐานราก|เสาเข็ม|ตอม่อ|โครงสร้าง|โครงหลังคา|บันได|ผนังรับแรง|กำแพงกันดิน/,'งานโครงสร้าง'],
     [/ไฟฟ้า|สุขาภิบาล|ประปา|ปรับอากาศ|แอร์|ดับเพลิง|ระบบ|สื่อสาร|ลิฟต์/,'งานระบบ'],
@@ -108,51 +88,6 @@ window.QAfield=function(A){
       p=p.then(function(){return A.saveCh(row,c.name)})});
     return p.then(function(){return A.reloadChannels()}).then(function(){A.syncZones();return pick.length})}
 
-  /* ---------- P2-13: swipe an open item (left = assign, right = passed) ---------- */
-  var PEND=[];   /* passes waiting for their undo time */
-  function commit(p){var i=PEND.indexOf(p);if(i<0)return;PEND.splice(i,1);clearTimeout(p.t);if(p.snack)p.snack.close();
-    p.run().then(function(){A.refresh()},function(e){flash('บันทึกผลไม่สำเร็จ: '+((e&&e.message)||'')+' · รายการกลับมาแล้ว');if(p.node)p.node.classList.remove('qs-gone');A.render()})}
-  function flushAll(){PEND.slice().forEach(commit)}
-  document.addEventListener('visibilitychange',function(){if(document.hidden)flushAll()});
-  window.addEventListener('pagehide',flushAll);
-  function rules(x){
-    var me=A.myId(),own=A.isMine(x.doc),fixer=!!me&&x.it.asg===me,st=x.st;
-    if(!st.open||st.k==='carried')return {};
-    var pass=!fixer&&(own||(A.ONLINE&&st.k==='re'&&can('ins_recheck')));
-    var asg=st.k!=='re'&&(own||(A.ONLINE&&can('ins_assign')));
-    return {pass:pass,asg:asg,own:own}}
-  function doPass(x,node){
-    var r=rules(x);if(!r.pass)return;
-    var title=A.itemTitle(x.it),p={node:node,run:function(){
-      return r.own?window.__qcForm.patchItem(x.doc.id,x.it.id,{rres:'ok',rdate:A.today(),rnote:''}):window.__qcOnline.recheck(x.doc.id,x.it.id,'ok','',[])}};
-    if(node)node.classList.add('qs-gone');
-    p.snack=QCU.snack('ตรวจซ้ำผ่าน · ปิดงาน “'+(title.length>40?title.slice(0,40)+'…':title)+'”',{action:'เลิกทำ',ms:5000,
-      onAction:function(){var i=PEND.indexOf(p);if(i<0)return;PEND.splice(i,1);clearTimeout(p.t);if(node)node.classList.remove('qs-gone');flash('เลิกทำแล้ว · รายการยังค้างอยู่')}});
-    p.t=setTimeout(function(){commit(p)},5000);PEND.push(p)}
-  /* assign: someone else's report through the online actions; my own report: the same sheet, saved into the report;
-     offline there are no team members to pick, so the report opens at the item */
-  function doAssign(x){
-    var r=rules(x);if(!r.asg)return;
-    if(!A.ONLINE){flash('โหมดออฟไลน์ไม่มีรายชื่อทีม · เปิดรายงานที่จุดนี้');A.openDoc(x.doc.id,x.it.id);return}
-    if(!r.own){A.assignSheet_(x);return}
-    A.sheet((x.it.asg?'เปลี่ยนผู้แก้ · ':'มอบหมายผู้แก้ · ')+A.itemTitle(x.it),function(box,close){
-      var sel=el('select',{'aria-label':'มอบหมายให้'},el('option',{value:''},'— เลือกคน —')),due=el('input',{type:'date','aria-label':'กำหนดแก้เสร็จ',value:x.it.due||''});
-      Promise.resolve(A.W.projectPeople()).then(function(ps){(ps||[]).filter(function(p){return p.base!=='viewer'}).forEach(function(p){sel.appendChild(el('option',{value:p.id},p.name||p.email))});sel.value=x.it.asg||''});
-      var b=el('button',{type:'button',class:'qa-btn pri big'},'บันทึก');
-      b.addEventListener('click',function(){if(!sel.value){flash('เลือกคนก่อน');return}b.disabled=true;
-        window.__qcForm.patchItem(x.doc.id,x.it.id,{asg:sel.value,due:due.value}).then(function(){close();flash('มอบหมายแล้ว');A.refresh()},function(e){b.disabled=false;flash((e&&e.message)||'บันทึกไม่สำเร็จ')})});
-      box.append(el('label',{class:'qa-field'},el('span',null,'มอบหมายให้'),sel),el('label',{class:'qa-field'},el('span',null,'กำหนดแก้เสร็จ'),due),b)})}
-  /* a card of an open-item list with its swipe actions and the same actions as buttons (mouse / keyboard / screen reader) */
-  function swipeCard(x,card){
-    var r=rules(x);if(!r.pass&&!r.asg||!window.QCSwipe)return card;
-    var wrap=el('div',{class:'qs-item','data-item':x.doc.id+'/'+x.it.id});
-    var acts=el('div',{class:'qs-acts'});
-    if(r.asg){var ab=el('button',{type:'button',class:'qa-btn sm','data-act':'assign'},ic('user',16),x.it.asg?'เปลี่ยนผู้แก้':'มอบหมาย');ab.addEventListener('click',function(){doAssign(x)});acts.appendChild(ab)}
-    if(r.pass){var pb=el('button',{type:'button',class:'qa-btn sm','data-act':'pass'},ic('check',16),'ผ่าน (ปิดงาน)');pb.addEventListener('click',function(){doPass(x,wrap)});acts.appendChild(pb)}
-    wrap.appendChild(window.QCSwipe.attach(card,{left:r.asg?{label:'มอบหมาย',run:function(){doAssign(x)}}:null,right:r.pass?{label:'ผ่าน',run:function(){doPass(x,wrap)}}:null}));
-    wrap.appendChild(acts);
-    return wrap}
-
   /* ---------- floor filter (overview, defect map on a drawing) ----------
      The floor of an open item = the floor of its sub-item (QCU.FLOOR.of(channel): stored level, else read from the
      name); an item outside any sub-item, or a sub-item with no floor, counts as “ทั้งอาคาร / ไม่ระบุชั้น” ('w').
@@ -175,6 +110,6 @@ window.QAfield=function(A){
     return el('div',{class:'qa-flfilter'},bar,note?el('p',{class:'qa-flnote',style:'margin:2px 4px 0;font-size:13px;color:var(--qa-mu)'},note):null)}
   function floorMatch(x,k){return !k||floorKeyOf(x)===k}
 
-  return {floorStore:floorStore,floorNav:floorNav,sortBanner:sortBanner,sortSheet:sortSheet,swipeCard:swipeCard,
+  return {floorStore:floorStore,sortBanner:sortBanner,
     floorKeyOf:floorKeyOf,floorKeyOfCh:floorKeyOfCh,floorLabelOf:floorLabelOf,floorPick:floorPick,floorBar:floorBar,floorMatch:floorMatch};
 };

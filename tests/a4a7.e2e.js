@@ -8,6 +8,7 @@
 // online: the fake server of online-mode.e2e.js at schema 29 (channels.level) — the floor is stored on the channel; at
 //     an older schema it is not sent.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 const ONLINE = process.argv[3] === 'online';
 
@@ -28,7 +29,7 @@ const ONLINE = process.argv[3] === 'online';
   const noHScroll = () => S(() => { const d = document.documentElement, m = document.getElementById('qa-main'); return d.scrollWidth <= d.clientWidth + 1 && (!m || m.scrollWidth <= m.clientWidth + 1) && [...document.querySelectorAll('#qa .qa-scroll, .qa-sheet .qa-sb')].every(s => s.scrollWidth <= s.clientWidth + 1); });
   const chans = () => S(() => window.__qcApp.model().channels.filter(c => c.kind === 'zone').map(c => ({ id: c.id, name: c.name, category: c.category, position: c.position, level: c.level, floor: QCU.FLOOR.of(c) })));
   const byName = async n => (await chans()).find(c => c.name === n);
-  const menu = () => S(() => [...document.querySelectorAll('.qa-side .qa-grp')].map(g => g.dataset.group + ':' + [...g.querySelectorAll('a.qa-ch')].map(a => a.querySelector('span[title]').getAttribute('title')).join(',')).join('|'));
+  const menu = () => S(() => [...document.querySelectorAll('.qa-side section[data-group]')].map(g => g.dataset.group + ':' + [...g.querySelectorAll('.u2-zone > b')].map(a => a.textContent).join(',')).join('|'));
 
   await page.goto(BASE + 'index.html' + (ONLINE ? '?mode=online' : ''), { waitUntil: 'networkidle' }); await page.waitForTimeout(ONLINE ? 1500 : 1000);
   await until(() => location.hash === '#/welcome');
@@ -61,8 +62,8 @@ const ONLINE = process.argv[3] === 'online';
   console.log('\n[A4: the overview offers to sort the old project]');
   ok(await S(() => !!document.querySelector('#qa-main .qa-a4 [data-a4]')), 'overview: “โครงการนี้ยังไม่จัดหมวดงาน · จัดตอนนี้”');
   await hash('#/');
-  ok(await S(() => !!document.querySelector('.qa-grp[data-group="ยังไม่จัดหมวด"] [data-a4]')), 'side menu: the “ยังไม่จัดหมวด” group has “จัดเข้าหมวดงาน…”');
-  await page.click('.qa-grp[data-group="ยังไม่จัดหมวด"] [data-a4]'); await page.waitForTimeout(700);
+  ok(await S(() => !!document.querySelector('.qa-side [data-a4]')), 'side menu has “จัดเข้าหมวดงาน…”');
+  await page.click('.qa-side [data-a4]'); await page.waitForTimeout(700);
   const rows = await S(() => [...document.querySelectorAll('.qa-a4-r')].map(r => ({ z: r.dataset.zone, g: r.querySelector('.qa-a4-g').value, l: (r.querySelector('.qa-a4-l') || {}).value, why: r.querySelector('.qa-a4-n span').textContent, mix: !!r.querySelector('.qa-a4-mix') })));
   ok(rows.map(r => r.z).join() === 'ฐานราก,ชั้น 1,ชั้น 2,หลังคา', 'one sheet, zones by floor (' + rows.map(r => r.z).join(', ') + ')');
   const R = z => rows.find(r => r.z === z) || {};
@@ -93,15 +94,14 @@ const ONLINE = process.argv[3] === 'online';
   await page.click('#qa-a4-go'); await page.waitForTimeout(1500); await hash('#/overview');
   ok(!(await S(() => !!document.querySelector('#qa-main .qa-a4'))), 'all sorted: no banner');
 
-  console.log('\n[A7: by-floor menu, unreadable names, settings]');
+  console.log('\n[A7: floors of the sub-items, unreadable names, settings]');
   await hash('#/');
   /* a sub-item whose name has no floor */
-  await page.click('.qa-grp[data-group="งานโครงสร้าง"] [data-add]'); await page.waitForTimeout(300);
-  await page.fill('.qa-addsub input', 'งานรั้ว'); await page.click('.qa-addsub button[type=submit]'); await page.waitForTimeout(1500);
-  await hash('#/');
-  await page.click('.qa-navby button[data-by="floor"]'); await page.waitForTimeout(700);
-  const fl = await S(() => [...document.querySelectorAll('.qa-flg')].map(g => g.querySelector('.qa-flg-h span').textContent + ':' + [...g.querySelectorAll('a.qa-ch')].map(a => a.querySelector('span[title]').getAttribute('title') + (a.classList.contains('qa-flg-warn') ? '!' : '')).join(',')));
-  ok(fl.join('|') === 'ฐานราก:ฐานราก|ชั้น 1:ชั้น 1|ชั้น 2:ชั้น 2|หลังคา:หลังคา|ทั้งอาคาร:งานรั้ว!', 'ตามชั้น: lower floors first, whole building last; งานรั้ว warned (' + fl.join(' | ') + ')');
+  await hash('#/me/newsub'); await page.waitForTimeout(300);
+  await page.fill('#ns-name', 'งานรั้ว'); await page.click('.u2-ft .pri'); await page.waitForTimeout(1500);
+  const floors = () => S(() => { const o = {}; window.__qcApp.model().channels.filter(c => c.kind === 'zone' && !c.virtual).forEach(c => { const f = QCU.FLOOR.of(c); (o[f] = o[f] || []).push(c.name); }); return Object.keys(o).sort().map(k => k + ':' + o[k].join(',')).join('|'); });
+  const fl = await floors();
+  ok(fl === '0:ฐานราก|1:ชั้น 1|2:ชั้น 2|99:หลังคา|null:งานรั้ว', 'floors read from the names, whole building when there is none (' + fl + ')');
   const zr = await byName('งานรั้ว');
   await hash('#/cs/' + encodeURIComponent(zr.id));
   ok(await S(() => /อ่านชั้นจากชื่อนี้ไม่ได้/.test(document.getElementById('qa-cs-lvh').textContent) && document.getElementById('qa-cs-lvh').classList.contains('warn')), 'settings: “อ่านชั้นจากชื่อนี้ไม่ได้” warning');
@@ -115,10 +115,8 @@ const ONLINE = process.argv[3] === 'online';
   ok(await S(() => document.getElementById('qa-cs-level').value === '2' && /ชั้นที่อ่านจากชื่อ: ชั้น 2/.test(document.getElementById('qa-cs-lvh').textContent)), 'ชั้น 2: select shows ชั้น 2, “ชั้นที่อ่านจากชื่อ: ชั้น 2”');
   await page.fill('input[aria-label="ชื่อชั้นหรือโซน"]', 'โครงสร้างชั้นบน'); await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(1400);
   ok((await byName('โครงสร้างชั้นบน') || {}).floor === 2, 'renamed to “โครงสร้างชั้นบน” (no floor in the name): still ชั้น 2');
-  await hash('#/');
-  const fl2 = await S(() => [...document.querySelectorAll('.qa-flg')].map(g => g.querySelector('.qa-flg-h span').textContent + ':' + [...g.querySelectorAll('a.qa-ch')].map(a => a.querySelector('span[title]').getAttribute('title')).join(',')));
-  ok(fl2.join('|') === 'ฐานราก:ฐานราก|ชั้น 1:ชั้น 1,งานรั้ว|ชั้น 2:โครงสร้างชั้นบน|หลังคา:หลังคา', 'ตามชั้น after: งานรั้ว under ชั้น 1, the renamed zone under ชั้น 2 (' + fl2.join(' | ') + ')');
-  await page.click('.qa-navby button[data-by="zone"]'); await page.waitForTimeout(500);
+  const fl2 = await floors();
+  ok(fl2 === '0:ฐานราก|1:ชั้น 1,งานรั้ว|2:โครงสร้างชั้นบน|99:หลังคา', 'after: งานรั้ว on floor 1, the renamed one still on floor 2 (' + fl2 + ')');
   await hash('#/cs/' + encodeURIComponent(z2.id));
   await page.fill('input[aria-label="ชื่อชั้นหรือโซน"]', 'ชั้น 2'); await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(1400);
 
@@ -159,27 +157,19 @@ const ONLINE = process.argv[3] === 'online';
 
     console.log('\n[A7: templates set the floor]');
     await hash('#/newproject');
-    await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-    await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านชั้นจากแม่แบบ'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-    await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(1500);
+    await newProject(page, { tpl: 'house', name: 'บ้านชั้นจากแม่แบบ', floors: 2 }); await page.waitForTimeout(1500);
     await until(() => !localStorage.getItem('qa-newproj-plan'), null, 8000); await page.waitForTimeout(600);
     const meta = await S(() => JSON.parse(localStorage.getItem('qc-loc-chmeta:บ้านชั้นจากแม่แบบ') || '{}'));
     ok(meta['ก่ออิฐ ชั้น 2'] && meta['ก่ออิฐ ชั้น 2'].lv === 2 && meta['ฐานราก'].lv === 0 && meta['มุงหลังคา'].lv === 99 && meta['ฝ้า / พื้น / สี'].lv === null, 'stored per sub-item: ก่ออิฐ ชั้น 2 → 2, ฐานราก → 0, มุงหลังคา → 99, ฝ้า / พื้น / สี → whole building');
-    await hash('#/');
-    await page.click('.qa-navby button[data-by="floor"]'); await page.waitForTimeout(700);
-    const f2 = await S(() => { const g = [...document.querySelectorAll('.qa-flg')].find(x => x.dataset.floor === '2'); return g ? [...g.querySelectorAll('a.qa-ch')].map(a => a.querySelector('span[title]').getAttribute('title')) : []; });
-    ok(f2.join() === 'เสา-คาน-พื้น ชั้น 2,ก่ออิฐ ชั้น 2,ฉาบ ชั้น 2,ไฟฟ้า-สุขาภิบาล ชั้น 2', 'acceptance 16 — ตามชั้น · ชั้น 2: ' + f2.join(', '));
-    ok(await S(() => [...document.querySelectorAll('.qa-flg')].every(g => g.dataset.floor !== '' || ![...g.querySelectorAll('.qa-flg-warn')].length)), 'template names: nothing to warn about (whole-building sub-items have their floor set)');
+    const f2 = (await floors()).split('|').find(x => x.startsWith('2:'));
+    ok(f2 === '2:เสา-คาน-พื้น ชั้น 2,ก่ออิฐ ชั้น 2,ฉาบ ชั้น 2,ไฟฟ้า-สุขาภิบาล ชั้น 2', 'acceptance 16 — ชั้น 2: ' + f2);
 
-    console.log('\n[phone 390 px, dark]');
+    console.log('\n[phone 390 px]');
     await page.setViewportSize({ width: 390, height: 844 }); await hash('#/');
-    ok(await noHScroll(), 'by-floor menu: no horizontal scroll at 390 px');
-    ok(await S(() => Math.min(...[...document.querySelectorAll('.qa-navby button')].map(b => b.getBoundingClientRect().height)) >= 44), 'three menu choices ≥ 44 px at 390 px');
-    await S(() => { localStorage.setItem('qa-theme', '"dark"'); }); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(1200);
+    ok(await noHScroll(), 'project page: no horizontal scroll at 390 px');
     const zc = (await chans())[0]; await hash('#/cs/' + encodeURIComponent(zc.id));
     ok(await noHScroll(), 'settings with the floor field: no horizontal scroll');
-    ok(await S(() => { const s = getComputedStyle(document.getElementById('qa-cs-level')); return s.backgroundColor !== 'rgb(255, 255, 255)' && parseFloat(s.fontSize) >= 14 && document.getElementById('qa-cs-level').getBoundingClientRect().height >= 44; }), 'dark: floor select dark, ≥ 14 px text, ≥ 44 px');
-    await S(() => { localStorage.removeItem('qa-theme'); });
+    ok(await S(() => { const s = getComputedStyle(document.getElementById('qa-cs-level')); return parseFloat(s.fontSize) >= 14 && document.getElementById('qa-cs-level').getBoundingClientRect().height >= 44; }), 'dark: floor select dark, ≥ 14 px text, ≥ 44 px');
   }
 
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));

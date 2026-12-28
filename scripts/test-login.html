@@ -1,0 +1,22 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>เข้าฐานทดสอบ</title>
+<!-- local development only (docs/TEST-DB.md): signs in to a test database. deploy.sh does not publish scripts/ -->
+<style>body{font:16px sans-serif;max-width:420px;margin:32px auto;padding:0 16px}input{display:block;width:100%;box-sizing:border-box;height:44px;margin:4px 0 12px}button{min-height:44px;margin:4px 4px 4px 0}</style>
+<h1>ฐานทดสอบ</h1>
+<label>URL<input id="url"></label><label>Publishable / anon key<input id="key"></label><label>รหัสผ่านของบัญชีทดสอบ<input id="pw" type="password"></label>
+<button data-u="pm">PM</button><button data-u="inspector">ผู้ตรวจ</button><button data-u="inspector2">ผู้ตรวจ 2</button><button data-u="foreman">โฟร์แมน</button><button id="off">กลับไปฐานจริง</button><p id="m"></p>
+<script src="../libs/supabase.min.js"></script>
+<script>
+var $=function(i){return document.getElementById(i)},local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname),h=new URLSearchParams(location.hash.slice(1)),c=JSON.parse(localStorage.getItem('qc-dev-cfg')||'{}');
+$('url').value=h.get('url')||c.url||'';$('key').value=h.get('key')||c.key||'';$('pw').value=h.get('pw')||'';
+if(!local){document.body.textContent='หน้านี้ใช้ได้เฉพาะ localhost'}
+/* another account or another database: this browser's copy of the data goes too */
+function clear(){Object.keys(localStorage).filter(function(k){return /^qc-/.test(k)&&k!=='qc-dev-cfg'}).forEach(function(k){localStorage.removeItem(k)});
+  return (indexedDB.databases?indexedDB.databases():Promise.resolve([])).then(function(a){a.forEach(function(d){indexedDB.deleteDatabase(d.name)})})}
+if(local)document.querySelectorAll('[data-u]').forEach(function(b){b.onclick=function(){
+  var cfg={url:$('url').value.trim(),key:$('key').value.trim()};
+  if(/kcuhizrtegornpqtaijx/.test(cfg.url)){$('m').textContent='นี่คือฐานจริง ใช้ไม่ได้';return}
+  clear().then(function(){localStorage.setItem('qc-dev-cfg',JSON.stringify(cfg));
+    return supabase.createClient(cfg.url,cfg.key,{auth:{storageKey:'qc-online-auth',flowType:'pkce'}}).auth.signInWithPassword({email:b.dataset.u+'@qc.test',password:$('pw').value})})
+  .then(function(r){if(r.error){$('m').textContent=r.error.message;return}location.href='../index.html?mode=online&ui=new'})}});
+if(local)$('off').onclick=function(){clear().then(function(){localStorage.removeItem('qc-dev-cfg');$('m').textContent='แอปในเครื่องนี้กลับไปใช้ฐานจริงแล้ว'})};
+</script></html>

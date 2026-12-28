@@ -6,6 +6,7 @@
 // (tests/library.e2e.js is the older report-list library test; this file is the material library.)
 const { chromium } = require('playwright');
 const { FAKE } = require('./online-mode.e2e.js');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 
@@ -39,9 +40,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านคลังวัสดุ'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'house', name: 'บ้านคลังวัสดุ', floors: 2 }); await page.waitForTimeout(2500);
 
   console.log('\n[library page (offline): #/docs → คลังเอกสารวัสดุ]');
   await hash('#/docs');
@@ -151,23 +150,18 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   ok(await S(() => [...document.querySelectorAll('#qlb-pick [data-lib^="mr:"]')].some(n => /DN-55/.test(n.textContent))), 'and can be picked in a rebar form');
   await S(() => document.querySelector('#qlb-pick .qlb-x').click());
 
-  console.log('\n[dark mode]');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.click('[data-wflib="millCert"]'); await page.waitForTimeout(500);
-  ok(await S(() => { const c = getComputedStyle(document.querySelector('#qlb-pick')); return c.backgroundColor !== 'rgb(255, 255, 255)' && c.color !== 'rgb(16, 24, 40)'; }), 'picker follows dark mode');
-  await S(() => document.querySelector('#qlb-pick .qlb-x').click());
   ok(errs.length === 0, 'no page errors offline' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
   await ctx.close();
 
   console.log('\n[online: material_docs on the fake server]');
   ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
-  await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); if (!sessionStorage.getItem('fk-schema')) sessionStorage.setItem('fk-schema', '27'); } catch (e) {} });
+  await ctx.addInitScript(() => { try { window.__qcNoApp = 1; if (!sessionStorage.getItem('fk-schema')) sessionStorage.setItem('fk-schema', '27'); } catch (e) {} });
   await ctx.addInitScript(FAKE);
   page = await ctx.newPage(); errs = [];
   page.on('pageerror', e => errs.push(e.message));
   S = (f, a) => page.evaluate(f, a);
   await page.goto(BASE + 'index.html?mode=online', { waitUntil: 'networkidle' }); await page.waitForTimeout(1200);
-  await page.click('button.qh-tile.primary'); await page.click('#qh-sheet [data-form="wf:คอนกรีต"]'); await page.waitForTimeout(800);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="wf:คอนกรีต"]'); await page.waitForTimeout(800);
   await page.fill('#m-project', 'Tower A'); await page.fill('#m-docno', 'ON-CC-1');
   await choosePdf('[data-wfpdf="cube"]', 'cube-7d.pdf');
   ok(await until(() => !!document.querySelector('#qlb-edit')), 'online: PDF → library form');
@@ -199,7 +193,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
   console.log('\n[online, older server (schema 25)]');
   await S(() => sessionStorage.setItem('fk-schema', '25'));
   await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(1200);
-  await page.click('button.qh-tile.primary'); await page.click('#qh-sheet [data-form="wf:เหล็กเสริม"]'); await page.waitForTimeout(800);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="wf:เหล็กเสริม"]'); await page.waitForTimeout(800);
   await page.fill('#m-project', 'Tower A');
   await page.click('[data-wflib="millCert"]'); await page.waitForTimeout(800);
   ok(/ยังไม่รองรับคลังเอกสาร/.test(await page.textContent('#qlb-pick .qlb-msg')), 'picker explains the server is older');

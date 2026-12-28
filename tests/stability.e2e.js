@@ -2,6 +2,7 @@
 // Stability for site use: the app opens with no signal after the first visit (service worker), a project with many
 // reports stays quick, and a long session of moving around does not leak memory, DOM nodes or listeners.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -19,9 +20,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'bldg');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'อาคารทดสอบความเสถียร'); await page.fill('input[aria-label="จำนวนชั้น"]', '8');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'bldg', name: 'อาคารทดสอบความเสถียร', floors: 8 }); await page.waitForTimeout(2500);
 
   console.log('\n[many reports: 60 reports × 30 items in one project]');
   const t0 = Date.now();

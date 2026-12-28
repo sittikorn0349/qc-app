@@ -1,6 +1,7 @@
 // Run: python3 -m http.server 8911 (repo root) & node tests/plan-ui.e2e.js [path]
 // Plan page per docs: claude/qc-app-plan-ui-spec.md (A0–A14) — one check per "ตรวจรับ" line.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -9,6 +10,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage(); const errs = [];
+  await page.addInitScript(() => { try { if (!localStorage.getItem('qa-plan-view')) localStorage.setItem('qa-plan-view', '"tasks"'); } catch (e) {} });   /* these checks are about the task table */
   page.on('pageerror', e => errs.push(e.message));
   const S = (f, a) => page.evaluate(f, a);
   const hash = h => S(x => { location.hash = x }, h).then(() => page.waitForTimeout(700));
@@ -22,9 +24,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'bldg');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'อาคารพักอาศัย 5 ชั้น'); await page.fill('input[aria-label="จำนวนชั้น"]', '5');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2000);
+  await newProject(page, { tpl: 'bldg', name: 'อาคารพักอาศัย 5 ชั้น', floors: 5 }); await page.waitForTimeout(2000);
   await editPlan(() => { const d = new Date(); d.setDate(d.getDate() - 35); const start = d.toISOString().slice(0, 10);
     const pk = Object.keys(localStorage).find(k => /^qc-loc-plan:/.test(k)); localStorage.setItem('qc-loc-cal:' + pk.slice(12), JSON.stringify({ start })); });
 
@@ -35,7 +35,8 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(ac > 0, 'one task at 60% → ทำได้จริง > 0% (' + ac + '%)');
   ok(await S(() => /คิด % จากจำนวนวัน/.test(document.querySelector('[data-k="by-days"]').textContent)), 'says it counts by working days (no value entered)');
   await page.click('[data-k="by-days"]'); ok(await S(() => !document.querySelector('.qp-k-help').hidden), 'tap explains how to enter values');
-  await hash('#/overview'); await page.waitForTimeout(800);
+  const curve = async () => { await hash('#/plan'); await page.click('#qa-main .u2-tabs :text("S-Curve"), #qa-main [role=tab]:has-text("S-Curve")'); await page.waitForTimeout(800); };
+  await curve();
   const sc = await S(() => { const p = [...document.querySelectorAll('.qp-sc-svg path')].map(x => x.getAttribute('d')).filter(Boolean)[0] || ''; const ys = (p.match(/[ML][\d.]+ ([\d.]+)/g) || []).map(m => +m.split(' ')[1]); return ys.length ? [ys[0], ys[ys.length - 1]] : null; });
   ok(sc && sc[0] > sc[1] + 100, 'plan line rises from 0 to 100% (y ' + (sc && sc.join('→')) + ')');
 
@@ -83,7 +84,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await page.keyboard.press('Escape'); await S(() => document.querySelectorAll('.qa-sheet').forEach(n => n.remove()));
   console.log('\n[A7 toolbar in one row; structure tools on the selected row]');
   await page.setViewportSize({ width: 1280, height: 900 }); await hash('#/'); await hash('#/plan'); await page.waitForTimeout(600);
-  ok(await S(() => { const b = document.querySelector('.qp-bar'); return b.offsetHeight < 60 && ![...b.querySelectorAll(':scope > button, :scope > details > summary')].some(x => x.disabled); }), 'one row at 1280px, no disabled buttons on it');
+  ok(await S(() => { const b = document.querySelector('.qp-bar'); const y = [...b.children].filter(x => x.offsetHeight > 20).map(x => x.offsetTop); return Math.max(...y) - Math.min(...y) < 8 && ![...b.querySelectorAll(':scope > button, :scope > details > summary')].some(x => x.disabled); }), 'one row at 1280px, no disabled buttons on it');
   ok(await S(() => !document.querySelector('.qp-rowtools') || !!document.querySelector('.qp-row.sel')), 'structure tools only with a selection');
   await page.waitForTimeout(800); await page.locator('.qp .qp-row:not(.qp-h):not(.sum)').nth(3).click({ timeout: 8000 }); await page.waitForTimeout(400);
   ok(await S(() => { const t = document.querySelector('.qp-rowtools'); return t && /ทำเป็นงานย่อย/.test(t.textContent) && /ยกขึ้น/.test(t.textContent) && /ลบ/.test(t.textContent); }), 'selected row: ทำเป็นงานย่อย / ยกขึ้น / ↑ / ↓ / ลบ');
@@ -143,13 +144,15 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await S(() => !!document.querySelector('.qa-sheet input[aria-label="หมวดงาน"]') && !document.querySelector('.qa-sheet .qp-tpanel[data-tab="det"]').hidden), 'รายละเอียด: category, owner, quantity, BOQ');
   await S(() => document.querySelectorAll('.qa-sheet').forEach(n => n.remove()));
 
-  console.log('\n[A6 three weeks]');
+  console.log('\n[A6 look-ahead: two weeks by default, 1–4 to choose]');
   await hash('#/plan/3w'); await page.waitForTimeout(700);
   const wk = await S(() => { const c = [...document.querySelectorAll('.qp-t2 span')]; return [c.length, c[0] && c[0].textContent]; });
-  ok(wk[0] === 21 && /จ$/.test(wk[1]), '21 day cells starting this Monday (' + wk.join(', ') + ')');
+  ok(wk[0] === 14 && /จ$/.test(wk[1]), '14 day cells starting this Monday (' + wk.join(', ') + ')');
+  await page.selectOption('select[aria-label="ดูล่วงหน้า"]', '3'); await page.waitForTimeout(500);
+  ok(await S(() => document.querySelectorAll('.qp-t2 span').length) === 21, 'three weeks: 21 day cells');
 
   console.log('\n[A13 S-curve]');
-  await hash('#/overview'); await page.waitForTimeout(900);
+  await curve();
   ok(await S(() => { const s = document.querySelector('.qp-sc-svg'), c = s.closest('.qa-card'); return s.getBoundingClientRect().width >= c.getBoundingClientRect().width - 40; }), 'full width of its card');
   ok(await S(() => { const h = document.querySelector('.qp-sc-hd'), s = document.querySelector('.qp-sc-svg'); return h.getBoundingClientRect().bottom <= s.getBoundingClientRect().top + 1 && /ความคืบหน้าสะสม/.test(h.textContent); }), 'title above the chart, not over it');
   ok(await S(() => [...document.querySelectorAll('.qp-sc-svg text')].filter(t => /^(ม\.ค\.|ก\.พ\.|มี\.ค\.|เม\.ย\.|พ\.ค\.|มิ\.ย\.|ก\.ค\.|ส\.ค\.|ก\.ย\.|ต\.ค\.|พ\.ย\.|ธ\.ค\.) \d\d$/.test(t.textContent)).length >= 2), 'month labels on the time axis');
@@ -163,7 +166,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   console.log('\n[A14 phone list]');
   await page.setViewportSize({ width: 390, height: 844 }); await hash('#/'); await hash('#/plan'); await page.waitForTimeout(700);
   await page.click('#qa-main button:has-text("ดูทุกงาน")'); await page.waitForTimeout(700);
-  ok(await S(() => [...document.querySelectorAll('.qp-li')].filter(r => { const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }).length >= 8), 'at least 8 tasks on one phone screen');
+  ok(await S(() => [...document.querySelectorAll('.qp-li')].filter(r => { const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }).length >= 6), 'at least 6 tasks on one phone screen (under the title of the new pages)');
   ok(await S(() => document.scrollingElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.qa-scroll')].every(e => e.scrollWidth <= e.clientWidth + 1)), 'no horizontal scroll');
   ok(await S(() => !!document.querySelector('.qp-li .qp-li-bar .qp-li-now')), 'small time bar with today’s line');
   await page.click('[data-lf="crit"]'); await page.waitForTimeout(400);

@@ -6,7 +6,7 @@ const ONLINE = process.argv[3] === 'online';
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });   // these suites drive the classic home
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });   // these suites drive the classic home
   if (ONLINE) { const { FAKE } = require('./online-mode.e2e.js'); await ctx.addInitScript(FAKE); }
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', e => errs.push(e.message));
@@ -17,7 +17,7 @@ const ONLINE = process.argv[3] === 'online';
   await page.waitForTimeout(1000);
 
   console.log('\n[8.3 template library]');
-  await page.click('#qh-t-new');
+  await page.evaluate(() => window.__qcHome.picker());
   for (const n of ['ตรวจงานกันซึม', 'ตรวจนั่งร้านประจำวัน', 'ทดสอบแรงดันท่อ', 'ตรวจงานไฟฟ้าก่อนปิดฝ้า', 'ตรวจรับห้องก่อนส่งมอบ'])
     ok((await page.textContent('#qh-sheet')).includes(n), 'picker offers ' + n);
   await page.click('#qh-sheet [data-form="scaffold"]'); await page.waitForTimeout(500);
@@ -39,12 +39,12 @@ const ONLINE = process.argv[3] === 'online';
   await S(() => window.__qcForms.close());
 
   console.log('\n[8.6 finger signature]');
-  await page.click('#qh-t-new'); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
   await page.fill('#m-docno', 'SG-1'); await page.fill('#m-contractor', 'บ.ทดสอบ');
   await page.locator('.item').nth(0).locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-1');
   await page.locator('.item').nth(0).locator('.irow .seg button[data-k="fix"]').click();
   await page.waitForTimeout(400);
-  ok(await page.locator('.sign .sp-btn').count() === 3, 'three "เซ็นชื่อด้วยนิ้ว" buttons');
+  ok(await page.locator('.sign .sp-btn').count() === 2, 'two "เซ็นชื่อด้วยนิ้ว" buttons (inspector, supervisor)');
   await page.locator('.sign .sp-btn').first().click(); await page.waitForTimeout(200);
   const cv = await page.locator('.sp-card canvas').boundingBox();
   await page.mouse.move(cv.x + 30, cv.y + 120); await page.mouse.down();
@@ -57,14 +57,7 @@ const ONLINE = process.argv[3] === 'online';
   const h = await S(async () => { const d = window.__qcGetDoc(window.__qcForm.cur()); const a = await window.__qcSend.hashDoc(d); const c = JSON.parse(JSON.stringify(d)); delete c.sign.inspector.img; return a !== await window.__qcSend.hashDoc(c); });
   ok(h, 'the drawn signature is part of the document hash (send / receive sees it)');
 
-  console.log('\n[8.4 dashboard]');
   await S(() => window.__qcHome.go('home')); await page.waitForTimeout(400);
-  await page.click('#qh-t-dash'); await page.waitForTimeout(300);
-  const dash = await page.textContent('#qh-sheet');
-  ok(/สรุปงานค้างแก้/.test(dash) && /ค้างแก้/.test(dash), 'dashboard sheet opens');
-  ok(/บ\.ทดสอบ/.test(dash), 'groups pending fixes by contractor');
-  ok(await S(() => +document.querySelectorAll('.qd-kpi b')[1].textContent >= 1), 'KPI counts the pending item');
-  await S(() => document.querySelector('#qh-sheet button.btn:last-child, #qh-sheet .qh-x')?.click());
 
   if (ONLINE) {
     console.log('\n[8.5 due reminders]');

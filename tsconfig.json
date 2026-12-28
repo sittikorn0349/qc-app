@@ -20,6 +20,8 @@
     "pwa-util.js",
     "pwa-matlib.js",
     "pwa-plan.js",
+    "pwa-plan-calc.js",
+    "pwa-plan-pro.js",
     "pwa-extras.js",
     "pwa-shell.js",
     "pwa-forms.js",
@@ -33,8 +35,11 @@
     "pwa-app-zones.js",
     "pwa-app-notify.js",
     "pwa-app-field.js",
-    "pwa-swipe.js",
-    "pwa-quick.js",
+    "pwa-app-feat.js",
+    "pwa-ui2-set.js",
+    "pwa-ui2-reports.js",
+    "pwa-ui2.js",
+    "pwa-ui2-jobs.js",
     "pwa-app.js"
   ]
 }

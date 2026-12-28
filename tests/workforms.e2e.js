@@ -3,6 +3,7 @@
 // structural hold points) and A6 (use data from the previous floor). Offline app shell, then online with the fake server.
 const { chromium } = require('playwright');
 const { FAKE } = require('./online-mode.e2e.js');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 
 (async () => {
@@ -29,9 +30,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await until(() => location.hash === '#/welcome');
   await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(300);
   await hash('#/newproject');
-  await page.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await page.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านฟอร์มเฉพาะงาน'); await page.fill('input[aria-label="จำนวนชั้น"]', '2');
-  await page.click('#qa-main button.qa-btn.pri.big'); await page.waitForTimeout(2500);
+  await newProject(page, { tpl: 'house', name: 'บ้านฟอร์มเฉพาะงาน', floors: 2 }); await page.waitForTimeout(2500);
 
   console.log('\n[form picker: work forms grouped on top, record-only duplicates at the bottom]');
   await hash('#/'); await S(() => window.__qcHome.picker()); await page.waitForTimeout(400);
@@ -178,12 +177,12 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await ctx.close();
 
   console.log('\n[online: the header JSON round-trips through the server]');
-  ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });
+  ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } }); await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });
   await ctx.addInitScript(FAKE);
   page = await ctx.newPage(); const oerr = [];
   page.on('pageerror', e => oerr.push(e.message));
   await page.goto(BASE + 'index.html?mode=online', { waitUntil: 'networkidle' }); await page.waitForTimeout(1200);
-  await page.click('button.qh-tile.primary'); await page.click('#qh-sheet [data-form="wf:เหล็กเสริม"]'); await page.waitForTimeout(800);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="wf:เหล็กเสริม"]'); await page.waitForTimeout(800);
   ok((await page.textContent('.top h1')).trim() === 'แบบฟอร์มตรวจงานเหล็กเสริม' && (await chks()).length === 6, 'rebar form from the picker (one stage → checklist loaded)');
   await page.fill('#m-project', 'Tower A'); await page.fill('#m-docno', 'ON-RB-1');
   await setWf('steelGr', 'SD50'); await setWf('cover', '25'); await setWf('grid', 'B/1-2');

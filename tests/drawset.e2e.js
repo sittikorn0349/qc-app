@@ -4,6 +4,7 @@
 // the pages are read and sorted; the review screen flags the unsure page, edits and confirms; the drawing-set card
 // counts the sheets; the picker filters by discipline and opens a sheet; the report's plan editor adds a sheet from the set.
 const { chromium } = require('playwright');
+const { newProject } = require('./np.js');
 const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 (async () => {
   const browser = await chromium.launch();
@@ -135,11 +136,10 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(await until2(() => /ห้ามใช้ก่อสร้าง/.test(document.querySelector('.qds').textContent) && (document.querySelector('.qds-body img') || {}).naturalWidth > 1000, 15000), 'earlier edition opens with a warning');
   await p2.keyboard.press('Escape'); ok(await S2(() => !document.querySelector('.qds-back')), 'Escape closes');
   /* the sub-item page offers the drawings of its own work and floor */
-  await S2(() => { location.hash = '#/newproject' }); await p2.waitForSelector('select[aria-label="แม่แบบแผนงาน"]'); await p2.selectOption('select[aria-label="แม่แบบแผนงาน"]', 'house');
-  await p2.fill('input[aria-label="ชื่อโครงการ"]', 'บ้านมีแบบ'); await p2.fill('input[aria-label="จำนวนชั้น"]', '2'); await p2.click('#qa-main button.qa-btn.pri.big'); await p2.waitForTimeout(2500);
-  const zone = () => S2(() => { const a = [...document.querySelectorAll('.qa-ch')].find(x => x.textContent.replace(/^[#!]/, '').trim().startsWith('เสา-คาน-พื้น ชั้น 2')); if (a) location.hash = a.getAttribute('href'); return !!a; });
+  await S2(() => { location.hash = '#/newproject' }); await p2.waitForTimeout(600); await newProject(p2, { tpl: 'house', name: 'บ้านมีแบบ', floors: 2 }); await p2.waitForTimeout(2500);
+  const zone = () => S2(() => { const a = [...document.querySelectorAll('.qa-side .u2-zone')].find(x => x.querySelector('b').textContent.trim().startsWith('เสา-คาน-พื้น ชั้น 2')); if (a) location.hash = a.getAttribute('href') + '/all'; return !!a; });
   await zone(); await p2.waitForTimeout(1000);
-  ok(await S2(() => !!document.querySelector('.zb-ctas') && !document.querySelector('.zb-draw')), 'another project without a set: no drawings button, and not the other project\'s set');
+  ok(await S2(() => document.querySelectorAll('#qa-main [data-step]').length > 3 && !document.querySelector('.zb-draw')), 'another project without a set: no drawings button, and not the other project\'s set');
   await S2(async () => { const D = window.QCDrawset, s = await D.getSet('default'); s.project = 'บ้านมีแบบ'; await D.putSet(s); localStorage.setItem('qc-drawset-has:บ้านมีแบบ', '6'); window.__qcApp.render(); });
   ok(await until2(() => !!document.querySelector('.zb-draw'), 5000), 'sub-item page offers “ดูแบบ”');
   await p2.click('.zb-draw'); await p2.waitForSelector('.qds .qds-pick');

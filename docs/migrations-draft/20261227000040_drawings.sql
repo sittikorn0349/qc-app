@@ -1,4 +1,4 @@
--- 033 (W12–W15): a drawing register per project. Today a drawing lives only inside each report (header plan.sheets,
+-- 040 (W12–W15): a drawing register per project. Today a drawing lives only inside each report (header plan.sheets,
 -- matched across reports by sheet name), so there are no revisions to compare, no place for areas, nothing to keep
 -- offline as a set. Reports keep working as they are; the app links a report's sheet to drawing_revisions.id when known.
 --   drawings           one sheet of the project (A-101 ผังพื้นชั้น 2), optional floor = a level channel
@@ -6,7 +6,7 @@
 --   drawing_areas      floor / zone / room outlines on a revision, page coordinates 0–1, optionally a sub-item channel
 -- Members read. Adding a sheet, a revision or an area needs the existing permission dw_upload (PM, QC engineer);
 -- changing or removing a sheet or revision is for the project's PM (an uploader may correct their own revision while
--- they still hold dw_upload). Floors and sub-items must belong to the same project. Additive only. qc_schema() → 33.
+-- they still hold dw_upload). Floors and sub-items must belong to the same project. Additive only. qc_schema() → 40.
 create table if not exists public.drawings (
   id          text primary key default ('dw_' || replace(gen_random_uuid()::text, '-', '')),
   project_id  text not null references public.projects(id) on delete cascade,
@@ -48,19 +48,19 @@ create table if not exists public.drawing_areas (
 create index if not exists drawing_areas_rev_idx on public.drawing_areas(revision_id);
 
 create or replace function public.drawing_project(d text) returns text
-language sql stable security definer set search_path = public as $$ select project_id from drawings where id = d $$;
+language sql stable security definer set search_path = public, pg_temp as $$ select project_id from drawings where id = d $$;
 create or replace function public.revision_project(r text) returns text
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, pg_temp as $$
   select d.project_id from drawing_revisions v join drawings d on d.id = v.drawing_id where v.id = r $$;
 revoke execute on function public.drawing_project(text) from public, anon;
 revoke execute on function public.revision_project(text) from public, anon;
 grant execute on function public.drawing_project(text) to authenticated;
 grant execute on function public.revision_project(text) to authenticated;
 create or replace function public.can_draw(p text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(public.is_member(p) and public.has_perm(p, 'dw_upload'), false) $$;
 create or replace function public.channel_in_project(ch text, p text) returns boolean
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, pg_temp as $$
   select ch is null or exists (select 1 from channels where id = ch and project_id = p) $$;
 revoke execute on function public.can_draw(text), public.channel_in_project(text, text) from public, anon;
 grant execute on function public.can_draw(text), public.channel_in_project(text, text) to authenticated;
@@ -104,5 +104,7 @@ create policy darea_write on public.drawing_areas for all to authenticated
 
 grant select, insert, update, delete on public.drawings, public.drawing_revisions, public.drawing_areas to authenticated;
 
-create or replace function public.qc_schema() returns int language sql immutable as $$ select 33 $$;
-grant execute on function public.qc_schema() to anon, authenticated;
+-- never lowers the number, whatever order the later files are run in; harden_functions() comes from 034
+do $$ begin execute format('create or replace function public.qc_schema() returns int language sql immutable as ''select %s''',
+  greatest(public.qc_schema(), 40)); end $$;
+select public.harden_functions();

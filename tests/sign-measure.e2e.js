@@ -6,7 +6,7 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => { try { localStorage.setItem('qa-shell', 'off'); } catch (e) {} });
+  await ctx.addInitScript(() => { try { window.__qcNoApp = 1; } catch (e) {} });
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));
@@ -17,16 +17,16 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   await page.waitForTimeout(800);
 
   /* settings: name + licence */
-  await S(() => window.__qcHome.settings()); await page.waitForTimeout(300);
-  await page.fill('#qs-name', 'สมชาย ใจดี');
-  await page.selectOption('#qs-lt', 'สามัญวิศวกร');
-  await page.fill('#qs-lic', 'สย.12345');
-  await page.click('#qh-sheet button:has-text("บันทึกการตั้งค่า")');
+  const p2 = await ctx.newPage(); await p2.addInitScript(() => { delete window.__qcNoApp; localStorage.setItem('qa-welcomed', '1'); }); await p2.goto(BASE + 'index.html#/me/set', { waitUntil: 'networkidle' });
+  await p2.fill('#st-name', 'สมชาย ใจดี');
+  await p2.click('[role=radio]:has-text("สามัญวิศวกร")');
+  await p2.fill('#st-lic', 'สย.12345');
+  await p2.click('.u2-foot button:has-text("บันทึก"), button.u2-b.pri:has-text("บันทึก")'); await p2.waitForTimeout(400); await p2.close();
   ok(await S(() => localStorage.getItem('qc-lic') === 'สย.12345' && localStorage.getItem('qc-lic-type') === 'สามัญวิศวกร'), 'licence saved in settings');
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 
   /* a new report: inspector box filled, others left alone */
-  await page.click('#qh-t-new'); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(500);
+  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(500);
   await S(() => window.__qcHome.go('form')); await page.waitForTimeout(300);
   ok(await page.inputValue('[data-path="sign.inspector.name"]') === 'สมชาย ใจดี', 'inspector name filled');
   ok(await page.inputValue('[data-path="sign.inspector.lic"]') === 'สย.12345' && await page.inputValue('[data-path="sign.inspector.lt"]') === 'สามัญวิศวกร', 'inspector licence filled');
@@ -62,26 +62,30 @@ const BASE = 'http://localhost:8911/' + (process.argv[2] || '');
   ok(/วัดได้ 20 มม\. \(เกณฑ์ 25–40 มม\.\) · นอกเกณฑ์/.test(sheet), 'PDF: measured value, spec and verdict');
   ok(/สามัญวิศวกร เลขทะเบียน สย\.12345/.test(sheet) && /วุฒิวิศวกร เลขทะเบียน วย\.999/.test(sheet), 'PDF: licence under each name');
 
-  /* item 9: all three signed → content locked, recheck still open; Rev.1 is a new unsigned copy */
+  /* item 9: inspector and supervisor signed → content locked, recheck still open; Rev.1 is a new unsigned copy */
   await page.keyboard.press('Escape').catch(() => {}); await S(() => { document.querySelectorAll('#pdfroot,.pv-back,.dlg-back').forEach(n => { if (n.id !== 'pdfroot') n.remove(); }); window.__qcHome.go('form'); }); await page.waitForTimeout(300);
   ok(await S(() => document.getElementById('signlock').hidden), 'not locked before signing');
-  for (let i = 0; i < 3; i++) {
+  const ctr = () => S(() => { const b = document.querySelectorAll('.sign .box')[2]; return { shown: b.offsetParent !== null, img: !!b.querySelector('.line img'), btn: !!b.querySelector('.line button') }; });
+  ok(!(await ctr()).shown, 'contractors do not sign: no box for them');
+  await S(() => window.__qcForm.applySign('contractor', { name: 'ช่างเก่า', img: 'data:image/png;base64,iVBORw0KGgo=' }));
+  const c0 = await ctr(); ok(c0.shown && c0.img && !c0.btn, 'a contractor signature from before is shown, without buttons');
+  for (let i = 0; i < 2; i++) {
     await page.locator('.sign .box').nth(i).locator('.line button').first().click(); await page.waitForTimeout(200);
     const b = await page.locator('.sp-back canvas').boundingBox();
     await page.mouse.move(b.x + 40, b.y + 60); await page.mouse.down(); await page.mouse.move(b.x + 160, b.y + 120, { steps: 5 }); await page.mouse.up();
     await page.click('.sp-back button:has-text("บันทึกลายเซ็น")'); await page.waitForTimeout(250);
   }
-  ok(await S(() => !document.getElementById('signlock').hidden && document.body.classList.contains('signed')), 'all three signed → lock banner shows');
+  ok(await S(() => !document.getElementById('signlock').hidden && document.body.classList.contains('signed')), 'both signed → lock banner shows');
   ok(await S(() => { const t = document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'); return t.disabled && getComputedStyle(t).backgroundColor === 'rgb(244, 243, 255)'; }), 'signed fields are disabled and visibly different');
   ok(await S(() => [...document.querySelectorAll('#items .item .irow .seg button')].every(b => b.disabled)), 'results cannot be changed');
   ok(await S(() => document.getElementById('m-docno').disabled), 'header locked');
   ok(await S(() => [...document.querySelectorAll('#items .item .act-re button, #items .item .act-re input, #items .item .act-re textarea')].some(n => !n.disabled)), 'recheck area stays usable');
   await page.click('#btn-rev'); await page.click('#btn-rev'); await page.waitForTimeout(1200);
   ok(await S(() => document.getElementById('m-docno').value === 'M-001 Rev.1' && !document.getElementById('m-docno').disabled), 'Rev.1 opens editable with its own number');
-  ok(await S(() => !document.body.classList.contains('signed') && !document.querySelector('.sign .box .line img')), 'Rev.1 starts unsigned');
+  ok(await S(() => !document.body.classList.contains('signed') && !document.querySelector('.sign .box .line img')), 'Rev.1 starts unsigned'); ok(!(await ctr()).shown, 'and without a contractor box');
   ok(await S(() => /ฉบับแก้ไข Rev\.1/.test(document.getElementById('signlock').textContent)), 'Rev.1 says what it is');
   const orig = await S(() => window.__qcDocs().find(x => x.data.meta.docno === 'M-001'));
-  ok(orig && orig.data.meta.revByNo === 1 && orig.data.sign.contractor.img, 'signed original kept, pointing to Rev.1');
+  ok(orig && orig.data.meta.revByNo === 1 && orig.data.sign.contractor.img, 'signed original kept with its old contractor signature, pointing to Rev.1');
   ok(await S(() => { const ds = window.__qcDocs(); const a = ds.find(x => x.data.meta.docno === 'M-001'), b = ds.find(x => x.data.meta.docno === 'M-001 Rev.1'); return a && b && !a.data.items.some(i => b.data.items.some(j => j.id === i.id)); }), 'Rev.1 items have their own ids');
 
   /* item 8: ITP template → measured checks come with unit + reference; the project's criterion is remembered */
