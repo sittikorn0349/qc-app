@@ -58,7 +58,6 @@
   var view='home',libFromHome=false,wrap,formbar,notes=[],sheet,menuEl,armT;
 
   function click(sel){var b=$(sel);if(b)b.click();return !!b}
-  function curId(){return window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur()}
   /* actions go through index.html's __qcActions (no hidden-button clicks, no timer window);
      the library list is the only place where the user picks later, so it is tracked by open/close, not by time */
   function A(){return window.__qcActions}

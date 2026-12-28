@@ -45,7 +45,6 @@
   function extOf(t){return /png/.test(t)?'png':/webp/.test(t)?'webp':/gif/.test(t)?'gif':'jpg'}
   function fmtCode(h){h=h.slice(0,8).toUpperCase();return h.slice(0,4)+'-'+h.slice(4)}
   function mb(n){return (n/1048576).toFixed(1)}
-  function sz(n){return n<1048576?Math.max(1,Math.round(n/1024))+' KB':mb(n)+' MB'}
   function pad(n){return String(n).padStart(2,'0')}
   function stamp(){var d=new Date();return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes())}
   function newId(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}

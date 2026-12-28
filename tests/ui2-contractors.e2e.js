@@ -40,7 +40,7 @@ require('./ui2-fx.js').run('contractors', async ({ open, ok, FM }) => {
   ok(it[0] === 'ct_ksd' && it[1] === FM, 'both: the foreman follows it, the contractor stays', it);
   /* the report form keeps the contractor */
   await p.evaluate(() => window.__qcForm.openDoc('rb2', 'b23')); await p.waitForTimeout(600);
-  await p.evaluate(() => window.__qcForm.patchItem('rb2', 'b23', { rnote: 'x' })); await p.waitForTimeout(1500);
+  await p.evaluate(() => window.__qcForm.patchDoc('rb2', s => { s.items.find(x => x.id === 'b23').rnote = 'x'; })); await p.waitForTimeout(1500);
   ok((await p.fake(S => S.items['rb2.b23'].contractor_id)) === 'ct_ksd', 'an edit in the report form does not lose the contractor');
   await p.ctx.close();
 

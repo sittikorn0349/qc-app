@@ -6,7 +6,7 @@
 (function(){
   'use strict';
   if(window.__qcApp)return;
-  if(window.__qcNoApp)return;   /* set only by tests of the report form on its own */
+  if(window.__qcNoApp){if(window.__qcReady)window.__qcReady();return}   /* set only by tests of the report form on its own */
   var U=window.QCU,$=U.$,el=U.el;
   var ONLINE=!!window.__ONLINE;
 
@@ -655,6 +655,7 @@
     if(!root)return;
     root.hidden=!on;document.body.classList.toggle('qa-on',true);
     if(on){render()}else{fillZone()}
+    if(window.__qcReady)window.__qcReady();   /* takes the start-up screen away */
   }
   function boot(){
     if(!window.__qcHome||!window.__qcActions||!document.body){setTimeout(boot,60);return}

@@ -52,9 +52,10 @@ git diff --quiet || { echo "   commit your changes first"; exit 1; }
 if [[ "$TARGET" == beta ]]; then DST="$MAIN_WT/beta"; PFX=qc-beta-v; else DST="$MAIN_WT"; PFX=qc-v
   read -r -p "   publish to the MAIN app used by everyone? type YES: " ok; [[ "$ok" == YES ]] || exit 1; fi
 CUR=$(grep -o "$PFX[0-9]*" "$DST/sw.js" | head -1 | grep -o '[0-9]*$'); V="$PFX$((CUR+1))"
-for f in $(git ls-files | grep -E '^pwa-[a-z-]+\.js$|^pwa-app\.css$|^(libs|forms)/'); do mkdir -p "$DST/$(dirname "$f")"; cp "$f" "$DST/$f"; done
+for f in $(git ls-files | grep -E '^pwa-[a-z0-9-]+\.js$|^pwa-app\.css$|^(libs|forms)/'); do mkdir -p "$DST/$(dirname "$f")"; cp "$f" "$DST/$f"; done
 SEDS=(-e "s/qc-v[0-9]+/$V/" -e "s/<meta name=\"qc-build\" content=\"[^\"]*\">/<meta name=\"qc-build\" content=\"$D · $H\">/")
 [[ "$TARGET" == beta ]] && SEDS+=(-e "s#<title>แบบฟอร์มตรวจงานก่อสร้าง</title>#<title>แบบฟอร์มตรวจงานก่อสร้าง (ทดสอบ)</title>#" -e "s/apple-mobile-web-app-title\" content=\"ตรวจงาน\"/apple-mobile-web-app-title\" content=\"ตรวจงาน β\"/")
+for f in "$DST"/pwa-*.js; do b=$(basename "$f"); [[ -e "$b" ]] || rm -f "$f"; done   # files that this version no longer has
 sed -E "${SEDS[@]}" index.html > "$DST/index.html"
 cp manifest.webmanifest sign.html "$DST/"
 mkdir -p "$DST/icons"; cp icons/favicon-32.png "$DST/icons/"

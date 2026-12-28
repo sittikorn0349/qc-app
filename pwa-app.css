@@ -293,13 +293,11 @@ body.qa-on:not(.qc-home-on) #qc-formbar{top:52px}
 .qa-nav a[aria-current="page"]{color:var(--qa-pri);font-weight:600}
 #qa .qa-nav a[aria-current="page"]{color:var(--qa-pri)}
 /* ---------- zone = report board ---------- */
-.zb{padding:14px;display:flex;flex-direction:column;gap:14px;max-width:1100px;width:100%;margin:0 auto}
 /* P1-7: one page per sub-item — steps, requests, open items, tests due, chat */
 .zb-empty{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:28px 16px;border:1px dashed var(--qa-bd);border-radius:6px;color:var(--qa-mu);background:var(--qa-card)}
 .zb-empty b{color:var(--qa-tx);font-size:16px}.zb-empty span{max-width:420px;font-size:14px}
 .qp-sec{font-weight:700;font-size:14px;margin:10px 0 2px;color:var(--qa-tx)}
 .qp-task-reports{display:flex;flex-direction:column;gap:4px}
-@media (max-width:1023px){.zb{padding:12px}}
 /* plan: read-only values */
 .qp-rov{display:block;padding:8px 0;font-weight:600;color:var(--qa-tx);min-height:20px}
 /* first steps card (review 3.2) */
@@ -575,34 +573,6 @@ body.qa-sample-on #qa-back-bar::after{content:'ตัวอย่าง';margin-
 #qa .qa-a4-mix{margin:0;font-size:13px;color:var(--qa-ora)}
 #qa .qa-a4-acts{position:sticky;bottom:-16px;display:flex;gap:8px;padding:8px 0;background:var(--qa-sheet)}
 #qa .qa-a4-acts .qa-btn{flex:1}
-/* P2-12: floating camera + its sheet */
-.qa-main:has(> .qq-fab-box) .qa-scroll{padding-bottom:88px}
-.qq-fab-box{position:absolute;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:30}
-.qq-fab{width:60px;height:60px;border-radius:30px;border:0;background:var(--qa-pri,#2F5D9A);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(15,30,60,.35);cursor:pointer}
-.qq-fab:focus-visible{outline:3px solid var(--qa-blu,#1F5FA8);outline-offset:3px}
-.qq-sheet{position:fixed;inset:0;z-index:75;background:rgba(15,20,25,.55);display:flex;align-items:flex-end;justify-content:center}
-.qq-sb{background:var(--qa-sheet,#F7F8FA);color:var(--qa-tx,#0B1220);width:100%;max-width:560px;max-height:94vh;overflow:auto;border-radius:6px 16px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;box-sizing:border-box}
-@media (min-width:700px){.qq-sheet{align-items:center}.qq-sb{border-radius:6px}}
-.qq-sb h2{margin:0;font-size:18px;line-height:1.35}
-.qq-z{color:var(--qa-mu,#5B6B7F);font-weight:600}
-.qq-img{width:100%;max-height:36vh;object-fit:contain;border-radius:6px;background:#0B0F14}
-.qq-note{width:100%;box-sizing:border-box;min-height:56px;padding:10px 12px;border-radius:6px;border:1px solid var(--qa-inbd,#C9D2DC);background:var(--qa-inbg,#fff);color:var(--qa-tx,#0B1220);font:inherit;font-size:16px;resize:vertical}
-.qq-res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.qq-r{min-height:60px;border-radius:6px;border:2px solid transparent;font:inherit;font-size:16px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;color:#fff}
-.qq-r:disabled{opacity:.55;cursor:progress}
-.qq-r:focus-visible{outline:3px solid var(--qa-tx,#0B1220);outline-offset:2px}
-.qq-ok{background:#1E7A46}.qq-fix{background:#9A5B00}.qq-bad{background:#B42318}
-.qq-help{margin:0;font-size:13px;color:var(--qa-mu,#5B6B7F);line-height:1.5}
-.qq-err{margin:0;font-size:14px;color:var(--qa-red,#C2372E)}
-.qq-row{display:flex;gap:8px}
-.qq-btn{flex:1;min-height:48px;border-radius:6px;border:1px solid var(--qa-bd,#DDE3EA);background:var(--qa-card,#fff);color:var(--qa-tx,#0B1220);font:inherit;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
-/* snackbar (QCU.snack) */
-.qc-snack{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:6px 6px 6px 16px;border-radius:6px;background:#1B2533;color:#F2F5F8;font-size:14px;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.3)}
-.qc-snack span{flex:1;min-width:0}
-.qc-snack button{min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:#9CCBFF;font:inherit;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
-.qc-snack button:focus-visible{outline:2px solid #9CCBFF}
-@media (min-width:1024px){.qc-snack{bottom:24px}}
-/* P2-13: swipe cards */
 /* P2-13: the actions of a check item stay at the bottom of the screen on a phone (one thumb) */
 /* ===== end field work ===== */
 /* ===============================================================

@@ -1211,7 +1211,10 @@
     if(document.getElementById('qo-css'))return;
     var s=el('style',{id:'qo-css'});
     s.textContent=[
-      '.qo-ov{position:fixed;inset:0;z-index:2147483000;background:var(--bg,#f4f6f8);color:var(--fg,#1b2430);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}',
+      '.qo-ov{position:fixed;inset:0;z-index:2147483000;background:var(--bg,#f4f6f8);color:var(--fg,#1b2430);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;font-family:\'IBM Plex Sans Thai\',\'Noto Sans Thai\',system-ui,sans-serif}',
+      '@media (max-width:760px){.qo-ov{display:block;padding:0}.qo-ov .qo-card{width:auto;border:0;border-radius:0;background:transparent;padding:0 12px 12px}.qo-ov .qo-card h2{margin:0 -12px;padding:8px 12px 12px}}',
+      '.qo-card h2 small{display:block;font-size:15px;font-weight:400;color:#C9D6E6}',
+      '.qo-pick{min-height:64px;padding:8px 12px;border-radius:6px;border:1px solid #8B95A3;background:var(--surface,#fff);color:inherit;font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:2px;cursor:pointer}.qo-pick b{font-size:17px;font-weight:600}.qo-pick span{font-size:15px;color:#3A4656;line-height:1.4}.qo-pick:disabled{opacity:.6}',
       '.qo-card{width:min(440px,100%);background:var(--surface,#fff);border:1px solid var(--line,#d5dbe1);border-radius:6px;padding:22px;display:flex;flex-direction:column;gap:12px;overflow:hidden}',
       '.qo-card{padding-top:0!important}.qo-card h2{margin:0 -22px;padding:16px 22px;background:#0B1F3A;color:#fff;font-size:1.25rem;font-weight:600}.qo-card p{margin:0;color:var(--muted,#5a6672);font-size:.92rem;line-height:1.5}',
       '.qo-card input,.qo-card select{min-height:42px;padding:8px 10px;border:1px solid var(--line,#ccd);border-radius:6px;font:inherit;background:var(--bg,#fff);color:inherit}',
@@ -1227,7 +1230,7 @@
   function toOffline(){lsSet('qc-mode','offline');location.href=location.pathname}
   function showLogin(){
     var v=overlay(),err=el('div',{class:'qo-err'});
-    var b=el('button',{class:'btn primary qo-gbtn',type:'button'},'เข้าสู่ระบบด้วย Google');
+    var bt=el('b',null,'เข้าด้วย Google'),b=el('button',{class:'qo-pick',type:'button'},bt,el('span',null,'ใช้อีเมลบริษัทหรืออีเมลส่วนตัว'));   /* J13-1; LINE and phone sign-in are not on the server yet */
     b.addEventListener('click',function(){
       b.disabled=true;err.textContent='';if(window.qcDesktop)err.textContent='เปิดหน้าเข้าสู่ระบบในเบราว์เซอร์แล้ว เข้าสู่ระบบเสร็จระบบจะพากลับมาที่โปรแกรมเอง';
       api.signIn((window.qcDesktop&&window.qcDesktop.authRedirect)||(location.origin+location.pathname)).then(function(r){if(r&&r.error)throw r.error}).catch(function(e){b.disabled=false;err.textContent='เข้าสู่ระบบไม่สำเร็จ: '+(e.message||e)});
@@ -1237,10 +1240,9 @@
       ib.append(el('b',null,i.valid?(i.invited_by+' เชิญคุณเข้าโครงการ “'+i.project+'”'+(i.company?' ของ '+i.company:'')):'ลิงก์เชิญนี้หมดอายุหรือถูกยกเลิกแล้ว'),
         el('p',null,i.valid?'ในฐานะ '+({foreman:V()>=34?'โฟร์แมน':'ทีมควบคุมงาน',headman:'หัวหน้าช่าง / ผู้รับเหมา',viewer:'ผู้ดูอย่างเดียว'}[i.role]||i.role)+(i.firm?' · บริษัท '+i.firm:''):'ขอลิงก์ใหม่จากผู้เชิญ'),
         el('ul',null,el('li',null,'QC App คือแอปตรวจงานก่อสร้าง: เห็นจุดที่ต้องแก้ ถ่ายรูปหลังแก้ แล้วกด “แจ้งแก้แล้ว”'),el('li',null,'คุยงานในห้องของแต่ละโซน · ได้แจ้งเตือนทาง LINE'),el('li',null,'ใช้ฟรีสำหรับผู้ได้รับเชิญ · ใช้บัญชี Google ที่มีอยู่')))
-      b.textContent=i.valid?'เข้าร่วมด้วยบัญชี Google':'เข้าสู่ระบบด้วย Google'},function(){});
-    v.c.append(ib,el('h2',null,'QC App · ออนไลน์'),
-      el('p',null,'เข้าสู่ระบบเพื่อใช้เอกสารร่วมกับทีมในโครงการ ข้อมูลยังบันทึกในเครื่องก่อนเสมอ แม้สัญญาณหลุดก็ใช้งานต่อได้'),
-      b,err,el('button',{class:'btn',type:'button',onclick:toOffline},'กลับไปใช้แบบออฟไลน์ (เฉพาะเครื่องนี้)'));
+      bt.textContent=i.valid?'เข้าร่วมด้วยบัญชี Google':'เข้าด้วย Google'},function(){});
+    v.c.append(el('h2',null,'เข้าสู่ระบบ',el('small',null,'แอปตรวจงานก่อสร้าง')),ib,b,err,
+      el('button',{class:'qo-pick',type:'button',onclick:toOffline},el('b',null,'ใช้แบบออฟไลน์'),el('span',null,'เก็บข้อมูลเฉพาะในเครื่องนี้')));
     return new Promise(function(){});   /* the page redirects to Google */
   }
   /* 034: members and roles are changed by set_member_roles() only; whoever makes a project is its first PM by itself */

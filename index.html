@@ -8,7 +8,7 @@
      pwa-shell-online.js ever changes (and the same tag in sign.html).
      connect-src data:/blob: = the app reads its own embedded pictures with fetch() (pwa-matlib.js open). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co wss://kcuhizrtegornpqtaijx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="qc-ver" content="qc-v66">
+<meta name="qc-ver" content="qc-v67">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0B1F3A"><link rel="icon" href="icons/favicon-32.png" sizes="32x32"><link rel="icon" href="icons/icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -157,8 +157,6 @@ button{font:inherit;cursor:pointer}
 .rec.m2{grid-template-columns:minmax(0,1fr) auto auto}
 .dlg-opts{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;font-size:.85rem}
 .dlg-opts select{width:auto;min-height:34px;font-size:.85rem;padding:4px 8px}
-.opt-chk{display:flex;gap:6px;align-items:center;cursor:pointer}
-.opt-chk input{width:auto;min-height:0}
 .dlg-opts .sp{flex:1}
 .dlg-trashbar{display:flex;gap:8px 12px;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:.85rem;color:var(--muted);padding:2px 2px 6px}
 .fd-r{display:flex;gap:6px;align-items:center;flex:0 0 auto}
@@ -506,7 +504,37 @@ body.form-safety .m-wf{display:none}
   textarea,input,select{border:0;background:transparent;padding:0;appearance:none;min-height:0}
   .thumb{width:100%}
 }
+/* start-up: the report form below is part of this page, so nothing of it shows until the app is ready */
+html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
+#qc-boot{position:fixed;inset:0;z-index:2147482000;background:#0B1F3A;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;font-size:17px;line-height:1.4}
+#qc-boot b{font-size:20px;font-weight:600}#qc-boot button{min-height:56px;padding:8px 24px;margin-top:8px;border:1px solid #fff;border-radius:6px;background:transparent;color:#fff;font:inherit;font-weight:600}
+.qc-ready #qc-boot{display:none}@media print{#qc-boot{display:none}}
 </style></head><body>
+<div id="qc-boot" role="status"><b>QC App</b><span>กำลังเปิดแอป…</span></div>
+<script>
+/* the app calls __qcReady() when its first page is drawn; if it cannot start, say so instead of leaving the old form or a blank page */
+(function(){
+  var d=document.documentElement,t;
+  function slow(){var b=document.getElementById('qc-boot');if(!b||d.classList.contains('qc-ready')||b.querySelector('button'))return;
+    b.querySelector('span').textContent='เปิดแอปยังไม่สำเร็จ · ตรวจสัญญาณแล้วลองอีกครั้ง ข้อมูลในเครื่องไม่หาย';
+    var r=document.createElement('button');r.type='button';r.textContent='ลองอีกครั้ง';r.addEventListener('click',function(){location.reload()});b.appendChild(r)}
+  function lost(e){if(e.target&&e.target.tagName==='SCRIPT')slow()}
+  ['pointerdown','keydown'].forEach(function(n){window.addEventListener(n,function(){window.__qcUsed=true},{capture:true,once:true})});   /* touched yet? (see the new-version note at the end) */
+  t=setTimeout(slow,30000);window.addEventListener('error',lost,true);
+  window.__qcReady=function(){clearTimeout(t);window.removeEventListener('error',lost,true);d.classList.add('qc-ready')};
+  /* a new version took over: this page still runs the old files. Just opened and not touched yet: go straight to the new one.
+     Otherwise reload when the app is in the background, or when the person taps the note — never in the middle of typing */
+  if(!navigator.serviceWorker||location.protocol==='file:')return;
+  var had=!!navigator.serviceWorker.controller,shown=false;   /* listens from the start: the browser may finish an update while the app is still loading */
+  navigator.serviceWorker.addEventListener('controllerchange',function(){
+    if(!had||shown){had=true;return}shown=true;
+    var go=function(){try{if(window.__qcFlush)window.__qcFlush()}catch(e){}setTimeout(function(){location.reload()},300)};
+    if(!window.__qcUsed&&performance.now()<20000){go();return}
+    var b=document.createElement('button');b.type='button';b.className='qc-update';b.textContent='มีแอปรุ่นใหม่ · แตะเพื่อโหลดใหม่';b.addEventListener('click',go);document.body.appendChild(b);
+    document.addEventListener('visibilitychange',function(){if(document.hidden)go()});
+  });
+})();
+</script>
 
 <div class="wrap">
   <div class="top">
@@ -3676,38 +3704,7 @@ body.form-safety .m-wf{display:none}
     bgCache[s.id]={id:s.id,data:rec};
     return col.doc(s.id).set(rec).then(function(){renderBar();return s});
   }
-  function docSigned(d){var g=(d&&d.sign)||{};return SIGNK.some(function(k){return g[k]&&g[k].img})}
-  /* P2-12: one draft report per day per sub-item (meta.quick = the day), made when missing; the photo and the result
-     go in as a new check item. The checklist and signatures are done later in the form. */
-  function quickAdd(o){return bgRun(function(){
-    return drain().then(function(){bgReady();
-      var day=today(),pj=String(o.project||'').trim(),zone=String(o.zone||'').trim();
-      if(!zone)throw new Error('เลือกข้อย่อยก่อน');if(['ok','fix','bad'].indexOf(o.res)<0)throw new Error('เลือกผลก่อน');
-      var mine=function(d){var m=(d&&d.meta)||{};return !!d&&!d.deletedAt&&m.quick===day&&String(m.zone||'')===zone&&String(m.project||'').trim()===pj&&!docSigned(d)};
-      var cur=!viewing&&mine(state),s=null;
-      if(!cur){var ids={};records.forEach(function(r){ids[r.id]=1});Object.keys(bgCache).forEach(function(k){ids[k]=1});
-        Object.keys(ids).some(function(id){var r=bgRec(id);if(r&&mine(r.data)){s=norm(r.data,id);return true}return false})}
-      var made=false;
-      if(!cur&&!s){var base=hasContent(state)?state:((records[0]&&records[0].data)||state);s=freshState(carryOf(base));fillMe(s);made=true;
-        Object.assign(s.meta,{project:pj,zone:zone,date:day,work:'บันทึกด่วน · '+zone,quick:day});s.items=[]}
-      var it=blankItem();it.loc=zone+' · ';it.res=o.res;it.note=String(o.note||'').trim();if(o.zid)it.zid=o.zid;
-      return (o.file?shrink(o.file).then(function(sh){var p={};return putImage(p,sh).then(function(){it.before=[p]})}):Promise.resolve()).then(function(){
-        if(cur){state.items=state.items.filter(function(x){return !isBlankItem(x)}).concat([it]);save();renderAll();return drain().then(function(){return {id:state.id,item:it.id,made:false,docno:state.meta.docno||''}})}
-        s.items=s.items.filter(function(x){return !isBlankItem(x)}).concat([it]);
-        return bgWrite(s).then(function(){return {id:s.id,item:it.id,made:made,docno:s.meta.docno||''}});
-      });
-    });
-  })}
-  /* P2-13: change one check item of an own report (recheck passed, assignee and due date) */
-  function patchItem(docId,itemId,patch){
-      var KEYS=['rres','rdate','rnote','asg','due'],p={};Object.keys(patch||{}).forEach(function(k){if(KEYS.indexOf(k)>=0)p[k]=patch[k]});
-      var apply=function(s){var it=s.items.filter(function(x){return x.id===itemId})[0];if(!it)throw new Error('ไม่พบรายการนี้');
-        if(isCarried(it))throw new Error('จุดนี้ตามต่อในรายงานฉบับใหม่แล้ว ทำต่อในฉบับใหม่');
-        if(p.rres&&!canRecheck(it))throw new Error('คุณเป็นผู้แก้จุดนี้ จึงปิดงานเองไม่ได้ ให้ผู้ตรวจคนอื่นตรวจซ้ำ');
-        Object.assign(it,p);return it};
-      if(p.rres&&stepsOnly())return bgRun(function(){return drain().then(function(){bgReady();return onl().recheck(docId,itemId,p.rres,p.rnote||'',[])}).then(function(){return true})});
-      return patchDoc(docId,apply)}
-  /* the same for a whole own report: fn changes the document (the new front end's pages, pwa-ui2-*.js) */
+  /* change an own report: fn changes the document (the new front end's pages, pwa-ui2-*.js) */
   function patchDoc(docId,apply){return bgRun(function(){
     return drain().then(function(){bgReady();
       if(docId===state.id&&!viewing){apply(state);save();renderAll();return drain().then(function(){return true})}
@@ -3717,7 +3714,7 @@ body.form-safety .m-wf{display:none}
   })}
   window.__qcForm={currentId:function(){return state&&state.id},
     /* the report restored at start-up is drawn before the project's zones are loaded: redraw its zone lists when it is opened */
-    refreshZones:function(){if(!viewing){renderItems();renderLink()}return true},quickAdd:quickAdd,patchItem:patchItem,patchDoc:patchDoc,
+    refreshZones:function(){if(!viewing){renderItems();renderLink()}return true},patchDoc:patchDoc,
     /* a copy of one of my reports as it is now, saved or not */
     doc:function(id){var r=state.id===id&&!viewing?{data:ser(mode==='store')}:bgRec(id);return r?norm(JSON.parse(JSON.stringify(r.data)),id):null},applySign:function(k,g){if(!state.sign||(state.sign[k]&&state.sign[k].img)||viewing)return false;state.sign[k]=Object.assign({},state.sign[k]||{},g);save();renderSignPads();renderLock();setStatus('ได้รับลายเซ็น'+SIGNL[k]+'ทางลิงก์แล้ว');return true},setTask:function(t,o){setTask(t,o)},setReq:function(r,t){setReq(r,t)},
     /* P1-7: a new report from a step of the sub-item page — that work form, at that stage, in that zone */
@@ -4476,19 +4473,10 @@ body.form-safety .m-wf{display:none}
 <script src="./pwa-ui2-reports.js"></script>
 <script src="./pwa-app.js"></script>
 <script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){
-  var had=!!navigator.serviceWorker.controller,shown=false;
   navigator.serviceWorker.register('./sw.js').then(function(reg){
     /* look for a new version when the app comes back to the front */
     document.addEventListener('visibilitychange',function(){if(!document.hidden)reg.update().catch(function(){})});
   }).catch(function(){});
-  /* a new version took over: this page still runs the old files. Reload when the app is in the background,
-     or now if the person taps the note — never in the middle of typing */
-  navigator.serviceWorker.addEventListener('controllerchange',function(){
-    if(!had||shown){had=true;return}shown=true;
-    var go=function(){try{if(window.__qcFlush)window.__qcFlush()}catch(e){}setTimeout(function(){location.reload()},300)};
-    var b=document.createElement('button');b.type='button';b.className='qc-update';b.textContent='มีแอปรุ่นใหม่ · แตะเพื่อโหลดใหม่';b.addEventListener('click',go);document.body.appendChild(b);
-    document.addEventListener('visibilitychange',function(){if(document.hidden)go()});
-  });
 })</script>
 <style>.qc-update{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:9999;min-height:44px;padding:0 18px;border:0;border-radius:22px;background:#0B1F3A;color:#fff;font:inherit;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.3)}</style>
 </body></html>
