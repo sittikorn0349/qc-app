@@ -24,7 +24,7 @@ var SAY=[[/second step|^denied$/,'หมดเวลาเข้าใช้ ก
   [/customers_ref_check/,'รหัสเซิร์ฟเวอร์ต้องเป็นตัวอักษรเล็ก 20 ตัว'],[/customers_quota_check/,'จำนวนโครงการต้องอยู่ระหว่าง 1 ถึง 200'],[/newest payment/,'ยกเลิกได้เฉพาะรายการล่าสุดของลูกค้ารายนั้น'],
   [/nothing to pay/,'แพ็กเกจนี้ยังไม่มียอดต้องจ่าย ให้ตั้งราคาหรือเปลี่ยนแพ็กเกจก่อน'],[/Invalid login/i,'อีเมลหรือรหัสผ่านไม่ถูกต้อง'],[/not confirmed/i,'ยังไม่ได้กดลิงก์ยืนยันในอีเมล'],[/already registered/i,'อีเมลนี้มีบัญชีแล้ว ให้เข้าสู่ระบบ'],
   [/Password should|weak/i,'รหัสผ่านง่ายเกินไป ใช้อย่างน้อย 12 ตัว'],[/rate limit|security purposes/i,'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่'],[/Invalid TOTP|invalid.*code/i,'รหัส 6 หลักไม่ถูกต้อง ดูรหัสล่าสุดในแอปแล้วลองใหม่'],
-  [/fetch|network|timeout/i,'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่']];
+  [/IP address/i,'เครือข่ายเปลี่ยนระหว่างยืนยัน ลองกดอีกครั้ง หรือสลับไปใช้ Wi-Fi'],[/fetch|network|timeout/i,'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่']];
 function thai(e){var m=String((e&&(e.message||e.error_description))||e);for(var i=0;i<SAY.length;i++)if(SAY[i][0].test(m))return SAY[i][1];return 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง ถ้ายังไม่ได้ให้ส่งข้อความนี้ให้ IT: '+m.slice(0,140)}
 function rpc(fn,a){return sb.rpc(fn,a||{}).then(function(r){if(r.error)throw r.error;return r.data})}
 function ops(body){return sb.auth.getSession().then(function(r){var s=r.data.session;if(!s)throw new Error('second step');
@@ -51,7 +51,9 @@ function enter(){return rpc('seller_me').then(function(me){
     if(f)return code(f.id);
     return Promise.all((r.data.all||[]).filter(function(x){return x.status!=='verified'}).map(function(x){return sb.auth.mfa.unenroll({factorId:x.id})})).then(enroll)})})}
 var CODE='inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required';
-function verify(id){return sb.auth.mfa.challengeAndVerify({factorId:id,code:$('gc').value.replace(/\s/g,'')}).then(function(r){if(r.error)throw r.error;return enter()})}
+/* a phone network can change address between the two calls the check makes; the server then refuses, so ask again */
+function verify(id,n){return sb.auth.mfa.challengeAndVerify({factorId:id,code:$('gc').value.replace(/\s/g,'')}).then(function(r){
+  if(r.error){if(/IP address/i.test(r.error.message)&&(n||0)<4)return verify(id,(n||0)+1);throw r.error}return enter()})}
 function code(id){gate(inp('gc','รหัส 6 หลักจากแอปยืนยันตัวตน','text',CODE)+'<button class="btn p">ยืนยัน</button><button type="button" class="link" id="gout">ใช้บัญชีอื่น</button>');$('gout').addEventListener('click',out);$('gc').focus();onGate(function(){return verify(id)})}
 function enroll(){return sb.auth.mfa.enroll({factorType:'totp',friendlyName:'seller-'+Date.now(),issuer:'QC App หลังบ้าน'}).then(function(r){if(r.error)throw r.error;var t=r.data.totp;
   gate('<b>เพิ่มรหัสชั้นที่สอง</b><p>คนที่รู้รหัสผ่านอย่างเดียวจะเข้าหลังบ้านไม่ได้</p><ol style="padding-left:20px"><li>ลงแอป Google Authenticator ในมือถือ</li><li>กดเครื่องหมายบวก แล้วสแกนรูปนี้</li><li>พิมพ์เลข 6 หลักที่ขึ้นในแอป</li></ol><img alt="QR สำหรับแอปยืนยันตัวตน" id="gqr"><details><summary>เปิดหน้านี้ในมือถือเครื่องเดียวกัน สแกนไม่ได้</summary><p>ในแอปเลือก “ป้อนคีย์การตั้งค่า” แล้ววางรหัสนี้</p><code>'+esc(t.secret)+'</code></details>'+inp('gc','เลข 6 หลัก','text',CODE)+'<button class="btn p">ยืนยัน</button>');
