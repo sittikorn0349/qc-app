@@ -25,7 +25,6 @@ window.QAchat=function(A){
     box.append(avatar(m.author,who),b);return box;
   }
   /* external share (D-Share): PDF of the report on a link that expires; the chooser picks 1 / 7 / 30 days */
-  function loadDoc(id){var A=window.__qcActions,cur=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();return cur===id?Promise.resolve(true):Promise.resolve(A.openRecord(id))}
   function shareSheet(d){
     sheet('ส่ง '+docTitle(d.data)+' ให้คนนอก',function(box,close){
       if(!A.ONLINE){
@@ -55,7 +54,7 @@ window.QAchat=function(A){
       loadExisting();
       var go_=el('button',{type:'button',class:'qa-btn pri big'},'สร้างลิงก์');
       go_.addEventListener('click',function(){go_.disabled=true;go_.textContent='กำลังทำ PDF…';
-        loadDoc(d.id).then(function(){return window.__qcActions.pdfBlob('full')}).then(function(b){return A.W.share(d.id,b,days)}).then(function(url){
+        window.__qcRep.file('full',d.data,d.id).then(function(b){return A.W.share(d.id,b,days)}).then(function(url){
           go_.hidden=true;var inp=el('input',{value:url,readonly:true,'aria-label':'ลิงก์','style':'min-height:48px;padding:0 10px;border-radius:8px;border:1px solid #C9D2DC'});
           var cp=el('button',{type:'button',class:'qa-btn pri'},'คัดลอกลิงก์');cp.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){flash('คัดลอกแล้ว · หมดอายุใน '+days+' วัน')},function(){inp.select()})});
           out.append(inp,cp,el('span',{style:'font-size:13px;color:var(--qa-mu)'},'หมดอายุ '+fmtDate(new Date(Date.now()+days*864e5).toISOString())));
@@ -131,9 +130,9 @@ window.QAchat=function(A){
     var p=A.u.page({title:'แชท',back:['วันนี้','#/today']});p.add(A.u.mu('ยังไม่มีห้องแชท'),can('ch_manage')?A.u.link('+ สร้างห้องแชท','#/me/newroom','pri'):null)};
   function chatRooms(){return A.M.channels.filter(function(c){return c.kind==='topic'||c.kind==='announce'})}
   function sidOf(docId,itemId){return docId+'.'+itemId}
-  function sheet(title,build){
+  function sheet(title,build,shut){
     var back=el('div',{class:'qa-sheet',role:'dialog','aria-modal':'true','aria-label':title}),box=el('div',{class:'qa-sb'});
-    function close(){document.removeEventListener('keydown',key,true);back.remove()}
+    function close(){document.removeEventListener('keydown',key,true);back.remove();if(shut)shut()}
     function key(e){if(e.key==='Escape'){e.stopPropagation();close()}}
     box.appendChild(el('h2',null,title));build(box,close);back.appendChild(box);
     back.addEventListener('mousedown',function(e){if(e.target===back)close()});document.addEventListener('keydown',key,true);
@@ -151,5 +150,5 @@ window.QAchat=function(A){
     });
   }
 
-  return {assignSheet_:assignSheet_,avatar:avatar,canPost:canPost,ackBars:ackBars,chatRooms:chatRooms,composer:composer,loadDoc:loadDoc,msgView:msgView,photoImg:photoImg,shareSheet:shareSheet,sheet:sheet,shrink:shrink,sidOf:sidOf};
+  return {assignSheet_:assignSheet_,avatar:avatar,canPost:canPost,ackBars:ackBars,chatRooms:chatRooms,composer:composer,msgView:msgView,photoImg:photoImg,shareSheet:shareSheet,sheet:sheet,shrink:shrink,sidOf:sidOf};
 };

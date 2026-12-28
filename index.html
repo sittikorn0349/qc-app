@@ -1073,9 +1073,11 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
       sign:{inspector:who(g.inspector),supervisor:who(g.supervisor),contractor:who(g.contractor)}};
     function who(x){x=x||{};return {name:x.name||'',lic:x.lic||'',lt:x.lt||''}}
   }
+  /* the number without its revision mark: “QC-01-R2”, and “QC-01 Rev.2” from older versions */
+  function revBase(m){var no=String(m.docno||'');return m.revNo?no.replace(/\s*Rev\.\d+$|-R\d+$/,''):no}
   function nextDocno(){
     for(var i=0;i<records.length;i++){
-      var no=((records[i].data.meta||{}).docno||'').replace(/\s*\(สำเนา\)\s*$/,'').trim();
+      var no=revBase(records[i].data.meta||{}).replace(/\s*\(สำเนา\)\s*$/,'').trim();
       var m=no.match(/^(.*?)(\d+)$/);
       if(m){var n=String(+m[2]+1);while(n.length<m[2].length)n='0'+n;var cd=(lsGet('qc-code')||'').trim(),nx=m[1]+n;return (cd&&nx.indexOf(cd+'-')!==0)?cd+'-'+nx:nx}
     }
@@ -2071,11 +2073,11 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     build();
   }
   /* A3 landscape sheet(s) for the crew: drawing + pins of items still to fix + a table to tick off */
-  function printPlan(all){
-    var P=state.plan;
+  function printPlan(all,D){
+    D=D||state;var P=D.plan;
     if(!P||!P.sheets.length){setStatus('ยังไม่มีแบบแปลนในฉบับนี้ (ระบุบนแบบได้จากช่องตำแหน่งของแต่ละรายการ · ไม่บังคับ)');return Promise.resolve(false)}
-    var O=window.__qcOnline,m=state.meta||{};
-    var rows=state.items.map(function(it,k){return {it:it,n:k+1}}).filter(function(r){return all?!!r.it.res:isPend(r.it)});
+    var O=window.__qcOnline,m=D.meta||{};
+    var rows=D.items.map(function(it,k){return {it:it,n:k+1}}).filter(function(r){return all?!!r.it.res:isPend(r.it)});
     if(!rows.length){setStatus('ไม่มีรายการค้างแก้ในฉบับนี้');return Promise.resolve(false)}
     return Promise.all(P.sheets.map(function(x){return getDataURL({a:x.a})})).then(function(srcs){
       var E=function(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
@@ -2640,12 +2642,12 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   function pickStage(cat,hint,cb){var st=TPL_STAGE[cat],all=TPL[cat]||[];
     if(!st){cb(all.slice(),'');return}
     var k0=stageIndex(cat,hint);if(k0!=null){cb(stageItems(cat,k0),st[k0][0]);return}
-    var bk=$('#phsheet'),b=$('#phsheet-b');b.textContent='';$('#phsheet-t').textContent='รายการตรวจ “'+cat+'” · ขั้นตอนไหน';
-    b.appendChild(el('p',{class:'fhelp'},'จุดหยุดตรวจปิดได้ด้วยรายการของขั้นตอนนั้น ไม่ต้องรอรายการที่ทำได้ทีหลัง (เช่น การบ่ม)'));
-    st.forEach(function(x){var list=x[1].map(function(k){return all[k]}).filter(Boolean);
-      b.appendChild(el('button',{type:'button',class:'btn','data-stage':x[0],style:'width:100%;justify-content:flex-start;margin-bottom:6px',onclick:function(){bk.hidden=true;cb(list,x[0])}},x[0]+' · '+list.length+' รายการ'))});
-    b.appendChild(el('button',{type:'button',class:'btn','data-stage':'all',style:'width:100%;justify-content:flex-start',onclick:function(){bk.hidden=true;cb(all.slice(),'')}},'ทั้งหมด · '+all.length+' รายการ'));
-    bk.hidden=false;$('#phsheet-x').onclick=function(){bk.hidden=true};bk.onclick=function(e){if(e.target===bk)bk.hidden=true}}
+    ask('รายการตรวจ “'+cat+'” · ขั้นตอนไหน','จุดหยุดตรวจปิดได้ด้วยรายการของขั้นตอนนั้น ไม่ต้องรอรายการที่ทำได้ทีหลัง (เช่น การบ่ม)',
+      st.map(function(x,k){return [String(k),x[0]+' · '+stageItems(cat,k).length+' ข้อ']}).concat([['all','ทั้งหมด · '+all.length+' ข้อ']]),
+      function(k){if(k==='all')cb(all.slice(),'');else cb(stageItems(cat,+k),st[+k][0])})}
+  /* one question with a few answers, drawn by the app (pwa-app.js); start() below waits for the answer. Closed without one: nothing changes */
+  var asking=null;
+  function ask(t,help,opts,cb){var X=window.__qcApp;asking=(X&&X.ask?X.ask(t,help,opts):Promise.resolve(opts[0][0])).then(function(k){asking=null;if(k!=null)cb(k)})}
   /* empty report: every row blank, or holding only a zone prefix ("ชั้น 2 · ") from opening it in a zone */
   function reportEmpty(){return state.items.every(function(it){return isBlankItem(it)||(!it.chk&&!it.res&&!it.note&&!(it.before||[]).length&&/^[^·]{1,40} · ?$/.test(String(it.loc||'')))})}
   /* item 8 — ITP: checks that are measured come with a unit and where the criterion comes from. The numbers depend on
@@ -2806,30 +2808,30 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   }
   function createFolder(name){
     name=cleanName(name);addingF=false;
-    if(!name){renderList();return}
+    if(!name){renderList();return Promise.resolve('')}
     var id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),t=nowIso();
     folders.push({id:id,name:name,createdAt:t});activeF=id;renderList();
-    col.doc(id).set({kind:'folder',name:name,createdAt:t,updatedAt:t}).catch(function(){
+    return col.doc(id).set({kind:'folder',name:name,createdAt:t,updatedAt:t}).then(function(){return id},function(){
       folders=folders.filter(function(f){return f.id!==id});if(activeF===id)activeF='all';
-      renderList();setStatus('สร้างโฟลเดอร์ไม่สำเร็จ ลองอีกครั้ง');
+      renderList();setStatus('สร้างโฟลเดอร์ไม่สำเร็จ ลองอีกครั้ง');return '';
     });
   }
   function renameFolder(id,name){
     name=cleanName(name);renamingF=null;
     var f=folders.filter(function(x){return x.id===id})[0];
-    if(!f||!name||name===f.name){renderList();return}
-    f.name=name;renderList();
-    col.doc(id).update({name:name,updatedAt:nowIso()}).catch(function(){setStatus('เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ ลองอีกครั้ง')});
+    if(!f||!name||name===f.name){renderList();return Promise.resolve(!!f)}
+    var was=f.name;f.name=name;renderList();
+    return col.doc(id).update({name:name,updatedAt:nowIso()}).then(function(){return true},function(){f.name=was;setStatus('เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ ลองอีกครั้ง');return false});
   }
   function deleteFolder(id){
-    var f=folders.filter(function(x){return x.id===id})[0];if(!f)return;
+    var f=folders.filter(function(x){return x.id===id})[0];if(!f)return Promise.resolve(false);
     var t=nowIso();
-    col.doc(id).update({deletedAt:t}).then(function(){
+    return col.doc(id).update({deletedAt:t}).then(function(){
       folders=folders.filter(function(x){return x.id!==id});f.deletedAt=t;trashFolders.unshift(f);
       if(activeF===id)activeF='none';
       renderList();renderBar();
-      dmsg('ย้ายโฟลเดอร์ “'+f.name+'” ไปถังขยะแล้ว ฉบับข้างในอยู่ที่ “ไม่ได้จัดโฟลเดอร์” และกลับเข้าโฟลเดอร์เมื่อกู้คืน');
-    }).catch(function(){dmsg('ลบโฟลเดอร์ไม่สำเร็จ ลองอีกครั้ง',true)});
+      dmsg('ย้ายโฟลเดอร์ “'+f.name+'” ไปถังขยะแล้ว ฉบับข้างในอยู่ที่ “ไม่ได้จัดโฟลเดอร์” และกลับเข้าโฟลเดอร์เมื่อกู้คืน');return true;
+    }).catch(function(){dmsg('ลบโฟลเดอร์ไม่สำเร็จ ลองอีกครั้ง',true);return false});
   }
   /* ---- trash: restore / delete for good / auto purge after 30 days ---- */
   function daysLeft(t){var d=new Date(t);return isNaN(d)?30:Math.max(0,30-Math.floor((Date.now()-d.getTime())/864e5))}
@@ -2889,21 +2891,21 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   }
   function moveRecord(id,fid){
     var r=records.filter(function(x){return x.id===id})[0];
-    if(!r)return;
+    if(!r)return Promise.resolve(false);
     var before=((r.id===state.id?state.folder:r.data.folder)||'');
-    if(before===fid)return;
+    if(before===fid)return Promise.resolve(true);
     function apply(v){if(r.id===state.id)state.folder=v;r.data.folder=v}
     apply(fid);renderList();
     dmsg('กำลังย้ายไปที่ “'+fname(fid)+'”…');
-    col.doc(id).update({folder:fid}).catch(function(){
+    return col.doc(id).update({folder:fid}).catch(function(){
       /* fall back to rewriting the whole record with the new folder */
       var full=Object.assign({},r.data,{folder:fid});
       return col.doc(id).set(full);
     }).then(function(){
-      dmsg('ย้ายไปที่ “'+fname(fid)+'” แล้ว');
+      dmsg('ย้ายไปที่ “'+fname(fid)+'” แล้ว');return true;
     },function(e){
       apply(before);renderList();
-      dmsg('ย้ายไม่สำเร็จ'+(e&&e.code?' ('+e.code+')':'')+' ลองอีกครั้ง',true);
+      dmsg('ย้ายไม่สำเร็จ'+(e&&e.code?' ('+e.code+')':'')+' ลองอีกครั้ง',true);return false;
     });
   }
   function dropOn(w,target){
@@ -3206,9 +3208,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   function wfStageLabel(f,sk){var s=WF.stage(f,sk);return s?s.l+' · '+WF.PT[s.pt]:''}
   /* which stage: from the task / request name, or asked (same sheet as the checklist stages) */
   function wfPickStage(f,hint,cb){var k0=WF.stageFor(f,hint);if(k0){cb(k0);return}
-    var bk=$('#phsheet'),b=$('#phsheet-b');b.textContent='';$('#phsheet-t').textContent=f.title+' · ขั้นตอนไหน';
-    f.st.forEach(function(s){b.appendChild(el('button',{type:'button',class:'btn','data-wfstage':s.k,style:'width:100%;justify-content:flex-start;margin-bottom:6px;min-height:44px',onclick:function(){bk.hidden=true;cb(s.k)}},s.l+' · '+WF.PT[s.pt]+' · '+wfList(f,s.k).length+' รายการ'))});
-    bk.hidden=false;$('#phsheet-x').onclick=function(){bk.hidden=true};bk.onclick=function(e){if(e.target===bk)bk.hidden=true}}
+    ask(f.title+' · ขั้นตอนไหน','',f.st.map(function(s){return [s.k,s.l+' · '+WF.PT[s.pt]+' · '+wfList(f,s.k).length+' ข้อ']}),cb)}
   /* reports of the same work form in this project, newest first (by inspection date, then last change).
      A6 + A7: when this report's sub-item has a floor, the report of the nearest floor below comes first
      (the floor is the sub-item's own data — QCU.FLOOR via the app — not a guess from the name or the date) */
@@ -3284,12 +3284,13 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   }
   /* A5: PDF files and the project's material library (pwa-matlib.js). A library pick is a reference
      {id, l (label when picked)}: the file is never copied, and the label survives removal from the library. */
+  var wfDone=null;function wfSaved(){save();renderWF();if(wfDone)wfDone()}
   function wfLibKey(){return window.QCLIB?QCLIB.keyFor(state.meta&&state.meta.project):''}
   function wfLibRef(e){return {id:e.id,l:QCLIB.label(e)||e.title||'เอกสาร'}}
   function wfPick(q,e){if(viewing||signedLock())return;var w=wfObj(state.meta,'wfdocs'),x=w[q.k]=Object.assign({ok:false,ph:[]},w[q.k]||{});
-    x.lib=(x.lib||[]).filter(function(r){return r.id!==e.id}).concat([wfLibRef(e)]);x.ok=true;save();renderWF();setStatus('แนบ “'+(e.title||q.l)+'” จากคลังแล้ว (ไม่ได้อัปโหลดซ้ำ)')}
+    x.lib=(x.lib||[]).filter(function(r){return r.id!==e.id}).concat([wfLibRef(e)]);x.ok=true;wfSaved();setStatus('แนบ “'+(e.title||q.l)+'” จากคลังแล้ว (ไม่ได้อัปโหลดซ้ำ)')}
   function wfUnpick(q,id){if(viewing||signedLock())return;var w=wfObj(state.meta,'wfdocs'),x=w[q.k];if(!x)return;x.lib=(x.lib||[]).filter(function(r){return r.id!==id});
-    if(!(x.lib.length||(x.ph||[]).length||(x.f||[]).length))x.ok=false;save();renderWF()}
+    if(!(x.lib.length||(x.ph||[]).length||(x.f||[]).length))x.ok=false;wfSaved()}
   function wfLib(q){var L=window.QCLIB,f=wfOf(state);if(!L||!f)return;var key=wfLibKey();
     if(!key){setStatus('ใส่ชื่อโครงการในรายงานก่อน แล้วจึงเลือกจากคลังเอกสาร');return}
     var e=(state.meta.wfdocs||{})[q.k]||{};
@@ -3299,7 +3300,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     var go=function(e){if(!e){setStatus('ไม่พบเอกสารนี้ในคลังของเครื่องนี้ (อาจยังไม่ได้ซิงก์)');return}if(e.files&&e.files.length===1)L.open(e.files[0]).catch(function(er){setStatus((er&&er.message)||'เปิดไฟล์ไม่สำเร็จ')});else L.detail({key:key,entry:e,canEdit:false,flash:setStatus})};
     var c=L.cached(key,x.id);if(c)go(c);else L.list(key,true).then(function(l){go(l.filter(function(e){return e.id===x.id})[0])})}
   function wfOpen(x){if(window.QCLIB)QCLIB.open(x).catch(function(er){setStatus((er&&er.message)||'เปิดไฟล์ไม่สำเร็จ')})}
-  function wfAddFile(q,fs){var w=wfObj(state.meta,'wfdocs'),x=w[q.k]=Object.assign({ok:false,ph:[]},w[q.k]||{});x.f=(x.f||[]).concat(fs);x.ok=true;save();renderWF()}
+  function wfAddFile(q,fs){var w=wfObj(state.meta,'wfdocs'),x=w[q.k]=Object.assign({ok:false,ph:[]},w[q.k]||{});x.f=(x.f||[]).concat(fs);x.ok=true;wfSaved()}
   /* "แนบไฟล์ PDF": choose the file, then keep it in the library (other reports reuse it) or for this report only */
   function wfPdf(q){var L=window.QCLIB,f=wfOf(state);if(!L||!f||viewing||signedLock())return;
     var fi=el('input',{type:'file',accept:'application/pdf,.pdf',multiple:true,hidden:true});document.body.appendChild(fi);
@@ -3579,18 +3580,18 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
   function reAdj(m,ids){if(!m.adj)return;var a={};Object.keys(m.adj).forEach(function(o){if(ids[o])a[ids[o]]=m.adj[o]});m.adj=a}
   function freshCopy(){
     var copy=norm(ser(true),newId());
-    copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
+    copy.rev=0;copy.createdAt='';copy.remarks='';copy.summary='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
     var m=copy.meta;
     /* P0-07: a copy is a new inspection — nobody has signed it, it answers no request, it is no revision, and its open points
        are not the same defects as in the original */
     copy.sign=norm({sign:carryOf(state).sign}).sign;
-    ['req','reqTitle','revOf','revNo','revBy','revByNo','quick','t0','t1'].forEach(function(k){delete m[k]});copy.ntf=null;
-    if(m.docno)m.docno=String(m.docno).replace(/\s*Rev\.\d+$/,'');
+    if(m.docno)m.docno=revBase(m);
+    ['req','reqTitle','revOf','revNo','revBy','revByNo','revWhat','revWhy','quick','t0','t1','cap','cs'].forEach(function(k){delete m[k]});m.date=today();copy.ntf=null;
     var ids={},pins=copy.plan&&copy.plan.pins;
     /* “not applicable” was said of the other job: those checks come back, unanswered. Changed words keep their mark */
     (m.na||[]).slice().reverse().forEach(function(x){copy.items.splice(Math.min(x.at,copy.items.length),0,Object.assign({},x.i,{res:'',before:[],after:[]}))});delete m.na;
     copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid();
-      ['cto','cfrom','did','st','rat','pend','fnote','rres','rdate','rnote','asg','due'].forEach(function(k){it[k]=''});it.rnd=1;it.after=[]});
+      ['cto','cfrom','did','st','rat','pend','fnote','rres','rdate','rnote','asg','due','res','note','sev','ct'].forEach(function(k){it[k]=''});it.rnd=1;it.before=[];it.after=[];it.mk=null;if(it.ms)it.ms.v=''});
     reAdj(m,ids);
     if(pins){var np={};Object.keys(pins).forEach(function(o){if(ids[o])np[ids[o]]=pins[o]});copy.plan.pins=np}
     if(m.docno)m.docno+=' (สำเนา)';else if(m.work)m.work+=' (สำเนา)';else m.project+=' (สำเนา)';
@@ -3739,6 +3740,67 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
       });
     }};
 
+  /* ---------- what the report pages of the new front end need (pwa-ui2-rep.js) ----------
+     A report is opened here first (open); then it is read with s() and changed through patchDoc or the functions below. */
+  function own(id){return records.filter(function(x){return x.id===id})[0]}
+  function openQuiet(id){if(state.id===id&&!viewing)return Promise.resolve(true);if(!own(id))return Promise.resolve(false);if(viewing){viewing=null;lockForm(false)}return openRecord(id).then(function(r){return r===true})}
+  /* open one of my reports, then change it: f runs with it in place and may answer later */
+  function withRep(id,f){return bgRun(function(){return openQuiet(id).then(function(ok){if(!ok)throw new Error('เปิดรายงานไม่สำเร็จ ลองอีกครั้ง');return f()}).then(function(v){return drain().then(function(o){if(o===false)throw new Error('บันทึกไม่สำเร็จ ลองอีกครั้ง');return v})})})}
+  function newOf(ok){if(ok===false)throw new Error('ทำไม่สำเร็จ · '+(($('#status')||{}).textContent||'ลองอีกครั้ง'));return state.id}
+  function sheetRows(docs,pick){   /* the checks of one or several reports, for Excel */
+    var rows=[['เลขที่เอกสาร','โครงการ','วันที่ตรวจ','ลำดับ','หมวดงาน','อ้างอิงแบบ','ตำแหน่ง','รายการตรวจ','ผลตรวจ','หมายเหตุ','รูปที่พบ (ใบ)','รูปหลังแก้ (ใบ)','ผลตรวจซ้ำ','วันที่ตรวจซ้ำ','หมายเหตุตรวจซ้ำ']];
+    docs.forEach(function(d){var m=d.meta||{};d.items.forEach(function(it,i){if(pick&&!pick(it))return;
+      rows.push([m.docno||'',m.project||'',m.date||'',i+1,it.cat,it.ref,it.loc,it.chk,RLAB[it.res]||'',it.note,it.before.length,it.after.length,it.rres==='ok'?'ผ่าน':(it.rres==='bad'?'ยังไม่ผ่าน':''),it.rdate,it.rnote])})});return rows}
+  function copyD(d,id){return norm(JSON.parse(JSON.stringify(d)),id)}
+  window.__qcRep={open:openQuiet,s:function(){return state},isPend:isPend,verdict:msVerdict,mayCritical:mayCritical,signed:signedOff,binDays:binDays,
+    /* a file of a report, mine or a colleague's: 'full' | 'pend' (PDF) | 'xlsx' */
+    file:function(kind,d,id){d=copyD(d,id);if(kind==='xlsx')return Promise.resolve(QCU.xlsx(sheetRows([d]),'รายการตรวจ'));
+      return makePdf(kind,[d])},
+    files:function(l){return makePdf('full',l.map(function(x){return copyD(x.data,x.id)}))},
+    crewSheet:function(d,id){return printPlan(false,copyD(d,id))},
+    openXlsx:function(ds){return QCU.xlsx(sheetRows(ds.map(function(x){return copyD(x.data,x.id)}),isPend),'รายการค้างแก้')},
+    /* checks to add: the checklists by kind of work, with stages where the work has them */
+    tpl:{cats:function(){return CATS.filter(function(c){return TPL[c]})},stages:function(c){return (TPL_STAGE[c]||[]).map(function(x){return x[0]})},list:function(c,k){return stageItems(c,k)}},item:itpItem,
+    catOptions:function(sel,v){var c=catsFor(state).slice();if(v&&c.indexOf(v)<0)c.push(v);if(WORK&&!isSafety(state))WORK.options(sel,v?[v]:[]);else c.forEach(function(x){sel.appendChild(el('option',{value:x},x))});sel.value=v||''},
+    itpKeep:itpRemember,blank:isBlankItem,num:nextDocno,
+    /* new reports; each answers the id of the new one. start: the form chosen, for a request, a plan task, a stage or a zone */
+    start:function(fid,o){o=o||{};return bgRun(function(){lsSet('qc-form',fid);return newRecord().then(newOf).then(function(id){
+      if(o.project)state.meta.project=o.project;if(o.folder)state.folder=o.folder;
+      if(o.req)setReq(o.req,o.task||null);
+      else if(o.task)setTask(o.task,o.step?{wf:WF.get(o.step.wf),stage:o.step.stage||''}:null);
+      else if(o.step)window.__qcForm.setForm(o.step.wf,o.step.stage||'',o.zone||'');
+      if(o.zone&&state.meta.zone!==o.zone&&!(o.req&&o.req.loc)&&!o.task)applyZone(o.zone);
+      save();return Promise.resolve(asking).then(drain).then(function(){return id})})})},
+    dup:function(id,d){return bgRun(function(){return drain().then(function(ok){newOf(ok);
+      if(!own(id)){if(viewing){viewing=null;lockForm(false)}state=copyD(d,id);state.folder=''}
+      else return openQuiet(id)}).then(function(){var had=state.meta.docno;state=freshCopy();if(had){state.meta.docno=nextDocno()||state.meta.docno}touched=true;renderAll();save();qcAction('dup');return drain()}).then(newOf)})},
+    round:function(id){return withRep(id,followUp).then(newOf)},
+    revise:function(id,what,why){return withRep(id,function(){return issueRev().then(function(ok){newOf(ok);state.meta.revWhat=what||'';state.meta.revWhy=why||'';save();return state.id})})},
+    /* the head of the report */
+    zoneOpts:function(sel){sel.appendChild(el('option',{value:''},'ไม่ระบุ'));zoneOpts(sel,zonesFor());extraZones().forEach(function(z){sel.appendChild(el('option',{value:z},z))});var v=state.meta.zone||'';if(v&&![].some.call(sel.options,function(o){return o.value===v}))sel.appendChild(el('option',{value:v},v));sel.value=v},
+    noZone:function(z){var zs=zonesFor().concat(extraZones(),[z]);return state.items.filter(function(it){return !isBlankItem(it)&&!zoneOf(it.loc,zs)})},
+    zone:function(z){state.meta.zone=z||'';if(z)wfDefaults();save();renderAll();if(z)useZone(z,function(){})},zoneAll:function(){applyZone(state.meta.zone)},
+    task:function(t){if(t){setTask(t);return Promise.resolve(asking)}delete state.meta.task;delete state.meta.taskName;delete state.meta.taskCat;save();renderLink();return Promise.resolve()},
+    safety:function(){return isSafety(state)},
+    wf:{get:function(){return wfOf(state)},set:wfChange,stage:wfSetStage,stageName:function(k){return wfStageLabel(wfOf(state),k)},empty:reportEmpty,missing:function(){return wfMissing(state)},
+      src:function(){var d=wfSrc(false),m=d&&d.meta;return m?[m.zone||m.docno||'',m.date&&fmtDate(m.date)].filter(Boolean).join(' · '):''},fill:function(){var n=wfFill(wfSrc(false));if(n)save();return n},
+      docs:function(){return state.meta.wfdocs||{}},lib:function(q,fn){wfDone=fn;wfLib(q)},pdf:function(q,fn){wfDone=fn;wfPdf(q)},unpick:wfUnpick,open:wfOpen,openLib:wfLibOpen},
+    prePour:function(){var p=ppNow();return p&&{zone:p.zone,at:p.at,l:p.r.map(function(q){return {ok:q.ok,name:q.l,tx:ppText(q)}})}},
+    cubes:function(d){return WF.cubes(d,today())},
+    /* the compressive tests are written after signing: they are results of a later day */
+    cube:function(age,vals,res){var cs=wfObj(state.meta,'cs'),k='d'+age,r=Object.assign({},cs[k]||{});
+      if(vals){r.v=vals;r.at=today();r.by=(state.sign.inspector&&state.sign.inspector.name)||'';if(vals.length)cs[k]=r;else{delete cs[k];if(r.item)cs[k]={item:r.item}}cubeFail()}
+      if(res!=null){r.res=res;cs[k]=r}save();renderWF();return drain()},
+    a3:{need:a3Need,on:a3On,set:function(v){if(v)lsDel(a3Key());else lsSet(a3Key(),'off');a3Push(!v)}},
+    /* the folders of the library */
+    folders:function(){return folders.map(function(f){return {id:f.id,name:f.name}})},
+    folderOf:function(id){var r=own(id),m=fmap(),f=r?(r.id===state.id?state.folder:r.data.folder)||'':'';return m[f]?f:''},
+    folder:{add:function(n){return createFolder(n)},name:renameFolder,del:deleteFolder,move:moveRecord},
+    /* drawings of the report, for the pins */
+    plan:{shrink:shrinkPlan,pages:pdfPages,newer:supersededBy,project:projectSheets,stale:staleDrawingRows,url:function(a){return getDataURL({a:a})},forZone:zoneSheet,keep:function(blob,name){return shrinkPlan(blob).then(function(x){return ASSETS.upload(x.blob).then(function(r){PH[r.id]=x.dataURL;return {a:r.id,name:name,w:x.w,h:x.h}})})}},
+    photo:{url:function(a){return getDataURL({a:a})},turn:function(a){return getDataURL({a:a}).then(function(d){return rotateImage(d,1)}).then(function(x){return ASSETS.upload(x.blob).then(function(r){PH[r.id]=x.dataURL;return r.id})})},drop:function(a){queueDel(a)}}
+  };
+
   /* ---------- opening: db + user + assets, with a local fallback ---------- */
   function use(n){return (window.claude&&window.claude.use)?window.claude.use(n).catch(function(){return null}):Promise.resolve(null)}
 
@@ -3880,8 +3942,8 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
       var copy=norm(ser(true),newId());
       copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
       var m=copy.meta,ids={};copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid()});reAdj(m,ids);
-      var base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
-      m.docno=(base?base+' ':'')+'Rev.'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.req;
+      var base=revBase(m);
+      m.docno=(base?base+'-':'')+'R'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.revWhat;delete m.revWhy;delete m.req;
       SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date='';['srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]})}});delete copy.sign.done;delete copy.sign.rx;delete copy.sign.ack;
       state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true;
       return flush().then(function(){
@@ -4332,60 +4394,21 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
       var c=e&&e.code;setStatus(c==='declined'?'ยกเลิกการบันทึก CSV':'บันทึกไฟล์ CSV ไม่ได้ในมุมมองนี้');
     }).then(function(){pdfBusy=false;pdfButtons(false,'พิมพ์ PDF')});
   }
-  function exportPdf(kind,batch,sink){   /* sink {ok(blob),fail(e)}: hand the PDF to the caller instead of saving it (share link) */
-    if(pdfBusy){if(sink)sink.fail({code:'busy'});return}
-    kind=(kind==='pend')?'pend':'full';
-    var D=batch?batch.d:state;
-    if(kind==='pend'&&!D.items.some(isPend)){setStatus('ไม่มีรายการค้างแก้ (ต้องแก้ไข/ไม่ผ่าน ที่ยังตรวจซ้ำไม่ผ่าน)');return}
-    var blankN=kind==='full'?D.items.filter(function(it){return !it.res}).length:0;
-    pdfBusy=true;pdfButtons(true,'กำลังสร้าง PDF…');
-    if(blankN)setStatus('หมายเหตุ: ยังมี '+blankN+' รายการที่ยังไม่สรุปผลตรวจ กำลังสร้าง PDF…');
-    var sheets;
-    dlP.then(function(dl){
-      if(!dl&&!sink)throw {code:'unavailable'};
-      if(!window.jspdf||!window.html2canvas)throw {code:'lib'};
-      var ready=(document.fonts&&document.fonts.ready)?document.fonts.ready:Promise.resolve();
-      return ready.then(kind==='pend'&&!D.notice?function(){}:function(){return prepPhotos(D)}).then(function(){return prepPlan(D)}).then(function(){
-        sheets=buildSheets(kind,D);
-        pdfButtons(true,'กำลังสร้าง PDF…');
-        return sink?true:previewSheets(sheets);   /* share link: the person already chose to send it */
-      }).then(function(okToMake){
-        if(!okToMake)throw {code:'cancelled'};
-        var pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
-        var chain=Promise.resolve();
-        sheets.forEach(function(sh,i){
-          chain=chain.then(function(){
-            setStatus('กำลังสร้าง PDF… หน้า '+(i+1)+' / '+sheets.length);
-            return window.html2canvas(sh,{
-              scale:2,backgroundColor:'#ffffff',logging:false,scrollX:0,scrollY:0,windowWidth:900,windowHeight:1200,
-              onclone:function(doc){var r=doc.getElementById('pdfroot');if(r){r.style.position='absolute';r.style.left='0';r.style.top='0'}}
-            }).then(function(canvas){
-              if(i>0)pdf.addPage();
-              pdf.addImage(canvas.toDataURL('image/jpeg',0.88),'JPEG',0,0,210,297,undefined,'FAST');
-            });
-          });
-        });
-        return chain.then(function(){return pdf.output('blob')});
-      }).then(function(blob){
-        if(sink){sink.ok(blob);sink=null;return}
-        var m=D.meta,base=batch?batch.base:(m.docno||m.project||m.date||'form').replace(/[\\\/:*?"<>|]+/g,'_');
-        return dl.save({filename:(kind==='pend'?'สรุปรายการค้างแก้_':'ตรวจงานก่อสร้าง_')+base+'.pdf',data:blob});
-      });
-    }).then(function(){
-      setStatus('ส่งไฟล์ PDF ให้บันทึกแล้ว');
-    }).catch(function(e){
-      var code=e&&e.code;
-      if(sink){sink.fail(e);sink=null}
-      if(code==='cancelled')setStatus('ยกเลิกการสร้าง PDF');
-      else if(code==='declined')setStatus('ยกเลิกการบันทึก PDF');
-      else if(code==='unavailable'||code==='not_granted'||code==='capability_disabled'||code==='capability_removed')
-        setStatus('มุมมองนี้บันทึกไฟล์ไม่ได้ ใช้เมนูพิมพ์ของเบราว์เซอร์แล้วเลือกบันทึกเป็น PDF แทน');
-      else if(code==='rate_limited')setStatus('มีหน้าต่างบันทึกเปิดอยู่ ลองอีกครั้งในอีกสักครู่');
-      else{setStatus('สร้าง PDF ไม่สำเร็จ ลองอีกครั้ง');try{console.error(e)}catch(x){}}
-    }).then(function(){
-      $('#pdfroot').textContent='';
-      pdfBusy=false;pdfButtons(false,'พิมพ์ PDF');
-    });
+  /* a PDF of one or several reports, one after another: 'full', or 'pend' (only what is still open). Answers the file */
+  function makePdf(kind,docs){
+    if(pdfBusy)return Promise.reject(new Error('กำลังสร้างไฟล์อื่นอยู่ รอสักครู่'));
+    if(kind==='pend'&&!docs.some(function(D){return D.items.some(isPend)}))return Promise.reject(new Error('ไม่มีข้อที่ยังค้าง'));
+    pdfBusy=true;var pdf,n=0;
+    return dlP.then(function(){
+      if(!window.jspdf||!window.html2canvas)throw new Error('สร้าง PDF ไม่ได้ · ต่ออินเทอร์เน็ตแล้วเปิดแอปใหม่');
+      return document.fonts&&document.fonts.ready}).then(function(){
+      pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
+      return docs.reduce(function(c,D){return c.then(function(){return kind==='pend'&&!D.notice?null:prepPhotos(D)}).then(function(){return prepPlan(D)}).then(function(){
+        return buildSheets(kind,D).reduce(function(p,sh){return p.then(function(){
+          return window.html2canvas(sh,{scale:2,backgroundColor:'#ffffff',logging:false,scrollX:0,scrollY:0,windowWidth:900,windowHeight:1200,
+            onclone:function(doc){var r=doc.getElementById('pdfroot');if(r){r.style.position='absolute';r.style.left='0';r.style.top='0'}}
+          }).then(function(canvas){if(n++)pdf.addPage();pdf.addImage(canvas.toDataURL('image/jpeg',0.88),'JPEG',0,0,210,297,undefined,'FAST')})})},Promise.resolve())})},Promise.resolve())})
+      .then(function(){return pdf.output('blob')}).then(function(b){pdfBusy=false;$('#pdfroot').textContent='';return b},function(e){pdfBusy=false;$('#pdfroot').textContent='';try{console.error(e)}catch(x){}throw e&&e.message?e:new Error('สร้าง PDF ไม่สำเร็จ ลองอีกครั้ง')});
   }
   document.querySelectorAll('.js-pdf').forEach(function(b){b.addEventListener('click',function(){exportPdf('full')})});
 
@@ -4456,6 +4479,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
 <script src="./pwa-ui2-reports.js"></script>
 <script src="./pwa-ui2-forms.js"></script>
 <script src="./pwa-ui2-files.js"></script>
+<script src="./pwa-ui2-rep.js"></script>
 <script src="./pwa-app.js"></script>
 <script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',function(){
   navigator.serviceWorker.register('./sw.js').then(function(reg){

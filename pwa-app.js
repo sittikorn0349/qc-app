@@ -302,7 +302,7 @@
       list.forEach(function(x){var n=ns[x[0]];if(!n){done=false;return}if(n.scrollHeight<x[1]+n.clientHeight-2&&x[1]>0)done=false;n.scrollTop=x[1];n.scrollLeft=x[2]});
       if(!done&&tries++<8)setTimeout(again,120)})()}
   function render(soft){
-    if(!root||root.hidden)return;
+    if(!root)return;
     route=parse();
     try{rebuild()}catch(e){try{console.error(e)}catch(x){}}
     var sig=modelSig();
@@ -348,75 +348,43 @@
   function header(title,sub,opts){opts=opts||{};return UI2.head({title:title,sub:sub,back:opts.back||'#/',right:opts.right})}
   function scroller(){var s=el('div',{class:'qa-scroll'});return s}
 
-  /* ---------- engine hand-off: open / create reports ---------- */
-  var pendingZone=null,pendingTask=null,pendingReq=null,pendingStep=null,pendingNew=false,lastFormId=null,backTo='#/';
+  /* ---------- open and start reports: the pages are in pwa-ui2-rep.js ---------- */
   function openDoc(docId,itemId,opts){
-    var A=window.__qcActions;if(!A)return;
-    backTo=location.hash||'#/';
-    var p=docId===((window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur())||'')?Promise.resolve(window.__qcForm.refreshZones()):window.__qcForm&&window.__qcForm.openDoc?window.__qcForm.openDoc(docId):A.openRecord(docId);   /* openDoc also opens a colleague's report (read-only) */
-    return Promise.resolve(p).then(function(){
-      setBackLabel();window.__qcHome.go('form');
-      setTimeout(function(){
-        var n=itemId&&document.querySelector('#items .item[data-id="'+itemId+'"]');
-        if(n){n.scrollIntoView({block:'center'});n.classList.add('qa-hl');setTimeout(function(){n.classList.remove('qa-hl')},2500)}
-        if(opts&&opts.plan&&window.__qcPlan)window.__qcPlan.open(itemId||null);
-      },350);
-    });
+    var d=encodeURIComponent(docId),i=itemId?encodeURIComponent(itemId):'';
+    go(opts&&opts.plan?'#/reports/pin/'+d+(i?'/'+i:''):!i?'#/reports/all/'+d:wide()?'#/reports/all/'+d+'/i/'+i:'#/reports/item/'+d+'/'+i);
   }
+  /* what the next report is for: {zone, task, req, folder, step:{wf,stage}}. Kept while its form is chosen (#/tasks/forms) */
+  var pend=/** @type {any} */({}),starting=false;
+  function newReport(chId,quick,step,task,req,folder){
+    var c=chId&&chById(chId),last=quick&&window.__qcHome.lastForm();
+    pend={zone:c&&c.kind==='zone'&&!c.virtual?c.name:'',step:step&&step.wf?step:null,task:task||null,req:req||null,folder:folder||''};
+    if(pend.step)return startForm('wf:'+pend.step.wf);
+    if(last)return startForm(last.id);
+    go('#/tasks/forms');
+  }
+  function startForm(id){
+    if(starting)return;starting=true;
+    var o=/** @type {any} */(Object.assign({},pend)),pj=M.projects.filter(function(x){return x.id===M.project})[0];pend={};o.project=pj?pj.name:'';
+    return window.__qcRep.start(id,o).then(function(n){starting=false;go(o.req||o.task||o.step?'#/tasks/check/'+encodeURIComponent(n):'#/reports/info/'+encodeURIComponent(n)+'/new');return n},
+      function(e){starting=false;flash('เริ่มรายงานไม่สำเร็จ · '+e.message)});
+  }
+  /* the home-screen shortcut “รายงานใหม่” (manifest) lands here: the last form, straight away */
+  VIEWS['new']=function(){try{history.replaceState(null,'','#/')}catch(e){}route={name:'home',args:[]};VIEWS.home();setTimeout(function(){newReport(null,true)},0)};
   /* a report for a plan task: zone, work name and category come from the task (report header shows the link) */
   /* step (optional, P1-7): {wf, stage} — the work form opens straight away at that stage (no form picker) */
-  function newReportFor(t,step){var c=t.channel_id&&chById(t.channel_id),ti=taskInfo(t),f=window.QCWF&&(step&&step.wf?window.QCWF.get(step.wf):window.QCWF.get(ti.cat,ti.name));
-    pendingTask=ti;newReport(c?c.id:null,false,f?{wf:f.id,stage:step&&step.stage||''}:null);pendingTask=ti;pendingStep=f?{wf:f.id,stage:step&&step.stage||''}:null}
+  function newReportFor(t,step,req){var c=t.channel_id&&chById(t.channel_id),ti=taskInfo(t),f=window.QCWF&&(step&&step.wf?window.QCWF.get(step.wf):window.QCWF.get(ti.cat,ti.name));
+    newReport(c?c.id:null,false,f?{wf:f.id,stage:step&&step.stage||''}:null,ti,req)}
   /* item 7 / A1: "เริ่มตรวจ" on an inspection request → a new report linked to it (and to its plan task / zone when known);
      a request whose work category has a work form opens that form at the request's stage, without the picker */
   function reportForRequest(r){
     var f=window.QCWF&&window.QCWF.get(r.cat,r.title);
     var go=function(t){var tf=!f&&t&&window.QCWF?window.QCWF.get(taskInfo(t).cat,taskInfo(t).name):null,wf=f||tf,step=wf?{wf:wf.id,stage:window.QCWF.stageFor(wf,r.title||'')||''}:null;
-      pendingReq=r;if(t)newReportFor(t,step);else{var z=chByZoneName(r.loc);newReport(z?z.id:null,false,step)}pendingReq=r};
+      if(t)newReportFor(t,step,r);else{var z=chByZoneName(r.loc);newReport(z?z.id:null,false,step,null,r)}};
     if(r.task_id&&planOn())planData().then(function(D){go(D.ts.filter(function(t){return t.id===r.task_id})[0]||null)},function(){go(null)});
     else go(null);
   }
   function chByZoneName(loc){loc=(loc||'').trim();if(!loc)return null;
     return (M.channels||[]).filter(function(c){return c.kind==='zone'&&!c.virtual&&(loc===c.name||loc.indexOf(c.name+' ')===0||loc.indexOf(c.name+'·')===0)})[0]||null}
-  function newReport(chId,quick,step){
-    var c=chId&&chById(chId);pendingZone=c&&c.kind==='zone'&&!c.virtual?c.name:null;pendingNew=true;backTo=location.hash||'#/';
-    lastFormId=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();
-    setBackLabel();
-    pendingStep=step&&step.wf?step:null;
-    if(pendingStep&&window.__qcHome&&window.__qcHome.start&&window.__qcHome.start('wf:'+pendingStep.wf))return;
-    if(quick&&window.__qcHome&&window.__qcHome.quick&&window.__qcHome.quick())return;
-    go('#/tasks/forms');
-  }
-  /* the form chosen on that page: the new report takes the zone, plan task or request kept above */
-  function startForm(id){pendingNew=true;return window.__qcHome.start(id)}
-  /* the home-screen shortcut “รายงานใหม่” (manifest) lands here: the last form, straight away */
-  VIEWS['new']=function(){try{history.replaceState(null,'','#/')}catch(e){}route={name:'home',args:[]};VIEWS.home();setTimeout(function(){newReport(null,true)},0)};
-  /* after a new report opens from a channel: its first location starts with the channel's zone */
-  function fillZone(){
-    if(!pendingZone&&!pendingTask&&!pendingReq&&!pendingNew)return;
-    var id=window.__qcForm&&window.__qcForm.cur&&window.__qcForm.cur();if(!id||id===lastFormId)return;
-    var z=pendingZone,pt=pendingTask,rq=pendingReq,ps=pendingStep,pendingStage=ps&&ps.stage;pendingZone=null;pendingTask=null;pendingReq=null;pendingStep=null;pendingNew=false;
-    setTimeout(function(){
-      /* every new report started in a project belongs to it (a plain "+ รายงาน" too, not only one opened from a zone or task):
-         the project first, so the zones, checklist criteria and plan of that project apply to what follows */
-      var proj=M.projects.filter(function(x){return x.id===M.project})[0],pf=/** @type {HTMLInputElement} */(document.getElementById('m-project'));
-      if(proj&&pf&&!pf.value){pf.value=proj.name;pf.dispatchEvent(new Event('input',{bubbles:true}))}
-      if(rq&&window.__qcForm&&window.__qcForm.setReq){window.__qcForm.setReq(rq,pt||null);if(rq.loc||pt)z=null}   /* A1: request + its task in one step */
-      else if(pt&&window.__qcForm&&window.__qcForm.setTask){window.__qcForm.setTask(pt,ps&&window.QCWF?{wf:window.QCWF.get(ps.wf),stage:pendingStage||''}:null);z=null}
-      else if(ps&&window.__qcForm&&window.__qcForm.setForm){window.__qcForm.setForm(ps.wf,pendingStage||'',z||'');z=null}   /* P1-7: a step of the sub-item page */
-      UI2.checkNew(id);
-      var t=/** @type {HTMLTextAreaElement} */(document.querySelector('#items .item textarea[aria-label="ตำแหน่ง"]'));
-      if(z&&t&&!t.value.trim()){t.value=z+' · ';t.dispatchEvent(new Event('input',{bubbles:true}))}
-    },250);
-  }
-  var backBar=null;
-  function setBackLabel(){
-    if(!backBar)return;var h=backTo,lbl='กลับ';
-    var m=/^#\/c\/([^/]+)/.exec(h),c=m&&chById(decodeURIComponent(m[1]));
-    if(c)lbl='กลับไป '+c.name;else if(/^#\/t\//.test(h))lbl='กลับไปแชทจุดตรวจ';else if(/^#\/tasks/.test(h))lbl='กลับไปงานของฉัน';else lbl='กลับไปหน้าโครงการ';
-    backBar.querySelector('button').lastChild.textContent=lbl;
-  }
-
   /* ---------- the project (a phone shows the project menu, see .qa-home) ---------- */
   VIEWS.home=function(){
     var first=M.channels.filter(function(c){return c.kind==='zone'})[0];
@@ -570,9 +538,9 @@
   /* feature modules (pwa-app-*.js): each gets A and returns its functions. Calls between modules go through
      forwarders, so the order the modules start in does not matter. */
   var MODX={};function fw(n){return function(){return MODX[n].apply(this,arguments)}}
-["ackBars", "actualPct", "assignSheet_", "avatar", "calConf", "canPost", "chatRooms", "composer", "dAdd", "detOf", "heldBy", "loadDoc", "msgView", "myHelpRole", "photoImg", "planAuto", "planAutoSoon", "planData", "planMode", "planTasksMine", "refName", "refPct", "repStats", "saveRows", "shareSheet", "sheet", "shrink", "sidOf", "taskCard", "taskInfo", "tplPending", "timelineOf", "zoneBoard", "zonePanel", "landing", "menuOn", "sampleBar", "sampleButton", "floorStore", "sortBanner", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal", "featConf", "featOn", "docOn", "featKnown", "featLoad", "featReady", "featNew", "docLine", "seeDoc", "openCube", "featPage", "helpText", "myScoreBadge", "docTypes"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
+["ackBars", "actualPct", "assignSheet_", "avatar", "calConf", "canPost", "chatRooms", "composer", "dAdd", "detOf", "heldBy", "msgView", "myHelpRole", "photoImg", "planAuto", "planAutoSoon", "planData", "planMode", "planTasksMine", "refName", "refPct", "repStats", "saveRows", "shareSheet", "sheet", "shrink", "sidOf", "taskCard", "taskInfo", "tplPending", "timelineOf", "zoneBoard", "zonePanel", "landing", "menuOn", "sampleBar", "sampleButton", "floorStore", "sortBanner", "floorKeyOf", "floorKeyOfCh", "floorLabelOf", "floorPick", "floorBar", "floorMatch", "isSample", "markReal", "featConf", "featOn", "docOn", "featKnown", "featLoad", "featReady", "featNew", "docLine", "seeDoc", "openCube", "featPage", "helpText", "myScoreBadge", "docTypes"].forEach(function(n){if(typeof A[n]!=='function')A[n]=fw(n)});
   MODS.forEach(function(m){var x=window[m](A);Object.keys(x).forEach(function(k){MODX[k]=x[k]})});
-  UI2=window.QAui2(A);window.QAui2forms(A);window.QAui2files(A);
+  UI2=window.QAui2(A);window.QAui2forms(A);window.QAui2files(A);A.rep=window.QAui2rep(A);
   var avatar=MODX.avatar,chatRooms=MODX.chatRooms,composer=MODX.composer,photoImg=MODX.photoImg,planAuto=MODX.planAuto,planAutoSoon=MODX.planAutoSoon,planData=MODX.planData,progressCard=MODX.progressCard,sheet=MODX.sheet,taskInfo=MODX.taskInfo,tplPending=MODX.tplPending;
   /* ---------- welcome / first run (M33) ---------- */
   VIEWS.welcome=function(){
@@ -627,6 +595,9 @@
     if(legacyMode()){M.legacy=true;M.channels=legacyChannels();render(soft);return Promise.resolve()}
     var forP=M.project;return Promise.resolve(M.project?W.channels(M.project):[]).then(function(cs){M.chProject=forP;M.channels=(cs||[]).slice().sort(function(a,b){return (a.kind==='announce'?-1:0)-(b.kind==='announce'?-1:0)||(a.position||0)-(b.position||0)});if(ONLINE)zonesToForm();render(soft);if(M.perms&&M.perms.length)ensureRoom()}).catch(function(){});
   }
+  /* a question the report itself asks (which stage of the work): [[key, label]] → the key, or null when closed */
+  function ask(title,help,opts){return new Promise(function(done){
+    sheet(title,function(box,close){if(help)box.appendChild(A.u.mu(help));opts.forEach(function(o){box.appendChild(A.u.btn(o[1],'',function(){done(o[0]);close()}))});box.appendChild(A.u.btn('ยังไม่เลือก','dash',close))},function(){done(null)})})}
   function reloadAll(){
     return Promise.all([
       Promise.resolve(W.company()).then(function(c){M.company=c||M.company||{name:'',joined:true}}).catch(function(){}),
@@ -650,15 +621,9 @@
   document.addEventListener('click',function(e){var tg=/** @type {Element} */(e.target),t=tg&&tg.closest&&tg.closest('#qa-sync');var O=window.__qcOnline;if(t&&O&&O.rt&&O.rt()!=='live'&&O.reconnect){O.reconnect();flash('กำลังต่อการอัปเดตสดใหม่…')}});
   function feedKey(a){return (a||[]).map(function(m){return (m.id||m.client_id||'')+':'+(m.pending?'p':'')+(m.failed?'f':'')+(m.to_value||'')}).join('|')}
   var rHard=false,rWide=false;
-  function refresh(e){var soft=!!(e&&e.type);if(rT&&!soft)rHard=true;clearTimeout(rT);rT=setTimeout(function(){rT=null;var sf=soft&&!rHard;rHard=false;if(!root||root.hidden)return;var a=document.activeElement;if(a&&root.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){if(liveFeed)try{liveFeed()}catch(x){}return};if(!ONLINE)reloadChannels(sf);else render(sf)},120)}
+  function refresh(e){var soft=!!(e&&e.type);if(rT&&!soft)rHard=true;clearTimeout(rT);rT=setTimeout(function(){rT=null;var sf=soft&&!rHard;rHard=false;if(!root)return;var a=document.activeElement;if(a&&root.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){if(liveFeed)try{liveFeed()}catch(x){}return};if(!ONLINE)reloadChannels(sf);else render(sf)},120)}
 
   /* ---------- boot ---------- */
-  function show(on){
-    if(!root)return;
-    root.hidden=!on;document.body.classList.toggle('qa-on',true);
-    if(on){render()}else{fillZone()}
-    if(window.__qcReady)window.__qcReady();   /* takes the start-up screen away */
-  }
   function boot(){
     if(!window.__qcHome||!window.__qcActions||!document.body){setTimeout(boot,60);return}
     if(ONLINE&&!window.__qcWS){setTimeout(boot,60);return}
@@ -675,28 +640,20 @@
     root.append(body,navEl,fl);
     document.body.appendChild(root);
     applyPrefs();
-    /* back bar on top of the form engine */
-    backBar=el('div',{id:'qa-back-bar'});
-    var bb=el('button',{type:'button'},ic('back',18),txt('กลับไปหน้าโครงการ'));
-    bb.addEventListener('click',function(){var h=backTo||'#/';if(location.hash!==h)location.hash=h;window.__qcHome.go('home')});
-    backBar.append(bb,el('span',null,'แก้รายงานได้ตามปกติ · บันทึกเองอัตโนมัติ'));
-    document.body.insertBefore(backBar,document.body.firstChild);
     M.channels=[];
     try{rebuild()}catch(e){}
     if(!lsJ('qa-welcomed',0)&&!location.hash)location.hash='#/welcome';
     else if(!location.hash||location.hash==='#')location.replace(MODX.landing());   /* P3-14: opening the app lands on “วันนี้” (online) */
-    new MutationObserver(function(){var on=document.body.classList.contains('qc-home-on');if(on===root.hidden)show(on)}).observe(document.body,{attributes:true,attributeFilter:['class']});
-    show(document.body.classList.contains('qc-home-on'));
+    document.body.classList.add('qa-on');render();
+    if(window.__qcReady)window.__qcReady();   /* takes the start-up screen away */
     reloadAll();
-    window.addEventListener('hashchange',function(){if(!root.hidden)render();else if(location.hash&&location.hash!=='#'){window.__qcHome.go('home')}});
+    window.addEventListener('hashchange',function(){render()});
     window.addEventListener('qc-change',refresh);window.addEventListener('qc-sync',refresh);
-    /* a new report started while the form is already on screen (no switch of view): link it like any other */
-    document.addEventListener('qc-action',function(e){var dt=/** @type {CustomEvent} */(e).detail;if(dt&&dt.type==='new'&&root.hidden)fillZone()});
     if(W.onMessages)W.onMessages(refresh);
     /* backup for networks that block the live connection (websocket): the open chat/thread re-reads every 15 s while the page is visible */
-    if(ONLINE)setInterval(function(){if(liveFeed&&!document.hidden&&navigator.onLine&&root&&!root.hidden)try{liveFeed()}catch(e){}},15000);
+    if(ONLINE)setInterval(function(){if(liveFeed&&!document.hidden&&navigator.onLine)try{liveFeed()}catch(e){}},15000);
     if(W.subscribe)try{W.subscribe(function(){M.unread=M.unread||{};Promise.resolve(W.unread(M.project)).then(function(u){M.unread={};(u||[]).forEach(function(x){M.unread[x.channel_id]=+x.n||0});refresh()}).catch(refresh)})}catch(e){}
-    document.addEventListener('keydown',function(e){if(root.hidden)return;if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();palette()}});
+    document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){e.preventDefault();palette()}});
     window.addEventListener('resize',function(){var w=wide();if(w!==rWide){rWide=w;refresh()}});rWide=wide();
     window.__qcApp={planTasks:function(){return planData().then(function(D){return D.ts.filter(function(t){var x=D.S.R[t.id];return x&&!x.sum}).map(function(t){var o=taskInfo(t),x=D.S.R[t.id];o.es=x.es;o.ef=x.ef;o.pct=+t.pct||0;return o})})},
       sig:function(){rebuild();return modelSig()},isSample:function(p){return MODX.isSample(p)},calConf:function(c){return MODX.calConf(c)},feat:function(k,name){return MODX.featOn(k,name)},
@@ -711,7 +668,7 @@
         var zl=M.channels.filter(function(c){return c.kind==='zone'&&!c.archived_at}),G=M.legacy?null:QCU.ZCAT.groups(zl),ord=G?G.reduce(function(a,g){return a.concat(g.zones)},[]):zl;
         return {project:p.name,names:ord.map(function(c){return c.name}),zones:ord.map(function(c){return {id:c.id,name:c.name,category:G?QCU.ZCAT.norm(c.category):''}}),
           groups:G?G.map(function(g){return {name:g.name,names:g.zones.map(function(c){return c.name})}}):null,canAdd:can('ch_manage')}},
-      addZone:function(name){name=String(name||'').trim();if(!name)return Promise.resolve(false);if(!can('ch_manage'))return Promise.resolve('denied');
+      ask:ask,addZone:function(name){name=String(name||'').trim();if(!name)return Promise.resolve(false);if(!can('ch_manage'))return Promise.resolve('denied');
         if(M.channels.some(function(c){return c.kind==='zone'&&c.name===name}))return Promise.resolve(true);
         return Promise.resolve(saveCh({project_id:M.project,name:name,category:'โซนงาน',kind:'zone',position:endPos()})).then(function(){return reloadAll()}).then(function(){return true})}};
   }
