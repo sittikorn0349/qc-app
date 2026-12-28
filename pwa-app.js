@@ -446,7 +446,7 @@
 
   /* ---------- view: drawings (M13 / D-Drawings) ---------- */
   /* the full drawing set (pwa-drawset.js, loaded on first use): import a whole PDF set, sorted by discipline › floor
-   *  after a person confirms; kept on this device. Sheets from the set are added to a report from its plan editor. */
+   *  after a person confirms; kept on this device and, from server version 40, on every device of the project. Sheets from the set are added to a report from its plan editor. */
   function drawsetLib(){return window.QCDrawset?Promise.resolve(window.QCDrawset):new Promise(function(ok,no){var s=document.createElement('script');s.src='./pwa-drawset.js';
     s.onload=function(){window.QCDrawset?ok(window.QCDrawset):no(new Error('drawset'))};s.onerror=function(){no(new Error('โหลดตัวอ่านแบบไม่ได้ · ต้องมีสัญญาณครั้งแรก'))};document.head.appendChild(s)})}
   function drawsetKey(){var O=window.__qcOnline,pj=M.projects.filter(function(p){return p.id===M.project})[0];var id=O&&O.project&&O.project();if(id)return String(id);
@@ -455,7 +455,15 @@
   function drawsetKeyOf(name){var k=String(name||'').trim()||'default';
     try{if(localStorage.getItem('qc-drawset-alias:'+k))return 'default';
       if(k!=='default'&&M.projects.length===1&&!localStorage.getItem('qc-drawset-has:'+k)&&localStorage.getItem('qc-drawset-has:default')){localStorage.setItem('qc-drawset-alias:'+k,'1');return 'default'}}catch(e){/* none */}return k}
-  function drawsetCount(){try{return +localStorage.getItem('qc-drawset-has:'+drawsetKey())||0}catch(e){return 0}}
+  function drawsetCount(){drawsetHead();try{return +localStorage.getItem('qc-drawset-has:'+drawsetKey())||0}catch(e){return 0}}
+  function drawsetState(k){try{return JSON.parse(localStorage.getItem('qc-drawset-st:'+k)||'null')||{}}catch(e){return {}}}
+  function drawsetNet(){var O=window.__qcOnline;return ONLINE&&O&&O.docs&&O.v&&O.v()>=40&&O.project()?O.docs:null}
+  /* 040: is there a set, or a newer one, on the server? Asked at most once a minute; a set not sent from here is left alone */
+  var dsHead={},dsSend={};
+  function drawsetHead(){var D=drawsetNet(),k=drawsetKey(),h=dsHead[k]||(dsHead[k]={t:0,v:0});if(!D||!navigator.onLine||Date.now()-h.t<6e4)return;h.t=Date.now();
+    D.list('drawing_sets',{order:'project_id'}).then(function(l){var r=l[0],st=drawsetState(k),had=+localStorage.getItem('qc-drawset-has:'+k)||0,was=h.v;h.v=(r&&r.version)||0;
+      if(h.v&&!st.up&&(st.v||st.far||!had)){localStorage.setItem('qc-drawset-has:'+k,String(r.sheets));if(!st.v)localStorage.setItem('qc-drawset-st:'+k,'{"far":1}')}   /* far: on the server, not fetched here yet */
+      if(h.v!==was&&document.querySelector('.qa-ds'))render()}).catch(function(){h.t=0})}
   /* the project's sheet picker. ctx: {work: category or list, level: QCU.FLOOR level, title, multi}; each sheet shows its open items */
   function drawsetPick(ctx){ctx=ctx||{};var key=drawsetKey();return drawsetLib().then(function(D){return D.pick({project:key,work:ctx.work,floor:ctx.loc?D.floorOf(ctx.loc):D.floorKey(ctx.level),title:ctx.title,multi:ctx.multi,
     info:function(s){var n=defectsOn(D.label(s).slice(0,60)).filter(function(p){return p.x.st.open}).length;return n?'จุดค้าง '+n:''}}).then(function(l){return {lib:D,key:key,sheets:l||[]}})})}
@@ -467,15 +475,27 @@
   function drawsetPages(ctx,onProgress){return drawsetPick(ctx).then(function(r){return r.sheets.reduce(function(p,s,i){return p.then(function(a){if(onProgress)onProgress(i+1,r.sheets.length);
       return r.lib.renderSheet(r.key,s,2400).then(function(b){return a.concat([{blob:b,name:r.lib.label(s).slice(0,60)}])})})},Promise.resolve([]))})}
   function drawsetCard(){var box=el('div',{class:'qa-ds',style:'margin-bottom:12px;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--qa-bd);border-radius:12px;background:var(--qa-card)'});
-    var n=drawsetCount();
+    var n=drawsetCount(),k=drawsetKey(),net=drawsetNet(),st=drawsetState(k),h=dsHead[k],may=!net||can('dw_upload'),busy=dsSend[k],
+      only=n&&net&&(st.up||!st.v&&!st.far),clash=only&&h.v&&h.v!==st.v;   /* only: not on the server yet · clash: someone else sent a newer one */
     box.appendChild(el('b',null,'ชุดแบบทั้งเล่ม'+(n?' · '+n+' แผ่น':'')));
-    var sub=el('span',{class:'qa-sm'},n?'คัดแยกตามหมวด › ชั้นแล้ว · เก็บในเครื่องนี้':'ใส่ไฟล์ PDF แบบทั้งเล่ม ระบบอ่านเลขแบบและคัดแยกตามหมวดงานให้ · เก็บในเครื่องนี้');box.appendChild(sub);
+    box.appendChild(el('span',{class:'qa-sm',role:'status'},busy?'กำลังส่งขึ้นระบบ · เปิดแอปค้างไว้จนเสร็จ':clash?'คนอื่นส่งชุดแบบที่ใหม่กว่าขึ้นระบบแล้ว · ชุดในเครื่องนี้ยังไม่ได้ส่ง':
+      only?'อยู่ในเครื่องนี้เท่านั้น คนอื่นยังไม่เห็น':n?'คัดแยกตามหมวด › ชั้นแล้ว · '+(net?'ทุกคนในโครงการเปิดดูได้':'เก็บในเครื่องนี้'):
+      may?'ใส่ไฟล์ PDF แบบทั้งเล่ม ระบบอ่านเลขแบบและคัดแยกตามหมวดงานให้'+(net?'':' · เก็บในเครื่องนี้'):'ยังไม่มีชุดแบบ · PM หรือวิศวกร QC เป็นคนนำเข้า'));
     var row=el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'});box.appendChild(row);
     function btn(t,pri,fn){var b=el('button',{type:'button',class:'qa-btn'+(pri?' pri':'')},t);b.addEventListener('click',function(){b.disabled=true;drawsetLib().then(fn).then(function(){b.disabled=false},function(e){b.disabled=false;flash((e&&e.message)||'ทำไม่สำเร็จ')})});row.appendChild(b)}
-    if(n){btn('ดูแบบในชุด',true,function(){return drawsetView({title:'ดูแบบในชุด'})});
-      btn('ตรวจการคัดแยก',false,function(D){return D.review(drawsetKey()).then(function(s){if(s)render()})});
-      btn('นำเข้าฉบับใหม่ทั้งเล่ม',false,function(D){return D.importFlow(drawsetKey()).then(function(s){if(s)render()})})}
-    else btn('นำเข้าแบบเต็มเล่ม',true,function(D){return D.importFlow(drawsetKey()).then(function(s){if(s)render()})});
+    function send(D,over){if(!net)return render();dsSend[k]=1;render();
+      D.share(k,over).then(function(){flash('ส่งชุดแบบขึ้นระบบแล้ว ทุกคนในโครงการเปิดดูได้')},function(e){var m=(e&&e.message)||'';
+        flash(/drawing set changed/.test(m)?'คนอื่นส่งชุดแบบที่ใหม่กว่าขึ้นระบบแล้ว':'ยังส่งชุดแบบขึ้นระบบไม่ได้ · '+(/[ก-๙]/.test(m)?m:'ลองอีกครั้งเมื่อมีสัญญาณ'))})
+        .then(function(){delete dsSend[k];h.t=0;render()})}
+    function saved(D){return function(s){if(s)send(D)}}
+    if(n)btn('ดูแบบในชุด',!only||busy,function(){return drawsetView({title:'ดูแบบในชุด'})});
+    if(busy)return box;
+    if(clash)btn('ใช้ชุดในระบบแทน',true,function(D){return D.take(k).then(function(){render()})});
+    if(!may)return box;
+    if(only)btn(clash?'ส่งชุดของฉันแทน':'ส่งให้ทุกเครื่อง',!clash,function(D){if(!clash||window.confirm('ชุดในเครื่องนี้จะแทนชุดที่คนอื่นส่งขึ้นไว้ · ส่งต่อ?'))send(D,!!clash)});
+    if(clash)return box;
+    if(n)btn('ตรวจการคัดแยก',false,function(D){return D.review(k).then(saved(D))});
+    btn(n?'นำเข้าฉบับใหม่ทั้งเล่ม':'นำเข้าแบบเต็มเล่ม',!n,function(D){return D.importFlow(k).then(saved(D))});
     return box}
   VIEWS.drawings=function(){
     mainEl.appendChild(header('แบบล่าสุด','แบบแปลนที่ใช้ระบุตำแหน่งในโครงการนี้',{back:'#/'}));
