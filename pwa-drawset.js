@@ -14,9 +14,10 @@
  *   3. name / floor / kind / discipline / QC work categories come from the sheet name and the rules table.
  * A new edition of the whole set is matched by drawing number (compareSets / mergeSets): changed sheets keep their
  * earlier edition, unchanged ones keep what a person confirmed, sheets missing from the new files stay unless cancelled.
- * Storage: this device (IndexedDB "qc-drawset", one set per project: the source PDFs + the confirmed register).
- * A server register (migration 040, draft) can replace it later; sheets used in a report are uploaded as images
- * through the app's own image pipeline, so they reach every device that opens that report. */
+ * Storage: this device (IndexedDB "qc-drawset", one set per project: the source PDFs + the confirmed register). Online,
+ * from server version 40, a confirmed set also goes to the server (share): the other devices of the project fetch the
+ * register when it changed (fresh) and each PDF when one of its sheets is opened. Sheets used in a report are uploaded as
+ * images through the app's own image pipeline, so they reach every device that opens that report. */
 (function(root){
   'use strict';
   /* ------------------------------------------------------------------ rules (no DOM) ------------------------------ */
@@ -283,6 +284,36 @@
     .then(function(){ocrStop();return out},function(e){ocrStop();out.files.forEach(function(f){closePdf(f.id)});throw e})}
   /* a marker so pages can show "from the drawing set" without loading this module */
   function mark(p,n){try{if(n)localStorage.setItem('qc-drawset-has:'+p,String(n));else localStorage.removeItem('qc-drawset-has:'+p)}catch(e){/* full */}}
+  /* ---- the same set on the project's other devices (server version 40+) ----
+   * localStorage qc-drawset-st:<project> = {v: server version this device has, up: 1 = confirmed here, not sent yet} */
+  function state(p,st){var k='qc-drawset-st:'+p;try{if(st)localStorage.setItem(k,JSON.stringify(st));return JSON.parse(localStorage.getItem(k)||'null')||{}}catch(e){return {}}}
+  function net(p){var O=root.__qcOnline;return O&&O.docs&&O.v&&O.v()>=40&&O.project()===p?O.docs:null}
+  function b64(u){var s='';for(var i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
+  function unb64(t){var s=atob(t),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}
+  /* the server's register → a set as kept here; PDFs this device already holds are kept */
+  function fromServer(p,r,have){var files={},ref={};((have&&have.files)||[]).forEach(function(f){if(f.blob)files[f.id]=f.blob});
+    var sheets=r.sheets.map(function(s){var k=s.print||{};s=Object.assign(s,{confirmed:true,checked:true,thumb:k.thumb||'',text:k.text||'',ink:k.ink?unb64(k.ink):null,inkW:k.inkW,up:s.file+'p'+s.page});delete s.print;if(!s.gone)delete s.gone;
+      [s].concat(s.prev).forEach(function(v){ref[v.file]=1});return s});
+    var fs=r.files.filter(function(f){return ref[f.id]});
+    fs.forEach(function(f){if(files[f.id])f.blob=files[f.id];f.skip.forEach(function(n){sheets.push({id:f.id+'p'+n,file:f.id,page:n,notSheet:true,confirmed:true,sheetNo:'',name:'',discipline:'อื่นๆ',floor:'',kind:'อื่นๆ',qcCats:[],confidence:1,source:'none',rev:'',revDate:''})});delete f.skip});
+    return {project:p,files:fs,sheets:sheets,rules:getRules()}}
+  function take(p){return Promise.all([net(p).act('drawing_set',{p_project:p}),getSet(p)]).then(function(r){if(!r[0])return r[1];
+    return putSet(fromServer(p,r[0],r[1])).then(function(s){state(p,{v:r[0].version});mark(p,sheetsOf(s).length);return s})})}
+  /* the server's version number and sheet count; null = none, or no server for this */
+  function head(p){var D=net(p);return D?D.list('drawing_sets',{order:'project_id'}).then(function(l){return l[0]||null}):Promise.resolve(null)}
+  /* the set to show: the server's when it is newer, unless this device holds a set it has not sent; without a signal what is here */
+  function fresh(p){return getSet(p).then(function(set){var st=state(p);if(!net(p)||(set&&(st.up||!st.v)))return set;
+    return head(p).then(function(h){return h&&h.version&&(!set||h.version!==st.v)?take(p):set}).catch(function(){if(set)return set;throw new Error('ยังไม่ได้โหลดชุดแบบลงเครื่องนี้ · ต้องมีสัญญาณครั้งแรก')})})}
+  /* send the confirmed set: PDFs first, then the register in one step. over: replace a newer one made by someone else */
+  function share(p,over){var D=net(p);if(!D)return Promise.resolve(false);
+    return Promise.all([getSet(p),over?head(p):null]).then(function(r){var set=r[0];if(!set)return false;var base=over?(r[1]&&r[1].version)||0:state(p).v||0;
+      return set.files.reduce(function(q,f){return q.then(function(){if(f.asset||!f.blob)return;
+          return D.putFile(new Blob([f.blob],{type:'application/pdf'})).then(function(a){f.asset=a;return putSet(set)},function(e){throw /exceeded|too large|413/i.test((e&&(e.message||e.statusCode))||'')?new Error('ไฟล์ '+f.name+' ใหญ่เกินที่ระบบรับได้ · แยกเป็นไฟล์เล็กลงแล้วนำเข้าใหม่'):e})})},Promise.resolve())
+        .then(function(){return D.act('save_drawing_set',{p_project:p,p_version:base,
+          p_files:set.files.map(function(f){return {id:f.id,asset:f.asset,name:f.name,size:f.size,pages:f.pages,skip:set.sheets.filter(function(s){return s.notSheet&&s.file===f.id}).map(function(s){return s.page})}}),
+          p_sheets:set.sheets.filter(function(s){return !s.notSheet}).map(function(s){var o={};['id','file','page','sheetNo','name','discipline','kind','floor','qcCats','gone','rev','revDate','confidence','source','prev'].forEach(function(k){o[k]=s[k]});
+            if(s.up!==s.file+'p'+s.page)o.print={thumb:s.thumb,text:s.text,ink:s.ink?b64(s.ink):null,inkW:s.inkW};return o})})})
+        .then(function(v){set.sheets.forEach(function(s){s.up=s.file+'p'+s.page});return putSet(set).then(function(){state(p,{v:v});return true})})})}
   /* ---- set helpers ---- */
   function flagged(s){return !s.notSheet&&!s.gone&&(!s.sheetNo||(!s.checked&&(s.confidence<0.7||!s.name)))}
   function label(s){return (s.sheetNo||'ไม่มีเลข')+(s.name?' · '+s.name:'')}
@@ -322,7 +353,7 @@
       var stopped=false,cancel=el('button',{type:'button',class:'qds-btn'},'ยกเลิก');cancel.addEventListener('click',function(){stopped=true;M.close();resolve(null)});M.foot.appendChild(cancel);
       inp.addEventListener('change',function(){var fs=[].slice.call(inp.files||[]);if(!fs.length)return;inp.disabled=true;
         classifyPdf(fs,{stopped:function(){return stopped},onProgress:function(d,t,l){bar.firstChild.style.width=Math.round(d/t*100)+'%';st.textContent=l}}).then(function(r){
-          return getSet(project).then(function(old){if(stopped)return;var set={project:project,files:r.files,sheets:r.sheets,rules:getRules(),ocrFailed:r.ocrFailed};
+          return fresh(project).then(function(old){if(stopped)return;var set={project:project,files:r.files,sheets:r.sheets,rules:getRules(),ocrFailed:r.ocrFailed};
             if(old&&sheetsOf(old).length)carryOver(old,set);else old=null;
             M.close();resolve(review(project,set,{old:old}))})}).catch(function(e){if(stopped)return;inp.value='';st.textContent='อ่านไฟล์ไม่สำเร็จ · '+((e&&e.message)||e)+' · ลองบันทึกเป็น PDF ใหม่ (ไม่มีรหัสผ่าน) แล้วเลือกอีกครั้ง';inp.disabled=false})})})}
   /* ---- review: grouped discipline › floor, unsure on top, edit inline, move many, confirm ---- */
@@ -391,7 +422,7 @@
         var out=old?mergeSets(old,set,cancelOld):set;
         out.sheets.forEach(function(s){s.confirmed=true;if(!s.notSheet&&!s.sheetNo)s.sheetNo='หน้า '+s.page;if(!s.notSheet&&!s.gone)s.checked=true;delete s.disciplineSet;delete s.floorSet});delete out.ocrFailed;
         ok.disabled=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){/* best effort */});
-        putSet(out).then(function(){mark(project,sheetsOf(out).length);M.close();resolve(out)},function(e){ok.disabled=false;root.alert('บันทึกไม่สำเร็จ: '+(e&&e.name==='QuotaExceededError'?'พื้นที่ในเครื่องไม่พอ':(e&&e.message)||e))})});
+        putSet(out).then(function(){mark(project,sheetsOf(out).length);state(project,{v:state(project).v,up:1});M.close();resolve(out)},function(e){ok.disabled=false;root.alert('บันทึกไม่สำเร็จ: '+(e&&e.name==='QuotaExceededError'?'พื้นที่ในเครื่องไม่พอ':(e&&e.message)||e))})});
       M.head.appendChild(rulesB);M.foot.appendChild(tools);M.foot.appendChild(el('span',{style:'flex:1'}));M.foot.appendChild(cancel);M.foot.appendChild(ok);
       draw()})}
   function editRules(done){var M=modal('กติการหัสแบบ','รหัสขึ้นต้นของเลขแบบ → หมวด (หนึ่งบรรทัดต่อหนึ่งกติกา เช่น A=สถาปัตย์) · ใช้กับเครื่องนี้',function(){M.close()});
@@ -404,13 +435,13 @@
    * opts: {project, work (category text or code), floor ('2','F','R'…), multi, title} → Promise<sheet[]|null> */
   function recentKey(p){return 'qc-drawset-recent:'+p}
   function pick(opts){opts=opts||{};var project=String(opts.project||'default');
-    return getSet(project).then(function(set){if(!set||!sheetsOf(set).length)return null;
+    return fresh(project).then(function(set){if(!set||!sheetsOf(set).length)return null;
       return new Promise(function(resolve){var f={d:'',fl:'',k:'',q:''},chosen={},W=root.QCU&&root.QCU.WORK,codes=[].concat(opts.work||[]).map(function(w){return (W&&W.code(w))||String(w)}),wl=[].concat(opts.work||[]).slice(0,2).join(', ');
         var all=sheetsOf(set),recent=[];try{recent=JSON.parse(localStorage.getItem(recentKey(project))||'[]')}catch(e){/* none */}
         /* suggestions: sheets for this work on this floor first, then details of the work without a floor of their own */
         var fk=opts.floor?String(opts.floor):'',forWork=codes.length?all.filter(function(s){return codes.some(function(c){return (s.qcCats||[]).indexOf(c)>=0})}):fk?all:[];
         var sugg=(fk?forWork.filter(function(s){return s.floor===fk}).concat(forWork.filter(function(s){return !s.floor&&s.kind==='แบบขยาย'})):forWork).slice(0,6);
-        var M=modal(opts.title||'เลือกแผ่นแบบ',all.length+' แผ่นในชุดแบบ · เก็บในเครื่องนี้',function(){M.close();resolve(null)}),q=el('input',{type:'search',placeholder:'ค้นหาเลขหรือชื่อแผ่น เช่น S1-0','aria-label':'ค้นหาแผ่นแบบ'});
+        var M=modal(opts.title||'เลือกแผ่นแบบ',all.length+' แผ่นในชุดแบบ'+(state(project).v?'':' · เก็บในเครื่องนี้'),function(){M.close();resolve(null)}),q=el('input',{type:'search',placeholder:'ค้นหาเลขหรือชื่อแผ่น เช่น S1-0','aria-label':'ค้นหาแผ่นแบบ'});
         q.addEventListener('input',function(){f.q=q.value.trim().toUpperCase();draw()});M.head.appendChild(el('div',{style:'width:100%'},q));
         function chips(key,vals,lab){var w=el('div',{class:'qds-chips',role:'group','aria-label':lab});[''].concat(vals).forEach(function(v){var b=el('button',{type:'button',class:'qds-chip'+(f[key]===v?' on':'')},v?(key==='fl'?floorLabel(v):v):'ทั้งหมด');
           b.addEventListener('click',function(){f[key]=v;draw()});w.appendChild(b)});return w}
@@ -432,10 +463,13 @@
         cancel.addEventListener('click',function(){M.close();resolve(null)});ok.addEventListener('click',function(){done(all.filter(function(s){return chosen[s.id]}))});
         M.foot.appendChild(el('span',{style:'flex:1'}));M.foot.appendChild(cancel);if(opts.multi)M.foot.appendChild(ok);
         draw();q.focus()})})}
+  /* a PDF another device imported: fetched once, then kept here for work without a signal */
+  function fetchFile(p,f){var D=net(p),lost=function(){throw new Error('แผ่นนี้ยังไม่ได้โหลดลงเครื่อง · ต้องมีสัญญาณครั้งแรกที่เปิด')};if(!D)return Promise.reject(new Error('แผ่นนี้ยังไม่ได้โหลดลงเครื่อง · ต้องมีสัญญาณครั้งแรกที่เปิด'));
+    return D.getFile(f.asset).then(function(b){if(!b)lost();return getSet(p).then(function(set){((set&&set.files)||[]).forEach(function(x){if(x.id===f.id)x.blob=b});return set&&putSet(set)}).then(function(){return b},function(){return b /* no room to keep it: still shown */})},lost)}
   /* a sheet of the set as an image (for the plan pins of a report): JPEG, long side `long` px */
   function renderSheet(project,sheet,long){long=long||2400;return getSet(String(project||'default')).then(function(set){var f=(set&&set.files||[]).filter(function(x){return x.id===sheet.file})[0];
-    if(!f)throw new Error('ไม่พบไฟล์แบบในเครื่องนี้ · นำเข้าแบบเต็มเล่มอีกครั้ง');
-    return openPdf(f.blob,f.id).then(function(d){return d.getPage(sheet.page)}).then(function(pg){return renderLong(pg,long,'image/jpeg',0.85)})})}
+    if(!f||(!f.blob&&!f.asset))throw new Error('ไม่พบไฟล์แบบในเครื่องนี้ · นำเข้าแบบเต็มเล่มอีกครั้ง');
+    return (f.blob?Promise.resolve(f.blob):fetchFile(String(project||'default'),f)).then(function(b){return openPdf(b,f.id)}).then(function(d){return d.getPage(sheet.page)}).then(function(pg){return renderLong(pg,long,'image/jpeg',0.85)})})}
   /* look at one sheet: rendered from the stored PDF, fit to the width; "ขนาดจริง" scrolls the full image; earlier editions too */
   function view(project,sheet){var url='',M=modal(label(sheet),sheet.discipline+' · '+floorLabel(sheet.floor)+' · หน้า '+sheet.page+' ของไฟล์',shut),img=el('img',{alt:label(sheet),style:'width:100%;background:#fff'}),turn=0;
     function shut(){turn++;if(url)URL.revokeObjectURL(url);url='';M.close()}
@@ -447,6 +481,6 @@
     var z=el('button',{type:'button',class:'qds-btn'},'ขนาดจริง'),c=el('button',{type:'button',class:'qds-btn pri'},'ปิด');
     z.addEventListener('click',function(){var full=img.style.width!=='100%';img.style.width=full?'100%':'auto';img.style.maxWidth=full?'':'none';z.textContent=full?'ขนาดจริง':'พอดีจอ'});
     c.addEventListener('click',shut);M.foot.appendChild(el('span',{style:'flex:1'}));M.foot.appendChild(z);M.foot.appendChild(c)}
-  root.QCDrawset=Object.assign({view:view,classifyPdf:classifyPdf,importFlow:importFlow,review:function(p){return getSet(p).then(function(s){return s?review(p,s):null})},pick:pick,
+  root.QCDrawset=Object.assign({view:view,classifyPdf:classifyPdf,importFlow:importFlow,share:share,take:take,review:function(p){return fresh(p).then(function(s){return s?review(p,s):null})},pick:pick,
     renderSheet:renderSheet,getSet:getSet,putSet:putSet,projectKey:projectKey,label:label,revLabel:revLabel,rules:getRules,setRules:setRules},CORE);
 })(typeof window!=='undefined'?window:globalThis);

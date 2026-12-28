@@ -198,9 +198,9 @@
          (row-level security decides what each person may do) and the state functions, both from fixed lists */
       pb:(function(){
         var T=['submittals','rfis','variations','pay_claims','pay_claim_lines','meetings','meeting_items','delay_events','pour_permits','concrete_samples','daily_logs',
-          'safety_incidents','work_permits','toolbox_talks','equipment','transmittals','warranty_links','warranty_defects','doc_events'];
+          'safety_incidents','work_permits','toolbox_talks','equipment','transmittals','warranty_links','warranty_defects','doc_events','drawing_sets'];
         var F=['submittal_act','rfi_act','vo_act','claim_snapshot','claim_act','meeting_issue','action_update','meeting_carry_forward','delay_act','delay_summary',
-          'pour_act','cast_cylinders','daily_log_act','incident_act','permit_act','active_work_permits','transmittal_act','warranty_act'];
+          'pour_act','cast_cylinders','daily_log_act','incident_act','permit_act','active_work_permits','transmittal_act','warranty_act','drawing_set','save_drawing_set'];
         function ok(t){if(T.indexOf(t)<0)throw new Error('unknown table '+t)}
         function where(q,m){Object.keys(m||{}).forEach(function(k){q=q.eq(k,m[k])});return q}
         return {
@@ -1682,6 +1682,9 @@
     act:function(fn,args){return api.pb.rpc(fn,args)},
     events:function(type,id){return api.pb.list('doc_events',{eq:{doc_type:type,doc_id:id},order:'id',asc:true})},
     attach:function(blob){return assets.upload(blob).then(function(r){return idToPath(r.id)||r.id})},
+    /* 040: the PDFs of the drawing set, kept by pwa-drawset.js itself (they may be larger than a photo is allowed to be) */
+    putFile:function(blob){var p=idToPath(newAssetId());return api.upload(p,blob).then(function(){return p})},
+    getFile:function(path){return api.download(path)},
     file:function(path){return getBlob(pathToId(path)).then(function(b){if(!b)return null;
       return b.slice(0,4).text().then(function(h){return h==='%PDF'&&b.type!=='application/pdf'?new Blob([b],{type:'application/pdf'}):b},function(){return b})})}
   };

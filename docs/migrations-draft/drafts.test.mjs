@@ -1,4 +1,4 @@
-// Checks for the draft migrations 040, 041, 046, 048 on top of 001–038 (PGlite). Run from a folder that has @electric-sql/pglite:
+// Checks for the draft migrations 041, 046, 048 on top of 001–040 (and of 040 itself) (PGlite). Run from a folder that has @electric-sql/pglite:
 //   MIG_DIR=<folder with 001–038 + the drafts> node drafts.test.mjs
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
