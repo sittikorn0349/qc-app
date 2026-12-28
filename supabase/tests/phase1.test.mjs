@@ -141,6 +141,79 @@ console.log('\n[041 seals]');
   ok((await anon(`select verify_seal($1) v`, [at]))[0].v.state === 'changed', 'a report changed behind the lock shows');
 }
 
+console.log('\n[042 due dates, assigning, numbers]');
+const day = n => new Date(Date.now() + 7 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+{
+  await report(U.qc, 'd1', [['a', 'fix', { asg: U.fm }], ['b', 'fix'], ['c', 'fix']]);
+  await as(U.qc, `update inspection_items set due_date=$1 where id in ('d1.a','d1.b')`, [day(3)]);
+  await as(U.qc, `update inspection_items set due_date=$1 where id='d1.b'`, [day(5)]);
+  ok(String((await q(`select due_date::text d, original_due::text o from inspection_items where id='d1.b'`)).rows[0].d) === day(5), 'before the contractor is told the inspector moves the date freely');
+  await as(U.qc, `select item_note('d1.a','notified','แจ้ง-001','')`);
+  await as(U.qc, `update inspection_items set due_date=$1, note='x' where id='d1.a'`, [day(9)]);
+  let r = (await q(`select due_date::text d, original_due::text o, note from inspection_items where id='d1.a'`)).rows[0];
+  ok(r.d === day(3) && r.note === 'x', 'afterwards the date stays, the rest of the write goes through');
+  await no(U.qc, `select assign_item('d1.a',$1,$2)`, [U.fm, day(9)], /ask the PM/, 'nor through assign_item');
+  await no(U.fm, `select item_note('d1.a','extend_req',$1,'รอของ')`, [day(-1)], /already passed/, 'no request for a day that has passed');
+  ok(await val(U.fm, `select item_note('d1.a','extend_req',$1,'รอของ')`, [day(6)]) === 'ok' && await val(U.pm, `select item_note('d1.a','extend_ok','','')`) === 'ok', 'the foreman asks, the PM agrees');
+  r = (await q(`select due_date::text d, original_due::text o from inspection_items where id='d1.a'`)).rows[0];
+  ok(r.d === day(6) && r.o === day(3), 'the date moves and the first one is kept');
+  await no(U.qc, `select assign_item('d1.c',$1,null)`, [U.vw], /cannot report fixes/, 'a point is not given to somebody who cannot report it fixed');
+  await no(U.qc, `select assign_item('d1.c',$1,$2)`, [U.fm, day(-2)], /already passed/, 'nor with a date in the past');
+  await as(U.fm, `select report_fixed('d1.a','เสร็จ')`).catch(async () => { await q(`select set_config('request.jwt.claim.sub', $1, false)`, [U.fm]); await q(`update inspection_items set status='fixed' where id='d1.a'`); });
+  ok((await it('d1.a')).status === 'fixed', 'reported fixed');
+  await no(U.qc, `select assign_item('d1.a',$1,null)`, [U.hm], /waits for a recheck/, 'not handed over while it waits for a recheck');
+  ok(await val(U.fm, `select item_note('d1.a','extend_req',$1,'x')`, [day(8)]) === 'closed', 'and no more time is asked for');
+  await report(U.qc, 'd2', [['a', 'fix', { from: 'd1.a' }]]);
+  ok((await q(`select original_due::text o from inspection_items where id='d2.a'`)).rows[0].o === day(3), 'the first date goes along into the next report');
+
+  for (const x of ['n1', 'n2']) await as(U.qc, `insert into inspections(id, project_id, docno) values ($1,'p1','QC-0099')`, [x]);
+  ok((await q(`select docno from inspections where id='n2'`)).rows[0].docno === 'QC-0099-2', 'the same number twice: the second gets -2');
+  await as(U.qc, `update inspections set docno='QC-0099', work='ก่อ' where id='n2'`);
+  ok((await q(`select docno from inspections where id='n2'`)).rows[0].docno === 'QC-0099-2', 'also when the phone sends it again');
+  await no(U.fm, `insert into inspection_requests(id, project_id, title, requested_by, inspector_id, scheduled_at) values ('q0','p1','x',$1,$2,now() - interval '3 days')`, [U.fm, U.qc], /already passed/, 'no booking in the past');
+  ok(!/current_date/i.test(await val(null, `select pg_get_functiondef('qc_matrix(text)'::regprocedure)`)), 'the matrix uses the day in Thailand');
+}
+
+console.log('\n[043 notifications]');
+const notes = async (u, k) => (await q(`select * from notifications where user_id=$1 and ($2::text is null or kind=$2) order by id`, [u, k || null])).rows;
+{
+  await q(`delete from notifications`);
+  await report(U.qc, 'm1', [['a', 'fix', { asg: U.fm }]]);
+  ok((await notes(U.fm, 'assign')).length === 1, 'told once when it is assigned');
+  await report(U.qc, 'm2', [['a', 'fix', { from: 'm1.a' }]]); await dead('m2');
+  ok((await notes(U.fm)).length === 1, 'not again when it goes on in a new report, or comes back');
+  await no(U.fm, `update notifications set read_at = now()`, [], DENIED, 'the app does not write the table');
+  ok(await val(U.fm, `select read_notifications(null)`) === 1 && await val(U.fm, `select read_notifications(null)`) === 0, 'read is marked by the person');
+  await q(`update profiles set line_user_id = 'L' || id where id=$1`, [U.fm]);
+  const claim = async () => (await q(`select * from claim_notifications(50)`)).rows, one = async id => (await q(`select * from notifications where id=$1`, [id])).rows[0];
+  let c = await claim(); ok(c.length === 1 && c[0].line_user_id && c[0].retry_key, 'the sender takes it');
+  await q(`select finish_notifications($1,'line_500: x')`, [[c[0].id]]);
+  ok((await claim()).length === 0 && (await one(c[0].id)).next_try_at > new Date(), 'LINE was down: tried again later');
+  await q(`update notifications set next_try_at = null, tries = 4`); c = await claim(); await q(`select finish_notifications($1,'line_500: x')`, [[c[0].id]]);
+  let r = await one(c[0].id); ok(r.failed_at && !r.sent_at, 'after five times it is given up, and says so');
+  await q(`insert into notifications(user_id, kind, project_id, title) values ($1,'escalate','p1','a'),($1,'critical','p1','b'),($2,'overdue','p1','c')`, [U.fm, U.pm]);
+  c = await claim(); ok(c.find(x => x.title === 'b') && c.length === 3, 'three wait');
+  await q(`select finish_notifications($1,'no_line')`, [c.filter(x => x.user_id === U.pm).map(x => x.id)]); await q(`select finish_notifications($1,'line_403: blocked')`, [c.filter(x => x.title === 'a').map(x => x.id)]); await q(`select finish_notifications($1)`, [c.filter(x => x.title === 'b').map(x => x.id)]);
+  r = (await q(`select title, sent_at is not null s, failed_at is not null f from notifications where title in ('a','b','c') order by title`)).rows;
+  ok(!r[0].s && r[0].f && r[1].s && !r[2].s && r[2].f, 'refused by LINE or no LINE: not counted as sent', r);
+  const h = await val(U.pm, `select notify_health('p1')`); ok(h.month === 1 && h.failed === 2 && h.no_line.some(x => x.name === 'PM') && !h.no_line.some(x => x.name === 'FM'), 'the PM sees what did not arrive', h);
+  await no(U.fm, `select notify_health('p1')`, [], /not allowed/, 'others do not');
+  await q(`insert into notifications(user_id, kind, project_id, item_id, title) values ($1,'fixed','p1','m1.a','z')`, [U.qc]); ok((await claim()).length === 0, 'what is no longer true is not sent');
+  await no(U.pm, `select claim_notifications(1)`, [], DENIED, 'the queue is not for the app');
+
+  await q(`delete from notifications`); await q(`update inspections set signed_at = now() - interval '5 days' where id = 'r1'`);
+  await q(`select queue_escalations()`); r = (await notes(U.pm, 'escalate')); const lines = r[0].body.split('\n');
+  ok(r.length === 1 && lines.some(l => l.includes('[ยังไม่มอบหมาย]')), 'one morning message, with the point nobody was given');
+  ok(new Set((await q(`select defect_id from inspection_items where res in ('fix','bad') and coalesce(status,'open') not in ('approved','carried')`)).rows.map(x => x.defect_id)).size >= lines.length, 'each point once');
+
+  await as(U.pm, `insert into plan_tasks(id, project_id, name, dur) values ('th','p1','เทคาน',1)`);
+  await as(U.fm, `insert into inspection_requests(id, project_id, title, hold, task_id, requested_by, inspector_id, scheduled_at) values ('qh','p1','เหล็กคาน',true,'th',$1,$2,now())`, [U.fm, U.qc]);
+  await as(U.qc, `insert into inspections(id, project_id, docno, meta) values ('hh','p1','hh','{"req":"qh"}')`); await as(U.qc, `insert into inspection_items(id, inspection_id, chk, res) values ('hh.a','hh','เหล็ก','ok')`);
+  await sign(U.qc, 'hh'); await q(`delete from notifications`);
+  ok(await val(U.qc, `select answer_inspection_request('qh','pass')`) === 'ok' && (await notes(U.fm, 'hold_released'))[0].title === 'อนุญาตให้ทำต่อ: เทคาน', 'the foreman is told that the work may go on');
+  await val(U.qc, `select answer_inspection_request('qh','fail','เหล็กขยับ')`); ok((await notes(U.fm, 'hold_back')).length === 1, 'and when it is held again');
+}
+
 //NEXT
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

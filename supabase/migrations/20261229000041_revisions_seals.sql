@@ -281,7 +281,7 @@ begin
   insert into evidence_seals(code, kind, project_id, inspection_id, content_sha256, sealed_by, snapshot)
   values (c, 'report', i.project_id, i.id, s.content_sha256, s.signer_id, jsonb_build_object(
     'project', (select name from projects where id = i.project_id), 'docno', i.docno, 'work', i.work, 'date', i.insp_date, 'rev', i.rev_no,
-    'signer', s.signer_name_snap, 'branch', s.fields ->> 'fld', 'licence', s.license_no_snap, 'licence_type', s.fields ->> 'lt',
+    'signer', s.signer_name_snap, 'position', s.fields ->> 'pos', 'licence', s.license_no_snap, 'licence_type', s.fields ->> 'lt',
     'licence_ok', s.license_ok, 'device_at', s.device_at, 'server_at', s.server_at, 'n', n, 'ok', good, 'fix', bad));
   return c;
 end $$;

@@ -268,7 +268,7 @@ const cl = (await q(`select * from claim_notifications(100)`)).rows;
 ok(cl.length >= 6 && cl.filter(r => r.user_id === U.headman).every(r => r.line_user_id === 'Uabc'), 'sender gets the batch with LINE ids');
 ok((await q(`select * from claim_notifications(100)`)).rows.length === 0, 'claimed rows are not handed out twice');
 await q(`select finish_notifications($1::bigint[], null)`, [cl.map(r => r.id)]);
-ok((await q(`select count(*)::int n from notifications where sent_at is null`)).rows[0].n === 0, 'finished rows marked sent');
+ok((await q(`select count(*)::int n from notifications where sent_at is null and failed_at is null`)).rows[0].n === 0, 'finished rows marked sent');
 await as(U.headman, () => q(`select line_unlink()`));
 ok((await one(U.headman, `select line_status() s`)).s.linked === false, 'unlink works');
 
@@ -435,7 +435,7 @@ await as(U.foreman, () => q(`insert into inspection_items(id, inspection_id, ord
 ok((await item('r1.c')).zone_id === late9, 'a zone added later is found by new items');
 
 await fails(U.headman, `select assign_item('r1.a',$1)`, [U.headman], 'headman cannot assign');
-ok((await one(U.pm, `select assign_item('r1.a',$1,'2026-12-05') r`, [U.headman])).r === 'ok', 'PM assigns an item in the foreman report (ins_assign)');
+ok((await one(U.pm, `select assign_item('r1.a',$1,'2030-12-05') r`, [U.headman])).r === 'ok', 'PM assigns an item in the foreman report (ins_assign)');
 ra = await item('r1.a');
 ok(ra.status === 'assigned' && ra.assignee_id === U.headman, 'assigned through the RPC');
 ok((await rows(U.foreman, `select id from item_events where item_id='r1.a' and kind='assign'`)).length === 1, 'assignment logged once');
