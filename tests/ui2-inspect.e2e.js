@@ -73,6 +73,43 @@ run('ui2-inspect', async ({ open, ok }) => {
   ok(await p.fake('s=>s.reqs.q1.status') === 'passed', 'the appointment passes: the next step is free');
   ok(await p.wide() <= 0, 'fits the phone'); await p.ctx.close();
 
+  /* ---------- the list fitted to the site: add a check, change its words, not applicable with a reason ---------- */
+  p = await open('qc'); const id3 = await start(p); d = await rep(p, id3); const was = d.items.map(i => i.chk), m = was.length;
+  const card = x => p.locator('.u2-card', { has: p.locator('b', { hasText: x }) }).first(), sheet = p.locator('.qa-sheet');
+  await pos(0).locator('[data-v=ok]').click();
+  await p.click('text=+ เพิ่มข้อตรวจ'); await sheet.locator('.pri').click(); ok(await sheet.count() === 1, 'an empty check is not added');
+  await sheet.locator('input').fill('เหล็กเสริมใต้ถังน้ำ'); await p.waitForTimeout(200); await p.shot('fit-add'); await sheet.locator('.pri').click(); await p.waitForTimeout(900);
+  d = await rep(p, id3); const nw = d.items[m] || {};
+  ok(d.items.length === m + 1 && nw.chk === 'เหล็กเสริมใต้ถังน้ำ' && nw.loc.startsWith('เสา-คาน-พื้น ชั้น 3') && d.meta.adj[nw.id].add === 1 && d.items[0].res === 'ok', 'a check added at the site, in the zone of the job; answers stay', nw);
+  await card(was[1]).locator('text=ปรับข้อนี้').click(); await sheet.locator('textarea').fill('ระยะปลอกช่วงโคนเสา'); await sheet.locator('.pri').click(); await p.waitForTimeout(900);
+  d = await rep(p, id3); ok(d.items[1].chk === 'ระยะปลอกช่วงโคนเสา' && d.meta.adj[d.items[1].id].was === was[1] && (await p.text()).includes('ข้อความเดิม: ' + was[1]), 'other words, the old ones are kept and shown', d.meta.adj);
+  const na = async (chk, why) => { await card(chk).locator('text=ปรับข้อนี้').click(); await p.waitForTimeout(150); await p.shot('fit-sheet'); if (why) { await sheet.locator('input').fill(why); await sheet.locator('text=ตามเหตุผลนี้').click(); } else await sheet.locator('text=ไม่มีในแบบ').click(); await p.waitForTimeout(900); };
+  await na(was[2]); await na(was[3], 'ใช้ตะแกรงสำเร็จรูป'); d = await rep(p, id3); t = await p.text(); await p.shot('fit-na');
+  ok(d.items.length === m - 1 && d.meta.na.map(x => x.why).join() === 'ไม่มีในแบบ,ใช้ตะแกรงสำเร็จรูป' && t.includes('ไม่เกี่ยวข้อง (2)'), 'not applicable, with the reason', d.meta.na);
+  await card(was[2]).locator('text=เอาข้อนี้กลับมา').click(); await p.waitForTimeout(900); d = await rep(p, id3);
+  ok(d.items[2].chk === was[2] && d.meta.na.length === 1, 'and back at its place', d.items.map(i => i.chk));
+  await card('เหล็กเสริมใต้ถังน้ำ').locator('[data-v=bad]').click(); await p.waitForTimeout(600); await card('เหล็กเสริมใต้ถังน้ำ').locator('text=ปรับข้อนี้').click();
+  ok((await sheet.innerText()).includes('เลือกไม่เกี่ยวข้องไม่ได้') && await sheet.locator('text=ไม่มีในแบบ').count() === 0, 'a check that has to be fixed cannot be put aside'); await p.keyboard.press('Escape');
+  await card('เหล็กเสริมใต้ถังน้ำ').locator('[data-v=ok]').click();
+  for (let i = 0, l = p.locator('.u2-pos [data-v=ok]'), n = await l.count(); i < n; i++) if (await l.nth(i).getAttribute('aria-checked') !== 'true') await l.nth(i).click();
+  await p.waitForTimeout(1500); ok(await p.wide() <= 0, 'fits the phone');
+  const rows3 = await p.fake('s=>Object.values(s.items).filter(i=>i.inspection_id.length>6).map(i=>i.chk+"|"+i.res)');
+  ok(rows3.length === m && rows3.every(x => x.endsWith('|ok')) && !rows3.some(x => x.startsWith(was[3])), 'the server has the answered checks only: it can sign', rows3);
+  ok(await p.fake('s=>Object.values(s.insp).some(i=>(i.meta.na||[]).length===1&&Object.keys(i.meta.adj||{}).length===2)'), 'the header carries what was changed');
+  await next(p); t = await p.text(); ok(t.includes('ไม่เกี่ยวข้อง 1') && t.includes('ปรับที่หน้างาน 2 ข้อ') && t.includes('ตรวจครบ ' + m + '/' + m), 'the sum says so', t); await p.shot('fit-done');
+  await licence(p); await next(p); await next(p); await sign(p); await p.check('.u2-ck input'); await next(p); await next(p); await p.waitForTimeout(1200);
+  d = await rep(p, id3); ok(d.sign.done.res === 'ok' && d.sign.inspector.img.startsWith('data:') && d.meta.na.length === 1 && (await p.text()).includes('เวลาลงนาม'), 'a fitted report is signed, with the reasons in it', d.meta);
+  await p.go('#/reports/view/' + id3); t = await p.text(); ok(t.includes('เหตุผล: ใช้ตะแกรงสำเร็จรูป') && t.includes('เพิ่มที่หน้างาน') && t.includes('ข้อความเดิม: ' + was[1]), 'the report page too', t.slice(0, 600));
+  await p.evaluate(i => window.__qcApp.openDoc ? window.__qcApp.openDoc(i) : window.__qcForm.openDoc(i), id3); await p.waitForTimeout(600);
+  const pdf = await p.evaluate(async () => { const r = document.getElementById('pdfroot'); let h = ''; const o = new MutationObserver(() => { if (r.textContent.length > h.length) h = r.textContent; }); o.observe(r, { childList: true, subtree: true }); await window.__qcActions.pdfBlob('full'); o.disconnect(); return h; });
+  ok(pdf.includes('รายการที่ไม่เกี่ยวข้องกับงานนี้') && pdf.includes('ใช้ตะแกรงสำเร็จรูป') && pdf.includes('เพิ่มที่หน้างาน') && pdf.includes('ข้อความเดิม: ' + was[1]), 'and the PDF', pdf.slice(0, 500));
+  const cur = () => p.evaluate(() => { const c = window.__qcForm.doc(window.__qcForm.currentId()); return { id: window.__qcForm.currentId(), items: c.items, meta: c.meta }; });
+  const marks = c => c.items.filter(i => (c.meta.adj || {})[i.id]).map(i => i.chk).join();
+  await p.evaluate(() => { const b = document.getElementById('btn-rev'); b.click(); b.click(); }); await p.waitForTimeout(1200); let c2 = await cur();
+  ok(c2.meta.revOf === id3 && marks(c2) === 'ระยะปลอกช่วงโคนเสา,เหล็กเสริมใต้ถังน้ำ' && c2.meta.na.length === 1, 'a revision keeps the marks and the reasons', [c2.id, c2.meta]);
+  await p.evaluate(() => window.__qcActions.dupRecord()); await p.waitForTimeout(900); c2 = await cur();
+  ok(!c2.meta.revOf && !c2.meta.na && marks(c2) === 'ระยะปลอกช่วงโคนเสา,เหล็กเสริมใต้ถังน้ำ' && (c2.items.find(i => i.chk === was[3]) || {}).res === '', 'a copy asks the check again: the reason was for the other job', [c2.meta, c2.items.map(i => i.chk + '|' + i.res)]); await p.ctx.close();
+
   /* ---------- signed before the contractor's step was taken out: what was signed is still shown ---------- */
   const G = { inspector: { name: 'วิศวกรสมชาย', img: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }, done: { res: 'fix', at: new Date().toISOString() } };
   for (const [x, re] of [[{ contractor: { name: 'คุณบุญมี', pos: 'หัวหน้าช่าง', img: G.inspector.img } }, /คุณบุญมี · หัวหน้าช่าง · เซ็นรับทราบแล้ว/], [{}, null]]) {

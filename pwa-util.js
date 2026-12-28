@@ -386,7 +386,12 @@
     host.appendChild(box);t=setTimeout(close,o.ms||5000);
     var api={close:close,el:box};snackCur=api;return api}
 
-  window.QCU={saveBlob:saveBlob,snack:snack,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
+  /* what the inspector changed in a check at the site: meta.adj = {itemId: {add:1} | {was: the words of the list}}. In the
+     header on purpose: it is part of what is signed. Checks marked “not applicable” leave the list for
+     meta.na = [{i: the item, why, at: its place}] — the server knows no such result, and signs only answered checks. */
+  function adjNote(meta,it){var a=((meta||{}).adj||{})[it.id];return !a?'':a.add?'เพิ่มที่หน้างาน':a.was?'แก้คำที่หน้างาน · ข้อความเดิม: '+a.was:''}
+
+  window.QCU={adjNote:adjNote,saveBlob:saveBlob,snack:snack,refusal:refusal,FLOOR:FLOOR,errText:errText,humanize:humanize,WORK:WORK,ZCAT:ZCAT,IP:IP,ic:ic,qr:qr,linkBox:linkBox,xlsx:xlsx,zipStore:zipStore,errLog:errLog,logErr:logErr,today:today,thDate:thDate,randHex:randHex,pad2:pad2,$:$,$$:$$,ls:ls,lsSet:lsSet,lsDel:lsDel,jget:jget,clone:clone,uid:uid,S:S,el:el,sha256js:sha256js,sha256:sha256,sha256Blob:sha256Blob,sha256Text:sha256Text,hex:hex,arm:arm,ask:ask};
 
   /* sample data, one copy: demo mode (?mode=demo, item 29) and the sample project (review P3-16) both use it.
      sampleReports(project, idOf) → [{id, data}] reports dated around today (one item late, one critical, one waiting

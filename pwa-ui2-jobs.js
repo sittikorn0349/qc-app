@@ -406,7 +406,7 @@ window.QAui2jobs=function(A,U){
     var p=page({title:'ตรวจ: '+(d?d.meta.reqTitle||d.meta.taskName||d.meta.work||'':''),sub:' ',back:['วันนี้','#/today'],edit:1});
     if(!d||U.role()!=='qc'){p.add(el('p',{class:'qa-empty'},d?'ผู้ตรวจเป็นผู้บันทึกผล':'ไม่พบรายงานนี้ในเครื่อง'));return}
     var its=real(d),groups=[],n=0,next=btn('','pri',function(){A.go('#/tasks/done/'+id)}),c=its[0]&&A.chByZoneName(its[0].loc);
-    if(!its.length)p.add(mu('ยังไม่มีรายการตรวจในรายงานนี้ · เลือกขั้นตอนหรือเพิ่มรายการในแบบฟอร์มเต็ม'));
+    if(!its.length)p.add(mu('ยังไม่มีรายการตรวจในรายงานนี้ · กด “+ เพิ่มข้อตรวจ” หรือเลือกขั้นตอนในแบบฟอร์มเต็ม'));
     if(!navigator.onLine)p.add(el('div',{class:'u2-warn'},'ไม่มีอินเทอร์เน็ต · ผลตรวจและรูปบันทึกในเครื่อง ส่งเองเมื่อมีสัญญาณ'));
     function left(){return its.filter(function(i){return !i.res}).length}
     function count(){var l=left();p.head.querySelector('.qa-sub').textContent=dot(d.meta.docno,c&&c.hold==='H'?'หยุดรอตรวจ':'','ตรวจแล้ว '+(its.length-l)+'/'+its.length);
@@ -415,6 +415,28 @@ window.QAui2jobs=function(A,U){
     function keep(it,f){f(it);count();var done=!left();return frm().patchDoc(id,function(s){var t=s.items.filter(function(x){return x.id===it.id})[0];if(!t){t=JSON.parse(JSON.stringify(it));var k=s.items.map(function(x){return x.id}).indexOf(it.after0);delete t.after0;s.items.splice(k<0?s.items.length:k+1,0,t)}f(t);
       var now=new Date().toISOString();if(!s.meta.t0)s.meta.t0=now;if(done)s.meta.t1=now}).catch(function(e){A.flash('บันทึกไม่สำเร็จ: '+e.message)})}
     its.forEach(function(it){var g=groups[groups.length-1];if(g&&g.chk===it.chk)g.l.push(it);else groups.push({chk:it.chk,l:[it],n:++n})});
+    /* the list fitted to the site: f changes the whole report, then the page is drawn again at the same place */
+    function fit(f,close,say){return frm().patchDoc(id,function(s){f(s);var r=real(s);if(r.length&&r.every(function(i){return i.res}))s.meta.t1=new Date().toISOString()}).then(function(){
+      var y=p.pad.parentNode.scrollTop;touched=null;close();A.render();var sc=A.mainEl.querySelector('.u2-pg');if(sc)sc.parentNode.scrollTop=y;A.flash(say)})}
+    function addSheet(){A.sheet('เพิ่มข้อตรวจ',function(box,close){
+      var t=el('input',{type:'text',maxlength:'300',placeholder:'เช่น เหล็กเสริมริมระเบียง'}),ok=btn('เพิ่มในใบนี้','pri',function(){var v=t.value.trim();if(!v){A.flash('พิมพ์ข้อที่ต้องตรวจก่อน');return}
+        if(its.some(function(i){return i.chk.trim()===v})){A.flash('มีข้อนี้อยู่แล้ว · ใช้ “+ เพิ่มตำแหน่ง” ของข้อนั้น');return}
+        var l=its[its.length-1]||{},z=zone(l)||(c&&c.name)||d.meta.zone||'',q={id:'i'+QCU.randHex(8),loc:z?z+' · ':'',chk:v,res:'',note:'',cat:l.cat||d.meta.wf||'',ref:'',before:[],after:[]};
+        busy(ok,fit(function(s){s.items=real(s).concat([q]);s.meta.adj=Object.assign({},s.meta.adj);s.meta.adj[q.id]={add:1}},close,'เพิ่มข้อตรวจแล้ว')).catch(function(){})});
+      box.append(field('ต้องตรวจอะไร',t),mu('เพิ่มเฉพาะใบนี้ · รายงานพิมพ์ว่า “เพิ่มที่หน้างาน”'),ok);t.focus()})}
+    function fitSheet(g){A.sheet('ปรับข้อ '+g.n,function(box,close){
+      var ids=g.l.map(function(i){return i.id}),mine=function(i){return ids.indexOf(i.id)>=0},t=el('textarea',{rows:'2',maxlength:'300'});t.value=g.chk;
+      var ok=btn('บันทึกคำที่แก้','pri',function(){var v=t.value.trim();if(!v||v===g.chk){A.flash(v?'ยังไม่ได้แก้คำ':'ข้อความว่างไม่ได้');return}
+        if(its.some(function(i){return !mine(i)&&i.chk.trim()===v})){A.flash('มีข้อนี้อยู่แล้ว');return}
+        busy(ok,fit(function(s){var a=s.meta.adj=Object.assign({},s.meta.adj);s.items.filter(mine).forEach(function(i){var o=a[i.id]||{};if(!o.add){var was=o.was||i.chk;if(was===v)delete a[i.id];else a[i.id]={was:was}}i.chk=v})},close,'แก้คำแล้ว')).catch(function(){})});
+      box.append(field('แก้คำให้ตรงหน้างาน',t),ok,el('b',null,'หรือข้อนี้ไม่เกี่ยวข้องกับงานนี้'));
+      /* a photo or something to fix is evidence: it cannot be put aside as “not applicable” */
+      if(g.l.some(function(i){return i.res==='fix'||i.res==='bad'||(i.before||[]).length||(i.after||[]).length||i.cfrom||i.cto})){box.append(mu('ข้อนี้มีรูปหรือผลที่ต้องแก้แล้ว จึงเลือกไม่เกี่ยวข้องไม่ได้'));return}
+      var w=el('input',{type:'text',maxlength:'200'}),no=btn('ไม่เกี่ยวข้อง ตามเหตุผลนี้','',function(){var v=w.value.trim();if(!v){A.flash('ใส่เหตุผลก่อน');return}off(v,no)});
+      function off(why,b){busy(b,fit(function(s){s.meta.na=(s.meta.na||[]).concat(s.items.filter(mine).map(function(i){return {i:JSON.parse(JSON.stringify(i)),why:why,at:s.items.indexOf(i)}}));s.items=s.items.filter(function(i){return !mine(i)})},close,'ย้ายไปไม่เกี่ยวข้องแล้ว')).catch(function(){})}
+      box.append(mu('ถ้าแค่ยังตรวจไม่ได้ตอนนี้ ให้เว้นไว้ก่อน อย่าเลือกข้อนี้'));
+      ['ไม่มีในแบบ','ตรวจแล้วในใบอื่น'].forEach(function(x){var b=btn(x,'',function(){off(x,b)});box.append(b)});
+      box.append(field('เหตุผลอื่น',w),no)})}
     function one(it,many){
       var box=el('div',{class:'u2-pos','data-item':it.id}),more=el('div',{class:'u2-in'}),ph=el('div',{class:'u2-ph'}),lo=el('input',{type:'text','aria-label':'ตำแหน่ง',placeholder:'ตำแหน่ง เช่น B2-1',value:spot(it)});
       typed(lo,function(v){var z=zone(it)||(c&&c.name)||'';keep(it,function(t){t.loc=z?z+' · '+v:v;t.zid=''})});
@@ -430,17 +452,23 @@ window.QAui2jobs=function(A,U){
     groups.forEach(function(g){
       var ok=old.indexOf(g)>=0,cd=el(ok?'details':'section',{class:'u2-card'}),h=[el('b',null,g.n+' '+(g.chk||'รายการตรวจ')),spec(g.l[0].ms)?mu(spec(g.l[0].ms)):null];
       if(ok)cd.appendChild(el('summary',null,g.n+' '+g.chk+' · ผ่านแล้ว'));else add(cd,h[0],h[1]);
+      var fx=QCU.adjNote(d.meta,g.l[0]);if(fx)cd.appendChild(mu(fx));
       g.l.forEach(function(it){cd.appendChild(one(it))});
       var ad=btn('+ เพิ่มตำแหน่ง','dash',function(){var l=g.l[g.l.length-1],q=Object.assign({},l,{id:'i'+QCU.randHex(8),res:'',note:'',before:[],after:[],loc:(zone(l)||(c&&c.name)||'')+' · ',ms:l.ms?Object.assign({},l.ms,{v:''}):null,due:'',asg:'',sev:'',did:'',after0:l.id});
-        g.l.push(q);its.splice(its.indexOf(l)+1,0,q);keep(q,function(){});cd.insertBefore(one(q),ad);cd.querySelectorAll('.u2-pos:last-of-type input')[0].focus()});
-      cd.appendChild(ad);p.add(cd);
+        g.l.push(q);its.splice(its.indexOf(l)+1,0,q);keep(q,function(){});var o=one(q);cd.insertBefore(o,ad.parentNode);o.querySelector('input').focus()});
+      cd.appendChild(el('div',{class:'u2-bs'},ad,btn('ปรับข้อนี้','',function(){fitSheet(g)})));p.add(cd);
     });
+    p.add(btn('+ เพิ่มข้อตรวจ','dash',addSheet));
+    var off=d.meta.na||[];if(off.length)p.add(el('h3',{class:'u2-h'},'ไม่เกี่ยวข้อง ('+off.length+')'));
+    off.forEach(function(x){var b=btn('เอาข้อนี้กลับมา','',function(){busy(b,fit(function(s){s.meta.na=(s.meta.na||[]).filter(function(y){return y.i.id!==x.i.id});
+        if(!s.items.some(function(i){return i.id===x.i.id}))s.items.splice(Math.min(x.at,s.items.length),0,Object.assign({before:[],after:[]},x.i))},function(){},'เอาข้อนี้กลับมาแล้ว')).catch(function(){})});
+      p.add(el('div',{class:'u2-card'},el('b',null,[x.i.chk,spot(x.i)].filter(Boolean).join(' · ')),mu('เหตุผล: '+x.why),b))});
     p.add(full(id));count();p.foot(next);
   };
   PAGES['tasks/done']=function(id){
     var d=anyDoc(id),p=page({title:'ผลตรวจ: '+(d?d.meta.reqTitle||d.meta.taskName||d.meta.work||'':''),sub:d&&d.meta.docno,back:d&&!signed(d)&&U.role()==='qc'?['กลับไปแก้ผล','#/tasks/check/'+id]:['วันนี้','#/today']});if(!d){p.add(el('p',{class:'qa-empty'},'ไม่พบรายงานนี้'));return}
     var w0=docOf(id);if(w0&&A.isMine(w0)&&signed(d)&&!d.sign.ack)takeAcks(1);
-    var its=real(d),k=function(r){return its.filter(function(i){return i.res===r})},ok=k('ok'),open=k('bad').concat(k('fix')),na=k('na'),g=d.sign,sg=signed(d),ph=its.reduce(function(a,i){return a+(i.before||[]).length},0),l=its.length-ok.length-open.length-na.length;
+    var its=real(d),k=function(r){return its.filter(function(i){return i.res===r})},ok=k('ok'),open=k('bad').concat(k('fix')),na=k('na').map(function(i){return {i:i,why:i.note}}).concat(d.meta.na||[]),fitted=its.map(function(i){return [i,QCU.adjNote(d.meta,i)]}).filter(function(x){return x[1]}),g=d.sign,sg=signed(d),ph=its.reduce(function(a,i){return a+(i.before||[]).length},0),l=its.length-ok.length-open.length-k('na').length;
     p.add(el('div',{class:'u2-card'},el('div',null,pill(['grn','ผ่าน '+ok.length]),' ',k('fix').length?pill(['ora','ต้องแก้ '+k('fix').length]):null,' ',k('bad').length?pill(['red','ไม่ผ่าน '+k('bad').length]):null,' ',na.length?pill(['gry','ไม่เกี่ยวข้อง '+na.length]):null),
       mu(dot((l?'ตรวจแล้ว ':'ตรวจครบ ')+(its.length-l)+'/'+its.length,d.meta.t0?hm(d.meta.t0)+(d.meta.t1?'–'+hm(d.meta.t1):''):'',ph?'มีรูป '+ph+' รูป':''))));
     if(sg)p.add(rows([['ผล',{ok:'ผ่าน',fix:'ต้องแก้ · ยังห้ามทำต่อ',bad:'ไม่ผ่าน · ยังห้ามทำต่อ'}[(g.done||{}).res]||(open.length?'ต้องแก้':'ผ่าน')],['ผู้ลงนาม',dot(g.inspector.name,g.inspector.lt,g.inspector.lic)],g.inspector.srv&&g.inspector.at&&g.inspector.mode!=='legacy'?['เวลาลงนาม',clock(g.inspector.at)+' · เวลาระบบ']:g.done&&['เวลาลงนาม',clock(g.done.at)+' · เวลาเครื่อง'+(schema()>=36&&!g.inspector.srv?' · รอส่งขึ้นระบบ':'')],ctrTx(g)&&['ผู้รับเหมา',ctrTx(g)],g.ack&&['โฟร์แมนรับทราบ',dot(g.ack.name,clock(g.ack.at),'เวลาระบบ')]]));
@@ -448,7 +476,8 @@ window.QAui2jobs=function(A,U){
     if(open.length)p.add(el('h3',{class:'u2-h'},'จุดที่ต้องแก้ ('+open.length+')'));
     open.forEach(function(i){var im=(i.before||[])[0];p.add(el('div',{class:'u2-card'},el('div',null,pill([i.res==='bad'?'red':'ora','ผล: '+RES[i.res]])),el('b',null,[spot(i),i.chk].filter(Boolean).join(' ')),found(i)?mu(found(i)):null,im?el('div',{class:'u2-ph'},A.photoImg(im.a||im,'รูป '+spot(i))):null))});
     if(ok.length)p.add(el('details',{class:'u2-card'},el('summary',null,'ผ่าน '+ok.length+' ข้อ'),ok.map(function(i){return mu([i.chk,spot(i)].filter(Boolean).join(' · '))})));
-    if(na.length)p.add(el('details',{class:'u2-card'},el('summary',null,'ไม่เกี่ยวข้อง '+na.length+' ข้อ'),na.map(function(i){return mu([i.chk,spot(i),i.note].filter(Boolean).join(' · '))})));
+    if(na.length)p.add(el('details',{class:'u2-card',open:''},el('summary',null,'ไม่เกี่ยวข้อง '+na.length+' ข้อ'),na.map(function(x){return mu([x.i.chk,spot(x.i),x.why&&'เหตุผล: '+x.why].filter(Boolean).join(' · '))})));
+    if(fitted.length)p.add(el('details',{class:'u2-card',open:''},el('summary',null,'ปรับที่หน้างาน '+fitted.length+' ข้อ'),fitted.map(function(x){return mu([x[0].chk,spot(x[0]),x[1]].filter(Boolean).join(' · '))})));
     if(sg){p.add(btn('ดูรายงาน','',function(){A.seeDoc(id)}));
       var tell=M.items.filter(function(x){return x.doc.id===id&&x.st.open&&x.st.k!=='re'&&!sent(x)}).length;
       p.foot(link('กลับหน้าวันนี้','#/today',tell?'':'pri'),tell?link('ถัดไป: แจ้งผู้รับเหมา ('+tell+' จุด)','#/tasks/tell','pri'):null);return}

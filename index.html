@@ -8,7 +8,7 @@
      pwa-shell-online.js ever changes (and the same tag in sign.html).
      connect-src data:/blob: = the app reads its own embedded pictures with fetch() (pwa-matlib.js open). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' data: blob: https://kcuhizrtegornpqtaijx.supabase.co wss://kcuhizrtegornpqtaijx.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="qc-ver" content="qc-v65">
+<meta name="qc-ver" content="qc-v66">
 <meta name="qc-build" content="dev"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0B1F3A"><link rel="icon" href="icons/favicon-32.png" sizes="32x32"><link rel="icon" href="icons/icon-192.png" sizes="192x192"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ตรวจงาน"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>แบบฟอร์มตรวจงานก่อสร้าง</title>
@@ -3233,7 +3233,7 @@ body.form-safety .m-wf{display:none}
     var f=wfOf(state);if(!f||viewing||anySigned())return;state.meta.stage=sk;
     var add=wfItems(f,sk),lab=wfStageLabel(f,sk);
     if(reportEmpty()){state.items=add.length?add:[blankItem()];if(flt!=='all'){flt='all';$('#flt').value='all'}renderItems();save();setStatus('ขั้นตอน “'+lab+'” · โหลดรายการตรวจ '+add.length+' รายการ')}
-    else{var have={};state.items.forEach(function(it){have[String(it.chk||'').trim()]=1});add=add.filter(function(it){return !have[it.chk]});
+    else{var have={};(state.meta.na||[]).forEach(function(x){have[x.i.chk.trim()]=1});state.items.forEach(function(it){have[String(it.chk||'').trim()]=1});add=add.filter(function(it){return !have[it.chk]});
       if(add.length)appendItems(add,'ขั้นตอน “'+lab+'” · เพิ่มรายการตรวจของขั้นตอนนี้ '+add.length+' รายการ');else{save();setStatus('ขั้นตอน “'+lab+'”')}}
     wfRefresh();
   }
@@ -3544,6 +3544,8 @@ body.form-safety .m-wf{display:none}
       qcAction('new');return true;
     });
   }
+  /* meta.adj is kept by item id: follow the new ids of a copy or a revision */
+  function reAdj(m,ids){if(!m.adj)return;var a={};Object.keys(m.adj).forEach(function(o){if(ids[o])a[ids[o]]=m.adj[o]});m.adj=a}
   function freshCopy(){
     var copy=norm(ser(true),newId());
     copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
@@ -3554,8 +3556,11 @@ body.form-safety .m-wf{display:none}
     ['req','reqTitle','revOf','revNo','revBy','revByNo','quick','t0','t1'].forEach(function(k){delete m[k]});copy.ntf=null;
     if(m.docno)m.docno=String(m.docno).replace(/\s*Rev\.\d+$/,'');
     var ids={},pins=copy.plan&&copy.plan.pins;
+    /* “not applicable” was said of the other job: those checks come back, unanswered. Changed words keep their mark */
+    (m.na||[]).slice().reverse().forEach(function(x){copy.items.splice(Math.min(x.at,copy.items.length),0,Object.assign({},x.i,{res:'',before:[],after:[]}))});delete m.na;
     copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid();
       ['cto','cfrom','did','st','rat','pend','fnote','rres','rdate','rnote','asg','due'].forEach(function(k){it[k]=''});it.rnd=1;it.after=[]});
+    reAdj(m,ids);
     if(pins){var np={};Object.keys(pins).forEach(function(o){if(ids[o])np[ids[o]]=pins[o]});copy.plan.pins=np}
     if(m.docno)m.docno+=' (สำเนา)';else if(m.work)m.work+=' (สำเนา)';else m.project+=' (สำเนา)';
     return copy;
@@ -3869,8 +3874,8 @@ body.form-safety .m-wf{display:none}
       var oid=state.id,n=(+state.meta.revNo||0)+1;
       var copy=norm(ser(true),newId());
       copy.rev=0;copy.createdAt='';copy.updatedAt='';copy.sub=null;copy.rx=null;copy.bin=[];copy.cf={};
-      copy.items.forEach(function(it){it.id=uid()});
-      var m=copy.meta,base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
+      var m=copy.meta,ids={};copy.items.forEach(function(it){var o=it.id;it.id=ids[o]=uid()});reAdj(m,ids);
+      var base=String(m.docno||'').replace(/\s*Rev\.\d+$/,'');
       m.docno=(base?base+' ':'')+'Rev.'+n;m.revOf=oid;m.revNo=n;delete m.revBy;delete m.revByNo;delete m.req;
       SIGNK.forEach(function(k){var x=copy.sign&&copy.sign[k];if(x){x.img='';x.date='';['srv','ck','mode','at','remote','licOk'].forEach(function(f){delete x[f]})}});delete copy.sign.done;delete copy.sign.rx;delete copy.sign.ack;
       state.meta.revBy=copy.id;state.meta.revByNo=n;touched=true;dirty=true;
@@ -4081,6 +4086,7 @@ body.form-safety .m-wf{display:none}
       td.appendChild(d);
     }
     td.appendChild(document.createTextNode(it.chk||''));
+    var fx=PDF_META&&QCU.adjNote(PDF_META,it);if(fx)td.appendChild(el('div',{class:'pn-plan'},fx));
     var mt=msText(it.ms);if(mt){var mv=msVerdict(it.ms);td.appendChild(el('div',{class:'msr '+(mv||'')},mt+(mv==='ok'?' · อยู่ในเกณฑ์':(mv==='bad'?' · นอกเกณฑ์':''))))}
     return td;
   }
@@ -4090,7 +4096,7 @@ body.form-safety .m-wf{display:none}
     return td;
   }
   /* ---- plan pages in the report PDF (docs/PLAN-MARKING.md §6) ---- */
-  var PDF_PLAN=null;
+  var PDF_PLAN=null,PDF_META=null;
   function roundNote(it){
     if(isCarried(it))return el('div',{class:'pn-plan'},'ตามต่อในฉบับใหม่ (รอบ '+((+it.rnd||1)+1)+')');
     return (+it.rnd||1)>1?el('div',{class:'pn-plan'},'ตรวจรอบที่ '+it.rnd):null;
@@ -4196,6 +4202,7 @@ body.form-safety .m-wf{display:none}
     d=d||state;
     var pend=kind==='pend',root=$('#pdfroot'),sheets=[],cur;
     PDF_PLAN=(!d.batch&&d.plan&&d.plan.sheets&&d.plan.sheets.length)?d.plan:null;
+    PDF_META=d.batch?null:d.meta;
     RC=!pend&&d.items.some(hasRecheck);
     var heads=pend?['ลำดับ','ตำแหน่ง / อ้างอิง','รายการตรวจ','ผลตรวจ','สิ่งที่ต้องแก้ไข','กำหนดแก้เสร็จ','ผู้รับเหมารับทราบ']
       :['ลำดับ','รูปที่พบ','ตำแหน่ง','รายการตรวจ','ผลตรวจ','หมายเหตุ'].concat(RC?['ตรวจซ้ำหลังแก้ไข']:[]);
@@ -4227,6 +4234,13 @@ body.form-safety .m-wf{display:none}
         cur.tbody.removeChild(tr);
         newSheet(false);addTable();cur.tbody.appendChild(tr);
       }
+    });
+    /* checks put aside at the site as “not applicable” (meta.na), with the reason: part of what is signed */
+    var tb=null;(pend||d.batch?[]:d.meta.na||[]).forEach(function(x,i){
+      var tr=el('tr',null,el('td',{class:'c'},String(i+1)),el('td',null,x.i.chk),el('td',null,x.i.loc||'-'),el('td',null,x.why));
+      function table(more){tb=el('tbody');var b=el('div',{class:'na-t'},el('h2',{class:'pl-pdf-h'},'รายการที่ไม่เกี่ยวข้องกับงานนี้'+(more?' (ต่อ)':'')),el('table',{class:'itab'},colgroup(['8%','42%','22%','28%']),el('thead',null,el('tr',null,el('th',null,'ลำดับ'),el('th',null,'รายการตรวจ'),el('th',null,'ตำแหน่ง'),el('th',null,'เหตุผล'))),tb));cur.sb.appendChild(b);tb.appendChild(tr);return b}
+      var b=null;if(tb)tb.appendChild(tr);else b=table();
+      if(cur.sb.offsetHeight>PAGE_H){if(b)b.remove();else tr.remove();newSheet(false);table(i>0)}
     });
     var sign=signBlock(d);
     cur.sb.appendChild(sign);
