@@ -157,12 +157,35 @@
         setProject:function(p,patch){return sb.from('projects').update(patch).eq('id',p).then(chk)},
         projectCalendar:function(p){return sb.rpc('project_calendar',{p:p}).then(chk)},
         setProjectCalendar:function(p,c){return sb.rpc('set_project_calendar',{p:p,cal:c}).then(chk)},
+        /* cacheControl 0: a cached copy would outlive a revoked link */
         share:function(path,blob,days,row){
-          return sb.storage.from('shares').upload(path,blob,{contentType:'application/pdf',upsert:true}).then(chk)
+          return sb.storage.from('shares').upload(path,blob,{contentType:'application/pdf',cacheControl:'0',upsert:true}).then(chk)
             .then(function(){return sb.storage.from('shares').createSignedUrl(path,Math.max(60,Math.round(days*86400)))}).then(chk)
             .then(function(r){return sb.from('share_links').insert(row).then(chk).then(function(){return r.signedUrl})})},
+        myShares:function(docId){return sb.from('share_links').select('id,path,created_at,expires_at').eq('doc_id',docId).is('revoked_at',null).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).then(chk)},
+        /* the file goes first, through the Storage API (Supabase refuses SQL deletes on storage tables): that is what kills
+           the signed URL. Then the server records it, and refuses if the file is still there. Safe to repeat. */
+        revokeShare:function(r){return sb.storage.from('shares').remove([r.path]).then(chk).then(function(){return sb.rpc('revoke_share_link',{p_id:r.id}).then(chk)})},
         subscribe:function(p,cb){return liveChannel('qcw-'+p,[{table:'messages',filter:'project_id=eq.'+p},{table:'channels',filter:'project_id=eq.'+p}],cb)}
       },
+      /* 019–023 Part B construction documents (docs/PLAN-CONSTRUCTION.md): plain reads/writes on the Part B tables
+         (row-level security decides what each person may do) and the state functions, both from fixed lists */
+      pb:(function(){
+        var T=['submittals','rfis','variations','pay_claims','pay_claim_lines','meetings','meeting_items','delay_events','pour_permits','concrete_samples','daily_logs',
+          'safety_incidents','work_permits','toolbox_talks','equipment','transmittals','warranty_links','warranty_defects','doc_events'];
+        var F=['submittal_act','rfi_act','vo_act','claim_snapshot','claim_act','meeting_issue','action_update','meeting_carry_forward','delay_act','delay_summary',
+          'pour_act','cast_cylinders','daily_log_act','incident_act','permit_act','active_work_permits','transmittal_act','warranty_act'];
+        function ok(t){if(T.indexOf(t)<0)throw new Error('unknown table '+t)}
+        function where(q,m){Object.keys(m||{}).forEach(function(k){q=q.eq(k,m[k])});return q}
+        return {
+          list:function(t,f){ok(t);f=f||{};var q=where(sb.from(t).select('*'),f.eq);if(f.inn)q=q.in(f.inn[0],f.inn[1]);
+            if(f.order!==false)q=q.order(f.order||'created_at',{ascending:!!f.asc});return q.limit(f.limit||500).then(chk)},
+          insert:function(t,row){ok(t);return sb.from(t).insert(row).select('*').then(chk).then(function(r){return (r||[])[0]||null})},
+          update:function(t,m,patch){ok(t);return where(sb.from(t).update(patch),m).select('*').then(chk).then(function(r){if(!r||!r.length)throw new Error('not allowed');return r[0]})},
+          remove:function(t,m){ok(t);return where(sb.from(t).delete(),m).then(chk)},
+          rpc:function(fn,args){if(F.indexOf(fn)<0)return Promise.reject(new Error('unknown function '+fn));return sb.rpc(fn,args||{}).then(chk)}
+        };
+      })(),
       subscribe:function(p,cb){return liveChannel('qc-'+p,[{table:'inspections',filter:'project_id=eq.'+p},{table:'inspection_items',filter:'project_id=eq.'+p},{table:'inspection_requests',filter:'project_id=eq.'+p}],cb)}
     };
     /* review 1.1–1.2: realtime that heals itself. Each live channel is watched: when it drops (error, timeout, closed),
@@ -372,7 +395,7 @@
     var ds=list.map(function(x){return {id:x.id,exists:true,data:function(){return clone(x.data)},metadata:{}}});
     return {docs:ds,size:ds.length,empty:!ds.length,metadata:{fromCache:false,hasPendingWrites:false},docChanges:function(){return[]}};
   }
-  function notify(){try{updateTaskBtn()}catch(e){}try{window.dispatchEvent(new Event('qc-change'))}catch(e){}subs.forEach(function(s){setTimeout(function(){try{s.next(snapOf(s.q))}catch(e){}},0)})}
+  function notify(){reqSweep();try{updateTaskBtn()}catch(e){}try{window.dispatchEvent(new Event('qc-change'))}catch(e){}subs.forEach(function(s){setTimeout(function(){try{s.next(snapOf(s.q))}catch(e){}},0)})}
   function announce(){try{bc&&bc.postMessage('chg')}catch(e){}}
 
   function localPut(id,data){
@@ -830,7 +853,7 @@
   /* ---------- ใบขอตรวจงาน (inspection requests) ----------
      Rows live in REQS (cached per project in localStorage); creating and answering queue in the
      outbox ("rq:<id>" insert, "ra:<id>" answer) so they work offline and are shown at once. */
-  var REQS=[],SRV=[],RQ_TH={requested:'รอผู้ตรวจรับนัด',accepted:'รับนัดแล้ว',passed:'ตรวจผ่าน',failed:'ตรวจไม่ผ่าน',cancelled:'ยกเลิกแล้ว'};
+  var REQS=[],SRV=[],RQ_TH={requested:'รอผู้ตรวจรับนัด',accepted:'รับนัดแล้ว',passed:'ตรวจผ่าน',failed:'ไม่ผ่าน · รอแก้',cancelled:'ยกเลิกแล้ว'};
   function reqKey(){return 'qc-online-reqs:'+UID+':'+CUR}
   function loadReqCache(){try{SRV=JSON.parse(lsGet(reqKey())||'[]')}catch(e){SRV=[]}REQS=applyReqOps(SRV)}
   function applyReqOps(list){
@@ -858,8 +881,11 @@
   }
   function reqLists(){
     var all=REQS,open=all.filter(function(r){return r.status==='requested'||r.status==='accepted'});
-    var closed=all.filter(function(r){return !(r.status==='requested'||r.status==='accepted')}).sort(function(a,b){return (b.result_at||b.scheduled_at)<(a.result_at||a.scheduled_at)?-1:1}).slice(0,20);
-    return {open:open,closed:closed,todo:open.filter(function(r){return r.inspector_id===UID})};
+    /* A1: a failed request stays in view ("ไม่ผ่าน · รอแก้") until it passes after the recheck — unless a newer request
+       for the same plan task replaced it (the old "ขอตรวจใหม่" path) */
+    var fixing=all.filter(function(r){return r.status==='failed'&&!all.some(function(q){return q!==r&&r.task_id&&q.task_id===r.task_id&&q.status!=='cancelled'&&String(q.created_at||'')>String(r.created_at||'')})});
+    var closed=all.filter(function(r){return !(r.status==='requested'||r.status==='accepted')&&fixing.indexOf(r)<0}).sort(function(a,b){return (b.result_at||b.scheduled_at)<(a.result_at||a.scheduled_at)?-1:1}).slice(0,20);
+    return {open:open,fixing:fixing,closed:closed,todo:open.filter(function(r){return r.inspector_id===UID})};
   }
   function refreshReqs(){REQS=applyReqOps(SRV);notify();announce();schedule(0)}
   function queue(key,ob){ver[key]=(ver[key]||0)+1;outbox.set(key,ob);return persist([['outbox',key,ob]]).then(refreshReqs)}
@@ -998,19 +1024,32 @@
    *  rule: only when every non-blank item has a result (ok / fix / bad) AND the inspector has signed (results final).
    *        Any fix or bad → 'fail' with the failed items
    *        in the note; otherwise 'pass'. Queued like a manual answer (works offline), once per request. */
+  /* A1: the result is entered once, in the report. Signed with every check passed → the request passes (the plan's hold
+   *  point is released by that). Signed with checks to fix → the request fails = "ไม่ผ่าน · รอแก้" and stays on the
+   *  open list; when every one of those checks is rechecked ok (or carried on to a newer report) it passes by itself
+   *  (server 030+: a failed request may pass after its recheck; older servers keep the "ขอตรวจใหม่" path). */
   var reqAuto={};
+  function stillOpen(it){return (it.res==='fix'||it.res==='bad')&&it.rres!=='ok'&&!it.cto&&it.st!=='carried'&&it.status!=='carried'}
   function reqFromReport(d){
-    var m=d&&d.meta;if(!m||!m.req||reqAuto[m.req])return;
-    var r=REQS.filter(function(x){return x.id===m.req})[0];if(!r||!(r.status==='requested'||r.status==='accepted'))return;
+    var m=d&&d.meta;if(!m||!m.req||d.deletedAt)return;
+    var r=REQS.filter(function(x){return x.id===m.req})[0];if(!r)return;
+    var open=r.status==='requested'||r.status==='accepted',fixing=r.status==='failed';if(!open&&!fixing)return;
     if(!(r.inspector_id===UID||ROLE==='pm'))return;
     var its=(d.items||[]).filter(function(it){return (it.loc||'').trim()||(it.chk||'').trim()||it.res});
     if(!its.length||its.some(function(it){return !it.res}))return;
     if(!(d.sign&&d.sign.inspector&&d.sign.inspector.img))return;   /* the inspector's signature says the results are final */
-    var bad=its.filter(function(it){return it.res==='fix'||it.res==='bad'}),no=m.docno?' '+m.docno:'';
-    reqAuto[m.req]=1;
-    requestAnswer(r.id,bad.length?'fail':'pass',bad.length?'ไม่ผ่านตามรายงาน'+no+' · '+bad.length+' รายการ: '+bad.slice(0,3).map(function(it){return (it.chk||it.loc||'').trim().slice(0,40)}).join(' / ')+(bad.length>3?' …':''):'ผ่านตามรายงาน'+no);
-    toast('ใบขอตรวจ “'+r.title+'” ปิดเป็น '+(bad.length?'ไม่ผ่าน':'ผ่าน')+' ตามรายงาน');
+    var bad=its.filter(function(it){return it.res==='fix'||it.res==='bad'}),left=bad.filter(stillOpen),no=m.docno?' '+m.docno:'';
+    var act=open?(left.length?'fail':'pass'):(!left.length&&SCHEMA>=30?'pass':'');if(!act||reqAuto[r.id+':'+act])return;
+    reqAuto[r.id+':'+act]=1;
+    requestAnswer(r.id,act,act==='fail'?'ไม่ผ่านตามรายงาน'+no+' · รอแก้ '+left.length+' รายการ: '+left.slice(0,3).map(function(it){return (it.chk||it.loc||'').trim().slice(0,40)}).join(' / ')+(left.length>3?' …':''):
+      (fixing||bad.length?'ผ่านหลังตรวจซ้ำครบตามรายงาน':'ผ่านตามรายงาน')+no);
+    toast('ใบขอตรวจ “'+r.title+'” '+(act==='fail'?'ไม่ผ่าน · รอแก้ '+left.length+' รายการ (ผ่านเองเมื่อตรวจซ้ำผ่านครบ)':fixing?'ผ่านแล้วหลังตรวจซ้ำ':'ผ่านตามรายงาน'));
   }
+  /* reports change without being saved here too (someone else's recheck arrives in a pull): look again, quietly */
+  var sweepT=null;
+  function reqSweep(){if(!REQS.length)return;clearTimeout(sweepT);sweepT=setTimeout(function(){
+    try{cache.forEach(function(d,p){if(p.indexOf(PFX)===0&&d&&d.meta&&d.meta.req)reqFromReport(d)});
+      shared.forEach(function(x){if(x&&x.data&&x.data.meta&&x.data.meta.req)reqFromReport(x.data)})}catch(e){}},400)}
   function requestAnswer(id,action,note,at){
     var key='ra:'+id+':'+action,ob={type:'ra',id:id,action:action,note:note||'',photos:[],at:at||null};
     return queue(key,ob);
@@ -1040,8 +1079,13 @@
         if(r.status==='requested')acts.appendChild(el('button',{class:'btn',type:'button',onclick:function(){requestAnswer(r.id,'accept')}},'รับนัด'));
         if(!rep&&window.__qcApp&&window.__qcApp.reportForRequest)acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-start':r.id,onclick:function(){v.close();window.__qcApp.reportForRequest(r)}},'เริ่มตรวจ (เปิดรายงาน)'));
       }
-      if(open&&(meIns||ROLE==='pm')&&rep){
-        box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'ผลตรวจมาจากรายงาน: เมื่อทุกรายการมีผลและผู้ตรวจลงนามแล้ว ใบขอตรวจนี้จะปิดเป็น ผ่าน/ไม่ผ่าน ตามรายงานเอง'));
+      /* A1: a request whose work has its own form gets its result from the report only (no second result tap here) */
+      var byForm=!!(window.QCWF&&window.__qcApp&&window.__qcApp.reportForRequest&&window.QCWF.get(r.cat,r.title));
+      if(r.status==='failed'&&(meIns||ROLE==='pm')&&rep){
+        box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'รอผู้รับเหมาแก้ แล้วตรวจซ้ำในรายงาน · ตรวจซ้ำผ่านครบแล้วใบขอตรวจนี้ผ่านเองและปลดจุดหยุดตรวจ'));
+        acts.appendChild(el('button',{class:'btn primary',type:'button','data-req-recheck':r.id,onclick:function(){v.close();openItem(rep,'')}},'ตรวจซ้ำ (เปิดรายงาน)'));
+      }else if(open&&(meIns||ROLE==='pm')&&(rep||byForm)){
+        box.appendChild(el('span',{class:'qo-sm qo-fromrep'},'ผลตรวจมาจากรายงาน: ผู้ตรวจลงนามแล้ว ผ่านครบ → ใบขอตรวจผ่านเอง · มีข้อต้องแก้ → ไม่ผ่าน รอแก้ แล้วผ่านเองเมื่อตรวจซ้ำผ่านครบ'));
       }else if(open&&(meIns||ROLE==='pm')){
         var ta=el('textarea',{rows:2,placeholder:'ผลตรวจ / สิ่งที่ต้องแก้','aria-label':'บันทึกผลตรวจ '+r.title,class:'qo-note'});
         ta.value=reqDraft[r.id]||'';ta.addEventListener('input',function(){reqDraft[r.id]=ta.value});
@@ -1065,6 +1109,7 @@
     }
     if(!RL.open.length)body.appendChild(el('p',{class:'qo-sm',style:'padding:10px 4px'},canCreate()?'ยังไม่มีใบขอตรวจที่เปิดอยู่ กด “+ ขอตรวจงาน” เมื่องานพร้อมให้ตรวจ':'ยังไม่มีใบขอตรวจที่เปิดอยู่'));
     RL.open.forEach(function(r){body.appendChild(card(r))});
+    if(RL.fixing&&RL.fixing.length){body.appendChild(el('div',{class:'qo-sm',style:'font-weight:700;margin-top:6px'},'ไม่ผ่าน · รอแก้แล้วตรวจซ้ำ'));RL.fixing.forEach(function(r){body.appendChild(card(r))})}
     if(RL.closed.length){body.appendChild(el('div',{class:'qo-sm',style:'font-weight:700;margin-top:6px'},'ปิดแล้วล่าสุด'));RL.closed.forEach(function(r){body.appendChild(card(r))})}
   }
   var REQ_CATS=['เหล็กเสริม','แบบหล่อ / นั่งร้าน','คอนกรีต','งานก่ออิฐ / ฉาบ','งานไฟฟ้า','งานสุขาภิบาล','งานสถาปัตย์ / อื่นๆ','ความปลอดภัย'];
@@ -1076,7 +1121,8 @@
     function field(label,input){return el('label',{class:'qo-f'},el('span',null,label),input)}
     var title=el('input',{placeholder:'เช่น ตรวจเหล็กเสริม คาน-พื้น'});title.value=pre.title||cm.work||'';
     var loc=el('input',{placeholder:'เช่น ชั้น 3 โซน A'});loc.value=pre.loc||'';
-    var cat=el('select',null,el('option',{value:''},'— หมวดงาน —'));REQ_CATS.forEach(function(c){cat.appendChild(el('option',{value:c},c))});cat.value=pre.cat||'';
+    var cat=el('select',null,el('option',{value:''},'— หมวดงาน —'));REQ_CATS.forEach(function(c){cat.appendChild(el('option',{value:c},c))});
+    if(pre.cat&&REQ_CATS.indexOf(pre.cat)<0)cat.appendChild(el('option',{value:pre.cat},pre.cat));cat.value=pre.cat||'';   /* A1: a work form's category from the sub-item page */
     var t=new Date(Date.now()+86400000);t.setHours(9,0,0,0);
     var at=el('input',{type:'datetime-local'});at.value=localInput(t);
     var ins=el('select',null,el('option',{value:''},'— เลือกผู้ตรวจ —'));
@@ -1408,7 +1454,7 @@
     function close(){clearInterval(poll);v.close()}
     function linked(){
       body.textContent='';
-      body.append(el('p',{style:'font-weight:600;color:#05603a'},'✓ เชื่อม LINE แล้ว'),
+      body.append(el('p',{style:'font-weight:600;color:#05603a'},QCU.ic('check',16),' เชื่อม LINE แล้ว'),
         el('button',{class:'btn',type:'button',onclick:function(){api.lineUnlink().then(show,function(e){err.textContent=e.message})}},'ยกเลิกการเชื่อม'));
     }
     function show(){
@@ -1611,6 +1657,8 @@
       if(blob.size>MAXB)return Promise.reject({code:'too_large'});
       var id=newAssetId();uploads.add(id);
       return persist([['blobs',id,blob],['uploads',id,1]]).then(function(){
+        /* the page already holds this photo: show it at once, not a blank placeholder until the local read (same as offline) */
+        if(blob.type&&/^image\//.test(blob.type))try{urlCache[id]=URL.createObjectURL(blob)}catch(e){}
         schedule();return {id:id,url:'./_blob/'+id,sizeBytes:blob.size,contentType:blob.type||'image/jpeg'};
       },function(){uploads.delete(id);return Promise.reject({code:'quota_or_state'})});
     },
@@ -1723,7 +1771,9 @@
     setMemberRoles:function(p,u,ids){return WS.setMemberRoles(p||CUR,u,ids)},
     audit:function(){return WS.audit()},
     channels:function(p){p=p||CUR;return cached('ch:'+p,function(){return WS.ensureChannels(p).then(function(){return WS.channels(p)})})},
-    saveChannel:function(r){return WS.saveChannel(Object.assign({project_id:CUR},r))},
+    /* A7: the floor (channels.level) goes to servers that have the column (029); older ones keep reading it from the name */
+    saveChannel:function(r){var row=Object.assign({project_id:CUR},r);if(!('level' in row))return WS.saveChannel(row);
+      return schemaNow().then(function(v){if(!(v>=29))delete row.level;return WS.saveChannel(row)},function(){delete row.level;return WS.saveChannel(row)})},
     access:function(ch){return WS.access(ch)},setAccess:function(rows){return WS.setAccess(rows)},
     unread:function(p){p=p||CUR;return cached('un:'+p,function(){return WS.unread(p)})},
     markRead:function(ch){return WS&&!wsNo?WS.markRead(ch).catch(function(){}):Promise.resolve()},
@@ -1745,7 +1795,8 @@
       msgQ().forEach(function(m){if(m.item_id&&m.channel_id===ch){n[m.item_id]=(n[m.item_id]||0)+1;n['~'+m.item_id]=1}});return n})},
     itemEvents:function(ids){return cached('ev:'+ids.join(',').slice(0,120),function(){return WS.itemEvents(ids)})},
     /* plan rows: new fields go to their own columns (008) or ride inside preds on an older server */
-    plan:function(p){p=p||CUR;return cached('plan:'+p,function(){return WS.plan(p)}).then(function(rows){
+    plan:function(p){p=p||CUR;if(!p)return Promise.resolve([]);   /* no project chosen yet: nothing to ask (was project_id=eq.null) */
+      return cached('plan:'+p,function(){return WS.plan(p)}).then(function(rows){
       return (rows||[]).filter(function(r){return String(r.id).indexOf('pcal_')!==0}).map(detFromCols).map(window.QCPlan?QCPlan.unpack:function(r){return r})})},
     savePlanTask:function(r){var row=Object.assign({project_id:CUR},r),Q=window.QCPlan;
       if(!Q)return WS.savePlanTask(row);
@@ -1762,7 +1813,7 @@
       return (WS.setProjectCalendar?WS.setProjectCalendar(p,c):Promise.reject(new Error('function set_project_calendar not found'))).catch(function(e){
         if(!/set_project_calendar|function|PGRST202/i.test((e&&(e.message||e.code))||''))throw e;
         return WS.savePlanTask({id:'pcal_'+p,project_id:p,name:'ปฏิทินโครงการ',position:-1,dur:0,preds:[{$cal:c}]})})},deletePlanTask:function(id){return WS.deletePlanTask(id)},
-    baselines:function(p){p=p||CUR;return cached('bl:'+p,function(){return WS.baselines(p)})},
+    baselines:function(p){p=p||CUR;if(!p)return Promise.resolve([]);return cached('bl:'+p,function(){return WS.baselines(p)})},
     /* 016: announcement acknowledgements (item 21); null when the server is older */
     acks:function(ids){ids=(ids||[]).filter(function(x){return x!=null&&!isNaN(+x)});if(!ids.length)return Promise.resolve(null);
       return schemaNow().then(function(v){if(!(v>=16)||!WS.acks)return null;return WS.acks(ids).then(function(rows){var o={};ids.forEach(function(i){o[i]={n:0,mine:false}});
@@ -1778,6 +1829,9 @@
     setProject:function(patch){return WS.setProject(CUR,patch)},
     share:function(docId,blob,days){var path=UID+'/'+docId+'-'+Date.now()+'.pdf';
       return WS.share(path,blob,days,{project_id:CUR,doc_id:docId,path:path,expires_at:new Date(Date.now()+days*864e5).toISOString()})},
+    /* 031+: older servers cannot revoke, so no list (and no button) there */
+    listShares:function(docId){return schemaNow().then(function(v){return v>=31&&WS.myShares?WS.myShares(docId):[]})},
+    revokeShare:function(r){return WS.revokeShare(r)},
     photoUrl:function(id){return window.__qcUrl?window.__qcUrl(id):null},
     subscribe:function(cb){wsSubs.push(cb);wsResub();return function(){wsSubs=wsSubs.filter(function(x){return x!==cb});wsResub()}},
     nameOf:nameOf,
@@ -1788,6 +1842,24 @@
   };
   window.__qcWS=wsApi;
   window.addEventListener('online',function(){schedule(0)});
+
+  /* Part B construction documents for pwa-app-docs.js: the open project's rows, the state functions, history and files.
+     Online only (document numbers and approvals come from the server). Files go up like photos ({uid}/…) and the
+     path is what a row keeps. */
+  var docsApi={
+    available:function(){return !!api.pb},
+    schema:function(){return schemaNow().then(function(v){return v},function(){return SCHEMA})},
+    project:function(){return CUR},uid:function(){return UID},
+    list:function(t,f){f=Object.assign({},f||{});if(!f.noProject)f.eq=Object.assign({project_id:CUR},f.eq||{});return api.pb.list(t,f)},
+    insert:function(t,row){return api.pb.insert(t,Object.assign({project_id:CUR},row))},
+    update:function(t,m,patch){return api.pb.update(t,typeof m==='string'?{id:m}:m,patch)},
+    remove:function(t,m){return api.pb.remove(t,typeof m==='string'?{id:m}:m)},
+    act:function(fn,args){return api.pb.rpc(fn,args)},
+    events:function(type,id){return api.pb.list('doc_events',{eq:{doc_type:type,doc_id:id},order:'id',asc:true})},
+    attach:function(blob){return assets.upload(blob).then(function(r){return idToPath(r.id)||r.id})},
+    file:function(path){return getBlob(pathToId(path)).then(function(b){if(!b)return null;
+      return b.slice(0,4).text().then(function(h){return h==='%PDF'&&b.type!=='application/pdf'?new Blob([b],{type:'application/pdf'}):b},function(){return b})})}
+  };
 
   window.__qcDocs=ownDocs;
   window.__qcGetDoc=function(id){var d=cache.get(PFX+id);if(d)return clone(d);var s=shared.get(id);return s?clone(s.data):null};
@@ -1800,7 +1872,12 @@
     recheck:function(doc,iid,res,note,after){return act('rx',doc,iid,{res:res,note:note,after:after})},
     reportFixed:function(doc,iid,note,after){return act('fx',doc,iid,{note:note,after:after})},
     assign:function(doc,iid,user,due){return act('as',doc,iid,{user:user,due:due})},
-    tasks:function(t){tasksPanel(t)},dueSoon:dueSoon,dueCheck:dueCheck,saveZones:saveZones,formSync:function(){return formSync()},lists:lists,search:function(q){searchPanel(q)},requestForm:function(o){requestForm(o)},requests:function(){return REQS.slice()},parseQuery:parseQuery,onMessage:function(f){actListeners.push(f)}};
+    tasks:function(t){tasksPanel(t)},dueSoon:dueSoon,dueCheck:dueCheck,saveZones:saveZones,
+    /* finding 35: the app's own "ฉัน" page signs out here (asks first while anything is still waiting to send) */
+    signOut:function(){return confirmLeave().then(function(y){if(!y)return false;return api.signOut().then(function(){location.reload();return true})})},
+    /* P1-9: what was only in the old status-pill menu, for the app shell's own pages (the pill is not shown there) */
+    line:function(){linePanel()},askDue:function(){return askDue()},dueOn:function(){return 'Notification' in window?Notification.permission:'unsupported'},
+    toOffline:function(){return confirmLeave().then(function(y){if(y)toOffline();return y})},relogin:function(){showLogin()},formSync:function(){return formSync()},lists:lists,search:function(q){searchPanel(q)},requestForm:function(o){requestForm(o)},requests:function(){return REQS.slice()},parseQuery:parseQuery,onMessage:function(f){actListeners.push(f)},docs:docsApi};
 
   var caps={db:db,user:user,assets:assets,downloads:downloads};
   window.claude={use:function(n){return ready.then(function(){return caps[n]||null},function(){return null})}};

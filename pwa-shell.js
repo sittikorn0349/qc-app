@@ -43,14 +43,9 @@
   function notify(){try{window.dispatchEvent(new Event('qc-change'))}catch(e){}subs.forEach(function(s){setTimeout(function(){try{s.next(snapOf(s.q))}catch(e){}},0)})}
   function announce(){try{bc&&bc.postMessage('chg')}catch(e){}}
   function seedDemo(){
-    var d=new Date(),iso=function(k){var x=new Date(d);x.setDate(x.getDate()+k);return x.toISOString().slice(0,10)},now=d.toISOString(),P='data/users/local/';
-    var it=function(id,loc,chk,res,note,cat,extra){return Object.assign({id:id,loc:loc,chk:chk,res:res,note:note||'',cat:cat,ref:'',before:[],after:[],rres:'',rdate:'',rnote:''},extra||{})};
-    var mk=function(id,no,date,work,items){return {v:2,meta:{project:'โครงการตัวอย่าง · อาคารพักอาศัย 8 ชั้น',site:'ตัวอย่าง',docno:no,date:date,work:work},sign:{},summary:'',remarks:'ข้อมูลสมมติสำหรับสาธิต',items:items,createdAt:now,updatedAt:now,rev:1}};
-    var rows=[
-      [P+'demo1',mk('demo1','DEMO-001',iso(-6),'โครงสร้างชั้น 3',[it('a1','ชั้น 3 · เสา C-3','ระยะหุ้มคอนกรีต (ลูกปูน) เพียงพอ','fix','ลูกปูนหลุด 2 จุด','เหล็กเสริม',{sev:'major',due:iso(-2)}),it('a2','ชั้น 3 · คาน B-2','ระยะต่อทาบและระยะฝังตรงตามมาตรฐาน','ok','','เหล็กเสริม'),it('a3','ชั้น 3 · พื้น S-2','ภายในแบบหล่อสะอาดก่อนเท','bad','มีเศษไม้และลวด','แบบหล่อ / นั่งร้าน',{sev:'minor',due:iso(3)}),it('a4','ชั้น 3 · นั่งร้านด้านทิศเหนือ','นั่งร้านมั่นคง มีราวกันตกและตาข่ายกันของตก','bad','ไม่มีราวกันตกช่วงบันได','แบบหล่อ / นั่งร้าน',{sev:'critical',due:iso(1)})])],
-      [P+'demo2',mk('demo2','DEMO-002',iso(-1),'งานระบบชั้น 2',[it('b1','ชั้น 2 · ห้อง 201','ขนาดสายไฟและท่อร้อยสายตรงตามแบบ','ok','','งานไฟฟ้า'),it('b2','ชั้น 2 · ห้องน้ำรวม','ความลาดเอียงท่อน้ำทิ้งตามกำหนด','fix','ลาดเอียงไม่พอ','งานสุขาภิบาล',{sev:'major',due:iso(2)}),it('b3','ชั้น 2 · ทางเดิน','ระดับพื้นและความลาดเอียงถูกต้อง','','','งานสถาปัตย์ / อื่นๆ')])]
-    ];
-    return tx('docs','readwrite',function(s){rows.forEach(function(r){s.put({path:r[0],data:r[1]})})}).then(loadAll);
+    /* the sample reports live in pwa-util.js (QCU.sampleReports), shared with the sample project (review P3-16) */
+    var P='data/users/local/',rows=U.sampleReports('โครงการตัวอย่าง · อาคารพักอาศัย 8 ชั้น',function(k){return 'demo'+k});
+    return tx('docs','readwrite',function(s){rows.forEach(function(r){s.put({path:P+r.id,data:r.data})})}).then(loadAll);
   }
   function put(path,data){
     return tx('docs','readwrite',function(s){return s.put({path:path,data:data})}).then(function(){docs.set(path,data);notify();announce()});
@@ -83,6 +78,8 @@
       if(blob.size>MAXB)return Promise.reject({code:'too_large'});
       var id='a'+Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)),function(b){return ('0'+b.toString(16)).slice(-2)}).join('');
       return tx('blobs','readwrite',function(s){return s.put(blob,id)}).then(function(){
+        /* the page already holds this photo: show it at once instead of a blank placeholder until the IndexedDB read */
+        if(blob.type&&/^image\//.test(blob.type))try{urlCache[id]=URL.createObjectURL(blob)}catch(e){}
         return {id:id,url:'./_blob/'+id,sizeBytes:blob.size,contentType:blob.type||'image/jpeg'};
       },function(){return Promise.reject({code:'quota_or_state'})});
     },
@@ -189,6 +186,24 @@
         });
       }).then(function(){if(onProgress)onProgress(i+1,phs.length)});
     });
+    /* gap 3: PDF and other files (work-form attachments, material library) — not pictures, so not sniffed as one:
+       a PDF must start with %PDF; anything else keeps the type the backup lists. Backups without data.files: nothing to do */
+    var fls=(data.files||[]).filter(function(f){return f&&f.id&&f.file});n.files=0;
+    fls.forEach(function(f){
+      chain=chain.then(function(){
+        return tx('blobs','readonly',function(s){return s.count(f.id)}).then(function(c){
+          if(c)return;
+          return readPhoto(f).then(function(b){
+            if(!b)return;
+            return b.slice(0,4).text().then(function(h){
+              var pdf=h==='%PDF';if(/pdf/i.test(f.mime||'')&&!pdf){n.badFiles=(n.badFiles||0)+1;return}
+              var t=pdf?'application/pdf':(f.mime||b.type||'application/octet-stream'),fixed=b.type===t?b:new Blob([b],{type:t});
+              return tx('blobs','readwrite',function(s){return s.put(fixed,f.id)}).then(function(){n.files++});
+            });
+          });
+        });
+      });
+    });
     (data.folders||[]).forEach(function(f){
       chain=chain.then(function(){
         var p='data/users/'+UID+'/'+f.id;if(docs.has(p))return;
@@ -200,7 +215,7 @@
         var p='data/users/'+UID+'/'+r.id,ex=docs.get(p);
         if(ex&&(ex.updatedAt||'')>(r.updatedAt||'')){n.skipped++;return}
         var pr=prj[r.projectId]||{},ip=ppl[r.inspectorId]||{},cn=ppl[r.contractorId]||{};
-        r.meta={project:pr.name||'',docno:r.docno||'',site:r.site||pr.site||'',date:r.date||'',work:r.work||'',inspector:ip.name||'',contractor:cn.name||'',weather:r.weather||''};
+        r.meta=Object.assign({},r.metaX&&typeof r.metaX==='object'?r.metaX:{},{project:pr.name||'',docno:r.docno||'',site:r.site||pr.site||'',date:r.date||'',work:r.work||'',inspector:ip.name||'',contractor:cn.name||'',weather:r.weather||''});delete r.metaX;
         var its=(items[r.id]||[]).sort(function(a,b){return a.order-b.order});
         var d=QC.implode(r,its);d.kind='inspection';
         n.inspections++;

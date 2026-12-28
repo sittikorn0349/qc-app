@@ -21,7 +21,7 @@ window.QAchat=function(A){
           var r2=el('button',{type:'button',class:'qa-btn sm qa-retry'},'ลองส่งอีกครั้ง');r2.addEventListener('click',function(){r2.disabled=true;r2.textContent='กำลังส่ง…';A.W.retry(m.client_id);if(window.__qcOnline&&window.__qcOnline.reconnect)window.__qcOnline.reconnect();setTimeout(function(){if(A.liveFeed)A.liveFeed();refresh()},1500)});st.appendChild(r2)};
         if(age>=5000)addR();else setTimeout(addR,5000-age)}
       b.appendChild(st);
-    }else if(me)b.appendChild(el('div',{class:'st'},'✓ ถึงระบบ'));
+    }else if(me)b.appendChild(el('div',{class:'st'},QCU.ic('check',12),' ถึงระบบ'));
     box.append(avatar(m.author,who),b);return box;
   }
   function repCard(d,chId){
@@ -71,15 +71,34 @@ window.QAchat=function(A){
       /** @type {Array<[number,string]>} */([[1,'1 วัน'],[7,'7 วัน'],[30,'30 วัน']]).forEach(function(x){var b=el('button',{type:'button',role:'radio','aria-checked':x[0]===days?'true':'false'},x[1]);b.addEventListener('click',function(){days=x[0];tri.querySelectorAll('button').forEach(function(y){y.setAttribute('aria-checked',y===b?'true':'false')})});tri.appendChild(b)});
       box.append(el('p',{style:'margin:0;font-size:13px;color:var(--qa-mu)'},'คนนอก (ผู้ว่าจ้าง ผู้ควบคุมงาน) เปิดดู PDF ได้โดยไม่ต้องมีบัญชี · คนในโครงการเห็นผ่านแอปอยู่แล้ว'),el('div',{class:'qa-field'},el('span',null,'อายุลิงก์'),tri));
       var out=el('div',{style:'display:flex;flex-direction:column;gap:8px'});
+      /* existing, not-yet-revoked links for this doc: shown so a link can be killed even after
+         the dialog that made it is long closed (security review 2026-12-07, HIGH finding) */
+      var existing=el('div',{style:'display:flex;flex-direction:column;gap:6px'});
+      function loadExisting(){
+        existing.textContent='';
+        (A.W.listShares?A.W.listShares(d.id):Promise.resolve([])).then(function(rows){
+          if(!rows||!rows.length)return;
+          existing.appendChild(el('span',{style:'font-size:13px;color:var(--qa-mu)'},'ลิงก์ที่ยังใช้งานได้อยู่'));
+          rows.forEach(function(r){
+            var row=el('div',{style:'display:flex;align-items:center;gap:8px'});
+            row.appendChild(el('span',{style:'font-size:13px;color:var(--qa-mu);flex:1'},'สร้างเมื่อ '+fmtDate(r.created_at)+(r.expires_at?' · หมดอายุ '+fmtDate(r.expires_at):'')));
+            var rv=el('button',{type:'button',class:'qa-btn sm'},'ยกเลิกลิงก์นี้');
+            rv.addEventListener('click',function(){rv.disabled=true;rv.textContent='กำลังยกเลิก…';
+              A.W.revokeShare(r).then(function(){flash('ยกเลิกลิงก์แล้ว');loadExisting()},function(e){rv.disabled=false;rv.textContent='ยกเลิกลิงก์นี้';flash('ยกเลิกไม่สำเร็จ: '+((e&&e.message)||'ลองใหม่'))})});
+            row.appendChild(rv);existing.appendChild(row)});
+        },function(){});
+      }
+      loadExisting();
       var go_=el('button',{type:'button',class:'qa-btn pri big'},'สร้างลิงก์');
       go_.addEventListener('click',function(){go_.disabled=true;go_.textContent='กำลังทำ PDF…';
         loadDoc(d.id).then(function(){return window.__qcActions.pdfBlob('full')}).then(function(b){return A.W.share(d.id,b,days)}).then(function(url){
           go_.hidden=true;var inp=el('input',{value:url,readonly:true,'aria-label':'ลิงก์','style':'min-height:48px;padding:0 10px;border-radius:8px;border:1px solid #C9D2DC'});
           var cp=el('button',{type:'button',class:'qa-btn pri'},'คัดลอกลิงก์');cp.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(function(){flash('คัดลอกแล้ว · หมดอายุใน '+days+' วัน')},function(){inp.select()})});
-          out.append(inp,cp,el('span',{style:'font-size:12px;color:var(--qa-mu)'},'หมดอายุ '+fmtDate(new Date(Date.now()+days*864e5).toISOString())));
+          out.append(inp,cp,el('span',{style:'font-size:13px;color:var(--qa-mu)'},'หมดอายุ '+fmtDate(new Date(Date.now()+days*864e5).toISOString())));
           if(navigator.share){var ns=el('button',{type:'button',class:'qa-btn'},'แชร์ผ่านแอปอื่น');ns.addEventListener('click',function(){navigator.share({title:docTitle(d.data),url:url}).catch(function(){})});out.appendChild(ns)}
+          loadExisting();
         },function(e){go_.disabled=false;go_.textContent='สร้างลิงก์';flash('สร้างลิงก์ไม่สำเร็จ: '+((e&&e.message)||'ลองใหม่เมื่อมีสัญญาณ'))})});
-      box.append(go_,out);
+      box.append(existing,go_,out);
     });
   }
   function composer(opts){
@@ -130,7 +149,7 @@ window.QAchat=function(A){
   function chatRoom(c,chId){
     var right=[];
     if(can('ch_manage')&&!c.virtual&&c.kind==='topic')right.push(el('a',{class:'qa-ib',href:'#/cs/'+encodeURIComponent(chId),'aria-label':'ตั้งค่าห้องนี้'},ic('gear')));
-    A.mainEl.appendChild(header((c.kind==='announce'?'':'#')+c.name,c.kind==='announce'?'ประกาศจาก PM / ผู้ดูแล':'ห้องแชทของโครงการ',{right:right}));
+    A.mainEl.appendChild(header(c.name,c.kind==='announce'?'ประกาศจาก PM / ผู้ดูแล':'ห้องแชทของโครงการ',{right:right}));
     var sc=scroller(),feed=el('div',{class:'qa-feed',id:'qa-feed'});sc.appendChild(feed);A.mainEl.appendChild(sc);
     var drawn=false;
     function draw(msgs){
@@ -146,8 +165,8 @@ window.QAchat=function(A){
       A.W.acks(ids).then(function(o){if(!o||!feed.isConnected)return;
         msgs.forEach(function(m){var x=o[m.id];if(!x)return;var host=feed.querySelector('[data-mid="'+m.id+'"]');if(!host||host.querySelector('.qa-ack'))return;
           var bar=el('div',{class:'qa-ack'}),mine=m.author===myId();
-          if(!mine){var b=el('button',{type:'button',class:'qa-btn sm'+(x.mine?' done':''),disabled:x.mine?true:null,'data-ack':m.id},x.mine?'✓ รับทราบแล้ว':'รับทราบ');
-            b.addEventListener('click',function(){b.disabled=true;A.W.ack(m.id).then(function(){b.textContent='✓ รับทราบแล้ว';b.classList.add('done')},function(){b.disabled=false;flash('ส่งไม่สำเร็จ ลองใหม่')})});bar.appendChild(b)}
+          if(!mine){var b=el('button',{type:'button',class:'qa-btn sm'+(x.mine?' done':''),disabled:x.mine?true:null,'data-ack':m.id},x.mine?QCU.ic('check',14):null,x.mine?'รับทราบแล้ว':'รับทราบ');
+            b.addEventListener('click',function(){b.disabled=true;A.W.ack(m.id).then(function(){b.textContent='';b.append(QCU.ic('check',14),'รับทราบแล้ว');b.classList.add('done')},function(){b.disabled=false;flash('ส่งไม่สำเร็จ ลองใหม่')})});bar.appendChild(b)}
           if(mine||can('ch_manage')){var s2=el('button',{type:'button',class:'qa-btn sm ghost','data-ack-status':m.id},'รับทราบแล้ว '+x.n+' คน · ดูว่าใครอ่าน');
             s2.addEventListener('click',function(){ackSheet(m)});bar.appendChild(s2)}
           host.appendChild(bar)})}).catch(function(){});
@@ -162,7 +181,7 @@ window.QAchat=function(A){
     var loadK='';function load(){if(c.virtual)return;A.W.messages({channel:chId}).then(function(ms){if(A.route.name==='c'&&A.route.args[0]===chId&&feed.isConnected){var k=feedKey(ms);if(k!==loadK){loadK=k;draw(ms)}}}).catch(function(){})}
     load();A.liveFeed=load;
     if(c.legacy)A.mainEl.appendChild(el('div',{class:'qa-note info',style:'margin:8px'},'ยังพิมพ์คุยในโครงการนี้ไม่ได้ (ผู้ดูแลระบบยังไม่เปิดระบบแชท)'));
-    if(canPost(c))A.mainEl.appendChild(composer({channel:chId,label:'ข้อความถึง #'+c.name,placeholder:'ข้อความถึง #'+c.name+'…',note:A.ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
+    if(canPost(c))A.mainEl.appendChild(composer({channel:chId,label:'ข้อความถึง '+c.name,placeholder:'ข้อความถึง '+c.name+'…',note:A.ONLINE?null:'โหมดออฟไลน์: ข้อความเก็บในเครื่องนี้เท่านั้น'}));
     else if(!c.virtual)A.mainEl.appendChild(el('div',{class:'qa-comp-note'},c.kind==='announce'?'เฉพาะ PM หรือผู้ดูแลที่ประกาศได้':'คุณดูได้ แต่ส่งข้อความในห้องนี้ไม่ได้'));
     if(c.kind==='announce'&&!A.M.channels.some(function(x){return x.kind==='topic'}))A.mainEl.insertBefore(el('div',{class:'qa-note info',style:'padding:10px 12px;border-radius:10px;background:var(--qa-n-info);border:1px solid var(--qa-n-info-bd);font-size:14px'},'ห้องแชทของทีมจะขึ้นเมื่อ PM หรือผู้ดูแลเปิดโครงการนี้'),sc);
     lsSJ('qa-lastroom:'+A.M.project,chId);
@@ -178,7 +197,7 @@ window.QAchat=function(A){
   function chatRooms(){return A.M.channels.filter(function(c){return c.kind==='topic'||c.kind==='announce'})}
   /* ---------- view: check-item thread (M3): the item, its history and the team's chat ---------- */
   function evRow(color,who,what,at,extra){
-    var r=el('div',{class:'qa-ev'},el('span',{class:'dot',style:'background:'+color}),el('div',{style:'flex:1;min-width:0'},el('b',null,who),txt(' '+what),at?el('span',{style:'margin-left:6px;font-size:12px'},fmtDay(at)+' '+fmtTime(at)):null));
+    var r=el('div',{class:'qa-ev'},el('span',{class:'dot',style:'background:'+color}),el('div',{style:'flex:1;min-width:0'},el('b',null,who),txt(' '+what),at?el('span',{style:'margin-left:6px;font-size:13px'},fmtDay(at)+' '+fmtTime(at)):null));
     if(extra)r.lastChild.appendChild(extra);return r;
   }
   function photoRow(ids,label){if(!(ids||[]).length)return null;var p=el('div',{class:'qa-photos'},el('span',{class:'lbl'},label));ids.forEach(function(id){p.appendChild(photoImg(id,label))});return p}
@@ -187,7 +206,7 @@ window.QAchat=function(A){
     if(!x){A.mainEl.appendChild(header('จุดตรวจ','',{back:'#/'}));A.mainEl.appendChild(el('p',{class:'qa-empty'},'ไม่พบรายการนี้ (อาจถูกลบ หรือยังส่งมาไม่ถึงเครื่องนี้)'));return}
     var it=x.it,d=x.doc,data=d.data,st=x.st,ch=chById(x.ch),me=myId(),own=isMine(d);
     markSeen(x);zonePanel(x.ch,d.id+'/'+it.id);
-    A.mainEl.appendChild(header(itemTitle(it),(x.zone?'#'+x.zone+' · ':'')+docTitle(data),{back:'#/c/'+encodeURIComponent(x.ch)}));
+    A.mainEl.appendChild(header(itemTitle(it),(x.zone?x.zone+' · ':'')+docTitle(data),{back:'#/c/'+encodeURIComponent(x.ch)}));
     var sc=scroller(),feed=el('div',{class:'qa-feed'});sc.appendChild(feed);A.mainEl.appendChild(sc);
     /* the item card */
     var card=el('div',{class:'qa-card',style:'padding:14px;display:flex;flex-direction:column;gap:8px'});
@@ -199,7 +218,7 @@ window.QAchat=function(A){
     if(it.note)card.appendChild(el('div',{style:'white-space:pre-wrap'},it.note));
     /* delighter: fixed on time → a ready thank-you the PM can send (the app is not only for finding faults) */
     if(st.k==='closed'&&it.asg&&(!it.due||!it.rdate||it.rdate<=it.due)&&A.can('ins_assign')){
-      var who=A.W.nameOf(it.asg)||'',msg='ขอบคุณ'+(who?'คุณ'+who:'')+'ที่แก้ไข “'+itemTitle(it)+'”'+(it.loc?' ('+it.loc+')':'')+' ได้เรียบร้อย'+(it.due?'ทันกำหนด':'')+' ครับ 🙏';
+      var who=A.W.nameOf(it.asg)||'',msg='ขอบคุณ'+(who?'คุณ'+who:'')+'ที่แก้ไข “'+itemTitle(it)+'”'+(it.loc?' ('+it.loc+')':'')+' ได้เรียบร้อย'+(it.due?'ทันกำหนด':'')+' ครับ';   /* I9: no emoji in messages sent out */
       var tb=el('button',{type:'button',class:'qa-btn sm','data-thanks':'1'},'คัดลอกข้อความขอบคุณ');
       tb.addEventListener('click',function(){(navigator.clipboard?navigator.clipboard.writeText(msg):Promise.reject()).then(function(){A.flash('คัดลอกแล้ว · วางส่งในแชตหรือ LINE ได้เลย')},function(){A.flash(msg)})});
       card.appendChild(el('div',{class:'qa-note ok',style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},el('span',null,'แก้เสร็จ'+(it.due?'ทันกำหนด':'')+' · '),tb));

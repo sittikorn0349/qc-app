@@ -24,7 +24,10 @@
     print:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>'
   };
   function icon(n){var s=document.createElement('span');s.className='qh-ic';s.setAttribute('aria-hidden','true');
-    s.innerHTML='<svg viewBox="0 0 24 24" focusable="false">'+P[n]+'</svg>';return s}
+    s.innerHTML='<svg viewBox="0 0 24 24" focusable="false">'+(P[n]||(window.QCU&&QCU.IP[n])||P.plus)+'</svg>';return s}
+  /* I11: each form its own icon (custom forms: f.icon, chosen in the builder; default = document) */
+  var FICON={'qc-inspection':'clipboard-check',safety:'hard-hat',daily:'calendar-days',pour:'truck',material:'package',waterproof:'droplet',scaffold:'construction',pressure:'gauge',elec:'zap',handover:'door-open'};
+  function formIcon(f){return (f&&(f.icon||FICON[f.id]))||'doc'}
 
   var CSS=[
     '#qc-home{position:fixed;inset:0;z-index:30;background:var(--bg);color:var(--fg);overflow-y:auto;-webkit-overflow-scrolling:touch;',
@@ -55,6 +58,8 @@
     '.qh-tile[aria-disabled=true]{opacity:.45}.qh-tile:active{transform:scale(.97)}',
     '.qh-in h1:focus{outline:none}',
     'body.qc-home-on{overflow:hidden}',
+    '.qh-grp{display:flex;flex-direction:column;gap:2px;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent)}',
+    '.qh-grp[data-grp=record]{border-left-color:var(--muted)}.qh-grp b{font-size:16px}.qh-grp span{font-size:13px;color:var(--muted);line-height:1.4}',
     '#qc-home .qh-slot{display:flex;flex-direction:column;gap:12px}#qc-home .qh-slot:empty{display:none}',
     /* form page bar */
     '#qc-formbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}',
@@ -93,7 +98,7 @@
   function A(){return window.__qcActions}
   function run(name,arg){
     var a=A();if(!a)return Promise.resolve(false);
-    return a[name](arg).then(function(ok){if(ok){closeSheet();goForm();if(name==='newRecord'){var f=$('#m-docno');if(f)f.focus({preventScroll:true})}}return ok});
+    return a[name](arg).then(function(ok){if(ok){closeSheet();goForm();if(name==='newRecord'){var f=$('#m-docno');if(f&&!(window.matchMedia&&matchMedia('(pointer:coarse)').matches))f.focus({preventScroll:true})}   /* I1 */}return ok});
   }
   function openList(){libFromHome=true;var a=A();if(a)a.openList();else click('#btn-list')}
   function setMsg(t){if(msgEl)msgEl.textContent=t||''}
@@ -287,32 +292,51 @@
     var F=window.__qcForms,nodes=[];
     function grp(t){return el('div',{class:'qh-lbl',style:'margin:4px 0 -4px'},t)}
     function original(f){
-      return big('plus',f.name,f.sub||'',function(){lsSet(FORM_K,f.id);closeSheet();run('newRecord')});
+      return big(formIcon(f),f.name,f.sub||'',function(){lsSet(FORM_K,f.id);closeSheet();run('newRecord')});
     }
     if(F&&opts.formsFirst){
       var lib=el('button',{type:'button',class:'btn',id:'qh-forms-lib',style:'min-height:48px'},'ดูรายงานแบบอื่นที่ทำไว้'+(opts.count?' ('+opts.count+' ฉบับ)':''));
       lib.addEventListener('click',function(){closeSheet();F.library()});nodes.push(lib);
     }
-    if(!opts.formsFirst){nodes.push(grp('แบบฟอร์มหลัก (ตรวจงานพร้อมตรวจซ้ำ)'));
-    FORMS.forEach(function(f){var b=original(f);b.setAttribute('data-form',f.id);nodes.push(b)});}
+    var WFS=window.QCWF;
+    /* P1-8: one "+ สร้าง", two plain groups — inspections someone has to fix, and records kept as evidence */
+    function bigGroup(k,t,sub){return el('div',{class:'qh-grp','data-grp':k,role:'heading','aria-level':'3'},el('b',null,t),el('span',null,sub))}
+    if(!opts.formsFirst)nodes.push(bigGroup('inspect','ตรวจงาน · มีคนตามแก้','ข้อที่ไม่ผ่านมอบหมายผู้แก้ ตามแก้ ตรวจซ้ำ ลงนาม และปลดจุดหยุดตรวจในแผนงาน'));
+    if(!opts.formsFirst&&WFS){
+      /* design r3 10.4: work-specific forms first, by work group (each is the main form: assign, fix, recheck, sign) */
+      nodes.push(el('div',{class:'qh-lbl qh-wfh',style:'margin:4px 0 -4px;font-weight:700;font-size:14px'},'ตรวจงานตามหมวด'));
+      WFS.groups.forEach(function(g){var fs=WFS.forms.filter(function(f){return f.g===g[0]});if(!fs.length)return;
+        nodes.push(el('div',{class:'qh-lbl','data-wfgroup':g[0],style:'margin:2px 0 -6px;font-size:13px'},g[1]));
+        fs.forEach(function(f){var b=big(f.icon,f.title.replace(/^แบบฟอร์ม/,''),f.st.map(function(s){return s.l.split(':')[0]+' ('+s.pt+')'}).join(' · '),function(){lsSet(FORM_K,'wf:'+f.id);closeSheet();run('newRecord')});
+          b.setAttribute('data-form','wf:'+f.id);nodes.push(b)})});
+    }
+    if(!opts.formsFirst){nodes.push(grp(WFS?'แบบฟอร์มหลัก (ทั่วไป · ตรวจงานพร้อมตรวจซ้ำ)':'แบบฟอร์มหลัก (ตรวจงานพร้อมตรวจซ้ำ)'));
+    FORMS.forEach(function(f){var b=original(f);if(WFS&&f.id==='qc-inspection')b.querySelector('span:not(.qh-ic)').firstChild.textContent=f.name+' (ทั่วไป)';b.setAttribute('data-form',f.id);nodes.push(b)});}
+    /* the record-only forms that a work form now covers move to the end (old documents still open from the library) */
+    var OLD=WFS?{waterproof:1,pressure:1,elec:1,handover:1}:{};
     if(F){
+      nodes.push(bigGroup('record','บันทึก · เก็บเป็นหลักฐาน','บันทึกและพิมพ์ PDF · ไม่มีการมอบหมายหรือตรวจซ้ำ (แบบฟอร์มที่สร้างเองอยู่ในกลุ่มนี้)'));
       nodes.push(grp('แบบฟอร์มสำเร็จรูป'));
       nodes.push(el('div',{class:'qh-record-only',role:'note'},'บันทึกอย่างเดียว · ไม่ส่งมอบหมายงาน ไม่มีตรวจซ้ำ (ถ้าต้องตามแก้ ใช้ “ตรวจงานก่อสร้าง” หรือส่งข้อที่ไม่ผ่านไปที่นั่น)'));
       nodes.push(el('div',{class:'qh-kv',style:'font-size:13px'},'ใช้บันทึกและพิมพ์ PDF · ข้อที่ไม่ผ่านส่งต่อไป “ตรวจงาน” เพื่อมอบหมายผู้แก้และตรวจซ้ำได้'));
-      F.builtins.forEach(function(f){var b=big('plus',f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);nodes.push(b)});
+      F.builtins.forEach(function(f){if(OLD[f.id])return;var b=big(formIcon(f),f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);nodes.push(b)});
       var cs=F.customs();
       nodes.push(grp('แบบฟอร์มที่สร้างเอง'));
       if(!cs.length)nodes.push(el('div',{class:'qh-kv'},mayBuild()?'ยังไม่มี · สร้างจากวิเจ็ตสำเร็จรูป แล้วออกเป็น PDF ได้เหมือนแบบฟอร์มหลัก':'ยังไม่มี · ผู้ดูแลโครงการสร้างให้ได้'));
       cs.forEach(function(f){
-        var b=big('plus',f.name,(f.sub||'')+' · '+f.widgets.length+' ส่วน',function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);b.style.flex='1';
+        var b=big(formIcon(f),f.name,(f.sub||'')+' · '+f.widgets.length+' ส่วน',function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);b.style.flex='1';
         var ed=mayBuild()?el('button',{type:'button',class:'btn','aria-label':'แก้แบบฟอร์ม '+f.name},'แก้'):null;if(ed)ed.addEventListener('click',function(){closeSheet();F.builder(f.id)});
         nodes.push(el('div',{style:'display:flex;gap:8px;align-items:stretch'},b,ed));
       });
       if(mayBuild()){var mk=el('button',{type:'button',class:'btn primary',id:'qh-build'},'+ สร้างแบบฟอร์มเอง');
       mk.addEventListener('click',function(){closeSheet();F.builder(null)});
       nodes.push(mk)}
+      var olds=F.builtins.filter(function(f){return OLD[f.id]});
+      if(olds.length){nodes.push(grp('แบบฟอร์มเดิม (บันทึกอย่างเดียว)'));
+        nodes.push(el('div',{class:'qh-kv',style:'font-size:13px'},'มีแบบฟอร์มตรวจตามหมวดแทนแล้ว (ด้านบน) · ใช้ต่อได้ถ้าต้องการบันทึกแบบเดิม'));
+        olds.forEach(function(f){var b=big(formIcon(f),f.name,f.sub,function(){closeSheet();F.newDoc(f.id)});b.setAttribute('data-form',f.id);b.setAttribute('data-old','1');nodes.push(b)})}
     }
-    openSheet(opts.formsFirst?'รายงานแบบอื่น · เลือกแบบฟอร์ม':'สร้างรายงาน · เลือกแบบฟอร์ม',nodes);
+    openSheet(opts.formsFirst?'รายงานแบบอื่น · เลือกแบบฟอร์ม':'สร้าง · เลือกแบบฟอร์ม',nodes);
     var first=sheet&&sheet.querySelector('.qh-big');if(first)first.focus();
   }
 
@@ -484,7 +508,7 @@
     if(!$('.wrap')||!$('#status')){setTimeout(boot,50);return}
     build();
     /* item 25: start a report with the form used last, skipping the picker (one tap) */
-    window.__qcHome={lastForm:function(){var id=ls(FORM_K);return FORMS.filter(function(f){return f.id===id})[0]||null},quick:function(){if(!ls(FORM_K))return false;run('newRecord');return true},go:function(v){v==='form'?goForm():goHome()},view:function(){return view},picker:openPicker,settings:openSettings,backup:openBackup,importZip:openFile,dash:openDash,send:function(){click('#btn-send')}};
+    window.__qcHome={lastForm:function(){var id=ls(FORM_K)||'',w=id.indexOf('wf:')===0&&window.QCWF?window.QCWF.get(id.slice(3)):null;if(w)return {id:id,name:w.title};return FORMS.filter(function(f){return f.id===id})[0]||null},quick:function(){if(!ls(FORM_K))return false;run('newRecord');return true},start:function(id){if(!id)return false;lsSet(FORM_K,id);run('newRecord');return true},go:function(v){v==='form'?goForm():goHome()},view:function(){return view},picker:openPicker,settings:openSettings,backup:openBackup,importZip:openFile,dash:openDash,send:function(){click('#btn-send')}};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
