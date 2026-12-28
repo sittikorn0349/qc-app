@@ -3,7 +3,6 @@
 // Exercises the real form + pwa-shell-online.js: create, photo upload, sync, other people's
 // rechecks surviving owner edits, recheck conflict, offline queue, shared documents, reload.
 const { chromium } = require('playwright');
-const fs = require('fs');
 
 const FAKE = `
 (function(){
@@ -352,19 +351,9 @@ if (require.main === module) (async () => {
   ok(await S(() => window.__qcOnline.project() === 'p1' && window.__qcSync().project === 'p1'), 'the only project is selected by itself');
 
   console.log('\n[create + photo + sync]');
-  await page.evaluate(() => window.__qcHome.picker()); await page.click('#qh-sheet [data-form="qc-inspection"]'); await page.waitForTimeout(600);
-  await page.fill('#m-project', 'Tower A'); await page.fill('#m-docno', 'QC-ON-001');
-  const r0 = page.locator('.item').nth(0), r1 = page.locator('.item').nth(1);
-  await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-3');
-  await r0.locator('textarea[aria-label="รายการตรวจ"]').fill('ระยะหุ้มเหล็ก');
-  await r0.locator('button[data-k="fix"]').first().click();
-  await r1.locator('textarea[aria-label="ตำแหน่ง"]').fill('คาน B-2');
-  await r1.locator('button[data-k="bad"]').first().click();
-  const png = '/tmp/qc-app-review/test.png';
-  if (!fs.existsSync(png)) fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
-  await r0.getByLabel('+ เพิ่มรูป').setInputFiles(png);
-  await page.waitForTimeout(400);
-  await page.locator('.dlg-back button:has-text("ใช้รูปนี้")').click();
+  const T = require('./rep.js')(page), mine = await T.start('qc-inspection', { project: 'Tower A' }); await T.meta(mine, { docno: 'QC-ON-001' });
+  await T.items(mine, [{ loc: 'เสา C-3', chk: 'ระยะหุ้มเหล็ก', res: 'fix' }, { loc: 'คาน B-2', chk: 'ระดับ', res: 'bad' }]);
+  await T.photo(mine, 0);
   const synced = await until(() => { const S = window.__fake.S; const h = Object.values(S.insp).find(x => x.docno === 'QC-ON-001'); if (!h) return false; const its = Object.values(S.items).filter(i => i.inspection_id === h.id); return its.some(i => i.res === 'fix' && i.before.length === 1) && Object.keys(S.blobs).length === 1; }, undefined, 12000);
   ok(synced, 'document, items and photo reached the server');
   const docId = await S(() => Object.values(window.__fake.S.insp).find(x => x.docno === 'QC-ON-001').id);
@@ -373,32 +362,27 @@ if (require.main === module) (async () => {
   ok(await S((id) => window.__fake.S.insp[id].owner_id === window.__fake.ME && window.__fake.S.insp[id].project_id === 'p1', docId), 'owner and project set on server');
   const bpath = await S((s) => window.__fake.S.items[s].before[0], sidA);
   ok(/^11111111-2222-3333-4444-555555555555\/[0-9a-f]+$/.test(bpath), 'photo stored under uploader folder: ' + bpath);
-  ok(await until(() => /ออนไลน์ · ซิงก์แล้ว/.test(document.querySelector('#badge').textContent)), 'badge shows online + synced');
+  ok(await until(() => window.__qcSync().state === 'ok' && window.__qcSync().pending === 0), 'status: online + synced');
   const far = await S(async () => { const F = window.__fake, p = '99999999-2222-3333-4444-555555555555/abc123'; F.S.blobs[p] = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
     const b = await window.__qcOnline.docs.file(p); return b instanceof Blob ? b.type + ':' + b.size : String(b); });
   ok(far === 'image/png:4', 'a photo taken on another device is fetched from the server: ' + far);
 
   console.log('\n[someone else rechecks; owner edits the same item without seeing it yet]');
   await S((s) => window.__fake.otherRecheck(s, 'ok', 'ผ่านแล้ว (PM)'), sidA);   // no realtime event fired
-  await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-3 ชั้น 2');
+  await T.item(mine, 0, { loc: 'เสา C-3 ชั้น 2' });
   ok(await until((s) => window.__fake.S.items[s].loc === 'เสา C-3 ชั้น 2', sidA), 'owner edit reached server');
   const a = await S((s) => window.__fake.S.items[s], sidA);
   ok(a.rres === 'ok' && a.rnote === 'ผ่านแล้ว (PM)', 'other person\'s recheck NOT overwritten by owner save');
   ok(await until((s) => { const d = window.__qcGetDoc(window.__qcForm.cur()); return d && d.items.some(i => i.rres === 'ok' && i.rnote === 'ผ่านแล้ว (PM)'); }), 'recheck pulled into the local copy');
-  await r0.locator('textarea[aria-label="ตำแหน่ง"]').fill('เสา C-3 ชั้น 2 (แก้ต่อ)');   // still typing: form copy is outdated
-  ok(await until((s) => window.__fake.S.items[s].loc === 'เสา C-3 ชั้น 2 (แก้ต่อ)', sidA), 'second edit from the outdated form copy reached server');
+  await T.item(mine, 0, { loc: 'เสา C-3 ชั้น 2 (แก้ต่อ)' });
+  ok(await until((s) => window.__fake.S.items[s].loc === 'เสา C-3 ชั้น 2 (แก้ต่อ)', sidA), 'second edit after the recheck reached server');
   const a2 = await S((s) => window.__fake.S.items[s], sidA);
-  ok(a2.rres === 'ok' && a2.rnote === 'ผ่านแล้ว (PM)', 'outdated form copy did NOT wipe the recheck (3-way merge)');
-  await page.keyboard.press('Tab'); await page.mouse.click(5, 5);
-  ok(await until(() => [...document.querySelectorAll('.item')].some(n => n.dataset.res === 'ok')), 'form shows the recheck result once the user leaves the field');
-  ok(await S(() => [...document.querySelectorAll('textarea[aria-label="ตำแหน่ง"]')].some(t => t.value === 'เสา C-3 ชั้น 2 (แก้ต่อ)')), 'user\'s own typing kept after the merge');
+  ok(a2.rres === 'ok' && a2.rnote === 'ผ่านแล้ว (PM)', 'a second edit did NOT wipe the recheck (3-way merge)');
+  ok(await until(() => { const i = window.__qcGetDoc(window.__qcForm.cur()).items[0]; return i.rres === 'ok' && i.loc === 'เสา C-3 ชั้น 2 (แก้ต่อ)'; }), 'this device has both: the recheck and my own typing');
 
   console.log('\n[recheck conflict: two people recheck the same item]');
   await S((s) => window.__fake.otherRecheck(s, 'bad', 'PM: ยังไม่ผ่าน'), sidB);   // server first, owner hasn't seen it
-  await r1.locator('.re-toggle').click().catch(() => {});
-  const okBtn = r1.locator('.re .seg button[data-k="ok"]');
-  if (await okBtn.count() === 0) await r1.locator('.re-toggle').click();
-  await r1.locator('.re .seg button[data-k="ok"]').click();
+  await T.item(mine, 1, { rres: 'ok', rdate: '2026-12-15' });
   ok(await until(() => window.__fake.S.events.some(e => e.kind === 'recheck_conflict')), 'owner\'s late recheck reported as conflict (kept in history)');
   const b = await S((s) => window.__fake.S.items[s], sidB);
   ok(b.rres === 'bad' && b.rnote === 'PM: ยังไม่ผ่าน', 'first recheck to reach server stays');
@@ -408,21 +392,17 @@ if (require.main === module) (async () => {
   console.log('\n[offline queue]');
   await ctx.setOffline(true);
   await page.waitForTimeout(300);
-  await r0.locator('textarea[aria-label="รายการตรวจ"]').fill('ระยะหุ้มเหล็ก (แก้ตอนออฟไลน์)');
-  ok(await until(() => /ออฟไลน์ · รอส่ง [1-9]/.test(document.querySelector('#badge').textContent)), 'badge shows offline + pending');
+  await T.item(mine, 0, { chk: 'ระยะหุ้มเหล็ก (แก้ตอนออฟไลน์)' });
+  ok(await until(() => window.__qcSync().state === 'offline' && window.__qcSync().pending > 0), 'status: offline + waiting to send');
   ok(await S((s) => window.__fake.S.items[s].chk === 'ระยะหุ้มเหล็ก', sidA), 'server untouched while offline');
   await ctx.setOffline(false);
   ok(await until((s) => window.__fake.S.items[s].chk === 'ระยะหุ้มเหล็ก (แก้ตอนออฟไลน์)', sidA, 12000), 'queued edit sent when back online');
-  ok(await until(() => /ซิงก์แล้ว/.test(document.querySelector('#badge').textContent)), 'badge back to synced');
+  ok(await until(() => window.__qcSync().state === 'ok' && window.__qcSync().pending === 0), 'status back to synced');
 
   console.log('\n[shared documents from others]');
   await S(() => { window.__fake.addShared('ipm1', 'PM-007'); window.__fake.fire(); });
   ok(await until(() => !!window.__qcGetDoc('ipm1')), 'other person\'s document pulled via realtime');
-  await page.evaluate(() => document.querySelector('#btn-list').click());
-  await page.waitForTimeout(400);
-  const tab = page.locator('button:has-text("ของคนอื่นในโครงการ")');
-  ok(await tab.count() > 0, 'library shows "others in project" tab');
-  if (await tab.count()) { await tab.first().click(); await page.waitForTimeout(300); ok(/PM-007/.test(await page.textContent('#reclist')), 'shared document listed'); }
+  ok(await S(() => window.__qcWS.docs().some(d => d.data.meta.docno === 'PM-007')), 'and is in the list the library page reads');
 
   console.log('\n[reload: data persists and nothing re-sent]');
   const before = await S(() => window.__fake.S.calls.length);

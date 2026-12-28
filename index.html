@@ -1507,7 +1507,7 @@ html:not(.qc-ready) body>:not(#qc-boot):not(.qo-ov){visibility:hidden!important}
     safety:function(){return isSafety(state)},
     wf:{get:function(){return wfOf(state)},set:wfChange,stage:wfSetStage,stageName:function(k){return wfStageLabel(wfOf(state),k)},empty:reportEmpty,missing:function(){return wfMissing(state)},
       src:function(){var d=wfSrc(false),m=d&&d.meta;return m?[m.zone||m.docno||'',m.date&&fmtDate(m.date)].filter(Boolean).join(' · '):''},fill:function(){var n=wfFill(wfSrc(false));if(n)save();return n},
-      docs:function(){return state.meta.wfdocs||{}},lib:function(q,fn){wfDone=fn;wfLib(q)},pdf:function(q,fn){wfDone=fn;wfPdf(q)},unpick:wfUnpick,open:wfOpen,openLib:wfLibOpen},
+      docs:function(){return state.meta.wfdocs||{}},lib:function(q,fn){wfDone=fn;wfLib(q)},pdf:function(q,fn){wfDone=fn;wfPdf(q)},unpick:wfUnpick,gone:function(x){var L=window.QCLIB,c=L&&L.cached(wfLibKey(),x.id);return !!(c&&c.del)},open:wfOpen,openLib:wfLibOpen},
     prePour:function(){var p=ppNow();return p&&{zone:p.zone,at:p.at,l:p.r.map(function(q){return {ok:q.ok,name:q.l,tx:ppText(q)}})}},
     cubes:function(d){return WF.cubes(d,today())},
     /* the compressive tests are written after signing: they are results of a later day */

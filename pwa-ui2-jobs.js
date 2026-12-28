@@ -582,7 +582,8 @@ window.QAui2jobs=function(A,U){
     var ok=btn(off?'ยืนยันลงนาม (บันทึกในเครื่อง)':'ยืนยันลงนาม','pri',function(){busy(ok,frm().patchDoc(id,function(s){
         if(s.sign.inspector)['srv','ck','mode','licOk'].forEach(function(f){delete s.sign.inspector[f]});   /* signed again after the server refused */
         s.sign.inspector=Object.assign({},s.sign.inspector,g,{ok:undefined,img:S.ins.img,at:S.ins.at,date:dayOf(S.ins.at)});
-        s.sign.done={res:S.res,at:new Date().toISOString(),cert:S.ins.cert}})).then(function(){delete SG[id];A.flash(!navigator.onLine?'บันทึกในเครื่องแล้ว · ส่งเองเมื่อมีสัญญาณ':schema()>=36?'ลงนามแล้ว · กำลังส่งขึ้นระบบ':'ลงนามแล้ว');A.go('#/tasks/done/'+id)},function(){})});
+        s.sign.done={res:S.res,at:new Date().toISOString(),cert:S.ins.cert};
+        if(schema()>=36)s.sign.inspector.ck=window.__qcOnline.signKey(id,s)})   /* what was read while signing: changed before it is sent = sign again (pushSigns) */).then(function(){delete SG[id];A.flash(!navigator.onLine?'บันทึกในเครื่องแล้ว · ส่งเองเมื่อมีสัญญาณ':schema()>=36?'ลงนามแล้ว · กำลังส่งขึ้นระบบ':'ลงนามแล้ว');A.go('#/tasks/done/'+id)},function(){})});
     p.foot(ok);
   };
   /* the step of signing: me. o = {base, no, S, g, cert}; false = the page itself */

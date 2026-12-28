@@ -383,7 +383,7 @@ window.QAui2rep=function(A){
       var n=(e.ph||[]).length+(e.f||[]).length+(e.lib||[]).length;if(n)d.appendChild(U.mu('แนบแล้ว '+n));
       (e.ph||[]).forEach(function(a){d.appendChild(el('div',{class:'u2-hr'},el('div',{class:'u2-ph'},A.photoImg(a,q.l)),U.btn('ลบ','red',function(){set(function(x){x.ph=(x.ph||[]).filter(function(y){return y!==a})}).then(function(){E().photo.drop(a)})})))});
       (e.f||[]).forEach(function(x){d.appendChild(el('div',{class:'u2-hr'},U.btn('ไฟล์: '+(x.n||'PDF'),'',function(){W.open(x)}),U.btn('ลบ','red',function(){set(function(y){y.f=(y.f||[]).filter(function(z){return z.a!==x.a})}).then(function(){E().photo.drop(x.a)})})))});
-      (e.lib||[]).forEach(function(x){d.appendChild(el('div',{class:'u2-hr'},U.btn('คลัง: '+(x.l||'เอกสาร'),'',function(){W.openLib(x)}),U.btn('เอาออก','',function(){W.unpick(q,x.id);window.__qcForm.drain().then(redo)})))});
+      (e.lib||[]).forEach(function(x){d.appendChild(el('div',{class:'u2-hr'},U.btn('คลัง: '+(x.l||'เอกสาร')+(W.gone(x)?' (ลบจากคลังแล้ว)':''),'',function(){W.openLib(x)}),U.btn('เอาออก','',function(){W.unpick(q,x.id);window.__qcForm.drain().then(redo)})))});
       d.appendChild(el('div',{class:'u2-bs'},U.camera('+ แนบรูป','',function(l){return set(function(x){x.ph=(x.ph||[]).concat(l.map(function(y){return y.a}));x.ok=true})},true),window.QCLIB?U.btn('+ แนบไฟล์ PDF','',function(){W.pdf(q,redo)}):null,window.QCLIB?U.btn('เลือกจากคลัง','',function(){W.lib(q,redo)}):null));
     }
     /* did the formwork and the steel under this pour pass? */
