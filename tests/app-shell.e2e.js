@@ -365,7 +365,7 @@ const ONLINE = MODE !== 'offline';
     ok(sr && sr.signer_role === 'supervisor' && sr.summary && sr.summary.n >= 1 && typeof sr.summary.ok === 'number', 'request carries only a summary of this report');
     await S(r => { window.__fake.S.w.signedBack = [{ token: r.token, doc_id: r.doc_id, signer_role: 'contractor', signer_name: 'นายสมศักดิ์ ผู้รับเหมา', sig_img: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', signed_at: new Date().toISOString() }]; window.__qcOnline.sync(); }, sr);
     ok(await until(d => ((window.__qcGetDoc(d).sign || {}).contractor || {}).img, rq, 10000), 'the signature given through an older contractor link still comes back into the report');
-    ok(await S(() => window.__fake.S.w.signedBack[0].applied === true), 'and is marked applied (not applied twice)');
+    ok(await until(() => window.__fake.S.w.signedBack[0].applied === true), 'and is marked applied (not applied twice)');
     await hash('#/');
     await S(() => { Object.values(window.__fake.S.reqs).forEach(r => { if (r.task_id === 'tk1') r.status = 'passed'; }); window.__fake.fire && window.__fake.fire(); window.__qcOnline.sync(); });
     ok(await until(() => !/ใบขอตรวจ “เทพื้นชั้น 5”/.test([...document.querySelectorAll('[data-flt="held"]')].map(b => b.title).join(' ')+document.querySelector('#qa-main').innerText), null, 10000), 'pass → the task unlocks by itself');
